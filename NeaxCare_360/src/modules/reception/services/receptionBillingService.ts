@@ -6,6 +6,8 @@ import {
   getPendingPaymentsApi,
   getDailyReportApi,
   collectPaymentApi,
+  processRefundApi,
+  hasApiAccessToken,
 } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionBillItem, ReceptionPaymentStatus } from '../types';
 
@@ -226,21 +228,25 @@ export function updateStoredLocalBill(billId: string, updates: Partial<Reception
 async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
   try {
     const res = await getPendingPaymentsApi({ size: 1000, page: 1 });
-    if (!res?.data) return [];
-    
-    let bills = unwrapBillList(res.data);
-    const record = res.data as Record<string, unknown>;
-    const pages = Number(record.pages ?? 1);
-    
-    if (pages > 1 && bills.length < Number(record.total ?? 0)) {
+    const rawData = res?.data?.data ?? res?.data ?? res;
+    if (!rawData) return [];
+
+    let bills = unwrapBillList(rawData);
+    const record = (typeof rawData === 'object' && rawData !== null) ? (rawData as Record<string, unknown>) : {};
+    const totalCount = Number(record.total ?? record.total_items ?? record.count ?? bills.length);
+    const size = Number(record.size ?? record.limit ?? 20);
+    const pages = Number(record.pages ?? record.total_pages ?? record.page_count ?? (size > 0 ? Math.ceil(totalCount / size) : 1));
+
+    if (pages > 1 && bills.length < totalCount) {
       const pagePromises = [];
       for (let p = 2; p <= pages; p++) {
         pagePromises.push(getPendingPaymentsApi({ size: 1000, page: p }));
       }
       const pageResults = await Promise.all(pagePromises);
       pageResults.forEach((pRes) => {
-        if (pRes?.data) {
-          bills = bills.concat(unwrapBillList(pRes.data));
+        const pRaw = pRes?.data?.data ?? pRes?.data ?? pRes;
+        if (pRaw) {
+          bills = bills.concat(unwrapBillList(pRaw));
         }
       });
     }
@@ -251,8 +257,6 @@ async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
   }
 }
 
-
-
 async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bills: ReceptionBill[]; totalCount: number }> {
   try {
     const queryParams = {
@@ -262,13 +266,15 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
       sort_order: 'desc',
       ...params,
     };
-    const res = await listBillsApi(queryParams);
-    if (!res?.data) return { bills: [], totalCount: 0 };
-    
-    let bills = unwrapBillList(res.data);
-    const record = res.data as Record<string, unknown>;
-    const pages = Number(record.pages ?? 1);
-    const totalCount = Number(record.total ?? record.count ?? bills.length);
+    const res: any = await listBillsApi(queryParams);
+    if (!res?.data && !res?.items) return { bills: [], totalCount: 0 };
+
+    const rawData = res?.data?.data ?? res?.data ?? res;
+    let bills = unwrapBillList(rawData);
+    const record = (typeof rawData === 'object' && rawData !== null) ? (rawData as Record<string, unknown>) : {};
+    const totalCount = Number(record.total ?? record.total_items ?? record.count ?? record.totalCount ?? bills.length);
+    const size = Number(record.size ?? record.limit ?? queryParams.size ?? 20);
+    const pages = Number(record.pages ?? record.total_pages ?? record.page_count ?? (size > 0 ? Math.ceil(totalCount / size) : 1));
 
     if (pages > 1 && bills.length < totalCount) {
       const pagePromises = [];
@@ -277,8 +283,9 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
       }
       const pageResults = await Promise.all(pagePromises);
       pageResults.forEach((pRes) => {
-        if (pRes?.data) {
-          bills = bills.concat(unwrapBillList(pRes.data));
+        const pRaw = pRes?.data?.data ?? pRes?.data ?? pRes;
+        if (pRaw) {
+          bills = bills.concat(unwrapBillList(pRaw));
         }
       });
     }
@@ -290,6 +297,7 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
 }
 
 export async function fetchReceptionBills(params?: Record<string, unknown>): Promise<ReceptionBill[]> {
+  const isApi = hasApiAccessToken();
   const localBills = getStoredLocalBills();
 
   const [mainResult, pendingBills] = await Promise.all([
@@ -297,24 +305,31 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
     fetchAllPendingPayments(),
   ]);
 
+  const getBillKey = (b: ReceptionBill): string => {
+    const rawId = b.billId || b.billNumber || (b as any).id || (b as any).bill_number || (b as any).bill_id || '';
+    const cleanDigits = String(rawId).replace(/\D/g, '');
+    return cleanDigits ? `BILL-${cleanDigits}` : String(rawId).trim().toLowerCase();
+  };
+
   const map = new Map<string, ReceptionBill>();
 
-  // 1. Add main bills
+  // 1. Add main bills from backend (canonical list)
   mainResult.bills.forEach((b) => {
-    const key = String(b.billId || b.billNumber);
+    const key = getBillKey(b);
     if (key) map.set(key, b);
   });
 
-  // 2. Add or merge pending bills (ensure pending status)
+  // 2. Merge pending bills
   pendingBills.forEach((b) => {
-    const key = String(b.billId || b.billNumber);
+    const key = getBillKey(b);
     if (key) {
       const existing = map.get(key);
       if (existing) {
+        const safeStatus = existing.paymentStatus === 'Paid' ? 'Paid' : (b.paymentStatus || existing.paymentStatus || 'Pending');
         map.set(key, {
           ...existing,
           ...b,
-          paymentStatus: b.paymentStatus || existing.paymentStatus || 'Pending',
+          paymentStatus: safeStatus,
         });
       } else {
         map.set(key, { ...b, paymentStatus: b.paymentStatus || 'Pending' });
@@ -322,18 +337,21 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
     }
   });
 
-  // 3. Add local bills if not present
-  localBills.forEach((b) => {
-    const key = String(b.billId || b.billNumber);
-    if (key && !map.has(key)) {
-      map.set(key, b);
-    }
-  });
+  // 3. ONLY add local storage bills if NOT connected to live API
+  if (!isApi) {
+    localBills.forEach((b) => {
+      const key = getBillKey(b);
+      if (key && !map.has(key)) {
+        map.set(key, b);
+      }
+    });
+  }
 
   // 4. Preserve local sentToBilling flag if stored locally
-  const localSentMap = new Map(localBills.map((b) => [String(b.billId), b.sentToBilling]));
+  const localSentMap = new Map(localBills.map((b) => [getBillKey(b), b.sentToBilling]));
   const combined = Array.from(map.values()).map((b) => {
-    if (localSentMap.get(String(b.billId))) {
+    const key = getBillKey(b);
+    if (localSentMap.get(key)) {
       return { ...b, sentToBilling: true };
     }
     return b;
@@ -424,6 +442,7 @@ export async function generateBillSummary(payload: {
   refundReason?: string;
   refundMode?: string;
   paymentStatus?: ReceptionPaymentStatus;
+  dueDate?: string;
 }): Promise<ReceptionBill> {
   const fee = payload.consultationFee;
   const gstRate = payload.tax || 0;
@@ -452,6 +471,7 @@ export async function generateBillSummary(payload: {
   }
 
   const today = new Date().toISOString().split('T')[0];
+  const finalDueDate = payload.dueDate || today;
 
   try {
     const res = await createBillApi({
@@ -467,8 +487,8 @@ export async function generateBillSummary(payload: {
       balanceAmount: balance,
       payment_mode: payload.paymentMode || 'Cash',
       paymentMode: payload.paymentMode || 'Cash',
-      due_date: today,
-      dueDate: today,
+      due_date: finalDueDate,
+      dueDate: finalDueDate,
       created_at: new Date().toISOString(),
       createdAt: new Date().toISOString(),
       discount_rate: discountPercent,
@@ -541,6 +561,28 @@ export async function generateBillSummary(payload: {
         }
       }
 
+      if (refund > 0) {
+        const rawData = res.data as Record<string, any>;
+        const targetId = rawData?.id ?? rawData?.bill_id ?? createdBill.billId;
+        if (targetId) {
+          try {
+            await processRefundApi(targetId, {
+              amount: refund,
+              refund_amount: refund,
+              refundAmount: refund,
+              reason: payload.refundReason || 'Refund during bill summary generation',
+              refund_reason: payload.refundReason || 'Refund during bill summary generation',
+              refundReason: payload.refundReason || 'Refund during bill summary generation',
+              refund_mode: payload.refundMode || 'Cash',
+              refundMode: payload.refundMode || 'Cash',
+              payment_mode: payload.refundMode || 'Cash',
+            });
+          } catch (e) {
+            console.warn('processRefundApi call during generateBillSummary finished with fallback:', e);
+          }
+        }
+      }
+
       return createdBill;
     }
   } catch {
@@ -590,6 +632,24 @@ export async function generateBillSummary(payload: {
     }
   }
 
+  if (refund > 0 && localBill.billId) {
+    try {
+      await processRefundApi(localBill.billId, {
+        amount: refund,
+        refund_amount: refund,
+        refundAmount: refund,
+        reason: payload.refundReason || 'Refund during bill summary generation',
+        refund_reason: payload.refundReason || 'Refund during bill summary generation',
+        refundReason: payload.refundReason || 'Refund during bill summary generation',
+        refund_mode: payload.refundMode || 'Cash',
+        refundMode: payload.refundMode || 'Cash',
+        payment_mode: payload.refundMode || 'Cash',
+      });
+    } catch (e) {
+      console.warn('processRefundApi call during generateBillSummary finished with fallback:', e);
+    }
+  }
+
   return localBill;
 }
 
@@ -609,6 +669,7 @@ export async function updateReceptionBill(
     refundMode?: string;
     paymentStatus?: ReceptionPaymentStatus;
     notes?: string;
+    dueDate?: string;
   }
 ): Promise<boolean> {
   const existingBill = getStoredLocalBills().find(
@@ -623,6 +684,7 @@ export async function updateReceptionBill(
   if (payload.refundAmount !== undefined) localUpdates.refundAmount = payload.refundAmount;
   if (payload.refundReason !== undefined) localUpdates.refundReason = payload.refundReason;
   if (payload.refundMode !== undefined) localUpdates.refundMode = payload.refundMode;
+  if (payload.dueDate !== undefined) localUpdates.dueDate = payload.dueDate;
 
   const fee = payload.consultationFee ?? existingBill?.consultationFee ?? 500;
   const gstRate = payload.tax ?? payload.gstRate ?? existingBill?.tax ?? 0;
@@ -636,11 +698,15 @@ export async function updateReceptionBill(
   const refund = payload.refundAmount !== undefined ? payload.refundAmount : (existingBill?.refundAmount ?? 0);
   const netPaid = Math.max(0, rawPaid - refund);
   const balance = payload.balanceAmount !== undefined ? payload.balanceAmount : Math.max(0, Math.round((total - netPaid) * 100) / 100);
+  const dueDateStr = payload.dueDate || existingBill?.dueDate || new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toISOString().split('T')[0];
 
   let status: ReceptionPaymentStatus = payload.paymentStatus || existingBill?.paymentStatus || 'Pending';
   if (!payload.paymentStatus) {
     if (netPaid >= total && total > 0) {
       status = 'Paid';
+    } else if (dueDateStr < todayStr && balance > 0) {
+      status = 'Overdue';
     } else if (netPaid > 0) {
       status = 'Partial';
     } else {
@@ -670,6 +736,8 @@ export async function updateReceptionBill(
     paymentStatus: status,
     payment_mode: payload.paymentMode || existingBill?.paymentMode || 'Cash',
     paymentMode: payload.paymentMode || existingBill?.paymentMode || 'Cash',
+    due_date: dueDateStr,
+    dueDate: dueDateStr,
   };
 
   if (payload.notes !== undefined) {
@@ -695,9 +763,68 @@ export async function updateReceptionBill(
         console.warn('collectPaymentApi call during updateReceptionBill finished with fallback:', e);
       }
     }
+    if (refund > 0) {
+      try {
+        await processRefundApi(billId, {
+          amount: refund,
+          refund_amount: refund,
+          refundAmount: refund,
+          reason: payload.refundReason || `Refund processed for bill #${billId}`,
+          refund_reason: payload.refundReason || `Refund processed for bill #${billId}`,
+          refundReason: payload.refundReason || `Refund processed for bill #${billId}`,
+          refund_mode: payload.refundMode || existingBill?.refundMode || 'Cash',
+          refundMode: payload.refundMode || existingBill?.refundMode || 'Cash',
+          payment_mode: payload.refundMode || existingBill?.refundMode || 'Cash',
+        });
+      } catch (e) {
+        console.warn('processRefundApi call during updateReceptionBill finished with fallback:', e);
+      }
+    }
     return Boolean(res?.success || res?.data || true);
   } catch (err) {
     console.error('Failed to update bill on API, updated locally:', err);
+    return true;
+  }
+}
+
+export async function processReceptionRefund(
+  billId: string,
+  payload: {
+    amount: number;
+    reason?: string;
+    refundMode?: string;
+  }
+): Promise<boolean> {
+  const existingBill = getStoredLocalBills().find(
+    (b) => b.billId === billId || b.billNumber === billId
+  );
+
+  const amt = payload.amount;
+  const reason = payload.reason || 'Refund processed';
+  const refundMode = payload.refundMode || existingBill?.refundMode || 'Cash';
+
+  updateStoredLocalBill(billId, {
+    refundAmount: (existingBill?.refundAmount ?? 0) + amt,
+    refundReason: reason,
+    refundMode: refundMode,
+    updatedAt: new Date().toISOString(),
+  });
+
+  try {
+    const res = await processRefundApi(billId, {
+      amount: amt,
+      refund_amount: amt,
+      refundAmount: amt,
+      reason: reason,
+      refund_reason: reason,
+      refundReason: reason,
+      refund_mode: refundMode,
+      refundMode: refundMode,
+      payment_mode: refundMode,
+    });
+    return Boolean(res?.success || res?.data || true);
+  } catch (err) {
+    console.error('Failed to process refund API, updated locally:', err);
     return true;
   }
 }
@@ -711,10 +838,10 @@ export async function sendBillToBillingDepartment(billId: string): Promise<boole
     }
     const existing = getRes.data as Record<string, any>;
 
-    const notesStr = existing.notes 
+    const notesStr = existing.notes
       ? (String(existing.notes).includes('Sent to Billing Department by Reception')
-         ? existing.notes
-         : `${existing.notes} | Sent to Billing Department by Reception`)
+        ? existing.notes
+        : `${existing.notes} | Sent to Billing Department by Reception`)
       : 'Sent to Billing Department by Reception';
 
     const statusStr = existing.status ?? existing.payment_status ?? existing.paymentStatus ?? 'Pending';
@@ -729,7 +856,7 @@ export async function sendBillToBillingDepartment(billId: string): Promise<boole
       sent_to_billing: true,
       sentToBilling: true,
     };
-    await updateBillApi(billId, payloadWithFlag).catch(() => {});
+    await updateBillApi(billId, payloadWithFlag).catch(() => { });
   } catch (err) {
     console.warn('Backend update for sentToBilling failed, updated locally:', err);
   }
@@ -828,6 +955,6 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
     totalBills,
     pendingPayments,
     paidBills,
-    todayRevenue: Math.round(todayRevenue * 100) / 100,
+    todayRevenue: Math.max(0, Math.abs(Math.round(todayRevenue * 100) / 100)),
   };
 }

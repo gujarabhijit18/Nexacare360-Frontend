@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
 import { BillSummaryModal } from '../components';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -32,6 +32,7 @@ const CREATOR_FILTERS = ['Reception Only', 'All Bills', 'Other Departments'];
 
 export function ReceptionBillingPage() {
   const { role } = useRoleNav();
+  const location = useLocation();
   const { appointments, patients, refreshAppointments } = useApp();
   const [bills, setBills] = useState<ReceptionBill[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,9 +43,46 @@ export function ReceptionBillingPage() {
   useEffect(() => {
     fetchDoctors().then(setDoctors).catch(() => { });
   }, []);
-  const [creatorFilter, setCreatorFilter] = useState('Reception Only');
+  const [creatorFilter, setCreatorFilter] = useState('All Bills');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
+  const [apiPatients, setApiPatients] = useState<any[]>([]);
+
+  const loadPatients = useCallback(async () => {
+    try {
+      const res: any = await listPatientsApi({ page: 1, size: 1000 });
+      const rawObj = res?.data ?? res;
+      const items = Array.isArray(rawObj)
+        ? rawObj
+        : (Array.isArray(rawObj?.items)
+          ? rawObj.items
+          : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+
+      if (items.length > 0) {
+        setApiPatients(items);
+      }
+    } catch (err) {
+      console.warn("Failed to load patients for reception billing dropdown:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPatients();
+  }, [loadPatients]);
+
+  useEffect(() => {
+    const stateStatus = location.state?.status || location.state?.statusFilter || location.state?.paymentStatus;
+    const searchParams = new URLSearchParams(location.search);
+    const paramStatus = searchParams.get('status') || searchParams.get('statusFilter') || searchParams.get('payment_status');
+    const targetStatus = stateStatus || paramStatus;
+
+    if (targetStatus) {
+      const matched = PAYMENT_FILTERS.find((f) => f.toLowerCase() === targetStatus.toLowerCase());
+      if (matched) {
+        setStatusFilter(matched);
+      }
+    }
+  }, [location.state, location.search]);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -67,6 +105,7 @@ export function ReceptionBillingPage() {
   const [genRefundAmount, setGenRefundAmount] = useState('0');
   const [genRefundReason, setGenRefundReason] = useState('');
   const [genRefundMode, setGenRefundMode] = useState('Cash');
+  const [genDueDate, setGenDueDate] = useState(() => new Date().toISOString().split('T')[0]);
 
   const resetGenerateForm = () => {
     setSelectedPatientId('');
@@ -82,10 +121,12 @@ export function ReceptionBillingPage() {
     setGenRefundAmount('0');
     setGenRefundReason('');
     setGenRefundMode('Cash');
+    setGenDueDate(new Date().toISOString().split('T')[0]);
   };
 
   const handleOpenGenerateModal = () => {
     resetGenerateForm();
+    loadPatients();
     setGenerateOpen(true);
   };
 
@@ -107,6 +148,7 @@ export function ReceptionBillingPage() {
   const [editRefundMode, setEditRefundMode] = useState('Cash');
   const [editPaymentStatus, setEditPaymentStatus] = useState<ReceptionPaymentStatus>('Pending');
   const [editNotes, setEditNotes] = useState('');
+  const [editDueDate, setEditDueDate] = useState('');
 
   const handleOpenEdit = async (bill: ReceptionBill) => {
     setEditingBill(bill);
@@ -127,6 +169,7 @@ export function ReceptionBillingPage() {
     setEditRefundMode(bill.refundMode || 'Cash');
     setEditPaymentStatus(bill.paymentStatus || 'Pending');
     setEditNotes('');
+    setEditDueDate(bill.dueDate ? bill.dueDate.split('T')[0] : new Date().toISOString().split('T')[0]);
     setEditModalOpen(true);
 
     try {
@@ -244,6 +287,7 @@ export function ReceptionBillingPage() {
         refundMode: editRefundMode,
         paymentStatus: editPaymentStatus,
         notes: editNotes,
+        dueDate: editDueDate,
       });
 
       if (success) {
@@ -356,11 +400,11 @@ export function ReceptionBillingPage() {
       let fee = (appt as any).consultation_fee ?? (appt as any).consultationFee ?? (appt as any).fee;
 
       const doc = doctors.find((d) => String(d.id) === String(appt.doctorId)) ||
-                  doctors.find((d) => {
-                    const cleanDocName = (appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-                    const cleanDName = (d.name || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-                    return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
-                  });
+        doctors.find((d) => {
+          const cleanDocName = (appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+          const cleanDName = (d.name || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+          return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
+        });
 
       if (doc) {
         const docFee = doc.consultation_fee ?? (doc as any).consultationFee ?? (doc as any).fee;
@@ -390,42 +434,103 @@ export function ReceptionBillingPage() {
       setGenFee('500');
       return;
     }
-    const patient = patients.find((p) => p.id === patientId);
-    if (patient) {
-      setGenPatientName(patient.name);
-      setGenPatientId(patient.id);
-      setGenAppointmentId('');
+
+    const targetIdDigits = String(patientId).replace(/\D/g, '');
+    const patient = patients.find((p) => String(p.id) === patientId || (targetIdDigits && String(p.id).replace(/\D/g, '') === targetIdDigits));
+    const appt = appointments.find((a) => String(a.patientId) === patientId || (targetIdDigits && String(a.patientId).replace(/\D/g, '') === targetIdDigits));
+
+    const name = patient?.name || appt?.patientName || `Patient #${patientId}`;
+    setGenPatientName(name);
+    setGenPatientId(patientId);
+    setGenAppointmentId('');
+
+    // Pre-select matching appointment or default fee
+    const matchingAppts = appointments.filter((a) => {
+      const aStr = String(a.patientId || '').trim();
+      const aNum = Number(aStr.replace(/\D/g, ''));
+      const pNum = Number(targetIdDigits);
+      return (
+        aStr === patientId ||
+        (!isNaN(pNum) && !isNaN(aNum) && pNum > 0 && pNum === aNum) ||
+        (name && a.patientName && a.patientName.toLowerCase().trim() === name.toLowerCase().trim())
+      );
+    });
+
+    if (matchingAppts.length > 0) {
+      handleAppointmentChange(matchingAppts[0].id);
     }
   };
 
   const patientAppointments = useMemo(() => {
     if (!selectedPatientId) return [];
-    const selNum = Number(String(selectedPatientId).replace(/\D/g, ''));
+    const selStr = String(selectedPatientId).trim();
+    const selNum = Number(selStr.replace(/\D/g, ''));
+
     return appointments.filter((a) => {
-      const aNum = Number(String(a.patientId).replace(/\D/g, ''));
+      const aStr = String(a.patientId || '').trim();
+      const aNum = Number(aStr.replace(/\D/g, ''));
       const matchesPatient =
-        (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) ||
-        String(a.patientId) === String(selectedPatientId) ||
-        a.patientName.toLowerCase() === genPatientName.toLowerCase();
+        (selStr && aStr && selStr === aStr) ||
+        (!isNaN(selNum) && !isNaN(aNum) && selNum > 0 && selNum === aNum) ||
+        (genPatientName && a.patientName && a.patientName.toLowerCase().trim() === genPatientName.toLowerCase().trim());
 
-      if (!matchesPatient) return false;
-
-      // Only allow bill generation for COMPLETED appointments
-      const override = getVisitStatusOverride(String(a.id));
-      const statusStr = String(override || a.status || '').toLowerCase().trim();
-      return statusStr === 'completed' || statusStr === 'checked_out' || statusStr === 'checked out' || statusStr === 'checked-out';
+      return matchesPatient;
     });
   }, [appointments, selectedPatientId, genPatientName]);
 
   const patientOptions = useMemo(() => {
-    return patients.map((p) => ({
-      value: p.id,
-      label: p.name,
-      subLabel: p.id,
-      details: p.phone ? `Phone: ${p.phone}` : undefined,
-      badge: p.status,
-    }));
-  }, [patients]);
+    const map = new Map<string, { value: string; label: string; subLabel?: string; details?: string; badge?: string }>();
+
+    // 1. Add apiPatients directly from listPatientsApi
+    apiPatients.forEach((p: any) => {
+      const pid = String(p.id || p.patient_id || p.patientId || '').trim();
+      if (pid) {
+        const name = p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${pid}`;
+        const patientCode = p.patient_id || p.patient_code || p.patientCode || (pid.startsWith('P-') ? pid : `P-${pid}`);
+        const phone = p.phone || p.contact_number || p.mobile || '';
+        const badge = p.patient_type || p.status || p.admission_status || 'Outpatient';
+
+        map.set(pid, {
+          value: pid,
+          label: name,
+          subLabel: patientCode,
+          details: phone ? `Phone: ${phone}` : undefined,
+          badge: String(badge),
+        });
+      }
+    });
+
+    // 2. Add patients from useApp() context
+    patients.forEach((p) => {
+      const pid = String(p.id || p.dbId || '').trim();
+      if (pid && !map.has(pid)) {
+        map.set(pid, {
+          value: pid,
+          label: p.name || `Patient #${pid}`,
+          subLabel: pid.startsWith('P-') ? pid : `P-${pid}`,
+          details: p.phone ? `Phone: ${p.phone}` : undefined,
+          badge: p.status || 'Outpatient',
+        });
+      }
+    });
+
+    // 3. Add patients from appointments
+    appointments.forEach((a) => {
+      const pid = String(a.patientId || '').trim();
+      const pName = String(a.patientName || '').trim();
+      if (pid && !map.has(pid)) {
+        map.set(pid, {
+          value: pid,
+          label: pName || `Patient #${pid}`,
+          subLabel: pid.startsWith('P-') ? pid : `P-${pid}`,
+          details: (a as any).patientPhone ? `Phone: ${(a as any).patientPhone}` : undefined,
+          badge: a.status || 'Outpatient',
+        });
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [apiPatients, patients, appointments]);
 
   const loadBills = useCallback(async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
@@ -576,55 +681,187 @@ export function ReceptionBillingPage() {
     const billId = bill.billNumber || bill.billId;
     setDownloadingInvoiceId(billId);
     try {
+      let isRealPdfBlob = false;
       let pdfBlob: Blob | null = null;
       try {
         const res = await getInvoicePdfApi(bill.billId);
         if (res && (res.data || res instanceof Blob)) {
           const rawData = res.data ?? res;
-          pdfBlob = rawData instanceof Blob ? rawData : new Blob([rawData], { type: 'application/pdf' });
+          if (rawData instanceof Blob && rawData.size > 100 && (rawData.type.includes('pdf') || rawData.type === '')) {
+            pdfBlob = rawData;
+            isRealPdfBlob = true;
+          }
         }
       } catch {
-        // Fallback for offline or local bills
+        // Fallback for local bills
       }
 
-      if (!pdfBlob || pdfBlob.size < 50) {
-        const invoiceContent = `================================================================
-                    NEXACARE 360 HEALTHCARE
-                    CONSULTATION INVOICE
-================================================================
-Bill Number    : ${billId}
-Patient Name   : ${bill.patientName}
-Patient ID     : ${bill.patientId}
-Appointment ID : ${bill.appointmentId || '—'}
-Bill Date      : ${bill.createdAt ? new Date(bill.createdAt).toLocaleDateString('en-IN') : '—'}
-Payment Status : ${bill.paymentStatus}
-Payment Mode   : ${bill.paymentMode || 'Cash'}
-----------------------------------------------------------------
-CHARGES BREAKDOWN:
-  1. Consultation Fee   : Rs. ${bill.consultationFee.toLocaleString()}
-  2. GST Rate (${bill.tax || 0}%)      : +Rs. ${(((bill.consultationFee) * (bill.tax || 0)) / 100).toLocaleString()}
-  3. Discount (${bill.discountPercent || 0}%)    : -Rs. ${(bill.discount || 0).toLocaleString()}
-----------------------------------------------------------------
-TOTAL AMOUNT          : Rs. ${bill.totalAmount.toLocaleString()}
-PAID AMOUNT           : Rs. ${(bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)).toLocaleString()}
-BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmount - (bill.paidAmount ?? 0))).toLocaleString()}
-================================================================
-            Thank you for choosing NexaCare 360!
-================================================================
-`;
-        pdfBlob = new Blob([invoiceContent], { type: 'text/plain;charset=utf-8' });
+      if (isRealPdfBlob && pdfBlob) {
+        const url = window.URL.createObjectURL(pdfBlob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `Invoice_${billId}.pdf`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        showSuccess(`Invoice #${billId} PDF downloaded successfully.`);
+        return;
       }
 
-      const url = window.URL.createObjectURL(pdfBlob);
+      // Generate HTML PDF Invoice document
+      const fee = bill.consultationFee || 0;
+      const taxRate = bill.tax || 0;
+      const gstAmt = (fee * taxRate) / 100;
+      const disc = bill.discount || 0;
+      const total = bill.totalAmount || Math.max(0, fee - disc + gstAmt);
+      const paid = bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? total : 0);
+      const balance = bill.balanceAmount ?? Math.max(0, total - paid);
+      const billDateStr = bill.createdAt ? new Date(bill.createdAt).toLocaleDateString('en-IN') : new Date().toLocaleDateString('en-IN');
+
+      const htmlContent = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Invoice_${billId}</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #1e293b; max-width: 800px; margin: 0 auto; background-color: #fff; }
+    .invoice-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #3b82f6; padding-bottom: 20px; margin-bottom: 24px; }
+    .brand { font-size: 24px; font-weight: 800; color: #1e3a8a; letter-spacing: -0.5px; }
+    .sub-brand { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; margin-top: 2px; }
+    .inv-title { font-size: 20px; font-weight: 700; color: #0f172a; text-align: right; }
+    .inv-no { font-size: 13px; font-family: monospace; color: #3b82f6; font-weight: 600; text-align: right; margin-top: 4px; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #f1f5f9; }
+    .info-group { font-size: 13px; line-height: 1.6; }
+    .info-label { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; margin-bottom: 2px; }
+    .info-val { font-weight: 600; color: #0f172a; }
+    .table { width: 100%; border-collapse: collapse; margin-bottom: 28px; }
+    .table th { background: #f1f5f9; text-align: left; padding: 10px 14px; font-size: 11px; text-transform: uppercase; color: #475569; font-weight: 700; border-bottom: 1px solid #cbd5e1; }
+    .table td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #334155; }
+    .table tr.total-row td { font-weight: 700; font-size: 14px; color: #0f172a; background: #f8fafc; border-top: 2px solid #cbd5e1; border-bottom: 2px solid #cbd5e1; }
+    .summary-box { display: flex; justify-content: flex-end; margin-bottom: 28px; }
+    .summary-table { width: 280px; font-size: 13px; }
+    .summary-table td { padding: 6px 10px; }
+    .summary-table .final-total { font-weight: 800; font-size: 16px; color: #1e3a8a; border-top: 2px solid #cbd5e1; padding-top: 8px; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .badge-paid { background: #dcfce7; color: #166534; }
+    .badge-pending { background: #fef9c3; color: #854d0e; }
+    .badge-overdue { background: #fee2e2; color: #991b1b; }
+    .footer { text-align: center; border-top: 1px solid #e2e8f0; padding-top: 20px; font-size: 12px; color: #94a3b8; }
+    @media print {
+      body { padding: 0; }
+      .invoice-card { border: none; box-shadow: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice-card">
+    <div class="header">
+      <div>
+        <div class="brand">NexaCare 360</div>
+        <div class="sub-brand">Healthcare Management System</div>
+      </div>
+      <div>
+        <div class="inv-title">CONSULTATION INVOICE</div>
+        <div class="inv-no">#${billId}</div>
+      </div>
+    </div>
+
+    <div class="info-grid">
+      <div class="info-group">
+        <div class="info-label">Patient Details</div>
+        <div class="info-val">${bill.patientName}</div>
+        <div>Patient ID: ${bill.patientId}</div>
+      </div>
+      <div class="info-group">
+        <div class="info-label">Billing Details</div>
+        <div>Date: ${billDateStr}</div>
+        <div>Payment Mode: ${bill.paymentMode || 'Cash'}</div>
+        <div style="margin-top: 4px;">
+          <span class="badge ${bill.paymentStatus === 'Paid' ? 'badge-paid' : bill.paymentStatus === 'Overdue' ? 'badge-overdue' : 'badge-pending'}">${bill.paymentStatus}</span>
+        </div>
+      </div>
+    </div>
+
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Description</th>
+          <th style="text-align: right;">Amount (Rs.)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1. Consultation Fee</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 600;">Rs. ${fee.toLocaleString()}</td>
+        </tr>
+        <tr>
+          <td>2. Discount (${bill.discountPercent || 0}%)</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 600;">-Rs. ${disc.toLocaleString()}</td>
+        </tr>
+        <tr>
+          <td>3. GST (${taxRate}%)</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 600;">+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}</td>
+        </tr>
+        <tr class="total-row">
+          <td>4. Total Payable</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 700;">Rs. ${total.toLocaleString()}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="summary-box">
+      <table class="summary-table">
+        <tr>
+          <td>Paid Amount:</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 600;">Rs. ${paid.toLocaleString()}</td>
+        </tr>
+        <tr>
+          <td>Balance Due:</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 600;">Rs. ${balance.toLocaleString()}</td>
+        </tr>
+        <tr class="final-total">
+          <td>Total Amount:</td>
+          <td style="text-align: right; font-family: monospace;">Rs. ${total.toLocaleString()}</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="footer">
+      <p>Thank you for choosing NexaCare 360 Healthcare!</p>
+      <p style="font-size: 10px; margin-top: 4px;">This is a computer generated invoice and does not require a physical signature.</p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+      // 1. Trigger PDF document download
+      const htmlBlob = new Blob([htmlContent], { type: 'application/pdf' });
+      const downloadUrl = window.URL.createObjectURL(htmlBlob);
       const link = document.createElement('a');
-      link.href = url;
-      const isText = pdfBlob.type.includes('text/plain');
-      link.setAttribute('download', `Invoice_${billId}.${isText ? 'txt' : 'pdf'}`);
+      link.href = downloadUrl;
+      link.setAttribute('download', `Invoice_${billId}.pdf`);
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
-      showSuccess(`Invoice #${billId} downloaded successfully.`);
+      window.URL.revokeObjectURL(downloadUrl);
+
+      // 2. Open print window for immediate print / save to PDF
+      const printWin = window.open('', '_blank');
+      if (printWin) {
+        printWin.document.write(htmlContent);
+        printWin.document.close();
+        setTimeout(() => {
+          try {
+            printWin.print();
+          } catch {
+            // print dialog error fallback
+          }
+        }, 300);
+      }
+
+      showSuccess(`Invoice #${billId} downloaded in PDF format.`);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -720,6 +957,7 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
         refundAmount: Number(genRefundAmount) || 0,
         refundReason: genRefundReason.trim() || undefined,
         refundMode: genRefundMode,
+        dueDate: genDueDate || new Date().toISOString().split('T')[0],
       });
       if (created) {
         showSuccess(`Bill summary generated for ${created.patientName}`);
@@ -789,7 +1027,7 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
         <StatCard title="Today's Paid Bills" value={`${stats.paidBills}`} hint="Fully paid today" icon={FileText} />
         <StatCard
           title="Today's Revenue"
-          value={`Rs. ${stats.todayRevenue.toLocaleString()}`}
+          value={`Rs. ${Math.max(0, Math.abs(stats.todayRevenue || 0)).toLocaleString()}`}
           hint="Paid revenue today"
           icon={IndianRupee}
         />
@@ -978,9 +1216,8 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
                     (row.notes ?? '').toLowerCase().includes('appointment') ||
                     row.consultationFee > 0;
                   return (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
-                    }`}>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                      }`}>
                       {isReception ? 'Reception' : 'Pharmacy / Billing'}
                     </span>
                   );
@@ -1058,10 +1295,20 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
 
       {generateOpen && (
         <>
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={handleCloseGenerateModal} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Generate Bill Summary</h3>
-            <div className="space-y-3 text-xs text-slate-700">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40" onClick={handleCloseGenerateModal} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0 mb-3">
+              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Generate Bill Summary</h3>
+              <button
+                type="button"
+                onClick={handleCloseGenerateModal}
+                className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+              >
+                <XCircle size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-slate-700 custom-scrollbar">
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient *</label>
                 <SearchableSelect
@@ -1075,37 +1322,65 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
               </div>
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">
-                  Appointment {selectedPatientId && patientAppointments.length > 0 && <span className="text-emerald-600 font-semibold">(Completed Only)</span>}
+                  Appointment {selectedPatientId && <span className="text-indigo-600 font-semibold">({patientAppointments.length} Available)</span>}
                 </label>
                 <select
                   value={genAppointmentId}
                   onChange={(e) => handleAppointmentChange(e.target.value)}
-                  disabled={!selectedPatientId || patientAppointments.length === 0}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={!selectedPatientId}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer font-medium"
                 >
-                  <option value="">
-                    {!selectedPatientId
-                      ? 'Select a patient first'
-                      : patientAppointments.length === 0
-                      ? 'No completed appointments available for this patient'
-                      : 'Select Completed Appointment'}
-                  </option>
-                  {patientAppointments.map((a) => {
-                    let docName = a.doctorName || '';
-                    if (!docName || docName.includes('#') || docName.toLowerCase().includes('unknown') || docName.toLowerCase().includes('undefined') || /^(Dr\.\s*)?\d+$/.test(docName.trim())) {
-                      const d = doctors.find((doc) => String(doc.id) === String(a.doctorId));
-                      if (d) {
-                        docName = d.name;
-                      } else {
-                        docName = doctors.length > 0 ? doctors[0].name : (a.doctorName || 'Doctor');
-                      }
-                    }
-                    return (
-                      <option key={a.id} value={a.id}>
-                        {a.date} at {a.time} ({a.type} - {docName})
-                      </option>
-                    );
-                  })}
+                  {!selectedPatientId ? (
+                    <option value="">Select a patient first</option>
+                  ) : (
+                    <>
+                      <option value="">-- Direct Bill / Manual Consultation --</option>
+                      {patientAppointments.map((a) => {
+                        let docName = a.doctorName || '';
+                        const targetIdStr = String(a.doctorId || '').trim();
+                        const targetIdDigits = targetIdStr.replace(/\D/g, '');
+                        const nameDigits = docName.replace(/\D/g, '');
+
+                        const matchedDoc = doctors.find((d) => {
+                          const dIdStr = String(d.id || '').trim();
+                          const dIdDigits = dIdStr.replace(/\D/g, '');
+                          if (dIdStr && targetIdStr && dIdStr === targetIdStr) return true;
+                          if (dIdDigits && targetIdDigits && dIdDigits === targetIdDigits) return true;
+                          if (dIdDigits && nameDigits && dIdDigits === nameDigits) return true;
+                          if (d.name && docName && d.name.toLowerCase().includes(docName.toLowerCase())) return true;
+                          return false;
+                        });
+
+                        if (matchedDoc && matchedDoc.name) {
+                          docName = matchedDoc.name.startsWith('Dr.') ? matchedDoc.name : `Dr. ${matchedDoc.name}`;
+                        } else if (!docName || docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName.trim()) || /^(Dr\.\s*)?\d+$/.test(docName.trim())) {
+                          if (nameDigits && doctors.length > 0) {
+                            const fallbackDoc = doctors.find((doc) => String(doc.id).includes(nameDigits)) || doctors[0];
+                            docName = fallbackDoc.name.startsWith('Dr.') ? fallbackDoc.name : `Dr. ${fallbackDoc.name}`;
+                          } else if (doctors.length > 0) {
+                            const d = doctors.find((doc) => doc.name && !doc.name.includes('#')) || doctors[0];
+                            docName = d.name.startsWith('Dr.') ? d.name : `Dr. ${d.name}`;
+                          }
+                        }
+
+                        if (docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName.trim())) {
+                          const digits = docName.replace(/\D/g, '');
+                          if (doctors.length > 0) {
+                            const found = doctors.find((doc) => String(doc.id).includes(digits)) || doctors[0];
+                            docName = found.name.startsWith('Dr.') ? found.name : `Dr. ${found.name}`;
+                          }
+                        }
+
+                        const statusText = a.status ? ` [${a.status.replace(/_/g, ' ').toUpperCase()}]` : '';
+
+                        return (
+                          <option key={a.id} value={a.id}>
+                            {a.date} at {a.time} ({a.type || 'Consultation'} - {docName}){statusText}
+                          </option>
+                        );
+                      })}
+                    </>
+                  )}
                 </select>
               </div>
               <div>
@@ -1175,6 +1450,16 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
                 </div>
               </div>
 
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Due Date *</label>
+                <input
+                  type="date"
+                  value={genDueDate}
+                  onChange={(e) => setGenDueDate(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
+                />
+              </div>
+
               {/* Calculated Payable Amount Breakdown Table */}
               {(() => {
                 const f = Number(genFee) || 0;
@@ -1186,38 +1471,30 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
                 const totalPayable = Math.max(0, Math.round((net + gstAmt) * 100) / 100);
                 return (
                   <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
-                    <div className="bg-slate-100/90 px-3 py-1.5 border-b border-slate-200 flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payable Amount Calculation Table</span>
-                      <span className="text-[9px] font-mono text-indigo-600 font-semibold bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md">Live Calculation</span>
+                    <div className="bg-slate-100/90 px-3 py-1.5 border-b border-slate-200">
+                      <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Bill Details</span>
                     </div>
                     <table className="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 bg-white/50 text-[10px] text-slate-500 uppercase tracking-wider">
-                          <th className="px-3 py-1.5 font-bold">Applied Value</th>
-                          <th className="px-3 py-1.5 font-bold text-right">Rate</th>
-                          <th className="px-3 py-1.5 font-bold text-right">Amount (Rs.)</th>
-                        </tr>
-                      </thead>
                       <tbody className="divide-y divide-slate-200/60 bg-white">
                         <tr>
                           <td className="px-3 py-1.5 font-medium text-slate-800">1. Consultation Fee</td>
-                          <td className="px-3 py-1.5 font-mono text-right text-slate-400">—</td>
                           <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">Rs. {f.toLocaleString()}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-emerald-800">2. Discounted Amount</td>
-                          <td className="px-3 py-1.5 font-mono text-right text-emerald-600 font-medium">{dp > 0 ? `${dp}%` : '0%'}</td>
-                          <td className="px-3 py-1.5 font-mono font-bold text-right text-emerald-600">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800">2. Discount</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-indigo-800">3. GST Percent Amount</td>
-                          <td className="px-3 py-1.5 font-mono text-right text-indigo-600 font-medium">{t > 0 ? `${t}%` : '0%'}</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-600">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800">3. GST</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
-                        <tr className="bg-indigo-50/80 font-bold border-t-2 border-indigo-200">
-                          <td className="px-3 py-2 text-indigo-950 uppercase text-[10px] tracking-wider">4. Total Payable Amount</td>
-                          <td className="px-3 py-2 font-mono text-right text-indigo-700 text-[10px]">Net</td>
-                          <td className="px-3 py-2 font-mono text-right text-xs text-indigo-700 font-black">Rs. {totalPayable.toLocaleString()}</td>
+                        <tr className="bg-slate-100/80 font-bold border-t-2 border-slate-200">
+                          <td className="px-3 py-2 text-slate-900 uppercase text-[10px] tracking-wider">4. Total Payable</td>
+                          <td className="px-3 py-2 font-mono text-right text-xs text-slate-900 font-bold">Rs. {totalPayable.toLocaleString()}</td>
+                        </tr>
+                        <tr className="bg-slate-50 font-semibold border-t border-slate-200">
+                          <td className="px-3 py-1.5 text-slate-800 text-[11px]">5. Payment Due Date</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-700">{genDueDate || 'Today'}</td>
                         </tr>
                       </tbody>
                     </table>
@@ -1229,13 +1506,12 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection & Refund</span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                       : (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0
-                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                      : 'bg-slate-200 text-slate-700'
-                  }`}>
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}>
                     Status: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? 'Paid' : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? 'Partial' : 'Pending')}
                   </span>
                 </div>
@@ -1307,29 +1583,30 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
                   )}
                 </div>
               </div>
-              <div className="flex gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={handleCloseGenerateModal}
-                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={actionLoading}
-                  onClick={handleGenerate}
-                  className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white font-bold text-xs py-2.5 px-4 shadow-[0_4px_14px_0_rgba(99,102,241,0.39)] hover:shadow-[0_6px_20px_rgba(99,102,241,0.55)] border border-indigo-500/30 active:scale-95 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {actionLoading ? (
-                    <span className="flex items-center justify-center gap-1.5">
-                      <Loader2 size={13} className="animate-spin text-white" /> Generating...
-                    </span>
-                  ) : (
-                    'Generate'
-                  )}
-                </button>
-              </div>
+            </div>
+
+            <div className="flex gap-3 pt-3 border-t border-slate-100 mt-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleCloseGenerateModal}
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleGenerate}
+                className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white font-bold text-xs py-2.5 px-4 shadow-[0_4px_14px_0_rgba(99,102,241,0.39)] hover:shadow-[0_6px_20px_rgba(99,102,241,0.55)] border border-indigo-500/30 active:scale-95 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {actionLoading ? (
+                  <span className="flex items-center justify-center gap-1.5">
+                    <Loader2 size={13} className="animate-spin text-white" /> Generating...
+                  </span>
+                ) : (
+                  'Generate'
+                )}
+              </button>
             </div>
           </div>
         </>
@@ -1337,19 +1614,28 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
 
       {editModalOpen && editingBill && (
         <>
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={() => setEditModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40" onClick={() => setEditModalOpen(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0 mb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Edit Billing Information</h3>
                 <p className="text-[11px] text-slate-500 font-mono mt-0.5">Bill #{editingBill.billNumber || editingBill.billId}</p>
               </div>
-              <span className="text-xs px-2.5 py-1 rounded-full font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                {editingBill.patientName}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs px-2.5 py-1 rounded-full font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  {editingBill.patientName}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(false)}
+                  className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                >
+                  <XCircle size={18} />
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-3.5 text-xs text-slate-700">
+            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-slate-700 custom-scrollbar">
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1 mb-1">
                   <span>Consultation Fee (Rs.) *</span>
@@ -1406,6 +1692,16 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Due Date *</label>
+                <input
+                  type="date"
+                  value={editDueDate}
+                  onChange={(e) => setEditDueDate(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
+                />
               </div>
 
               {/* Payment Collection & Refund Options for Edit Billing */}
@@ -1506,35 +1802,35 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
                 />
               </div>
 
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 space-y-1.5 text-xs text-slate-800">
-                <div className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider mb-1 border-b border-indigo-100 pb-1">
-                  Payable Amount Breakdown
+              <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3 space-y-1.5 text-xs text-slate-800">
+                <div className="text-[10px] font-bold text-slate-800 uppercase tracking-wider mb-1 border-b border-slate-200 pb-1">
+                  Bill Details
                 </div>
-                <div className="flex justify-between items-center text-slate-600">
+                <div className="flex justify-between items-center text-slate-700">
                   <span>1. Consultation Fee:</span>
                   <span className="font-mono font-semibold text-slate-900">
                     Rs. {(Number(editFee) || 0).toLocaleString()}
                   </span>
                 </div>
                 {Number(editDiscount) > 0 && (
-                  <div className="flex justify-between items-center text-emerald-700 font-medium">
-                    <span>2. Discounted Amount ({editDiscountPercent}%):</span>
-                    <span className="font-mono font-bold">
+                  <div className="flex justify-between items-center text-slate-700 font-medium">
+                    <span>2. Discount ({editDiscountPercent}%):</span>
+                    <span className="font-mono font-bold text-slate-900">
                       -Rs. {(Number(editDiscount) || 0).toLocaleString()}
                     </span>
                   </div>
                 )}
                 {Number(editTax) > 0 && (
-                  <div className="flex justify-between items-center text-slate-600">
-                    <span>3. GST Percent Amount ({editTax}%):</span>
-                    <span className="font-mono font-semibold text-indigo-700">
+                  <div className="flex justify-between items-center text-slate-700">
+                    <span>3. GST ({editTax}%):</span>
+                    <span className="font-mono font-semibold text-slate-900">
                       +Rs. {(Math.round((((Number(editFee) || 0) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between items-center text-slate-900 pt-1.5 border-t border-indigo-200/80 font-bold">
-                  <span className="text-xs uppercase tracking-wide text-indigo-950">4. Total Payable Amount:</span>
-                  <span className="font-mono text-sm text-indigo-700 font-black">
+                <div className="flex justify-between items-center text-slate-900 pt-1.5 border-t border-slate-200 font-bold">
+                  <span className="text-xs uppercase tracking-wide text-slate-900">4. Total Payable:</span>
+                  <span className="font-mono text-sm text-slate-900 font-bold">
                     Rs. {(
                       Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) +
                       (((Number(editFee) || 0) * (Number(editTax) || 0)) / 100)
@@ -1542,33 +1838,33 @@ BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmoun
                   </span>
                 </div>
               </div>
+            </div>
 
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditModalOpen(false);
-                    setEditingBill(null);
-                  }}
-                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={actionLoading}
-                  onClick={handleSaveEdit}
-                  className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white font-bold text-xs py-2.5 px-4 shadow-[0_4px_14px_0_rgba(99,102,241,0.39)] hover:shadow-[0_6px_20px_rgba(99,102,241,0.55)] border border-indigo-500/30 active:scale-95 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {actionLoading ? (
-                    <span className="flex items-center justify-center gap-1.5">
-                      <Loader2 size={13} className="animate-spin text-white" /> Saving...
-                    </span>
-                  ) : (
-                    'Save Changes'
-                  )}
-                </button>
-              </div>
+            <div className="flex gap-3 pt-3 border-t border-slate-100 mt-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditModalOpen(false);
+                  setEditingBill(null);
+                }}
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleSaveEdit}
+                className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white font-bold text-xs py-2.5 px-4 shadow-[0_4px_14px_0_rgba(99,102,241,0.39)] hover:shadow-[0_6px_20px_rgba(99,102,241,0.55)] border border-indigo-500/30 active:scale-95 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {actionLoading ? (
+                  <span className="flex items-center justify-center gap-1.5">
+                    <Loader2 size={13} className="animate-spin text-white" /> Saving...
+                  </span>
+                ) : (
+                  'Save Changes'
+                )}
+              </button>
             </div>
           </div>
         </>

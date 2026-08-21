@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { AlertCircle, Search, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,11 +7,13 @@ import { cn } from '@/lib/utils';
 import type { CallbackTicket, CallbackTicketStatus } from '../types';
 import { CallbackTicketDetails } from './CallbackTicketDetails';
 import { TicketSkeleton } from './VoiceAISkeletons';
-import { lightInputClassName, lightSelectClassName } from './lightFormStyles';
+import { lightInputClassName } from './lightFormStyles';
 
 interface CallbackTicketsProps {
   tickets: CallbackTicket[];
   loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   onStatusChange: (id: string, status: CallbackTicketStatus) => void;
 }
 
@@ -31,15 +33,20 @@ const statusClass: Record<CallbackTicketStatus, string> = {
 };
 
 function formatDateTime(value: string) {
-  return new Date(value).toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  if (!value) return 'N/A';
+  try {
+    return new Date(value).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return value;
+  }
 }
 
-export function CallbackTickets({ tickets, loading, onStatusChange }: CallbackTicketsProps) {
+export function CallbackTickets({ tickets, loading, error, onRetry, onStatusChange }: CallbackTicketsProps) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'All' | CallbackTicketStatus>('All');
   const [selected, setSelected] = useState<CallbackTicket | null>(null);
@@ -70,6 +77,24 @@ export function CallbackTickets({ tickets, loading, onStatusChange }: CallbackTi
           Calls that need staff follow-up after Voice AI handling.
         </p>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 flex items-center gap-2">
+          <AlertCircle size={16} className="shrink-0" />
+          <span className="flex-1">{error}</span>
+          {onRetry && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRetry}
+              className="border-red-200 text-red-700 hover:bg-red-100 shrink-0"
+            >
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         <div className="relative">

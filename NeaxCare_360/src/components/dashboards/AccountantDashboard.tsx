@@ -170,10 +170,10 @@ const formatValue = (key: string, rawVal: any) => {
         key.includes('payment')));
 
   if (isCurr && typeof rawVal === 'number') {
-    return formatCurrency(rawVal);
+    return formatCurrency(Math.max(0, Math.abs(rawVal)));
   }
   if (typeof rawVal === 'number') {
-    return rawVal.toLocaleString('en-IN');
+    return (key.includes('revenue') || key.includes('billed') || key.includes('collection') ? Math.max(0, Math.abs(rawVal)) : rawVal).toLocaleString('en-IN');
   }
   return String(rawVal);
 };

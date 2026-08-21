@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FileText, MoreHorizontal, Plus, Search, X } from 'lucide-react';
+import { AlertCircle, FileText, MoreHorizontal, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -9,7 +9,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import {
   Dialog,
   DialogContent,
@@ -25,14 +24,21 @@ import { lightInputClassName, lightSelectClassName } from './lightFormStyles';
 interface DocumentSectionProps {
   documents: VoiceDocument[];
   loading?: boolean;
-  onCreate: (doc: Omit<VoiceDocument, 'id' | 'updatedAt'>) => void;
-  onUpdate: (id: string, doc: Omit<VoiceDocument, 'id' | 'updatedAt'>) => void;
+  saving?: boolean;
+  error?: string | null;
+  languageFilter?: string | null;
+  onCreate: (doc: Omit<VoiceDocument, 'id' | 'updatedAt'>) => Promise<boolean | void>;
+  onUpdate: (id: string, doc: Omit<VoiceDocument, 'id' | 'updatedAt'>) => Promise<boolean | void>;
   onToggle: (id: string) => void;
-  onDelete: (id: string) => void;
+  onLanguageChange?: (language: string | null) => void;
+  onRetry?: () => void;
 }
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleDateString('en-IN', {
+  if (!value) return '';
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -42,32 +48,36 @@ function formatDate(value: string) {
 export function DocumentSection({
   documents,
   loading,
+  saving,
+  error,
+  languageFilter,
   onCreate,
   onUpdate,
   onToggle,
-  onDelete,
+  onLanguageChange,
+  onRetry,
 }: DocumentSectionProps) {
   const [search, setSearch] = useState('');
-  const [language, setLanguage] = useState('All');
   const [source, setSource] = useState('All');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<VoiceDocument | null>(null);
   const [viewing, setViewing] = useState<VoiceDocument | null>(null);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  const selectedLanguage = languageFilter ?? 'All';
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return documents.filter((doc) => {
-      const matchesLanguage = language === 'All' || doc.language === language;
+      const matchesLanguage = selectedLanguage === 'All' || doc.language === selectedLanguage;
       const matchesSource = source === 'All' || doc.source === source;
       const matchesSearch =
         !q ||
         doc.title.toLowerCase().includes(q) ||
-        doc.description.toLowerCase().includes(q) ||
-        doc.content.toLowerCase().includes(q);
+        doc.content.toLowerCase().includes(q) ||
+        doc.source.toLowerCase().includes(q);
       return matchesLanguage && matchesSource && matchesSearch;
     });
-  }, [documents, search, language, source]);
+  }, [documents, search, selectedLanguage, source]);
 
   if (loading) return <DocumentSkeleton />;
 
@@ -77,20 +87,39 @@ export function DocumentSection({
         <div>
           <h3 className="text-lg font-bold text-slate-900">Documents</h3>
           <p className="text-sm text-slate-500">
-            Source documents that ground Voice AI hospital answers.
+            Manage documents and knowledge content used by Voice AI
           </p>
         </div>
         <Button
           type="button"
+          className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl"
           onClick={() => {
             setEditing(null);
             setDialogOpen(true);
           }}
         >
           <Plus size={14} className="mr-1.5" />
-          Upload / Create Document
+          Add Document
         </Button>
       </div>
+
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 flex items-center gap-2">
+          <AlertCircle size={16} className="shrink-0" />
+          <span className="flex-1">{error}</span>
+          {onRetry && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRetry}
+              className="border-red-200 text-red-700 hover:bg-red-100 shrink-0"
+            >
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col md:flex-row gap-2">
         <div className="relative flex-1">
@@ -98,7 +127,7 @@ export function DocumentSection({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search documents"
+            placeholder="Search documents..."
             className={`pl-9 pr-9 bg-slate-50 ${lightInputClassName}`}
             aria-label="Search documents"
           />
@@ -114,8 +143,13 @@ export function DocumentSection({
           )}
         </div>
         <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
+          value={selectedLanguage}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (onLanguageChange) {
+              onLanguageChange(val === 'All' ? null : val);
+            }
+          }}
           aria-label="Language filter"
           className={lightSelectClassName}
         >
@@ -142,20 +176,21 @@ export function DocumentSection({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
           <h4 className="font-semibold text-slate-900">No documents found</h4>
-          <p className="text-sm text-slate-500 mt-1">
-            Add hospital guides so Voice AI can answer with accurate information.
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
+            Add your first Voice AI document to get started.
           </p>
           <Button
             type="button"
-            className="mt-4"
+            className="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl"
             onClick={() => {
               setEditing(null);
               setDialogOpen(true);
             }}
           >
-            Upload / Create Document
+            <Plus size={14} className="mr-1.5" />
+            Add Document
           </Button>
         </div>
       ) : (
@@ -165,29 +200,33 @@ export function DocumentSection({
               key={doc.id}
               className="rounded-2xl border border-slate-200 bg-slate-50 p-4 flex gap-3"
             >
-              <div className="h-11 w-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <div className="h-11 w-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
                 <FileText size={18} aria-hidden />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="font-semibold text-slate-900">{doc.title}</h4>
-                    <p className="text-sm text-slate-500 mt-1 line-clamp-2">
-                      {doc.description}
+                    <h4 className="font-bold text-slate-900 text-base">{doc.title}</h4>
+                    <p className="text-sm text-slate-600 mt-1 line-clamp-2 leading-relaxed">
+                      {doc.content}
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-2 items-center">
-                      <Badge variant="secondary">{doc.source}</Badge>
-                      <Badge variant="secondary">{doc.language}</Badge>
+                    <div className="mt-3 flex flex-wrap gap-2 items-center">
+                      <Badge variant="secondary" className="bg-slate-200/70 text-slate-700 font-medium">
+                        Source: {doc.source}
+                      </Badge>
+                      <Badge variant="secondary" className="bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
+                        Language: {doc.language}
+                      </Badge>
                       <Badge
                         className={
                           doc.active
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-slate-200 text-slate-600'
+                            ? 'bg-emerald-100 text-emerald-800 font-semibold'
+                            : 'bg-slate-200 text-slate-600 font-semibold'
                         }
                       >
                         {doc.active ? 'Active' : 'Inactive'}
                       </Badge>
-                      <span className="text-xs text-slate-400">Updated {formatDate(doc.updatedAt)}</span>
+                      <span className="text-xs text-slate-400 ml-auto">Created: {formatDate(doc.updatedAt)}</span>
                     </div>
                   </div>
                   <DropdownMenu>
@@ -209,9 +248,6 @@ export function DocumentSection({
                       <DropdownMenuItem onClick={() => onToggle(doc.id)}>
                         {doc.active ? 'Deactivate' : 'Activate'}
                       </DropdownMenuItem>
-                      <DropdownMenuItem className="text-rose-600" onClick={() => setDeleteId(doc.id)}>
-                        Delete
-                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -224,43 +260,52 @@ export function DocumentSection({
       <DocumentDialog
         open={dialogOpen}
         initial={editing}
+        loading={saving}
         onClose={() => {
           setDialogOpen(false);
           setEditing(null);
         }}
-        onSave={(payload) => {
+        onSave={async (payload) => {
+          let success: boolean | void = false;
           if (payload.id) {
             const { id, ...rest } = payload;
-            onUpdate(id, rest);
+            success = await onUpdate(id, rest);
           } else {
-            onCreate(payload);
+            success = await onCreate(payload);
           }
-          setDialogOpen(false);
-          setEditing(null);
+          if (success !== false) {
+            setDialogOpen(false);
+            setEditing(null);
+          }
         }}
       />
 
       <Dialog open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent className="max-w-2xl bg-white text-slate-900">
+        <DialogContent className="max-w-2xl bg-white text-slate-900 border-slate-200">
           <DialogHeader>
-            <DialogTitle>{viewing?.title}</DialogTitle>
+            <DialogTitle className="text-xl font-bold text-slate-900">{viewing?.title}</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-slate-600 whitespace-pre-wrap leading-relaxed">
-            {viewing?.content}
-          </p>
+          <div className="space-y-4 pt-2">
+            <div className="flex flex-wrap gap-2 text-xs">
+              <Badge variant="secondary" className="bg-slate-100 text-slate-700">Source: {viewing?.source}</Badge>
+              <Badge variant="secondary" className="bg-indigo-50 text-indigo-700">Language: {viewing?.language}</Badge>
+              <Badge className={viewing?.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}>
+                {viewing?.active ? 'Active' : 'Inactive'}
+              </Badge>
+              <span className="text-slate-400 self-center ml-auto">Created: {viewing?.updatedAt ? formatDate(viewing.updatedAt) : ''}</span>
+            </div>
+            <div className="border-t border-slate-200 pt-3">
+              <h5 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Content</h5>
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 max-h-[60vh] overflow-y-auto">
+                <p className="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
+                  {viewing?.content}
+                </p>
+              </div>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
-
-      <ConfirmDeleteDialog
-        open={Boolean(deleteId)}
-        description="This document will be removed from the Voice AI knowledge base."
-        itemLabel={documents.find((d) => d.id === deleteId)?.title}
-        onCancel={() => setDeleteId(null)}
-        onConfirm={() => {
-          if (deleteId) onDelete(deleteId);
-          setDeleteId(null);
-        }}
-      />
     </section>
   );
 }
+

@@ -145,23 +145,24 @@ export function PatientAppointmentsPage() {
     [doctors, hospitalId, departmentId]
   );
 
-  const filteredDoctors = useMemo(() => {
-    const q = doctorSearch.trim().toLowerCase();
-    if (!q) return doctorsForDept;
-    return doctorsForDept.filter(
-      (d) =>
-        d.name.toLowerCase().includes(q) ||
-        d.specialization.toLowerCase().includes(q) ||
-        d.id.toLowerCase().includes(q)
-    );
-  }, [doctorsForDept, doctorSearch]);
-
   const selectedDoctor = doctors.find((d) => d.id === doctorId);
   const selectedDept = departments.find((d) => d.id === departmentId);
   const selectedHospital = hospitals.find((h) => h.id === hospitalId);
 
   const formatDoctorLabel = (d: (typeof doctors)[0]) =>
     `${d.name} — ${d.specialization} (Rs. ${d.fee})`;
+
+  const filteredDoctors = useMemo(() => {
+    const q = doctorSearch.trim().toLowerCase();
+    const selectedLabel = selectedDoctor ? formatDoctorLabel(selectedDoctor).trim().toLowerCase() : '';
+    if (!q || q === selectedLabel) return doctorsForDept;
+    return doctorsForDept.filter(
+      (d) =>
+        d.name.toLowerCase().includes(q) ||
+        d.specialization.toLowerCase().includes(q) ||
+        d.id.toLowerCase().includes(q)
+    );
+  }, [doctorsForDept, doctorSearch, selectedDoctor]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -996,92 +997,22 @@ export function PatientAppointmentsPage() {
                       No doctors available for this department. Please choose another.
                     </div>
                   ) : (
-                    <div ref={doctorSearchRef} className="relative space-y-2">
-                      <div className="relative">
-                        <Search size={12} className="absolute left-3 top-3 text-slate-400" />
-                        <input
-                          type="text"
-                          value={doctorSearch}
-                          onChange={(e) => {
-                            setDoctorSearch(e.target.value);
-                            setShowDoctorDropdown(true);
-                            if (!e.target.value.trim()) {
-                              setDoctorId('');
-                              setTime('');
-                            }
-                          }}
-                          onFocus={() => {
-                            if (filteredDoctors.length > 0) setShowDoctorDropdown(true);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'ArrowDown') {
-                              e.preventDefault();
-                              setShowDoctorDropdown(true);
-                              setHighlightedDoctorIndex((prev) =>
-                                prev < filteredDoctors.length - 1 ? prev + 1 : 0
-                              );
-                            } else if (e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              setHighlightedDoctorIndex((prev) =>
-                                prev > 0 ? prev - 1 : filteredDoctors.length - 1
-                              );
-                            } else if (e.key === 'Enter' && filteredDoctors.length > 0) {
-                              e.preventDefault();
-                              const idx = highlightedDoctorIndex >= 0 ? highlightedDoctorIndex : 0;
-                              selectDoctor(filteredDoctors[idx]);
-                            } else if (e.key === 'Escape') {
-                              setShowDoctorDropdown(false);
-                            }
-                          }}
-                          placeholder="Search doctors..."
-                          className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
-                        />
-                      </div>
-                      {showDoctorDropdown && filteredDoctors.length > 0 && (
-                        <div className="absolute z-50 mt-0 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
-                          {filteredDoctors.map((d, index) => {
-                            const isHighlighted = index === highlightedDoctorIndex;
-                            const isSelected = d.id === doctorId;
-                            return (
-                              <button
-                                key={d.id}
-                                type="button"
-                                onMouseEnter={() => setHighlightedDoctorIndex(index)}
-                                onClick={() => selectDoctor(d)}
-                                className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors ${
-                                  isHighlighted || isSelected
-                                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                                    : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
-                                }`}
-                              >
-                                {formatDoctorLabel(d)}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                      <select
-                        value={doctorId}
-                        onChange={(e) => {
-                          const doc = doctorsForDept.find((d) => d.id === e.target.value);
-                          if (doc) selectDoctor(doc);
-                          else {
-                            setDoctorId('');
-                            setDoctorSearch('');
-                            setTime('');
-                          }
-                        }}
-                        onBlur={() => markTouched('doctor')}
-                        className={`${inputClass} ${shouldShowError('doctor') ? 'border-rose-400' : ''}`}
-                      >
-                        <option value="">Select a doctor</option>
-                        {filteredDoctors.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {formatDoctorLabel(d)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <select
+                    value={doctorId}
+                    onChange={(e) => {
+                      setDoctorId(e.target.value);
+                      setTime('');
+                    }}
+                    onBlur={() => markTouched('doctor')}
+                    className={`${inputClass} ${shouldShowError('doctor') ? 'border-rose-400' : ''}`}
+                  >
+                    <option value="">Select a doctor</option>
+                    {doctorsForDept.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {formatDoctorLabel(d)}
+                      </option>
+                    ))}
+                  </select>
                   )}
                   {shouldShowError('doctor') && (
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{errors.doctor}</p>

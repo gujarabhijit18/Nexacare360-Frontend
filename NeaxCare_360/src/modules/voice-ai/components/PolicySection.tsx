@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronDown, MoreHorizontal, Plus, Search, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, MoreHorizontal, Plus, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +10,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import type { VoicePolicy } from '../types';
 import { POLICY_CATEGORIES, VOICE_LANGUAGES } from '../data';
 import { PolicyDialog } from './PolicyDialog';
@@ -20,14 +19,21 @@ import { lightInputClassName, lightSelectClassName } from './lightFormStyles';
 interface PolicySectionProps {
   policies: VoicePolicy[];
   loading?: boolean;
-  onCreate: (policy: Omit<VoicePolicy, 'id' | 'updatedAt'>) => void;
-  onUpdate: (id: string, policy: Omit<VoicePolicy, 'id' | 'updatedAt'>) => void;
+  saving?: boolean;
+  error?: string | null;
+  languageFilter?: string | null;
+  onCreate: (policy: Omit<VoicePolicy, 'id' | 'updatedAt'>) => Promise<boolean | void>;
+  onUpdate: (id: string, policy: Omit<VoicePolicy, 'id' | 'updatedAt'>) => Promise<boolean | void>;
   onToggle: (id: string) => void;
-  onDelete: (id: string) => void;
+  onLanguageChange?: (language: string | null) => void;
+  onRetry?: () => void;
 }
 
 function formatDate(value: string) {
-  return new Date(value).toLocaleDateString('en-IN', {
+  if (!value) return '';
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -37,24 +43,28 @@ function formatDate(value: string) {
 export function PolicySection({
   policies,
   loading,
+  saving,
+  error,
+  languageFilter,
   onCreate,
   onUpdate,
   onToggle,
-  onDelete,
+  onLanguageChange,
+  onRetry,
 }: PolicySectionProps) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
-  const [language, setLanguage] = useState('All');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<VoicePolicy | null>(null);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  const selectedLanguage = languageFilter ?? 'All';
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return policies.filter((policy) => {
       const matchesCategory = category === 'All' || policy.category === category;
-      const matchesLanguage = language === 'All' || policy.language === language;
+      const matchesLanguage = selectedLanguage === 'All' || policy.language === selectedLanguage;
       const matchesSearch =
         !q ||
         policy.title.toLowerCase().includes(q) ||
@@ -62,7 +72,7 @@ export function PolicySection({
         policy.category.toLowerCase().includes(q);
       return matchesCategory && matchesLanguage && matchesSearch;
     });
-  }, [policies, search, category, language]);
+  }, [policies, search, category, selectedLanguage]);
 
   if (loading) return <PolicySkeleton />;
 
@@ -72,11 +82,12 @@ export function PolicySection({
         <div>
           <h3 className="text-lg font-bold text-slate-900">Policies</h3>
           <p className="text-sm text-slate-500">
-            Hospital operating policies used during Voice AI conversations.
+            Manage voice AI policies for your hospital
           </p>
         </div>
         <Button
           type="button"
+          className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl"
           onClick={() => {
             setEditing(null);
             setDialogOpen(true);
@@ -87,13 +98,31 @@ export function PolicySection({
         </Button>
       </div>
 
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 flex items-center gap-2">
+          <AlertCircle size={16} className="shrink-0" />
+          <span className="flex-1">{error}</span>
+          {onRetry && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onRetry}
+              className="border-red-200 text-red-700 hover:bg-red-100 shrink-0"
+            >
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-col md:flex-row gap-2">
         <div className="relative flex-1">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search policies"
+            placeholder="Search policies..."
             className={`pl-9 pr-9 bg-slate-50 ${lightInputClassName}`}
             aria-label="Search policies"
           />
@@ -122,8 +151,13 @@ export function PolicySection({
           ))}
         </select>
         <select
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
+          value={selectedLanguage}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (onLanguageChange) {
+              onLanguageChange(val === 'All' ? null : val);
+            }
+          }}
           aria-label="Language filter"
           className={lightSelectClassName}
         >
@@ -137,19 +171,20 @@ export function PolicySection({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
           <h4 className="font-semibold text-slate-900">No policies found</h4>
-          <p className="text-sm text-slate-500 mt-1">
-            No hospital policies match your current filters.
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
+            Create your first voice AI policy to get started.
           </p>
           <Button
             type="button"
-            className="mt-4"
+            className="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl"
             onClick={() => {
               setEditing(null);
               setDialogOpen(true);
             }}
           >
+            <Plus size={14} className="mr-1.5" />
             Add Policy
           </Button>
         </div>
@@ -160,19 +195,23 @@ export function PolicySection({
             return (
               <article
                 key={policy.id}
-                className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
+                className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="font-semibold text-slate-900">{policy.title}</h4>
+                    <h4 className="font-bold text-slate-900 text-base">{policy.title}</h4>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Badge variant="secondary">{policy.category}</Badge>
-                      <Badge variant="secondary">{policy.language}</Badge>
+                      <Badge variant="secondary" className="bg-slate-200/70 text-slate-700 font-medium">
+                        {policy.category}
+                      </Badge>
+                      <Badge variant="secondary" className="bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
+                        {policy.language}
+                      </Badge>
                       <Badge
                         className={
                           policy.active
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-slate-200 text-slate-600'
+                            ? 'bg-emerald-100 text-emerald-800 font-semibold'
+                            : 'bg-slate-200 text-slate-600 font-semibold'
                         }
                       >
                         {policy.active ? 'Active' : 'Inactive'}
@@ -197,19 +236,16 @@ export function PolicySection({
                       <DropdownMenuItem onClick={() => onToggle(policy.id)}>
                         {policy.active ? 'Deactivate' : 'Activate'}
                       </DropdownMenuItem>
-                      <DropdownMenuItem className="text-rose-600" onClick={() => setDeleteId(policy.id)}>
-                        Delete
-                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
 
-                <p className="text-sm text-slate-500 mt-3 line-clamp-2">{policy.body}</p>
-                <p className="text-xs text-slate-400 mt-2">Updated {formatDate(policy.updatedAt)}</p>
+                <p className="text-sm text-slate-600 line-clamp-2 leading-relaxed">{policy.body}</p>
+                <p className="text-xs text-slate-400">Created: {formatDate(policy.updatedAt)}</p>
 
                 <button
                   type="button"
-                  className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 pt-1"
                   onClick={() => setExpandedId(expanded ? null : policy.id)}
                   aria-expanded={expanded}
                 >
@@ -226,7 +262,7 @@ export function PolicySection({
                       transition={{ duration: 0.2 }}
                       className="overflow-hidden"
                     >
-                      <p className="mt-3 text-sm text-slate-700 leading-relaxed border-t border-slate-100 pt-3">
+                      <p className="mt-2 text-sm text-slate-700 leading-relaxed border-t border-slate-200 pt-3">
                         {policy.body}
                       </p>
                     </motion.div>
@@ -241,32 +277,26 @@ export function PolicySection({
       <PolicyDialog
         open={dialogOpen}
         initial={editing}
+        loading={saving}
         onClose={() => {
           setDialogOpen(false);
           setEditing(null);
         }}
-        onSave={(payload) => {
+        onSave={async (payload) => {
+          let success: boolean | void = false;
           if (payload.id) {
             const { id, ...rest } = payload;
-            onUpdate(id, rest);
+            success = await onUpdate(id, rest);
           } else {
-            onCreate(payload);
+            success = await onCreate(payload);
           }
-          setDialogOpen(false);
-          setEditing(null);
-        }}
-      />
-
-      <ConfirmDeleteDialog
-        open={Boolean(deleteId)}
-        description="This policy will be removed from Voice AI responses."
-        itemLabel={policies.find((p) => p.id === deleteId)?.title}
-        onCancel={() => setDeleteId(null)}
-        onConfirm={() => {
-          if (deleteId) onDelete(deleteId);
-          setDeleteId(null);
+          if (success !== false) {
+            setDialogOpen(false);
+            setEditing(null);
+          }
         }}
       />
     </section>
   );
 }
+

@@ -465,62 +465,7 @@ export function StaffScheduleManagement({
 
   return (
     <div className="space-y-6">
-      {/* Top Header & Selector */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-wrap justify-between items-center gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Calendar className="text-emerald-600 h-5 w-5" />
-            <h2 className="text-lg font-bold text-slate-900">Staff Schedule</h2>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Weekly Availability • Configure work shifts, slot durations and availability slots
-          </p>
-        </div>
 
-        <div className="flex items-center gap-3">
-          {/* Staff Selector */}
-          {staffList.length > 0 && (
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-semibold text-slate-500">Staff Member:</label>
-              <select
-                className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-500"
-                value={activeStaffId ?? ''}
-                onChange={(e) => {
-                  const id = Number(e.target.value);
-                  setActiveStaffId(id);
-                  if (onSelectStaff) onSelectStaff(id);
-                }}
-              >
-                {staffList.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name} ({s.staff_code})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <Button
-            type="button"
-            onClick={fetchAllSchedules}
-            disabled={loading}
-            variant="outline"
-            className="text-xs border-slate-200 text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCw size={13} className={`mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </Button>
-
-          {isAdmin && activeStaffId && (
-            <Button
-              type="button"
-              onClick={() => openAddModal(activeStaffId)}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs py-2 px-3.5 shadow-sm"
-            >
-              <Plus size={14} className="mr-1" /> Add Schedule Slot
-            </Button>
-          )}
-        </div>
-      </div>
 
 
 

@@ -1556,6 +1556,15 @@ export declare const getLowStockAlertsApi: (params?: Record<string, any>) => Pro
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
 export declare const getConsumptionReportsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 
+// Pharmacy Reports API declarations
+export declare const getPharmacyInventoryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const downloadPharmacySalesReportApi: (params?: Record<string, any>) => Promise<any>;
+export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
+export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
+
 export interface Department {
   department_id: number;
   department_name: string;

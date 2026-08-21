@@ -28,25 +28,47 @@ import {
   VOICE_PROFILES,
 } from '../data';
 import {
+  createDocumentApi,
   createFaqApi,
+  createPolicyApi,
+  getAnalyticsSummaryApi,
+  getVoiceConfigApi,
+  createVoiceConfigApi,
+  updateVoiceConfigApi,
+  listCallbackTicketsApi,
+  listDocumentsApi,
   listFaqsApi,
+  listPoliciesApi,
   seedFaqsApi,
+  updateDocumentApi,
   updateFaqApi,
+  updatePolicyApi,
 } from '../api/voiceAiApi';
 import type {
   AnalyticsDateRange,
   CallbackTicket,
+  CallbackTicketApiResponse,
   CallbackTicketStatus,
+  CreateDocumentPayload,
   CreateFaqPayload,
+  CreatePolicyPayload,
+  UpdateDocumentPayload,
   UpdateFaqPayload,
+  UpdatePolicyPayload,
   VoiceAiSectionId,
+  VoiceAnalyticsSummaryApiResponse,
   VoiceConfiguration,
+  VoiceConfig,
+  CreateVoiceConfigPayload,
+  UpdateVoiceConfigPayload,
   VoiceDocument,
+  VoiceDocumentApiResponse,
   VoiceFaq,
   VoiceFaqApiResponse,
   VoicePolicy,
+  VoicePolicyApiResponse,
 } from '../types';
-import { API_LANGUAGE_CODES } from '../types';
+import { API_LANGUAGE_CODES, LANGUAGE_DISPLAY_TO_CODE } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function nowIso() {
@@ -72,12 +94,90 @@ function mapApiFaqToFrontend(apiFaq: VoiceFaqApiResponse): VoiceFaq {
   };
 }
 
+function mapApiPolicyToFrontend(apiPolicy: VoicePolicyApiResponse): VoicePolicy {
+  return {
+    id: String(apiPolicy.id),
+    title: apiPolicy.title,
+    category: apiPolicy.category || 'General',
+    language: API_LANGUAGE_CODES[apiPolicy.language] || apiPolicy.language || 'English',
+    body: apiPolicy.body,
+    active: apiPolicy.is_active,
+    updatedAt: apiPolicy.created_at,
+  };
+}
+
+function mapApiDocumentToFrontend(apiDoc: VoiceDocumentApiResponse): VoiceDocument {
+  return {
+    id: String(apiDoc.id),
+    title: apiDoc.title,
+    description: apiDoc.content ? (apiDoc.content.slice(0, 120) + (apiDoc.content.length > 120 ? '...' : '')) : '',
+    content: apiDoc.content,
+    source: apiDoc.source || 'Hospital Admin',
+    language: API_LANGUAGE_CODES[apiDoc.language] || apiDoc.language || 'English',
+    category: 'General',
+    active: apiDoc.is_active,
+    updatedAt: apiDoc.created_at,
+  };
+}
+
+function mapApiTicketToFrontend(apiTicket: CallbackTicketApiResponse): CallbackTicket {
+  const mapStatus = (s: string): CallbackTicketStatus => {
+    const norm = (s || '').toLowerCase();
+    if (norm.includes('pending')) return 'Pending';
+    if (norm.includes('progress')) return 'In Progress';
+    if (norm.includes('complete') || norm.includes('resolved')) return 'Completed';
+    if (norm.includes('fail')) return 'Failed';
+    return 'Pending';
+  };
+
+  return {
+    id: `TCK-${apiTicket.id}`,
+    patientId: apiTicket.patient_id ? `PAT-${apiTicket.patient_id}` : 'PAT-N/A',
+    patientName: `Patient #${apiTicket.patient_id || apiTicket.id}`,
+    phone: apiTicket.phone || 'N/A',
+    reason: apiTicket.reason || 'Callback requested',
+    status: mapStatus(apiTicket.status),
+    language: API_LANGUAGE_CODES[apiTicket.language] || apiTicket.language || 'English',
+    createdAt: apiTicket.created_at || new Date().toISOString(),
+    assignedTo: 'Front Desk Team',
+  };
+}
+
 /**
  * Get current hospital_id dynamically from session / JWT context.
  * Prioritizes active JWT access token claims so URL hospital_id matches the Bearer token scope.
  */
 function getHospitalId(): number {
-  // 1. FIRST Priority: Active JWT access token payload claims
+  // 1. FIRST Priority: Explicit standalone hospital_id in localStorage
+  const stored = localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId');
+  if (stored && !isNaN(Number(stored)) && Number(stored) > 0) {
+    return Number(stored);
+  }
+
+  // 2. SECOND Priority: nexacare_session user profile
+  try {
+    const rawSession = localStorage.getItem('nexacare_session');
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession);
+      const u = parsed.user || parsed;
+      if (u?.hospital_id && !isNaN(Number(u.hospital_id)) && Number(u.hospital_id) > 0) {
+        return Number(u.hospital_id);
+      }
+      if (u?.hospitalId && !isNaN(Number(u.hospitalId)) && Number(u.hospitalId) > 0) {
+        return Number(u.hospitalId);
+      }
+      if (u?.hosp_id && !isNaN(Number(u.hosp_id)) && Number(u.hosp_id) > 0) {
+        return Number(u.hosp_id);
+      }
+      if (u?.hospital_profile_id && !isNaN(Number(u.hospital_profile_id)) && Number(u.hospital_profile_id) > 0) {
+        return Number(u.hospital_profile_id);
+      }
+    }
+  } catch (e) {
+    // Ignore session parse error
+  }
+
+  // 3. THIRD Priority: Active JWT access token payload claims (only true hospital_id claims)
   try {
     const token =
       localStorage.getItem('access_token') ||
@@ -108,12 +208,6 @@ function getHospitalId(): number {
           if (payload.hospital_profile_id && !isNaN(Number(payload.hospital_profile_id)) && Number(payload.hospital_profile_id) > 0) {
             return Number(payload.hospital_profile_id);
           }
-          if (payload.user_id && !isNaN(Number(payload.user_id)) && Number(payload.user_id) > 0) {
-            return Number(payload.user_id);
-          }
-          if (payload.sub && !isNaN(Number(payload.sub)) && Number(payload.sub) > 0) {
-            return Number(payload.sub);
-          }
         }
       }
     }
@@ -121,66 +215,20 @@ function getHospitalId(): number {
     // Ignore JWT decode error
   }
 
-  // 2. SECOND Priority: nexacare_session user profile
-  try {
-    const rawSession = localStorage.getItem('nexacare_session');
-    if (rawSession) {
-      const parsed = JSON.parse(rawSession);
-      const u = parsed.user || parsed;
-      if (u?.hospital_id && !isNaN(Number(u.hospital_id)) && Number(u.hospital_id) > 0) {
-        return Number(u.hospital_id);
-      }
-      if (u?.hospitalId && !isNaN(Number(u.hospitalId)) && Number(u.hospitalId) > 0) {
-        return Number(u.hospitalId);
-      }
-      if (u?.hosp_id && !isNaN(Number(u.hosp_id)) && Number(u.hosp_id) > 0) {
-        return Number(u.hosp_id);
-      }
-      if (u?.id && !isNaN(Number(u.id)) && Number(u.id) > 0) {
-        return Number(u.id);
-      }
-    }
-  } catch (e) {
-    // Ignore session parse error
-  }
-
-  // 3. THIRD Priority: Explicit standalone hospital_id in localStorage
-  const stored = localStorage.getItem('hospital_id') || localStorage.getItem('hospitalId');
-  if (stored && !isNaN(Number(stored)) && Number(stored) > 0) {
-    return Number(stored);
-  }
-
   return 1;
 }
 
-// API Service Layer Functions
-async function getVoiceConfigApi(hospitalId: number) {
-  const res = await api.get(`/voice/hospitals/${hospitalId}/voice-config`);
-  return res.data;
-}
-
-async function createVoiceConfigApi(hospitalId: number, payload: Record<string, any>) {
-  const res = await api.post(`/voice/hospitals/${hospitalId}/voice-config`, {
-    hospital_id: hospitalId,
-    ...payload,
-  });
-  return res.data;
-}
-
-async function updateVoiceConfigApi(hospitalId: number, payload: Record<string, any>) {
-  const res = await api.put(`/voice/hospitals/${hospitalId}/voice-config`, payload);
-  return res.data;
-}
-
 interface VoiceConfigFormData {
-  telephony_provider: 'twilio' | 'exotel';
-  voice_gender: 'female' | 'male' | 'neutral';
+  telephony_provider: string;
+  voice_gender: string;
   voice_profile: string;
   default_language: string;
   reception_number: string;
   retry_count: number;
   from_number: string;
   inbound_did: string;
+  external_sid: string;
+  external_api_token: string;
   exotel_sid: string;
   exotel_api_key: string;
   exotel_api_token: string;
@@ -189,14 +237,16 @@ interface VoiceConfigFormData {
 }
 
 const defaultFormState: VoiceConfigFormData = {
-  telephony_provider: 'twilio',
-  voice_gender: 'female',
+  telephony_provider: 'Twilio',
+  voice_gender: 'Female',
   voice_profile: 'Professional Female',
   default_language: 'en',
   reception_number: '',
   retry_count: 3,
   from_number: '',
   inbound_did: '',
+  external_sid: '',
+  external_api_token: '',
   exotel_sid: '',
   exotel_api_key: '',
   exotel_api_token: '',
@@ -226,10 +276,29 @@ export function VoiceAiControlCenterPage() {
   const [showApiToken, setShowApiToken] = useState(false);
 
   // Subsections Data State
-  const [policies, setPolicies] = useState<VoicePolicy[]>(initialPolicies);
-  const [documents, setDocuments] = useState<VoiceDocument[]>(initialDocuments);
-  const [tickets, setTickets] = useState<CallbackTicket[]>(initialCallbackTickets);
+  const [policies, setPolicies] = useState<VoicePolicy[]>([]);
+  const [policyLoading, setPolicyLoading] = useState(false);
+  const [policyCreating, setPolicyCreating] = useState(false);
+  const [policyUpdating, setPolicyUpdating] = useState(false);
+  const [policyLanguageFilter, setPolicyLanguageFilter] = useState<string | null>(null);
+  const [policyError, setPolicyError] = useState<string | null>(null);
+
+  const [documents, setDocuments] = useState<VoiceDocument[]>([]);
+  const [docLoading, setDocLoading] = useState(false);
+  const [docCreating, setDocCreating] = useState(false);
+  const [docUpdating, setDocUpdating] = useState(false);
+  const [docLanguageFilter, setDocLanguageFilter] = useState<string | null>(null);
+  const [docError, setDocError] = useState<string | null>(null);
+
+  const [tickets, setTickets] = useState<CallbackTicket[]>([]);
+  const [ticketLoading, setTicketLoading] = useState(false);
+  const [ticketError, setTicketError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Analytics API State
+  const [analyticsSummary, setAnalyticsSummary] = useState<VoiceAnalyticsSummaryApiResponse | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [analyticsRange, setAnalyticsRange] = useState<AnalyticsDateRange>('30d');
 
   // FAQ API State
@@ -249,23 +318,26 @@ export function VoiceAiControlCenterPage() {
     const hospitalId = getHospitalId();
 
     try {
-      const res = await getVoiceConfigApi(hospitalId);
-      const data = res?.data || res;
-      if (data && (data.id || data.telephony_provider)) {
+      const data: VoiceConfig = await getVoiceConfigApi(hospitalId);
+      if (data && (data.id !== undefined || data.telephony_provider)) {
         setConfigExists(true);
+        const extSid = data.external_sid || (data as any).exotel_sid || '';
+        const extToken = data.external_api_token || (data as any).exotel_api_token || (data as any).exotel_api_key || '';
         setFormState({
-          telephony_provider: (data.telephony_provider || 'twilio').toLowerCase() as any,
-          voice_gender: (data.voice_gender || 'female').toLowerCase() as any,
+          telephony_provider: data.telephony_provider || 'Twilio',
+          voice_gender: data.voice_gender || 'Female',
           voice_profile: data.voice_profile || 'Professional Female',
           default_language: data.default_language || 'en',
           reception_number: data.reception_number || '',
           retry_count: typeof data.retry_count === 'number' ? data.retry_count : 3,
           from_number: data.from_number || '',
           inbound_did: data.inbound_did || '',
-          exotel_sid: data.exotel_sid || '',
-          exotel_api_key: data.exotel_api_key || '',
-          exotel_api_token: data.exotel_api_token || '',
-          exotel_subdomain: data.exotel_subdomain || '',
+          external_sid: extSid,
+          external_api_token: extToken,
+          exotel_sid: (data as any).exotel_sid || extSid,
+          exotel_api_key: (data as any).exotel_api_key || extToken,
+          exotel_api_token: (data as any).exotel_api_token || extToken,
+          exotel_subdomain: (data as any).exotel_subdomain || '',
           is_active: data.is_active ?? true,
         });
       } else {
@@ -300,6 +372,88 @@ export function VoiceAiControlCenterPage() {
     }
   }, []);
 
+  const fetchPolicies = useCallback(async (language?: string | null) => {
+    setPolicyLoading(true);
+    setPolicyError(null);
+    const hospitalId = getHospitalId();
+    try {
+      const data = await listPoliciesApi(hospitalId, language);
+      setPolicies(data.map(mapApiPolicyToFrontend));
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to load policies. Please try again.';
+      setPolicyError(msg);
+    } finally {
+      setPolicyLoading(false);
+    }
+  }, []);
+
+  const fetchDocuments = useCallback(async (language?: string | null) => {
+    setDocLoading(true);
+    setDocError(null);
+    const hospitalId = getHospitalId();
+    try {
+      const data = await listDocumentsApi(hospitalId, language);
+      setDocuments(data.map(mapApiDocumentToFrontend));
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to load documents. Please try again.';
+      setDocError(msg);
+    } finally {
+      setDocLoading(false);
+    }
+  }, []);
+
+  const fetchAnalyticsSummary = useCallback(async (selectedRange: AnalyticsDateRange) => {
+    setAnalyticsLoading(true);
+    setAnalyticsError(null);
+    const hospitalId = getHospitalId();
+
+    const now = new Date();
+    let startIso: string | null = null;
+    const endIso = now.toISOString();
+
+    if (selectedRange === 'today') {
+      const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      startIso = startOfDay.toISOString();
+    } else if (selectedRange === '7d') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 7);
+      startIso = d.toISOString();
+    } else if (selectedRange === '30d') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 30);
+      startIso = d.toISOString();
+    } else if (selectedRange === '90d') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 90);
+      startIso = d.toISOString();
+    }
+
+    try {
+      const data = await getAnalyticsSummaryApi(hospitalId, startIso, endIso);
+      setAnalyticsSummary(data);
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to load analytics summary. Please try again.';
+      setAnalyticsError(msg);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, []);
+
+  const fetchTickets = useCallback(async () => {
+    setTicketLoading(true);
+    setTicketError(null);
+    const hospitalId = getHospitalId();
+    try {
+      const data = await listCallbackTicketsApi(hospitalId, 50);
+      setTickets(data.map(mapApiTicketToFrontend));
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to load callback tickets. Please try again.';
+      setTicketError(msg);
+    } finally {
+      setTicketLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const t = window.setTimeout(() => setBootLoading(false), 350);
     fetchVoiceConfig();
@@ -312,15 +466,48 @@ export function VoiceAiControlCenterPage() {
     }
   }, [activeSection, faqLanguageFilter, fetchFaqs]);
 
+  useEffect(() => {
+    if (activeSection === 'policies') {
+      fetchPolicies(policyLanguageFilter);
+    }
+  }, [activeSection, policyLanguageFilter, fetchPolicies]);
+
+  useEffect(() => {
+    if (activeSection === 'documents') {
+      fetchDocuments(docLanguageFilter);
+    }
+  }, [activeSection, docLanguageFilter, fetchDocuments]);
+
+  useEffect(() => {
+    if (activeSection === 'analytics') {
+      fetchAnalyticsSummary(analyticsRange);
+    }
+  }, [activeSection, analyticsRange, fetchAnalyticsSummary]);
+
+  useEffect(() => {
+    if (activeSection === 'callback-tickets') {
+      fetchTickets();
+    }
+  }, [activeSection, fetchTickets]);
+
   const handleRefresh = async () => {
     setRefreshing(true);
     await fetchVoiceConfig();
     if (activeSection === 'faqs') {
       await fetchFaqs(faqLanguageFilter);
     }
-    setPolicies(initialPolicies);
-    setDocuments(initialDocuments);
-    setTickets(initialCallbackTickets);
+    if (activeSection === 'policies') {
+      await fetchPolicies(policyLanguageFilter);
+    }
+    if (activeSection === 'documents') {
+      await fetchDocuments(docLanguageFilter);
+    }
+    if (activeSection === 'analytics') {
+      await fetchAnalyticsSummary(analyticsRange);
+    }
+    if (activeSection === 'callback-tickets') {
+      await fetchTickets();
+    }
     setRefreshing(false);
     toast.success('Voice AI Control Center data refreshed');
   };
@@ -394,48 +581,65 @@ export function VoiceAiControlCenterPage() {
     setSaveError(null);
     const hospitalId = getHospitalId();
 
-    const payload: Record<string, any> = {
-      telephony_provider: formState.telephony_provider,
-      voice_gender: formState.voice_gender,
-      voice_profile: formState.voice_profile,
-      default_language: formState.default_language,
-      reception_number: formState.reception_number,
-      retry_count: Number(formState.retry_count) || 0,
-      from_number: formState.from_number,
-      inbound_did: formState.inbound_did,
-      exotel_sid: formState.telephony_provider === 'exotel' ? formState.exotel_sid : '',
-      exotel_api_key: formState.telephony_provider === 'exotel' ? formState.exotel_api_key : '',
-      exotel_api_token: formState.telephony_provider === 'exotel' ? formState.exotel_api_token : '',
-      exotel_subdomain: formState.telephony_provider === 'exotel' ? formState.exotel_subdomain : '',
-      is_active: formState.is_active,
-    };
+    const extSid = formState.external_sid.trim() || formState.exotel_sid.trim();
+    const extToken = formState.external_api_token.trim() || formState.exotel_api_token.trim() || formState.exotel_api_key.trim();
 
     try {
-      let res: any;
+      let savedData: VoiceConfig;
       if (configExists) {
-        // PUT Endpoint
-        res = await updateVoiceConfigApi(hospitalId, payload);
+        // PUT Endpoint: /api/v1/voice/hospitals/{hospital_id}/voice-config
+        const payload: UpdateVoiceConfigPayload = {
+          telephony_provider: formState.telephony_provider,
+          voice_gender: formState.voice_gender,
+          voice_profile: formState.voice_profile,
+          default_language: formState.default_language,
+          reception_number: formState.reception_number,
+          retry_count: Number(formState.retry_count) || 0,
+          from_number: formState.from_number,
+          inbound_did: formState.inbound_did,
+          external_sid: extSid,
+          external_api_token: extToken,
+          is_active: formState.is_active,
+        };
+        savedData = await updateVoiceConfigApi(hospitalId, payload);
       } else {
-        // POST Endpoint
-        res = await createVoiceConfigApi(hospitalId, payload);
+        // POST Endpoint: /api/v1/voice/hospitals/{hospital_id}/voice-config (includes hospital_id in URL path and body)
+        const payload: CreateVoiceConfigPayload = {
+          hospital_id: hospitalId,
+          telephony_provider: formState.telephony_provider,
+          voice_gender: formState.voice_gender,
+          voice_profile: formState.voice_profile,
+          default_language: formState.default_language,
+          reception_number: formState.reception_number,
+          retry_count: Number(formState.retry_count) || 0,
+          from_number: formState.from_number,
+          inbound_did: formState.inbound_did,
+          external_sid: extSid,
+          external_api_token: extToken,
+          is_active: formState.is_active,
+        };
+        savedData = await createVoiceConfigApi(hospitalId, payload);
       }
 
-      const savedData = res?.data || res;
       if (savedData) {
         setConfigExists(true);
+        const newExtSid = savedData.external_sid || (savedData as any).exotel_sid || extSid;
+        const newExtToken = savedData.external_api_token || (savedData as any).exotel_api_token || extToken;
         setFormState({
-          telephony_provider: (savedData.telephony_provider || formState.telephony_provider).toLowerCase() as any,
-          voice_gender: (savedData.voice_gender || formState.voice_gender).toLowerCase() as any,
+          telephony_provider: savedData.telephony_provider || formState.telephony_provider,
+          voice_gender: savedData.voice_gender || formState.voice_gender,
           voice_profile: savedData.voice_profile ?? formState.voice_profile,
           default_language: savedData.default_language ?? formState.default_language,
           reception_number: savedData.reception_number ?? formState.reception_number,
           retry_count: typeof savedData.retry_count === 'number' ? savedData.retry_count : formState.retry_count,
           from_number: savedData.from_number ?? formState.from_number,
           inbound_did: savedData.inbound_did ?? formState.inbound_did,
-          exotel_sid: savedData.exotel_sid ?? formState.exotel_sid,
-          exotel_api_key: savedData.exotel_api_key ?? formState.exotel_api_key,
-          exotel_api_token: savedData.exotel_api_token ?? formState.exotel_api_token,
-          exotel_subdomain: savedData.exotel_subdomain ?? formState.exotel_subdomain,
+          external_sid: newExtSid,
+          external_api_token: newExtToken,
+          exotel_sid: (savedData as any).exotel_sid || newExtSid,
+          exotel_api_key: (savedData as any).exotel_api_key || newExtToken,
+          exotel_api_token: (savedData as any).exotel_api_token || newExtToken,
+          exotel_subdomain: (savedData as any).exotel_subdomain || formState.exotel_subdomain,
           is_active: savedData.is_active ?? formState.is_active,
         });
       }
@@ -611,58 +815,159 @@ export function VoiceAiControlCenterPage() {
     }
   };
 
-  const handleCreatePolicy = (payload: Omit<VoicePolicy, 'id' | 'updatedAt'>) => {
-    setPolicies((prev) => [{ ...payload, id: createId('pol'), updatedAt: nowIso() }, ...prev]);
-    toast.success('Policy created successfully.');
+  const handleCreatePolicy = async (payload: Omit<VoicePolicy, 'id' | 'updatedAt'>) => {
+    setPolicyCreating(true);
+    const hospitalId = getHospitalId();
+    try {
+      const langCode = LANGUAGE_DISPLAY_TO_CODE[payload.language] || payload.language.toLowerCase();
+      const apiPayload: CreatePolicyPayload = {
+        title: payload.title,
+        body: payload.body,
+        language: langCode,
+        category: payload.category,
+        is_active: payload.active,
+      };
+      const created = await createPolicyApi(hospitalId, apiPayload);
+      setPolicies((prev) => [mapApiPolicyToFrontend(created), ...prev]);
+      toast.success('Policy created successfully.');
+      return true;
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to create policy. Please try again.';
+      toast.error(msg);
+      return false;
+    } finally {
+      setPolicyCreating(false);
+    }
   };
 
-  const handleUpdatePolicy = (id: string, payload: Omit<VoicePolicy, 'id' | 'updatedAt'>) => {
-    setPolicies((prev) =>
-      prev.map((policy) =>
-        policy.id === id ? { ...policy, ...payload, updatedAt: nowIso() } : policy
-      )
-    );
-    toast.success('Policy updated successfully.');
+  const handleUpdatePolicy = async (id: string, payload: Omit<VoicePolicy, 'id' | 'updatedAt'>) => {
+    setPolicyUpdating(true);
+    const policyId = Number(id);
+    try {
+      const langCode = LANGUAGE_DISPLAY_TO_CODE[payload.language] || payload.language.toLowerCase();
+      const apiPayload: UpdatePolicyPayload = {
+        title: payload.title,
+        body: payload.body,
+        language: langCode,
+        category: payload.category,
+        is_active: payload.active,
+      };
+      const updated = await updatePolicyApi(policyId, apiPayload);
+      setPolicies((prev) =>
+        prev.map((policy) => (policy.id === id ? mapApiPolicyToFrontend(updated) : policy))
+      );
+      toast.success('Policy updated successfully.');
+      return true;
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to update policy. Please try again.';
+      toast.error(msg);
+      return false;
+    } finally {
+      setPolicyUpdating(false);
+    }
   };
 
-  const handleTogglePolicy = (id: string) => {
-    setPolicies((prev) =>
-      prev.map((policy) =>
-        policy.id === id ? { ...policy, active: !policy.active, updatedAt: nowIso() } : policy
-      )
-    );
-    toast.success('Policy status updated.');
+  const handleTogglePolicy = async (id: string) => {
+    const policy = policies.find((p) => p.id === id);
+    if (!policy) return;
+
+    const policyId = Number(id);
+    try {
+      const langCode = LANGUAGE_DISPLAY_TO_CODE[policy.language] || policy.language.toLowerCase();
+      const apiPayload: UpdatePolicyPayload = {
+        title: policy.title,
+        body: policy.body,
+        language: langCode,
+        category: policy.category,
+        is_active: !policy.active,
+      };
+      const updated = await updatePolicyApi(policyId, apiPayload);
+      setPolicies((prev) =>
+        prev.map((p) => (p.id === id ? mapApiPolicyToFrontend(updated) : p))
+      );
+      toast.success('Policy status updated.');
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to update policy status. Please try again.';
+      toast.error(msg);
+    }
   };
 
-  const handleDeletePolicy = (id: string) => {
-    setPolicies((prev) => prev.filter((policy) => policy.id !== id));
-    toast.success('Policy deleted successfully.');
+  const handleCreateDocument = async (payload: Omit<VoiceDocument, 'id' | 'updatedAt'>) => {
+    setDocCreating(true);
+    const hospitalId = getHospitalId();
+    try {
+      const langCode = LANGUAGE_DISPLAY_TO_CODE[payload.language] || payload.language.toLowerCase();
+      const apiPayload: CreateDocumentPayload = {
+        hospital_id: hospitalId,
+        title: payload.title,
+        content: payload.content,
+        source: payload.source,
+        language: langCode,
+        is_active: payload.active,
+      };
+      const created = await createDocumentApi(hospitalId, apiPayload);
+      setDocuments((prev) => [mapApiDocumentToFrontend(created), ...prev]);
+      toast.success('Document created successfully.');
+      return true;
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to create document. Please try again.';
+      toast.error(msg);
+      return false;
+    } finally {
+      setDocCreating(false);
+    }
   };
 
-  const handleCreateDocument = (payload: Omit<VoiceDocument, 'id' | 'updatedAt'>) => {
-    setDocuments((prev) => [{ ...payload, id: createId('doc'), updatedAt: nowIso() }, ...prev]);
-    toast.success('Document created successfully.');
+  const handleUpdateDocument = async (id: string, payload: Omit<VoiceDocument, 'id' | 'updatedAt'>) => {
+    setDocUpdating(true);
+    const docId = Number(id);
+    try {
+      const langCode = LANGUAGE_DISPLAY_TO_CODE[payload.language] || payload.language.toLowerCase();
+      const apiPayload: UpdateDocumentPayload = {
+        title: payload.title,
+        content: payload.content,
+        source: payload.source,
+        language: langCode,
+        is_active: payload.active,
+      };
+      const updated = await updateDocumentApi(docId, apiPayload);
+      setDocuments((prev) =>
+        prev.map((doc) => (doc.id === id ? mapApiDocumentToFrontend(updated) : doc))
+      );
+      toast.success('Document updated successfully.');
+      return true;
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to update document. Please try again.';
+      toast.error(msg);
+      return false;
+    } finally {
+      setDocUpdating(false);
+    }
   };
 
-  const handleUpdateDocument = (id: string, payload: Omit<VoiceDocument, 'id' | 'updatedAt'>) => {
-    setDocuments((prev) =>
-      prev.map((doc) => (doc.id === id ? { ...doc, ...payload, updatedAt: nowIso() } : doc))
-    );
-    toast.success('Document updated successfully.');
-  };
+  const handleToggleDocument = async (id: string) => {
+    const doc = documents.find((d) => d.id === id);
+    if (!doc) return;
 
-  const handleToggleDocument = (id: string) => {
-    setDocuments((prev) =>
-      prev.map((doc) =>
-        doc.id === id ? { ...doc, active: !doc.active, updatedAt: nowIso() } : doc
-      )
-    );
-    toast.success('Document status updated.');
-  };
-
-  const handleDeleteDocument = (id: string) => {
-    setDocuments((prev) => prev.filter((doc) => doc.id !== id));
-    toast.success('Document deleted successfully.');
+    const docId = Number(id);
+    try {
+      const langCode = LANGUAGE_DISPLAY_TO_CODE[doc.language] || doc.language.toLowerCase();
+      const apiPayload: UpdateDocumentPayload = {
+        title: doc.title,
+        content: doc.content,
+        source: doc.source,
+        language: langCode,
+        is_active: !doc.active,
+      };
+      const updated = await updateDocumentApi(docId, apiPayload);
+      setDocuments((prev) =>
+        prev.map((d) => (d.id === id ? mapApiDocumentToFrontend(updated) : d))
+      );
+      toast.success('Document status updated.');
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to update document status. Please try again.';
+      toast.error(msg);
+    }
   };
 
   const handleUpdateCallbackStatus = (id: string, status: CallbackTicketStatus) => {
@@ -1050,12 +1355,12 @@ export function VoiceAiControlCenterPage() {
                     {configSaving ? (
                       <span className="flex items-center justify-center gap-2">
                         <Loader2 size={16} className="animate-spin" />
-                        Saving...
+                        {configExists ? 'Updating...' : 'Creating...'}
                       </span>
                     ) : configExists ? (
-                      'Update Voice Configuration'
+                      'Save Changes'
                     ) : (
-                      'Create Voice Configuration'
+                      'Create Configuration'
                     )}
                   </Button>
                 </div>
@@ -1107,10 +1412,15 @@ export function VoiceAiControlCenterPage() {
         <section id="policies" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm">
           <PolicySection
             policies={policies}
+            loading={policyLoading}
+            saving={policyCreating || policyUpdating}
+            error={policyError}
+            languageFilter={policyLanguageFilter}
             onCreate={handleCreatePolicy}
             onUpdate={handleUpdatePolicy}
             onToggle={handleTogglePolicy}
-            onDelete={handleDeletePolicy}
+            onLanguageChange={setPolicyLanguageFilter}
+            onRetry={() => fetchPolicies(policyLanguageFilter)}
           />
         </section>
       )}
@@ -1119,10 +1429,15 @@ export function VoiceAiControlCenterPage() {
         <section id="documents" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm">
           <DocumentSection
             documents={documents}
+            loading={docLoading}
+            saving={docCreating || docUpdating}
+            error={docError}
+            languageFilter={docLanguageFilter}
             onCreate={handleCreateDocument}
             onUpdate={handleUpdateDocument}
             onToggle={handleToggleDocument}
-            onDelete={handleDeleteDocument}
+            onLanguageChange={setDocLanguageFilter}
+            onRetry={() => fetchDocuments(docLanguageFilter)}
           />
         </section>
       )}
@@ -1130,16 +1445,25 @@ export function VoiceAiControlCenterPage() {
       {activeSection === 'analytics' && (
         <section id="analytics" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm overflow-hidden isolate relative">
           <AnalyticsSection
-            data={analyticsData}
+            data={analyticsSummary}
             range={analyticsRange}
+            loading={analyticsLoading}
+            error={analyticsError}
             onRangeChange={setAnalyticsRange}
+            onRetry={() => fetchAnalyticsSummary(analyticsRange)}
           />
         </section>
       )}
 
       {activeSection === 'callback-tickets' && (
         <section id="callback-tickets" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm relative z-0">
-          <CallbackTickets tickets={tickets} onStatusChange={handleUpdateCallbackStatus} />
+          <CallbackTickets
+            tickets={tickets}
+            loading={ticketLoading}
+            error={ticketError}
+            onRetry={fetchTickets}
+            onStatusChange={handleUpdateCallbackStatus}
+          />
         </section>
       )}
     </ResponsiveLayout>

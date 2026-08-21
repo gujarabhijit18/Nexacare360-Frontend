@@ -377,10 +377,10 @@ export function PatientsPage() {
   const [apiInactiveCount, setApiInactiveCount] = useState<number | null>(null);
   const [apiCityCount, setApiCityCount] = useState<number | null>(null);
 
-  const applyPatientApiCounts = useCallback((res: any) => {
+  const applyPatientApiCounts = useCallback((res: any, isUnfiltered: boolean = false) => {
     if (!res) return;
     const data = res?.data ?? res;
-    if (typeof data.total === 'number') {
+    if (isUnfiltered && typeof data.total === 'number') {
       setTotalPatientsCount(data.total);
     }
     if (typeof data.active_count === 'number') {
@@ -550,14 +550,14 @@ export function PatientsPage() {
           dbDoctorsRef.current = items;
           setDbDoctors(items);
         })
-        .catch(() => {});
-      listAppointmentsApi({ page: 1, size: 500 })
+        .catch(() => { });
+      listAppointmentsApi({ page: 1, size: 20 })
         .then((res) => {
           const items = res?.data?.items || (Array.isArray(res?.data) ? res.data : []);
           dbAppointmentsRef.current = items;
           setDbAppointments(items);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [activeRole, currentUser?.role, currentUser?.id]);
 
@@ -567,7 +567,7 @@ export function PatientsPage() {
   }, [searchQuery]);
 
   useEffect(() => {
-    setPagination((p) => ({ ...p, page: 1 }));
+    setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
   }, [debouncedSearch, filters, appliedFromDate, appliedToDate]);
 
   const tableData = useMemo(() => {
@@ -705,25 +705,12 @@ export function PatientsPage() {
       }
 
       setPatients(items);
+      applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
       setPagination((p) => ({
         ...p,
         total: paginated.total ?? items.length,
         pages: (paginated.pages ?? Math.ceil((paginated.total ?? items.length) / pagination.size)) || 1,
       }));
-
-      // Always load all patients via GET /patients to populate metrics summary cards
-      try {
-        const allRes = await listPatientsApi({ page: 1, size: 500 });
-        applyPatientApiCounts(allRes);
-        const allUnwrapped = unwrapPaginated(allRes);
-        let allItems = (allUnwrapped.items || []).filter((p) => !p.is_deleted);
-        if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
-          allItems = allItems.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
-        }
-        setAllPatients(allItems);
-      } catch {
-        setAllPatients((prev) => (prev.length > 0 ? prev : items));
-      }
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg);
@@ -855,7 +842,11 @@ export function PatientsPage() {
     setLastName(lName);
     setGender(patient.gender || '');
     setDob(patient.dob?.split('T')[0] ?? patient.dob ?? '');
-    setBloodGroup(patient.blood_group || '');
+    const validBloodGroup =
+      patient.blood_group && (BLOOD_GROUPS as readonly string[]).includes(patient.blood_group)
+        ? patient.blood_group
+        : BLOOD_GROUPS[0];
+    setBloodGroup(validBloodGroup);
     setMaritalStatus(patient.marital_status ?? '');
     let cleanPhone = (patient.phone || '').replace(/\D/g, '');
     if (cleanPhone.length > 10) cleanPhone = cleanPhone.slice(-10);
@@ -918,6 +909,7 @@ export function PatientsPage() {
       dob: !dob ? 'Date of birth is required.' : undefined,
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
       gender: !gender ? 'Gender is required.' : undefined,
+      bloodGroup: !bloodGroup ? 'Blood group is required.' : undefined,
       diagnosis: !diagnosis.trim() ? 'Diagnosis is required.' : undefined,
     };
     if (dob && new Date(dob) > new Date()) {
@@ -1099,10 +1091,10 @@ export function PatientsPage() {
       const docsList = Array.isArray(docsData)
         ? docsData
         : Array.isArray(docsData?.data)
-        ? docsData.data
-        : Array.isArray(docsData?.items)
-        ? docsData.items
-        : [];
+          ? docsData.data
+          : Array.isArray(docsData?.items)
+            ? docsData.items
+            : [];
       setDocuments(docsList);
       const family = familyRes?.data;
       setFamilyMembers(Array.isArray(family) ? family : []);
@@ -1138,10 +1130,10 @@ export function PatientsPage() {
     const docsList = Array.isArray(docsData)
       ? docsData
       : Array.isArray(docsData?.data)
-      ? docsData.data
-      : Array.isArray(docsData?.items)
-      ? docsData.items
-      : [];
+        ? docsData.data
+        : Array.isArray(docsData?.items)
+          ? docsData.items
+          : [];
     setDocuments(docsList);
     const family = familyRes?.data;
     setFamilyMembers(Array.isArray(family) ? family : []);
@@ -1229,10 +1221,10 @@ export function PatientsPage() {
   }, [apiInactiveCount, allPatients]);
 
   const cityCount = useMemo(() => {
-    const listToUse = allPatients.length > 0 ? allPatients : patients;
-    if (listToUse.length === 0 && typeof apiCityCount === 'number') {
+    if (typeof apiCityCount === 'number') {
       return apiCityCount;
     }
+    const listToUse = allPatients.length > 0 ? allPatients : patients;
     const set = new Set(
       listToUse
         .map((p) => p.city)
@@ -1240,7 +1232,7 @@ export function PatientsPage() {
         .map((c) => c!.trim())
     );
     return set.size;
-  }, [allPatients, patients, apiCityCount]);
+  }, [apiCityCount, allPatients, patients]);
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -1290,8 +1282,28 @@ export function PatientsPage() {
 
       <BentoGrid>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
-            <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+          <div
+            onClick={() => setFilters((f) => ({ ...f, status: 'All' }))}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'All'
+              ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30'
+              : 'border-slate-200 hover:border-blue-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, status: 'All' }));
+              }
+            }}
+          >
+            {filters.status === 'All' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+              }`}>
               <Users size={20} />
             </div>
             <div>
@@ -1303,8 +1315,28 @@ export function PatientsPage() {
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+          <div
+            onClick={() => setFilters((f) => ({ ...f, status: 'active' }))}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'active'
+              ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
+              : 'border-slate-200 hover:border-emerald-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, status: 'active' }));
+              }
+            }}
+          >
+            {filters.status === 'active' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
+              }`}>
               <UserCheck size={20} />
             </div>
             <div>
@@ -1316,8 +1348,28 @@ export function PatientsPage() {
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
+          <div
+            onClick={() => setFilters((f) => ({ ...f, status: 'inactive' }))}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'inactive'
+              ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30'
+              : 'border-slate-200 hover:border-amber-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, status: 'inactive' }));
+              }
+            }}
+          >
+            {filters.status === 'inactive' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'inactive' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
+              }`}>
               <ShieldAlert size={20} />
             </div>
             <div>
@@ -1526,8 +1578,8 @@ export function PatientsPage() {
                   {appliedFromDate || appliedToDate
                     ? 'No patients found for the selected date range.'
                     : debouncedSearch.trim()
-                    ? 'No patients match your search.'
-                    : 'No patients found.'}
+                      ? 'No patients match your search.'
+                      : 'No patients found.'}
                 </p>
               )}
             </div>
@@ -1618,8 +1670,8 @@ export function PatientsPage() {
                   {appliedFromDate || appliedToDate
                     ? 'No patients found for the selected date range.'
                     : debouncedSearch.trim()
-                    ? 'No patients match your search.'
-                    : 'No patients found.'}
+                      ? 'No patients match your search.'
+                      : 'No patients found.'}
                 </div>
               )}
             </div>
@@ -1702,8 +1754,8 @@ export function PatientsPage() {
                   {appliedFromDate || appliedToDate
                     ? 'No patients found for the selected date range.'
                     : debouncedSearch.trim()
-                    ? 'No patients match your search.'
-                    : 'No patients found.'}
+                      ? 'No patients match your search.'
+                      : 'No patients found.'}
                 </div>
               )}
             </div>
@@ -2394,9 +2446,8 @@ export function PatientsPage() {
                     Gender <span className="text-rose-600">*</span>
                   </label>
                   <select
-                    className={`w-full rounded-xl bg-slate-50 border ${
-                      formErrors.gender ? 'border-rose-400' : 'border-slate-200'
-                    } px-3 py-2 text-slate-800`}
+                    className={`w-full rounded-xl bg-slate-50 border ${formErrors.gender ? 'border-rose-400' : 'border-slate-200'
+                      } px-3 py-2 text-slate-800`}
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
                   >
@@ -2412,19 +2463,25 @@ export function PatientsPage() {
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-500 block mb-1">Blood Group</label>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Blood Group <span className="text-rose-600">*</span>
+                  </label>
                   <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
+                    className={`w-full rounded-xl bg-slate-50 border ${formErrors.bloodGroup ? 'border-rose-400' : 'border-slate-200'
+                      } px-3 py-2 text-slate-800`}
                     value={bloodGroup}
                     onChange={(e) => setBloodGroup(e.target.value)}
                   >
-                    <option value="">Select Blood Group</option>
+                    {modalMode !== 'edit' && <option value="">Select Blood Group</option>}
                     {BLOOD_GROUPS.map((b) => (
                       <option key={b} value={b}>
                         {b}
                       </option>
                     ))}
                   </select>
+                  {formErrors.bloodGroup && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.bloodGroup}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">Marital Status</label>
@@ -2545,7 +2602,7 @@ export function PatientsPage() {
                     className="bg-slate-50 border-slate-200"
                   />
                 </div>
-                 <div className="md:col-span-2">
+                <div className="md:col-span-2">
                   <label className="font-semibold text-slate-500 block mb-1">
                     Diagnosis <span className="text-rose-600">*</span>
                   </label>

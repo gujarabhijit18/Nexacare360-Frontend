@@ -1186,7 +1186,7 @@ export function BedAllocationPage() {
   return (
     <ResponsiveLayout className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800 pb-16" fullWidth padding="none">
       {/* --- HEADER SECTION --- */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-5">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             Bed Allocation Management
@@ -1227,124 +1227,156 @@ export function BedAllocationPage() {
       )}
 
       {/* --- KPI STAT CARDS --- */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-3 sm:gap-4">
         {/* Floors */}
-        <div className="group bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex items-center gap-3.5 relative overflow-hidden">
+        <div className="group bg-white border border-slate-100 rounded-2xl p-3 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-[#5B2D6E]" />
-          <div className="p-3 bg-purple-50 text-[#5B2D6E] rounded-xl group-hover:scale-110 transition-transform duration-300">
-            <Layers className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="p-2 sm:p-2.5 bg-purple-50 text-[#5B2D6E] rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Layers className="h-4 w-4 sm:h-5 sm:w-5" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-none">{kpis.totalFloors}</h3>
           </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">Total Floors</span>
-            <h3 className="text-xl font-black text-slate-900 leading-none mt-1">{kpis.totalFloors}</h3>
+          <div className="mt-2.5">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-black uppercase tracking-wider block leading-tight">
+              Total Floors
+            </span>
           </div>
         </div>
 
         {/* Rooms */}
-        <div className="group bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex items-center gap-3.5 relative overflow-hidden">
+        <div className="group bg-white border border-slate-100 rounded-2xl p-3 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-blue-500" />
-          <div className="p-3 bg-blue-50 text-blue-600 rounded-xl group-hover:scale-110 transition-transform duration-300">
-            <Home className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="p-2 sm:p-2.5 bg-blue-50 text-blue-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Home className="h-4 w-4 sm:h-5 sm:w-5" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-none">{kpis.totalRooms}</h3>
           </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">Total Rooms</span>
-            <h3 className="text-xl font-black text-slate-900 leading-none mt-1">{kpis.totalRooms}</h3>
+          <div className="mt-2.5">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-black uppercase tracking-wider block leading-tight">
+              Total Rooms
+            </span>
           </div>
         </div>
 
         {/* Beds */}
-        <div className="group bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex items-center gap-3.5 relative overflow-hidden">
+        <div className="group bg-white border border-slate-100 rounded-2xl p-3 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-indigo-500" />
-          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl group-hover:scale-110 transition-transform duration-300">
-            <Bed className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="p-2 sm:p-2.5 bg-indigo-50 text-indigo-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Bed className="h-4 w-4 sm:h-5 sm:w-5" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-black text-slate-900 leading-none">{kpis.totalBeds}</h3>
           </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">Total Beds</span>
-            <h3 className="text-xl font-black text-slate-900 leading-none mt-1">{kpis.totalBeds}</h3>
+          <div className="mt-2.5">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-black uppercase tracking-wider block leading-tight">
+              Total Beds
+            </span>
           </div>
         </div>
 
         {/* Occupied */}
-        <div className="group bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex items-center gap-3.5 relative overflow-hidden">
+        <div className="group bg-white border border-slate-100 rounded-2xl p-3 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-rose-500" />
-          <div className="p-3 bg-rose-50 text-rose-600 rounded-xl group-hover:scale-110 transition-transform duration-300">
-            <Activity className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="p-2 sm:p-2.5 bg-rose-50 text-rose-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Activity className="h-4 w-4 sm:h-5 sm:w-5" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-black text-rose-600 leading-none">{kpis.occupied}</h3>
           </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">Occupied</span>
-            <h3 className="text-xl font-black text-rose-600 leading-none mt-1">{kpis.occupied}</h3>
+          <div className="mt-2.5">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-black uppercase tracking-wider block leading-tight">
+              Occupied
+            </span>
           </div>
         </div>
 
         {/* Available */}
-        <div className="group bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex items-center gap-3.5 relative overflow-hidden">
+        <div className="group bg-white border border-slate-100 rounded-2xl p-3 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-500" />
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl group-hover:scale-110 transition-transform duration-300">
-            <CheckCircle2 className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="p-2 sm:p-2.5 bg-emerald-50 text-emerald-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <CheckCircle2 className="h-4 w-4 sm:h-5 sm:w-5" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-black text-emerald-600 leading-none">{kpis.available}</h3>
           </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">Available</span>
-            <h3 className="text-xl font-black text-emerald-600 leading-none mt-1">{kpis.available}</h3>
+          <div className="mt-2.5">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-black uppercase tracking-wider block leading-tight">
+              Available
+            </span>
           </div>
         </div>
 
         {/* Reserved */}
-        <div className="group bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex items-center gap-3.5 relative overflow-hidden">
+        <div className="group bg-white border border-slate-100 rounded-2xl p-3 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-amber-500" />
-          <div className="p-3 bg-amber-50 text-amber-500 rounded-xl group-hover:scale-110 transition-transform duration-300">
-            <Clock className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="p-2 sm:p-2.5 bg-amber-50 text-amber-500 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Clock className="h-4 w-4 sm:h-5 sm:w-5" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-black text-amber-600 leading-none">{kpis.reserved}</h3>
           </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">Reserved</span>
-            <h3 className="text-xl font-black text-amber-600 leading-none mt-1">{kpis.reserved}</h3>
+          <div className="mt-2.5">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-black uppercase tracking-wider block leading-tight">
+              Reserved
+            </span>
           </div>
         </div>
 
         {/* Maintenance / Cleaning */}
-        <div className="group bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex items-center gap-3.5 relative overflow-hidden">
+        <div className="group bg-white border border-slate-100 rounded-2xl p-3 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-slate-400" />
-          <div className="p-3 bg-slate-50 text-slate-600 rounded-xl group-hover:scale-110 transition-transform duration-300">
-            <Wrench className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="p-2 sm:p-2.5 bg-slate-50 text-slate-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Wrench className="h-4 w-4 sm:h-5 sm:w-5" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-black text-slate-700 leading-none">{kpis.maintClean}</h3>
           </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">Maint / Clean</span>
-            <h3 className="text-xl font-black text-slate-700 leading-none mt-1">{kpis.maintClean}</h3>
+          <div className="mt-2.5">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-black uppercase tracking-wider block leading-tight">
+              Maint / Clean
+            </span>
           </div>
         </div>
 
         {/* Utilization Percentage */}
-        <div className="group bg-white border border-slate-100 rounded-2xl p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 flex items-center gap-3.5 relative overflow-hidden">
+        <div className="group bg-white border border-slate-100 rounded-2xl p-3 sm:p-4 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-teal-500" />
-          <div className="p-3 bg-teal-50 text-teal-600 rounded-xl group-hover:scale-110 transition-transform duration-300">
-            <TrendingUp className="h-5 w-5" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="p-2 sm:p-2.5 bg-teal-50 text-teal-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <TrendingUp className="h-4 w-4 sm:h-5 sm:w-5" />
+            </div>
+            <h3 className="text-lg sm:text-xl font-black text-teal-600 leading-none">{kpis.utilizationPercentage}%</h3>
           </div>
-          <div>
-            <span className="text-[10px] text-slate-400 font-black uppercase tracking-wider block">Utilization</span>
-            <h3 className="text-xl font-black text-teal-600 leading-none mt-1">{kpis.utilizationPercentage}%</h3>
+          <div className="mt-2.5">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-black uppercase tracking-wider block leading-tight">
+              Utilization
+            </span>
           </div>
         </div>
       </div>
 
       {/* --- DASHBOARD TAB NAVIGATION --- */}
-      <div className="flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200/60 shadow-inner w-fit">
+      <div className="flex flex-col sm:flex-row bg-slate-100 p-1.5 rounded-2xl border border-slate-200/60 shadow-inner w-full sm:w-fit gap-1 sm:gap-0">
         <button
           onClick={() => setActiveTab('infrastructure')}
-          className={`flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'infrastructure'
+          className={`flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'infrastructure'
             ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
             : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
             }`}
         >
-          <Layers className="h-4 w-4" />
+          <Layers className="h-4 w-4 shrink-0" />
           Hospital Infrastructure Tree
         </button>
         <button
           onClick={() => setActiveTab('analytics')}
-          className={`flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'analytics'
+          className={`flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'analytics'
             ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
             : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
             }`}
         >
-          <TrendingUp className="h-4 w-4" />
+          <TrendingUp className="h-4 w-4 shrink-0" />
           Activity Logs
         </button>
       </div>
@@ -1430,8 +1462,8 @@ export function BedAllocationPage() {
         <div className="w-full space-y-6">
 
           {/* Search/Filter Bar */}
-          <div className="bg-white border border-slate-100 p-5 rounded-2xl shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="relative flex-1 min-w-[280px]">
+          <div className="bg-white border border-slate-100 p-4 sm:p-5 rounded-2xl shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            <div className="relative flex-1 w-full min-w-0">
               <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
               <input
                 type="text"
@@ -1442,14 +1474,14 @@ export function BedAllocationPage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto">
               {/* Status Filter */}
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner">
-                <Filter className="h-4 w-4 text-slate-400" />
+              <div className="flex-1 sm:flex-none flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner min-w-[130px]">
+                <Filter className="h-4 w-4 text-slate-400 shrink-0" />
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="border-none bg-transparent py-0.5 text-xs font-bold text-slate-600 focus:outline-none cursor-pointer"
+                  className="w-full border-none bg-transparent py-0.5 text-xs font-bold text-slate-600 focus:outline-none cursor-pointer"
                 >
                   <option value="All">All Bed Status</option>
                   <option value="Available">Available</option>
@@ -1461,12 +1493,12 @@ export function BedAllocationPage() {
               </div>
 
               {/* Room Type Filter */}
-              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner">
-                <Filter className="h-4 w-4 text-slate-400" />
+              <div className="flex-1 sm:flex-none flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner min-w-[130px]">
+                <Filter className="h-4 w-4 text-slate-400 shrink-0" />
                 <select
                   value={roomTypeFilter}
                   onChange={(e) => setRoomTypeFilter(e.target.value)}
-                  className="border-none bg-transparent py-0.5 text-xs font-bold text-slate-600 focus:outline-none cursor-pointer"
+                  className="w-full border-none bg-transparent py-0.5 text-xs font-bold text-slate-600 focus:outline-none cursor-pointer"
                 >
                   <option value="All">All Room Types</option>
                   <option value="General">General</option>
@@ -1486,7 +1518,7 @@ export function BedAllocationPage() {
                     setStatusFilter('All');
                     setRoomTypeFilter('All');
                   }}
-                  className="px-4 py-2 border border-rose-200 text-rose-500 hover:bg-rose-50 transition-all font-bold text-xs rounded-xl cursor-pointer"
+                  className="px-4 py-2 border border-rose-200 text-rose-500 hover:bg-rose-50 transition-all font-bold text-xs rounded-xl cursor-pointer shrink-0"
                 >
                   Reset Filters
                 </button>
@@ -1552,22 +1584,22 @@ export function BedAllocationPage() {
                 return (
                   <div key={floor.id} className="bg-white border border-slate-100 rounded-3xl shadow-sm overflow-hidden transition-all duration-300 hover:shadow-md">
                     {/* Floor Header card */}
-                    <div className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/40">
-                      <div className="flex items-center gap-3.5">
+                    <div className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/40">
+                      <div className="flex items-center gap-3.5 min-w-0">
                         <button
                           onClick={() => toggleFloor(floor.id)}
-                          className="p-2 rounded-xl hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors"
+                          className="p-2 rounded-xl hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors shrink-0"
                         >
                           {isExpanded ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
                         </button>
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] font-black uppercase px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-lg">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap min-w-0">
+                            <span className="text-[10px] font-black uppercase px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-lg shrink-0">
                               Floor {floor.number}
                             </span>
-                            <h3 className="text-lg font-black text-slate-800">{floor.name}</h3>
+                            <h3 className="text-base sm:text-lg font-black text-slate-800 break-all sm:break-words">{floor.name}</h3>
                           </div>
-                          <p className="text-xs text-slate-400 font-bold mt-1"><ExpandableText text={floor.description || 'No description provided'} maxLength={50} /></p>
+                          <p className="text-xs text-slate-400 font-bold mt-1 break-words"><ExpandableText text={floor.description || 'No description provided'} maxLength={50} /></p>
                         </div>
                       </div>
 
@@ -1705,7 +1737,7 @@ export function BedAllocationPage() {
                                         No beds added to this room.
                                       </div>
                                     ) : (
-                                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                                         {room.beds.map(bed => {
                                           const hasPat = !!bed.patient;
                                           const connectedDevices = devicesByBedMap.get(bed.id) ?? [];
@@ -1738,18 +1770,18 @@ export function BedAllocationPage() {
                                           }
 
                                           return (
-                                            <div key={bed.id} className={`border rounded-2xl p-4 flex flex-col justify-between space-y-4 transition-all duration-300 ${statusColor}`}>
+                                            <div key={bed.id} className={`border rounded-2xl p-4 flex flex-col justify-between space-y-4 transition-all duration-300 min-w-0 overflow-hidden ${statusColor}`}>
 
                                               {/* Bed Identity Details */}
-                                              <div className="flex items-center justify-between">
-                                                <div className="flex items-center gap-2">
-                                                  <Bed className="h-4 w-4 text-slate-450" />
-                                                  <span className="text-sm font-black text-slate-800">{bed.name}</span>
-                                                  <span className="text-[10px] text-slate-400 font-bold font-mono">({bed.type})</span>
+                                              <div className="flex items-center justify-between gap-2 min-w-0">
+                                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                  <Bed className="h-4 w-4 text-slate-450 shrink-0" />
+                                                  <span className="text-sm font-black text-slate-800 truncate" title={bed.name}>{bed.name}</span>
+                                                  <span className="text-[10px] text-slate-400 font-bold font-mono shrink-0">({bed.type})</span>
                                                 </div>
-                                                <div className="flex items-center gap-1.5">
+                                                <div className="flex items-center gap-1.5 shrink-0">
                                                   {/* Status Badge */}
-                                                  <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border flex items-center gap-1 ${badgeCls}`}>
+                                                  <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border flex items-center gap-1 shrink-0 ${badgeCls}`}>
                                                     <span className={`h-1.5 w-1.5 rounded-full ${dotColor} animate-pulse`} />
                                                     {bed.status}
                                                   </span>
@@ -1758,18 +1790,18 @@ export function BedAllocationPage() {
 
                                               {/* Bed Patient Assignment details if Occupied */}
                                               {hasPat ? (
-                                                <div className="bg-slate-50/80 border border-slate-100 rounded-xl p-3 space-y-2">
-                                                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                                                    <span className="truncate">{bed.patient?.name}</span>
-                                                    <span className="text-[10px] font-bold font-mono bg-slate-205/60 px-2 py-0.5 rounded-lg text-slate-500 border border-slate-200">
+                                                <div className="bg-slate-50/80 border border-slate-100 rounded-xl p-3 space-y-2 min-w-0 overflow-hidden">
+                                                  <div className="flex items-center justify-between text-xs font-bold text-slate-700 gap-2 min-w-0">
+                                                    <span className="truncate min-w-0" title={bed.patient?.name}>{bed.patient?.name}</span>
+                                                    <span className="text-[10px] font-bold font-mono bg-slate-200/60 px-2 py-0.5 rounded-lg text-slate-500 border border-slate-200 shrink-0">
                                                       {bed.patient?.id}
                                                     </span>
                                                   </div>
-                                                  <div className="text-[10px] text-slate-450 font-bold leading-relaxed space-y-0.5">
-                                                    <div>Age: {bed.patient?.age} yrs | Disease: {bed.patient?.disease}</div>
-                                                    <div className="text-slate-500 flex items-center gap-1 mt-1">
-                                                      <Clock className="h-3 w-3 text-slate-400" />
-                                                      Admitted: {bed.admissionDate} ({bed.allocationTime})
+                                                  <div className="text-[10px] text-slate-500 font-bold leading-relaxed space-y-0.5 break-words">
+                                                    <div className="break-all sm:break-words">Age: {bed.patient?.age} yrs | Disease: {bed.patient?.disease}</div>
+                                                    <div className="text-slate-500 flex items-center gap-1 mt-1 flex-wrap">
+                                                      <Clock className="h-3 w-3 text-slate-400 shrink-0" />
+                                                      <span className="break-all sm:break-words">Admitted: {bed.admissionDate} ({bed.allocationTime})</span>
                                                     </div>
                                                   </div>
                                                 </div>

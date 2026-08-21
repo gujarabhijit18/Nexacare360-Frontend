@@ -576,34 +576,100 @@ export function StaffManagementPage() {
           {/* Stats Cards */}
       <BentoGrid>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 hover:border-emerald-500/20 transition duration-200">
-            <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+          <div
+            onClick={() => setStatusFilter('All')}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+              statusFilter === 'All'
+                ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30'
+                : 'border-slate-200 hover:border-blue-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setStatusFilter('All');
+              }
+            }}
+          >
+            {statusFilter === 'All' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${
+              statusFilter === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+            }`}>
               <UserCheck size={20} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Staff</p>
+              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Total Staff</p>
               <h3 className="text-xl font-bold text-slate-900 mt-0.5">{stats.total_staff}</h3>
             </div>
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 hover:border-emerald-500/20 transition duration-200">
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+          <div
+            onClick={() => setStatusFilter('Active')}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+              statusFilter === 'Active'
+                ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
+                : 'border-slate-200 hover:border-emerald-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setStatusFilter('Active');
+              }
+            }}
+          >
+            {statusFilter === 'Active' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${
+              statusFilter === 'Active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
+            }`}>
               <CheckCircle2 size={20} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Active Staff</p>
+              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Active Staff</p>
               <h3 className="text-xl font-bold text-slate-900 mt-0.5">{stats.active_staff}</h3>
             </div>
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 hover:border-emerald-500/20 transition duration-200">
-            <div className="p-3 bg-rose-50 text-rose-600 rounded-xl">
+          <div
+            onClick={() => setStatusFilter('Inactive')}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+              statusFilter === 'Inactive'
+                ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30'
+                : 'border-slate-200 hover:border-rose-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setStatusFilter('Inactive');
+              }
+            }}
+          >
+            {statusFilter === 'Inactive' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${
+              statusFilter === 'Inactive' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-600'
+            }`}>
               <ShieldAlert size={20} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Inactive Staff</p>
+              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Inactive Staff</p>
               <h3 className="text-xl font-bold text-slate-900 mt-0.5">{stats.inactive_staff}</h3>
             </div>
           </div>

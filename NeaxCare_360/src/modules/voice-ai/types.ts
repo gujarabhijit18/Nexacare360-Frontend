@@ -179,3 +179,153 @@ export const LANGUAGE_DISPLAY_TO_CODE: Record<string, string> = {
 };
 
 export const FAQ_LANGUAGE_OPTIONS = ['All', 'English', 'Marathi', 'Hindi'] as const;
+
+// ─── Policy API Types ───────────────────────────────────────────────────────
+
+export interface VoicePolicyApiResponse {
+  id: number;
+  hospital_id: number;
+  title: string;
+  body: string;
+  language: string;
+  category: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CreatePolicyPayload {
+  title: string;
+  body: string;
+  language: string;
+  category: string;
+  is_active: boolean;
+}
+
+export interface UpdatePolicyPayload {
+  title: string;
+  body: string;
+  language: string;
+  category: string;
+  is_active: boolean;
+}
+
+// ─── Document API Types ─────────────────────────────────────────────────────
+
+export interface VoiceDocumentApiResponse {
+  id: number;
+  hospital_id: number;
+  title: string;
+  content: string;
+  source: string;
+  language: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CreateDocumentPayload {
+  hospital_id: number;
+  title: string;
+  content: string;
+  source: string;
+  language: string;
+  is_active: boolean;
+}
+
+export interface UpdateDocumentPayload {
+  title: string;
+  content: string;
+  source: string;
+  language: string;
+  is_active: boolean;
+}
+
+// ─── Analytics API Types ───────────────────────────────────────────────────
+
+export interface VoiceAnalyticsSummaryApiResponse {
+  total_calls: number;
+  booking_success: number;
+  language_distribution: Array<{ language?: string; name?: string; count?: number; value?: number }> | Record<string, number>;
+  transfer_count: number;
+  avg_duration_seconds: number;
+  faq_success: number;
+  ai_fallback: number;
+  retry_count: number;
+  completed_calls: number;
+  failed_calls: number;
+  provider_breakdown: Array<{ provider?: string; name?: string; calls?: number; value?: number }> | Record<string, number>;
+  twilio_calls: number;
+  exotel_calls: number;
+  twilio_success_rate: number;
+  exotel_success_rate: number;
+}
+
+// ─── Callback Tickets API Types ──────────────────────────────────────────────
+
+export interface CallbackTicketApiResponse {
+  id: number;
+  hospital_id: number;
+  patient_id: number;
+  call_id: number;
+  phone: string;
+  reason: string;
+  status: string;
+  language: string;
+  created_at: string;
+}
+
+// ─── Voice Configuration API Types ──────────────────────────────────────────
+
+export interface VoiceConfig {
+  id: number;
+  hospital_id: number;
+  telephony_provider: string;
+  voice_gender: string;
+  voice_profile: string;
+  default_language: string;
+  reception_number: string;
+  retry_count: number;
+  from_number: string;
+  inbound_did: string;
+  external_sid: string;
+  external_api_token: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CreateVoiceConfigPayload {
+  hospital_id: number;
+  telephony_provider: string;
+  voice_gender: string;
+  voice_profile: string;
+  default_language: string;
+  reception_number: string;
+  retry_count: number;
+  from_number: string;
+  inbound_did: string;
+  external_sid: string;
+  external_api_token: string;
+  is_active: boolean;
+}
+
+export interface UpdateVoiceConfigPayload {
+  telephony_provider: string;
+  voice_gender: string;
+  voice_profile: string;
+  default_language: string;
+  reception_number: string;
+  retry_count: number;
+  from_number: string;
+  inbound_did: string;
+  external_sid: string;
+  external_api_token: string;
+  is_active: boolean;
+}
+
+export interface VoiceConfigResponse {
+  success: boolean;
+  message: string;
+  data: VoiceConfig;
+}
+
+
+

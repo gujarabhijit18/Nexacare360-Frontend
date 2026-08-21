@@ -119,7 +119,7 @@ function PhoneMockup() {
 
 export function LoginVisualPanel() {
   return (
-    <section className="hidden lg:flex lg:w-1/2 relative bg-slate-100/80 items-center justify-center overflow-hidden min-h-screen border-r border-slate-200">
+    <section className="hidden xl:flex xl:w-1/2 relative bg-slate-100/80 items-center justify-center overflow-hidden min-h-screen border-r border-slate-200">
       <PlusPattern />
       <PurpleGlow />
 

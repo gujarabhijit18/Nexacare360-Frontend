@@ -1,12 +1,14 @@
 export const formatNumberIN = (value: number) => new Intl.NumberFormat('en-IN').format(value);
 
-export const formatCurrencyINR = (value: number, fractionDigits = 0) =>
-  new Intl.NumberFormat('en-IN', {
+export const formatCurrencyINR = (value: number, fractionDigits = 0) => {
+  const safeVal = isNaN(value) ? 0 : Math.max(0, Math.abs(value));
+  return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
-  }).format(value);
+  }).format(safeVal);
+};
 
 export function formatChartDateLabel(label: string): string {
   const date = new Date(label);
