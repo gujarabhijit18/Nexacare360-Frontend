@@ -1052,6 +1052,7 @@ export interface CreatePharmacyPurchasePayload {
   supplier_id: number;
   notes?: string;
   items: PharmacyPurchaseItem[];
+  status?: string;
 }
 
 export interface PaginatedPharmacyPurchases {
@@ -1228,7 +1229,7 @@ export declare const getPurchaseByIdApi: (
 
 export declare const updatePurchaseApi: (
   id: number | string,
-  payload: CreatePharmacyPurchasePayload
+  payload: Partial<CreatePharmacyPurchasePayload>
 ) => Promise<ApiResponse<PharmacyPurchase>>;
 
 export declare const deletePurchaseApi: (
