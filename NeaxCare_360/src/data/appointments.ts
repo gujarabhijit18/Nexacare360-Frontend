@@ -7,7 +7,7 @@ export interface Appointment {
   specialty: string;
   date: string;
   time: string;
-  status: 'Scheduled' | 'In-Progress' | 'Completed' | 'Cancelled';
+  status: 'Scheduled' | 'Confirmed' | 'Checked-In' | 'In-Progress' | 'Completed' | 'Checked-Out' | 'Cancelled';
   type: 'Consultation' | 'Follow-up' | 'Lab Test' | 'Surgery' | 'Emergency';
   room: string;
   notes: string;
@@ -244,30 +244,43 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
   let status: Appointment['status'] = 'Scheduled';
   const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase().trim();
   if (
+    apiStatus === 'checked_out' ||
+    apiStatus === 'checked-out' ||
+    apiStatus === 'checked out' ||
+    apiStatus === 'checkout'
+  ) {
+    status = 'Checked-Out';
+  } else if (
     apiStatus === 'completed' ||
     apiStatus === 'done' ||
     apiStatus === 'finished' ||
     apiStatus === 'fulfilled' ||
     apiStatus === 'served' ||
     apiStatus === 'attended' ||
-    apiStatus === 'visited' ||
-    apiStatus === 'checked_out' ||
-    apiStatus === 'checked-out' ||
-    apiStatus === 'checked out'
+    apiStatus === 'visited'
   ) {
     status = 'Completed';
+  } else if (
+    apiStatus === 'checked_in' ||
+    apiStatus === 'checked-in' ||
+    apiStatus === 'checked in' ||
+    apiStatus === 'checkin'
+  ) {
+    status = 'Checked-In';
   } else if (
     apiStatus === 'in-progress' ||
     apiStatus === 'in_progress' ||
     apiStatus === 'in progress' ||
     apiStatus === 'in consultation' ||
     apiStatus === 'in_consultation' ||
-    apiStatus === 'in-consultation' ||
-    apiStatus === 'checked-in' ||
-    apiStatus === 'checked_in' ||
-    apiStatus === 'checked in'
+    apiStatus === 'in-consultation'
   ) {
     status = 'In-Progress';
+  } else if (
+    apiStatus === 'confirmed' ||
+    apiStatus === 'confirm'
+  ) {
+    status = 'Confirmed';
   } else if (
     apiStatus === 'cancelled' ||
     apiStatus === 'canceled' ||

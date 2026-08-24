@@ -13,7 +13,7 @@ export function StaffSchedulePage() {
 
   useEffect(() => {
     let isMounted = true;
-    listStaffApi({ page: 1, size: 100 })
+    listStaffApi({ page: 1, size: 500 })
       .then((res) => {
         if (!isMounted) return;
         const data: any = res?.data || res;
