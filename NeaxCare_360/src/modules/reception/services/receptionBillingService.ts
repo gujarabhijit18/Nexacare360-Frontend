@@ -239,16 +239,8 @@ export function updateStoredLocalBill(billId: string, updates: Partial<Reception
 async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
   try {
     const res = await getPendingPaymentsApi({ size: 1000, page: 1 });
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
     if (!res) return [];
-    
->>>>>>> Aditya
-=======
-    if (!res?.data) return [];
 
->>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
     const rawData = res?.data?.data ?? res?.data ?? res;
     if (!rawData) return [];
 

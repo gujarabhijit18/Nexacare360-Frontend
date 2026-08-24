@@ -1522,27 +1522,15 @@ export function ReceptionBillingPage() {
               {/* Payment Collection Options while Bill Generating */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="flex items-center justify-between">
-<<<<<<< HEAD
                   <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection & Refund</span>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
+                    (Number(genPaidAmount || 0) - Number((typeof genRefundAmount !== 'undefined' ? genRefundAmount : 0) || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                      : (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0
+                      : (Number(genPaidAmount || 0) - Number((typeof genRefundAmount !== 'undefined' ? genRefundAmount : 0) || 0)) > 0
                       ? 'bg-amber-100 text-amber-800 border border-amber-300'
                       : 'bg-slate-200 text-slate-700'
                   }`}>
-                    Status: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? 'Paid' : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? 'Partial' : 'Pending')}
-=======
-                  <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection</span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    Number(genPaidAmount || 0) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
-                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                      : Number(genPaidAmount || 0) > 0
-                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                      : 'bg-slate-200 text-slate-700'
-                  }`}>
-                    Status: {Number(genPaidAmount || 0) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? 'Paid' : (Number(genPaidAmount || 0) > 0 ? 'Partial' : 'Pending')}
->>>>>>> Aditya
+                    Status: {(Number(genPaidAmount || 0) - Number((typeof genRefundAmount !== 'undefined' ? genRefundAmount : 0) || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? 'Paid' : ((Number(genPaidAmount || 0) - Number((typeof genRefundAmount !== 'undefined' ? genRefundAmount : 0) || 0)) > 0 ? 'Partial' : 'Pending')}
                   </span>
                 </div>
 
