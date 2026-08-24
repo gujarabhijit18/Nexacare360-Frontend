@@ -30,6 +30,34 @@ const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Over
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Custom'];
 const CREATOR_FILTERS = ['Reception Only', 'All Bills', 'Other Departments'];
 
+const isAppointmentCompleted = (appt: any): boolean => {
+  if (!appt) return false;
+  const override = appt.id ? getVisitStatusOverride(String(appt.id)) : null;
+  const rawStatus = String(
+    override ||
+    (appt.appointment_status ??
+    appt.status ??
+    appt.visit_status ??
+    appt.visitStatus ??
+    appt.appointmentStatus ??
+    appt.state ??
+    '')
+  ).trim().toLowerCase();
+
+  return (
+    rawStatus === 'completed' ||
+    rawStatus === 'checked_out' ||
+    rawStatus === 'checked out' ||
+    rawStatus === 'checked-out' ||
+    rawStatus === 'done' ||
+    rawStatus === 'finished' ||
+    rawStatus === 'fulfilled' ||
+    rawStatus === 'served' ||
+    rawStatus === 'attended' ||
+    rawStatus === 'visited'
+  );
+};
+
 export function ReceptionBillingPage() {
   const { role } = useRoleNav();
   const location = useLocation();
@@ -159,10 +187,8 @@ export function ReceptionBillingPage() {
     const discPercent = bill.discountPercent ?? (fee > 0 ? (disc / fee) * 100 : 0);
     setEditDiscountPercent(String(Math.round(discPercent * 100) / 100));
     setEditDiscount(String(disc));
-    const effectivePaid = (bill.paidAmount !== undefined && bill.paidAmount !== null && bill.paidAmount > 0)
-      ? bill.paidAmount
-      : (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0);
-    setEditPaidAmount(String(effectivePaid));
+    // Default Collect Payment field to '0' when opening Edit Billing modal (fixes auto-populating previous payment)
+    setEditPaidAmount('0');
     setEditPaymentMode(bill.paymentMode || 'Cash');
     setEditRefundAmount(String(bill.refundAmount ?? 0));
     setEditRefundReason(bill.refundReason || '');
@@ -273,6 +299,12 @@ export function ReceptionBillingPage() {
     setActionLoading(true);
     setError(null);
 
+    const newlyCollected = Number(editPaidAmount) || 0;
+    const previousPaid = (editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
+      ? editingBill.paidAmount
+      : (editingBill.paymentStatus === 'Paid' ? editingBill.totalAmount : 0);
+    const totalPaidAmount = previousPaid + newlyCollected;
+
     try {
       const success = await updateReceptionBill(editingBill.billId, {
         consultationFee: fee,
@@ -280,7 +312,7 @@ export function ReceptionBillingPage() {
         tax: gstRate,
         discountPercent,
         discount,
-        paidAmount: Number(editPaidAmount) || 0,
+        paidAmount: totalPaidAmount,
         paymentMode: editPaymentMode,
         refundAmount: Number(editRefundAmount) || 0,
         refundReason: editRefundReason.trim() || undefined,
@@ -444,16 +476,16 @@ export function ReceptionBillingPage() {
     setGenPatientId(patientId);
     setGenAppointmentId('');
 
-    // Pre-select matching appointment or default fee
+    // Pre-select matching completed appointment or default fee
     const matchingAppts = appointments.filter((a) => {
       const aStr = String(a.patientId || '').trim();
       const aNum = Number(aStr.replace(/\D/g, ''));
       const pNum = Number(targetIdDigits);
-      return (
+      const matchesPatient =
         aStr === patientId ||
         (!isNaN(pNum) && !isNaN(aNum) && pNum > 0 && pNum === aNum) ||
-        (name && a.patientName && a.patientName.toLowerCase().trim() === name.toLowerCase().trim())
-      );
+        (name && a.patientName && a.patientName.toLowerCase().trim() === name.toLowerCase().trim());
+      return matchesPatient && isAppointmentCompleted(a);
     });
 
     if (matchingAppts.length > 0) {
@@ -474,7 +506,7 @@ export function ReceptionBillingPage() {
         (!isNaN(selNum) && !isNaN(aNum) && selNum > 0 && selNum === aNum) ||
         (genPatientName && a.patientName && a.patientName.toLowerCase().trim() === genPatientName.toLowerCase().trim());
 
-      return matchesPatient;
+      return matchesPatient && isAppointmentCompleted(a);
     });
   }, [appointments, selectedPatientId, genPatientName]);
 
@@ -916,11 +948,7 @@ export function ReceptionBillingPage() {
     }
 
     const selectedAppt = appointments.find((a) => String(a.id) === String(genAppointmentId));
-    const override = selectedAppt ? getVisitStatusOverride(String(selectedAppt.id)) : null;
-    const statusStr = String(override || selectedAppt?.status || '').toLowerCase().trim();
-    const isCompleted = statusStr === 'completed' || statusStr === 'checked_out' || statusStr === 'checked out' || statusStr === 'checked-out';
-
-    if (!selectedAppt || !isCompleted) {
+    if (!selectedAppt || !isAppointmentCompleted(selectedAppt)) {
       toast.warning('Bills can only be generated for completed appointments.');
       setError('Bills can only be generated for completed appointments.');
       return;
@@ -1704,6 +1732,11 @@ export function ReceptionBillingPage() {
                       onChange={(e) => setEditPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
                       className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
                     />
+                    {editingBill && (editingBill.paidAmount || 0) > 0 && (
+                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                        Previously Paid: <span className="font-bold text-slate-600">Rs. {editingBill.paidAmount}</span>
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Payment Mode</label>
