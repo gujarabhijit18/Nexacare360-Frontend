@@ -11,7 +11,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Checked In', 'Confirmed', 'Completed', 'Cancelled'];
@@ -200,23 +200,14 @@ export function TokenQueuePage() {
 
   const loadDoctors = useCallback(async () => {
     try {
-      const res = await listDoctorsApi({ page: 1, size: 1000 });
-      const items = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
-      if (Array.isArray(items)) {
-        const docs = items
-          .map((d: any) => {
-            const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
-            const formattedName = name ? (name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`) : `Doctor #${d.id}`;
-            return {
-              id: String(d.id),
-              name: formattedName,
-              specialization: d.specialization || d.specialty || d.department || '',
-              departmentId: String(d.department_id || d.departmentId || ''),
-            };
-          })
-          .filter((d: any) => d.id && d.name);
-        setDoctorsList(docs);
-      }
+      const docLookup = await fetchDoctorsLookup();
+      const docs = Object.entries(docLookup).map(([id, d]) => ({
+        id,
+        name: d.name,
+        specialization: d.specialization,
+        departmentId: d.departmentId,
+      }));
+      setDoctorsList(docs);
     } catch (e) {
       console.warn('Failed to fetch doctors list for filter dropdown:', e);
     }
@@ -224,19 +215,12 @@ export function TokenQueuePage() {
 
   const loadDepartments = useCallback(async () => {
     try {
-      const res = await listDepartmentsApi({ size: 1000 });
-      const items = Array.isArray(res?.data)
-        ? res.data
-        : ((res?.data as any)?.items ?? (res?.data as any)?.departments ?? []);
-      if (Array.isArray(items)) {
-        const depts = items
-          .map((d: any) => ({
-            id: String(d.id || d.department_id || ''),
-            name: d.name || d.department_name || '',
-          }))
-          .filter((d) => d.id && d.name);
-        setDepartmentsList(depts);
-      }
+      const deptsLookup = await fetchDepartmentsLookup();
+      const depts = Object.entries(deptsLookup.byId).map(([id, name]) => ({
+        id,
+        name,
+      }));
+      setDepartmentsList(depts);
     } catch (e) {
       console.warn('Failed to fetch departments list for filter dropdown:', e);
     }
@@ -555,7 +539,18 @@ export function TokenQueuePage() {
       ? departmentsList.find((d) => String(d.id) === String(departmentFilter))
       : undefined;
 
+    const isFiltered = Boolean(
+      search.trim() ||
+      statusFilter !== 'All' ||
+      departmentFilter !== 'All Departments' ||
+      doctorFilter !== 'All Doctors'
+    );
+
     return tokens.filter((t) => {
+      if (!isFiltered && !isTodayTokenDate(t.appointmentDate, t.createdAt)) {
+        return false;
+      }
+
       const matchesSearch =
         !search.trim() ||
         t.tokenNumber.toLowerCase().includes(search.toLowerCase()) ||
@@ -601,20 +596,6 @@ export function TokenQueuePage() {
         )) ||
         (t.doctorName && t.doctorName.toLowerCase().includes(doctorFilter.toLowerCase())) ||
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
-
-      const isActiveToken =
-        (t.status as string) === 'Waiting' ||
-        (t.status as string) === 'Scheduled' ||
-        (t.status as string) === 'Pending' ||
-        (t.status as string) === 'Arrived' ||
-        (t.status as string) === 'Booked' ||
-        t.status === 'Called' ||
-        t.status === 'Checked In' ||
-        t.status === 'In Consultation' ||
-        t.status === 'Confirmed';
-      if (!isTodayTokenDate(t.appointmentDate, t.createdAt)) {
-        return false;
-      }
 
       return matchesSearch && matchesStatus && matchesDepartment && matchesDoctor;
     });
@@ -1107,22 +1088,22 @@ export function TokenQueuePage() {
 
       {selectedCancelledToken && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setSelectedCancelledToken(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-rose-500/30 bg-[#0b0f19] p-5 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
+          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setSelectedCancelledToken(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                <div className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200">
                   <AlertCircle size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">Cancellation Details</h3>
-                  <p className="text-[11px] text-slate-400">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
+                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Cancellation Details</h3>
+                  <p className="text-[11px] text-slate-500">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedCancelledToken(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
               >
                 <XCircle size={18} />
               </button>
@@ -1131,7 +1112,7 @@ export function TokenQueuePage() {
             <div className="space-y-4 text-xs">
               <div>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Patient Name</label>
-                <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 font-semibold text-slate-200">
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-800">
                   {selectedCancelledToken.patientName}
                 </div>
               </div>
@@ -1147,22 +1128,22 @@ export function TokenQueuePage() {
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Cancellation Reason</label>
                   {loadingReason && (
-                    <span className="flex items-center gap-1 text-[10px] text-rose-400 font-semibold">
+                    <span className="flex items-center gap-1 text-[10px] text-rose-500 font-semibold">
                       <Loader2 size={10} className="animate-spin" /> Fetching live API...
                     </span>
                   )}
                 </div>
-                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-200 font-medium leading-relaxed">
+                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium leading-relaxed">
                   {selectedCancelledToken.cancelReason || (loadingReason ? 'Fetching reason from server...' : 'Cancelled by patient or reception')}
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end pt-4 mt-4 border-t border-white/10">
+            <div className="flex justify-end pt-4 mt-4 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setSelectedCancelledToken(null)}
-                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 hover:text-white border border-white/15 hover:border-white/30 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-md"
+                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 border border-slate-300 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-xs"
               >
                 Close
               </button>
@@ -1173,16 +1154,16 @@ export function TokenQueuePage() {
 
       {cancellingToken && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setCancellingToken(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-rose-500/30 bg-[#0b0f19] p-5 shadow-2xl">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-2">Cancel Token</h3>
-            <p className="text-xs text-slate-400 mb-4">
-              Provide reason for cancelling token <strong className="text-rose-400">{cancellingToken.tokenNumber}</strong> ({cancellingToken.patientName}):
+          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCancellingToken(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800">
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">Cancel Token</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Provide reason for cancelling token <strong className="text-rose-600">{cancellingToken.tokenNumber}</strong> ({cancellingToken.patientName}):
             </p>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-400 flex items-center mb-1">
+                <label className="text-[10px] uppercase font-bold text-slate-600 flex items-center mb-1">
                   Reason for Cancellation <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">*</span>
                 </label>
                 <textarea
@@ -1194,7 +1175,7 @@ export function TokenQueuePage() {
                     setCancelReasonInput(e.target.value);
                     setError(null);
                   }}
-                  className="w-full bg-black/30 border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-rose-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs text-slate-800 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
                 />
               </div>
 
@@ -1202,7 +1183,7 @@ export function TokenQueuePage() {
                 <button
                   type="button"
                   onClick={() => setCancellingToken(null)}
-                  className="flex-1 rounded-xl border border-white/15 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-100 hover:text-white cursor-pointer transition-all active:scale-95"
+                  className="flex-1 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-700 hover:text-slate-900 cursor-pointer transition-all active:scale-95"
                 >
                   Close
                 </button>
@@ -1210,7 +1191,7 @@ export function TokenQueuePage() {
                   type="button"
                   disabled={actionLoading || !cancelReasonInput.trim()}
                   onClick={handleConfirmCancel}
-                  className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer shadow-lg shadow-rose-600/30"
+                  className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer shadow-md"
                 >
                   {actionLoading ? 'Cancelling...' : 'Confirm Cancel'}
                 </button>
@@ -1222,22 +1203,22 @@ export function TokenQueuePage() {
 
       {callModalOpen && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setCallModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-sky-500/30 bg-[#0b0f19] p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-4">
+          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCallModalOpen(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600 border border-sky-200">
                   <PhoneCall size={20} className="stroke-[2.5]" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-white tracking-tight uppercase">Call Patient</h3>
-                  <p className="text-xs text-slate-400">Select patient and announce consultation call</p>
+                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight uppercase">Call Patient</h3>
+                  <p className="text-xs text-slate-500">Select patient and announce consultation call</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCallModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
               >
                 <XCircle size={18} />
               </button>
@@ -1245,8 +1226,8 @@ export function TokenQueuePage() {
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                  Select Patient <span className="text-sky-400">*</span>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                  Select Patient <span className="text-sky-500">*</span>
                 </label>
                 <SearchableSelect
                   options={patientSelectOptions}
@@ -1258,62 +1239,62 @@ export function TokenQueuePage() {
                 />
               </div>
 
-              <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
-                <div className="text-[11px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5 pb-2 border-b border-white/10">
+              <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-100 space-y-3">
+                <div className="text-[11px] font-bold text-sky-600 uppercase tracking-wider flex items-center gap-1.5 pb-2 border-b border-sky-200/60">
                   <Info size={13} />
                   Required Patient & Token Fields
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-400 block">
-                      Patient Name <span className="text-rose-400 font-bold">* (Required)</span>
+                    <label className="text-[10px] font-semibold text-slate-600 block">
+                      Patient Name <span className="text-rose-500 font-bold">* (Required)</span>
                     </label>
                     <input
                       type="text"
                       required
                       value={callPatientName}
                       onChange={(e) => setCallPatientName(e.target.value)}
-                      className="w-full mt-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-bold focus:outline-none focus:border-sky-500"
+                      className="w-full mt-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
                       placeholder="Patient Full Name"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-400 block">
-                      Phone Number <span className="text-rose-400 font-bold">* (Required)</span>
+                    <label className="text-[10px] font-semibold text-slate-600 block">
+                      Phone Number <span className="text-rose-500 font-bold">* (Required)</span>
                     </label>
                     <input
                       type="text"
                       required
                       value={callPatientPhone}
                       onChange={(e) => setCallPatientPhone(e.target.value)}
-                      className="w-full mt-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-emerald-400 font-mono font-bold focus:outline-none focus:border-sky-500"
+                      className="w-full mt-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-emerald-600 font-mono font-bold focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
                       placeholder="+917866554433"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-400 block">Token Number</label>
-                    <div className="mt-1 px-3 py-2 rounded-lg bg-black/40 border border-white/10 font-mono font-bold text-sky-400 text-xs">
+                    <label className="text-[10px] font-semibold text-slate-600 block">Token Number</label>
+                    <div className="mt-1 px-3 py-2 rounded-lg bg-sky-50 border border-sky-200 font-mono font-extrabold text-sky-700 text-xs">
                       {callTokenNumber || 'A-01'}
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-400 block">Assigned Doctor</label>
-                    <div className="mt-1 px-3 py-2 rounded-lg bg-black/40 border border-white/10 font-bold text-indigo-300 text-xs truncate">
+                    <label className="text-[10px] font-semibold text-slate-600 block">Assigned Doctor</label>
+                    <div className="mt-1 px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 font-extrabold text-indigo-700 text-xs truncate">
                       {callDoctorName || 'Dr. Sarah Vance'}
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-white/10">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setCallModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-white/15 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-all active:scale-95"
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all active:scale-95 shadow-xs"
                 >
                   Close
                 </button>
@@ -1321,7 +1302,7 @@ export function TokenQueuePage() {
                   type="button"
                   disabled={actionLoading || !callPatientName.trim() || !callPatientPhone.trim()}
                   onClick={handleConfirmCallPatient}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/30 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs shadow-md cursor-pointer transition-all active:scale-95 disabled:opacity-50"
                 >
                   <PhoneCall size={14} className="stroke-[2.5]" />
                   Call Patient

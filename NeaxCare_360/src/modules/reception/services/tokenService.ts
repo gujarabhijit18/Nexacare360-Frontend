@@ -200,7 +200,7 @@ export function clearQueueLookupCache() {
   patientsCachePromise = null;
 }
 
-async function fetchDoctorsLookup(deptsById?: Record<string, string>): Promise<Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }>> {
+export async function fetchDoctorsLookup(deptsById?: Record<string, string>): Promise<Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }>> {
   if (doctorsCachePromise) return doctorsCachePromise;
   doctorsCachePromise = (async () => {
     const lookup: Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }> = {};
@@ -271,7 +271,7 @@ async function fetchPatientsLookup(): Promise<{
   return patientsCachePromise;
 }
 
-async function fetchDepartmentsLookup(): Promise<{ byId: Record<string, string>; byName: Record<string, string> }> {
+export async function fetchDepartmentsLookup(): Promise<{ byId: Record<string, string>; byName: Record<string, string> }> {
   if (deptsCachePromise) return deptsCachePromise;
   deptsCachePromise = (async () => {
     const byId: Record<string, string> = {};
@@ -346,11 +346,11 @@ export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boole
   const hasDate = Boolean(dateStr && dateStr.trim());
   const hasCreated = Boolean(createdAtStr && createdAtStr.trim());
 
-  if (hasDate && isSameDayAsToday(dateStr)) return true;
-  if (hasCreated && isSameDayAsToday(createdAtStr)) return true;
-
-  if (hasDate || hasCreated) {
-    return false;
+  if (hasDate) {
+    return isSameDayAsToday(dateStr);
+  }
+  if (hasCreated) {
+    return isSameDayAsToday(createdAtStr);
   }
 
   return true;
@@ -442,14 +442,19 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     };
 
     try {
-      const [todayRes, listRes] = await Promise.allSettled([
-        getTodayAppointmentsApi(),
-        listAppointmentsApi(params),
-      ]);
-      if (todayRes.status === 'fulfilled') addItems(todayRes.value);
-      if (listRes.status === 'fulfilled') addItems(listRes.value);
+      const todayRes = await getTodayAppointmentsApi();
+      addItems(todayRes);
+      if (rawItems.length === 0) {
+        const listRes = await listAppointmentsApi(params);
+        addItems(listRes);
+      }
     } catch (err) {
-      console.warn('Error fetching appointments for tokens:', err);
+      try {
+        const listRes = await listAppointmentsApi(params);
+        addItems(listRes);
+      } catch (e) {
+        console.warn('Error fetching appointments for tokens:', e);
+      }
     }
 
     let items = rawItems;
@@ -625,8 +630,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
 
   let resultTokens = storedTokens.filter((t) => {
     if (isMockToken(t)) return false;
-    const isActive = t.status === 'Waiting' || t.status === 'Called' || t.status === 'Checked In' || t.status === 'In Consultation' || t.status === 'Confirmed';
-    if (!isActive && !isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
+    if (!isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
     return true;
   });
 

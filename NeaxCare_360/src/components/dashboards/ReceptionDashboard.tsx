@@ -5,7 +5,6 @@ import {
   ChevronLeft, ChevronRight, Search, Loader2
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { useRoleNav } from '@/hooks/useRoleNav';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -102,7 +101,6 @@ const unwrapAppointmentsList = (res: any): any[] => {
 };
 
 export function ReceptionDashboard() {
-  const { goTo } = useRoleNav();
   const { appointments, patients, refreshAppointments, refreshPatients } = useApp();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
@@ -753,9 +751,7 @@ export function ReceptionDashboard() {
         <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
         <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available" icon={Stethoscope} color="cyan" />
-        <div onClick={() => goTo('reception-billing', { state: { status: 'Pending' }, search: '?status=Pending' })} className="cursor-pointer transition-transform hover:scale-[1.02]" title="View Basic Billing Information">
-          <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
-        </div>
+        <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices" icon={Receipt} color="rose" />
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
         <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
       </div>
