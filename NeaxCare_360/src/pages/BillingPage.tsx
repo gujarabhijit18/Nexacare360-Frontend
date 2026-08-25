@@ -680,13 +680,7 @@ export const BillingPage: React.FC = () => {
         if (app.patient?.patientCode) completedPatientIds.add(String(app.patient.patientCode));
       });
 
-      const filteredPatients = patientsData.filter((p: any) => {
-        const pIdStr = String(p.id ?? '');
-        const pCodeStr = String(p.patient_code ?? p.patientCode ?? '');
-        return (pIdStr && completedPatientIds.has(pIdStr)) || (pCodeStr && completedPatientIds.has(pCodeStr));
-      });
-
-      setPatientsList(filteredPatients);
+      setPatientsList(patientsData);
     } catch (err) {
       console.error('Error fetching patients list:', err);
     } finally {
@@ -1465,16 +1459,20 @@ export const BillingPage: React.FC = () => {
   const handleCreateBill = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newBillPatientId) {
-      triggerToast('Please select a patient', 'error');
+      triggerToast('Patient selection is mandatory.', 'error');
+      return;
+    }
+    if (!newBillAppointmentId) {
+      triggerToast('Appointment selection is mandatory. Please select a completed appointment.', 'error');
+      return;
+    }
+
+    const selectedApptObj = appointmentsList.find((app) => String(app.id) === String(newBillAppointmentId));
+    if (!selectedApptObj || !isAppointmentCompleted(selectedApptObj)) {
+      triggerToast('Bills can only be generated for completed appointments.', 'error');
       return;
     }
     const effectiveDueDate = newBillDueDate || todayDateString;
-    if (effectiveDueDate < todayDateString) {
-      const msg = 'Due Date cannot be earlier than today.';
-      setNewBillDueDateError(msg);
-      triggerToast(msg, 'error');
-      return;
-    }
     if (newBillItems.some((item) => !item.description.trim() || Number(item.quantity) <= 0)) {
       triggerToast('Please verify all items have descriptions and valid quantity', 'error');
       return;
@@ -2000,6 +1998,50 @@ export const BillingPage: React.FC = () => {
 
   // Get Patient details from list
   const getPatientDisplay = (patientIdInput: string | number | undefined, billObj?: any) => {
+<<<<<<< HEAD
+    const directName =
+      billObj?.patient_name ??
+      billObj?.patientName ??
+      (billObj?.patient as any)?.name ??
+      (billObj?.patient as any)?.patient_name ??
+      ((billObj?.patient as any)?.first_name ? `${(billObj?.patient as any).first_name} ${(billObj?.patient as any).last_name || ''}`.trim() : undefined) ??
+      (billObj?.appointment as any)?.patient_name ??
+      (billObj?.appointment as any)?.patientName;
+
+    if (directName && directName !== 'Unknown Patient' && !String(directName).startsWith('Patient #')) {
+      return String(directName).trim();
+    }
+
+    if (!patientIdInput) return directName ? String(directName).trim() : '—';
+
+    const pStr = String(patientIdInput).trim();
+    const pDigits = pStr.replace(/\D/g, '');
+
+    const pat = patientsList.find((p) => {
+      const pIdStr = String(p.id ?? '').trim();
+      const pCodeStr = String(p.patient_code ?? p.patientCode ?? '').trim();
+      const pIdDigits = pIdStr.replace(/\D/g, '');
+      const pCodeDigits = pCodeStr.replace(/\D/g, '');
+
+      return (
+        (pIdStr && pIdStr === pStr) ||
+        (pCodeStr && pCodeStr === pStr) ||
+        (pIdDigits && pDigits && pIdDigits === pDigits) ||
+        (pCodeDigits && pDigits && pCodeDigits === pDigits)
+      );
+    });
+
+    if (pat) {
+      const first = pat.first_name || pat.firstName || '';
+      const last = pat.last_name || pat.lastName || '';
+      const full = `${first} ${last}`.trim() || pat.name || pat.patient_name;
+      if (full && full !== 'Unknown Patient') return full;
+    }
+
+    if (directName && directName !== 'Unknown Patient') return String(directName).trim();
+
+    return pStr.startsWith('P-') || pStr.startsWith('PAT-') ? `Patient ${pStr}` : `Patient #${pStr}`;
+=======
     if (billObj) {
       const directName =
         billObj.patient_name ??
@@ -2024,6 +2066,7 @@ export const BillingPage: React.FC = () => {
     const last = pat.last_name || pat.lastName || '';
     const fullName = `${first} ${last}`.trim() || pat.name;
     return fullName || `Patient ID: ${patientIdInput}`;
+>>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
   };
 
   const visibleBills = useMemo(() => {
@@ -2751,6 +2794,8 @@ export const BillingPage: React.FC = () => {
                               </td>
                               <td className="py-4 px-3">
                                 <div className="font-bold text-slate-900">{getPatientDisplay(patId, bill)}</div>
+<<<<<<< HEAD
+=======
                               </td>
                               <td className="py-4 px-3">
                                 <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
@@ -2759,6 +2804,7 @@ export const BillingPage: React.FC = () => {
                                   }`}>
                                   {itemTypeLabel}
                                 </span>
+>>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
                               </td>
                               <td className="py-4 px-3 font-mono text-xs">
                                 <div className="space-y-0.5">
@@ -3458,6 +3504,44 @@ export const BillingPage: React.FC = () => {
                 <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
               </div>
             ) : selectedBillDetail ? (
+<<<<<<< HEAD
+              <DetailViewBody showClose={false}>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Bill Status"
+                    value={getEffectiveBillStatus(selectedBillDetail)}
+                    variant="badge"
+                    badgeActive={getEffectiveBillStatus(selectedBillDetail) === 'Paid'}
+                  />
+                  <DetailViewField
+                    label="Patient"
+                    value={getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId, selectedBillDetail)}
+                  />
+                  <DetailViewField
+                    label="Patient ID"
+                    value={selectedBillDetail.patient_id ?? selectedBillDetail.patientId}
+                    variant="highlight"
+                  />
+                  <DetailViewField
+                    label="Due Date"
+                    value={formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}
+                    variant="mono"
+                  />
+                  <DetailViewField
+                    label="Created"
+                    value={formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}
+                    variant="mono"
+                  />
+                  {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
+                    <DetailViewField
+                      label="Appointment"
+                      value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
+                      variant="highlight"
+                      fullWidth
+                    />
+                  )}
+                </DetailViewGrid>
+=======
               (() => {
                 const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
                 const detailItems = selectedBillDetail.items ??
@@ -3465,6 +3549,7 @@ export const BillingPage: React.FC = () => {
                   selectedBillDetail.invoice_items ??
                   selectedBillDetail.line_items ??
                   selectedBillDetail.details ?? [];
+>>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
 
                 return (
                   <DetailViewBody showClose={false}>
@@ -3827,7 +3912,7 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Appointment (Optional)</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Appointment *</label>
                   <select
                     disabled={!newBillPatientId || loadingAppointments}
                     value={newBillAppointmentId}
@@ -3839,10 +3924,10 @@ export const BillingPage: React.FC = () => {
                     ) : !newBillPatientId ? (
                       <option value="">Choose patient first</option>
                     ) : appointmentsList.length === 0 ? (
-                      <option value="">No completed appointments found</option>
+                      <option value="">No completed appointments found for this patient</option>
                     ) : (
                       <>
-                        <option value="">Select appointment</option>
+                        <option value="">-- Select Completed Appointment * --</option>
                         {appointmentsList.map((app) => {
                           const billed = isAppointmentBilled(app, bills);
                           return (
@@ -3867,25 +3952,16 @@ export const BillingPage: React.FC = () => {
                     type="date"
                     required
                     value={newBillDueDate}
-                    min={todayDateString}
                     onChange={(e) => {
-                      const nextValue = e.target.value;
-                      if (!nextValue) {
-                        setNewBillDueDate('');
-                        setNewBillDueDateError(null);
-                        return;
-                      }
-                      if (nextValue < todayDateString) {
-                        setNewBillDueDateError('Due Date cannot be earlier than today.');
-                        return;
-                      }
-                      setNewBillDueDate(nextValue);
+                      setNewBillDueDate(e.target.value);
                       setNewBillDueDateError(null);
                     }}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
-                  {newBillDueDateError && (
-                    <p className="text-[10px] font-semibold text-rose-600">{newBillDueDateError}</p>
+                  {newBillDueDate && newBillDueDate < todayDateString && (
+                    <p className="text-[10px] font-semibold text-rose-600">
+                      ⚠️ Due date is in the past — this bill will be marked as Overdue.
+                    </p>
                   )}
                 </div>
 

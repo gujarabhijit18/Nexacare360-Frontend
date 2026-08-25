@@ -1380,7 +1380,7 @@ export function PatientsPage() {
             </div>
           </div>
         </BentoCell>
-        <BentoCell>
+        {/* <BentoCell>
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
             <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
               <Activity size={20} />
@@ -1392,7 +1392,7 @@ export function PatientsPage() {
               <h3 className="text-xl font-bold text-slate-900 mt-0.5">{cityCount}</h3>
             </div>
           </div>
-        </BentoCell>
+        </BentoCell> */}
       </BentoGrid>
 
 

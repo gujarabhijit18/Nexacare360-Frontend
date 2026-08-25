@@ -26,7 +26,7 @@ import {
 } from '../modules/nurse/data';
 import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
-import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, hasApiAccessToken } from '../api/api';
+import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
 
 export type PageId =
   | 'dashboard'
@@ -363,6 +363,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const login = (email: string, password: string): boolean => {
+    resetSessionExpiredFlag();
     const lowerEmail = email.toLowerCase();
     const expectedPassword = ROLE_CREDENTIALS[lowerEmail];
 
@@ -402,6 +403,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     role_name: string;
     profile_image?: string | null;
   }): boolean => {
+    resetSessionExpiredFlag();
     const role = mapApiRoleToUserRole(profile.role_name);
 
     const apiUser: User = {
@@ -426,6 +428,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = () => {
+    setLoggingOutFlag(true);
     clearSession();
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');

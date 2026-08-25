@@ -17,6 +17,7 @@ function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
   if (s === 'partial') return 'Partial';
   if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
   if (s === 'overdue') return 'Overdue';
+  if (s === 'refunded' || s === 'refund') return 'Refunded';
   return 'Pending';
 }
 
@@ -144,9 +145,18 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
 
   return {
     billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
-    billNumber,
-    patientId: String(item.patient_id ?? item.patientId ?? ''),
-    patientName: String(item.patient_name ?? item.patientName ?? 'Unknown Patient'),
+    patientId: String(item.patient_id ?? item.patientId ?? (item.patient as any)?.id ?? ''),
+    patientName: String(
+      item.patient_name ??
+      item.patientName ??
+      (item.patient as any)?.name ??
+      (item.patient as any)?.patient_name ??
+      ((item.patient as any)?.first_name ? `${(item.patient as any).first_name} ${(item.patient as any).last_name || ''}`.trim() : undefined) ??
+      (item.appointment as any)?.patient_name ??
+      (item.appointment as any)?.patientName ??
+      (item.appointment as any)?.patient?.name ??
+      'Unknown Patient'
+    ),
     appointmentId: item.appointment_id != null ? String(item.appointment_id) : undefined,
     consultationFee,
     totalAmount,
@@ -155,6 +165,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     paymentStatus,
     createdAt: String(item.created_at || item.createdAt || new Date().toISOString()),
     updatedAt: String(item.updated_at || item.updatedAt || new Date().toISOString()),
+    dueDate: String(item.due_date || item.dueDate || item.due_at || item.created_at || item.createdAt || new Date().toISOString().split('T')[0]),
     sentToBilling: Boolean(
       item.sent_to_billing ??
       item.sentToBilling ??
@@ -228,6 +239,16 @@ export function updateStoredLocalBill(billId: string, updates: Partial<Reception
 async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
   try {
     const res = await getPendingPaymentsApi({ size: 1000, page: 1 });
+<<<<<<< HEAD
+<<<<<<< HEAD
+=======
+    if (!res) return [];
+    
+>>>>>>> Aditya
+=======
+    if (!res?.data) return [];
+
+>>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
     const rawData = res?.data?.data ?? res?.data ?? res;
     if (!rawData) return [];
 
@@ -473,51 +494,94 @@ export async function generateBillSummary(payload: {
   const today = new Date().toISOString().split('T')[0];
   const finalDueDate = payload.dueDate || today;
 
+  // Extract clean numeric IDs for backend API compatibility
+  const rawPatientId = String(payload.patientId || '').trim();
+  const digitsPatientId = rawPatientId.replace(/\D/g, '');
+  const numericPatientId = digitsPatientId && !isNaN(Number(digitsPatientId)) ? Number(digitsPatientId) : null;
+  const finalPatientId = numericPatientId ?? rawPatientId;
+
+  const rawApptId = payload.appointmentId ? String(payload.appointmentId).trim() : null;
+  const digitsApptId = rawApptId ? rawApptId.replace(/\D/g, '') : null;
+  const numericApptId = digitsApptId && !isNaN(Number(digitsApptId)) ? Number(digitsApptId) : null;
+
+  // Pre-sync appointment status to completed if appointment ID exists
+  if (numericApptId) {
+    try {
+      const { updateAppointmentApi, checkOutAppointmentApi } = await import('@/api/api');
+      await updateAppointmentApi(numericApptId, {
+        appointment_status: 'completed',
+        status: 'completed',
+        visit_status: 'completed',
+        AppointmentStatus: 'Completed',
+        Status: 'Completed',
+      });
+      await checkOutAppointmentApi(numericApptId);
+    } catch (e) {
+      // Ignore pre-sync error
+    }
+  }
+
+  const apiPayload: Record<string, unknown> = {
+    patient_id: finalPatientId,
+    patientId: finalPatientId,
+    appointment_id: numericApptId,
+    appointmentId: numericApptId,
+    total_amount: total,
+    totalAmount: total,
+    paid_amount: netPaid,
+    paidAmount: netPaid,
+    balance_amount: balance,
+    balanceAmount: balance,
+    payment_mode: payload.paymentMode || 'Cash',
+    paymentMode: payload.paymentMode || 'Cash',
+    due_date: finalDueDate,
+    dueDate: finalDueDate,
+    created_at: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
+    discount_rate: discountPercent,
+    discountRate: discountPercent,
+    discount: discountPercent,
+    discount_percent: discountPercent,
+    discountPercent: discountPercent,
+    discount_amount: discount,
+    discountAmount: discount,
+    gst_rate: gstRate,
+    gstRate: gstRate,
+    items: [
+      {
+        description: 'Consultation Fee',
+        quantity: 1,
+        unit_price: fee,
+        unitPrice: fee,
+        gst_rate: gstRate,
+        gstRate: gstRate,
+        item_type: 'consultation',
+        itemType: 'consultation',
+      },
+    ],
+    notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
+    payment_status: status,
+    paymentStatus: status,
+    sent_to_billing: false,
+    sentToBilling: false,
+  };
+
   try {
-    const res = await createBillApi({
-      patient_id: payload.patientId,
-      patientId: payload.patientId,
-      appointment_id: payload.appointmentId ? Number(payload.appointmentId) : null,
-      appointmentId: payload.appointmentId ? Number(payload.appointmentId) : null,
-      total_amount: total,
-      totalAmount: total,
-      paid_amount: netPaid,
-      paidAmount: netPaid,
-      balance_amount: balance,
-      balanceAmount: balance,
-      payment_mode: payload.paymentMode || 'Cash',
-      paymentMode: payload.paymentMode || 'Cash',
-      due_date: finalDueDate,
-      dueDate: finalDueDate,
-      created_at: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
-      discount_rate: discountPercent,
-      discountRate: discountPercent,
-      discount: discountPercent,
-      discount_percent: discountPercent,
-      discountPercent: discountPercent,
-      discount_amount: discount,
-      discountAmount: discount,
-      gst_rate: gstRate,
-      gstRate: gstRate,
-      items: [
-        {
-          description: 'Consultation Fee',
-          quantity: 1,
-          unit_price: fee,
-          unitPrice: fee,
-          gst_rate: gstRate,
-          gstRate: gstRate,
-          item_type: 'consultation',
-          itemType: 'consultation',
-        },
-      ],
-      notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
-      payment_status: status,
-      paymentStatus: status,
-      sent_to_billing: false,
-      sentToBilling: false,
-    });
+    let res: any = null;
+    try {
+      res = await createBillApi(apiPayload);
+    } catch (firstErr) {
+      console.warn('createBillApi initial attempt failed, trying fallback without appointment_id:', firstErr);
+      if (numericApptId) {
+        const fallbackPayload = { ...apiPayload };
+        delete fallbackPayload.appointment_id;
+        delete fallbackPayload.appointmentId;
+        res = await createBillApi(fallbackPayload);
+      } else {
+        throw firstErr;
+      }
+    }
+
     if (res?.success && res?.data) {
       const bill = mapApiBillToReceptionBill(res.data as Record<string, unknown>);
       const createdBill: ReceptionBill = {
@@ -585,8 +649,8 @@ export async function generateBillSummary(payload: {
 
       return createdBill;
     }
-  } catch {
-    // local fallback
+  } catch (err) {
+    console.warn('createBillApi threw error, saving to local store:', err);
   }
 
   const localBill: ReceptionBill = {

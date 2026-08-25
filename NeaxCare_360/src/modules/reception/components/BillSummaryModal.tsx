@@ -129,54 +129,63 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 )}
               </DetailViewGrid>
 
-              {/* Payable Amount Calculation Table */}
+              {/* Bill Details Table */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
-                <div className="bg-slate-100/90 px-4 py-2 border-b border-slate-200 flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payable Amount Calculation Table</span>
-                  <span className="text-[10px] font-mono text-indigo-700 font-semibold bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">Bill Breakdown</span>
+                <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bill Details</span>
+                  <span className="text-xs font-mono text-indigo-700 font-semibold bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-md">Bill Breakdown</span>
                 </div>
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-white/60 text-[10px] text-slate-500 uppercase tracking-wider">
-                      <th className="px-4 py-2 font-bold">Applied Value Component</th>
-                      <th className="px-4 py-2 font-bold text-right">Applied Rate</th>
-                      <th className="px-4 py-2 font-bold text-right">Amount / Details</th>
+                    <tr className="border-b border-slate-200 bg-white/60 text-xs text-slate-600 uppercase tracking-wider font-bold">
+                      <th className="px-4 py-2.5">Component</th>
+                      <th className="px-4 py-2.5 text-right">Amount</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/70 bg-white">
+                  <tbody className="divide-y divide-slate-200/70 bg-white text-xs">
                     <tr>
-                      <td className="px-4 py-2 font-medium text-slate-800">1. Consultation Fee</td>
-                      <td className="px-4 py-2 font-mono text-right text-slate-400">—</td>
-                      <td className="px-4 py-2 font-mono font-semibold text-right text-slate-900">Rs. {consultationFee.toLocaleString()}</td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800">Consultation Fee</td>
+                      <td className="px-4 py-2.5 font-mono font-semibold text-right text-slate-900">Rs. {consultationFee.toLocaleString()}</td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-2 font-medium text-emerald-800">2. Discounted Amount</td>
-                      <td className="px-4 py-2 font-mono text-right text-emerald-600 font-medium">
-                        {bill?.discountPercent ? `${bill.discountPercent}%` : '0%'}
+                      <td className="px-4 py-2.5 font-medium text-emerald-800">
+                        Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : '(0%)'}
                       </td>
-                      <td className="px-4 py-2 font-mono font-bold text-right text-emerald-600">
+                      <td className="px-4 py-2.5 font-mono font-bold text-right text-emerald-600">
                         {discountAmount > 0 ? `-Rs. ${Math.abs(discountAmount).toLocaleString()}` : 'Rs. 0'}
                       </td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-2 font-medium text-indigo-800">3. GST Percent Amount</td>
-                      <td className="px-4 py-2 font-mono text-right text-indigo-600 font-medium">
-                        {gstRate > 0 ? `${gstRate}%` : '0%'}
+                      <td className="px-4 py-2.5 font-medium text-indigo-800">
+                        GST {gstRate > 0 ? `(${gstRate}%)` : '(0%)'}
                       </td>
-                      <td className="px-4 py-2 font-mono font-semibold text-right text-indigo-600">
+                      <td className="px-4 py-2.5 font-mono font-semibold text-right text-indigo-600">
                         {gstAmount > 0 ? `+Rs. ${Math.round(gstAmount).toLocaleString()}` : 'Rs. 0'}
                       </td>
                     </tr>
                     <tr className="bg-indigo-50/80 font-bold border-t-2 border-indigo-200">
-                      <td className="px-4 py-2.5 text-indigo-950 uppercase text-[11px] tracking-wider">4. Total Payable Amount</td>
-                      <td className="px-4 py-2.5 font-mono text-right text-indigo-700 text-[10px]">Net Total</td>
+                      <td className="px-4 py-2.5 text-indigo-950 uppercase text-xs tracking-wider">Grand Total</td>
                       <td className="px-4 py-2.5 font-mono text-right text-sm text-indigo-700 font-black">Rs. {rawTotal.toLocaleString()}</td>
                     </tr>
-                    <tr className="bg-slate-50 font-semibold border-t border-slate-200">
-                      <td className="px-4 py-2 text-slate-800 text-[11px]">5. Payment Due Date</td>
-                      <td className="px-4 py-2 font-mono text-right text-slate-400">—</td>
-                      <td className="px-4 py-2 font-mono text-right text-xs text-indigo-700 font-bold">{bill.dueDate ? formatDetailDate(bill.dueDate) : '—'}</td>
-                    </tr>
+                    {(() => {
+                      const rawDueDate = bill?.dueDate || (bill as any)?.due_date || (bill as any)?.dueDate || bill?.createdAt || (bill as any)?.created_at;
+                      const formattedDueDate = rawDueDate ? formatDetailDate(rawDueDate) : 'Today';
+                      const isOverdue = String(bill?.paymentStatus || '').toLowerCase() === 'overdue';
+
+                      return (
+                        <tr className="bg-slate-50 font-semibold border-t border-slate-200">
+                          <td className="px-4 py-2.5 text-slate-800 text-xs font-semibold">Payment Due Date</td>
+                          <td className={`px-4 py-2.5 font-mono text-right text-xs font-bold ${isOverdue ? 'text-rose-600' : 'text-indigo-700'}`}>
+                            {formattedDueDate}
+                            {isOverdue && (
+                              <span className="ml-1.5 inline-block px-2 py-0.5 text-xs font-bold bg-rose-100 text-rose-700 rounded border border-rose-200">
+                                Overdue
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })()}
                   </tbody>
                 </table>
 

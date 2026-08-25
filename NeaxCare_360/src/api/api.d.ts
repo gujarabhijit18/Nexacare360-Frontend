@@ -225,6 +225,9 @@ export declare const clearApiCache: (urlPrefix?: string) => void;
 export declare const clearApiTokens: () => void;
 export declare const getApiAccessToken: () => string;
 export declare const hasApiAccessToken: () => boolean;
+export declare const setLoggingOutFlag: (val?: boolean) => void;
+export declare const resetSessionExpiredFlag: () => void;
+export declare const handleGlobalSessionExpiration: () => void;
 
 export declare const listDoctorsApi: (params?: {
   page?: number;
@@ -691,6 +694,7 @@ export declare const listAppointmentsApi: (params?: {
   doctor_id?: number | string;
   department_id?: number | string;
   search?: string;
+  booking_source?: string | null;
   page?: number;
   size?: number;
 }) => Promise<{
@@ -702,6 +706,16 @@ export declare const listAppointmentsApi: (params?: {
     page: number;
     size: number;
     pages: number;
+    total_appointments?: number;
+    today_appointments?: number;
+    total_scheduled?: number;
+    completed?: number;
+    cancelled?: number;
+    pending?: number;
+    confirmed?: number;
+    in_progress?: number;
+    checked_in?: number;
+    checked_out?: number;
   };
 }>;
 
@@ -1052,6 +1066,7 @@ export interface CreatePharmacyPurchasePayload {
   supplier_id: number;
   notes?: string;
   items: PharmacyPurchaseItem[];
+  status?: string;
 }
 
 export interface PaginatedPharmacyPurchases {
@@ -1228,7 +1243,7 @@ export declare const getPurchaseByIdApi: (
 
 export declare const updatePurchaseApi: (
   id: number | string,
-  payload: CreatePharmacyPurchasePayload
+  payload: Partial<CreatePharmacyPurchasePayload>
 ) => Promise<ApiResponse<PharmacyPurchase>>;
 
 export declare const deletePurchaseApi: (

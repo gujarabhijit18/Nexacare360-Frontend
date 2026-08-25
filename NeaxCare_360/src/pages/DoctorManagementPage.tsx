@@ -841,10 +841,44 @@ export function DoctorManagementPage() {
     }
   }, [activeTab, fetchAllDoctorsForSchedule]);
 
+  const [scheduleSearchQuery, setScheduleSearchQuery] = useState('');
+  const [debouncedScheduleSearch, setDebouncedScheduleSearch] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedScheduleSearch(scheduleSearchQuery), 350);
+    return () => clearTimeout(t);
+  }, [scheduleSearchQuery]);
+
+  const filteredScheduleDoctors = useMemo(() => {
+    if (!debouncedScheduleSearch.trim()) return scheduleDoctors;
+    const q = debouncedScheduleSearch.toLowerCase().trim();
+    return scheduleDoctors.filter((d) =>
+      `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().includes(q) ||
+      (d.specialization || '').toLowerCase().includes(q) ||
+      (d.department || '').toLowerCase().includes(q) ||
+      (d.doctor_code || '').toLowerCase().includes(q) ||
+      (d.phone || '').includes(q) ||
+      (d.email || '').toLowerCase().includes(q)
+    );
+  }, [scheduleDoctors, debouncedScheduleSearch]);
+
+  const scheduleTotalPages = useMemo(() => {
+    return Math.ceil(filteredScheduleDoctors.length / schedulePagination.size) || 1;
+  }, [filteredScheduleDoctors.length, schedulePagination.size]);
+
+  useEffect(() => {
+    setSchedulePagination((prev) => ({
+      ...prev,
+      page: 1,
+      total: filteredScheduleDoctors.length,
+      pages: scheduleTotalPages,
+    }));
+  }, [debouncedScheduleSearch, filteredScheduleDoctors.length, scheduleTotalPages]);
+
   const paginatedScheduleDoctors = useMemo(() => {
     const start = (schedulePagination.page - 1) * schedulePagination.size;
-    return scheduleDoctors.slice(start, start + schedulePagination.size);
-  }, [scheduleDoctors, schedulePagination.page, schedulePagination.size]);
+    return filteredScheduleDoctors.slice(start, start + schedulePagination.size);
+  }, [filteredScheduleDoctors, schedulePagination.page, schedulePagination.size]);
 
   useEffect(() => {
     if (activeTab === 'schedule' && paginatedScheduleDoctors.length > 0) {
@@ -1490,12 +1524,36 @@ export function DoctorManagementPage() {
   const selectedDoctor =
     doctorDetail ?? doctors.find((d) => d.id === selectedDoctorId) ?? null;
 
+  const handleGlobalRefresh = useCallback(async () => {
+    try {
+      if (activeTab === 'staff') {
+        await fetchDoctors();
+      } else {
+        await fetchAllDoctorsForSchedule();
+        if (paginatedScheduleDoctors.length > 0) {
+          await loadSchedulesForDoctors(paginatedScheduleDoctors);
+        }
+      }
+      toast.success('Doctor management data refreshed');
+    } catch {
+      toast.error('Failed to refresh doctor data');
+    }
+  }, [
+    activeTab,
+    fetchDoctors,
+    fetchAllDoctorsForSchedule,
+    paginatedScheduleDoctors,
+    loadSchedulesForDoctors,
+    toast,
+  ]);
+
   return (
     <ResponsiveLayout className={`min-h-full space-y-6 ${pageBg} text-slate-800 p-4 md:p-6`} fullWidth padding="none">
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+            <Building className="text-blue-600" size={24} />
             {pageTitle}
           </h1>
           <p className="text-slate-500 text-sm mt-0.5">{pageSubtitle}</p>
@@ -1503,8 +1561,8 @@ export function DoctorManagementPage() {
 
         <div className="flex items-center gap-2">
           <RefreshButton
-            onRefresh={fetchDoctors}
-            loading={loading}
+            onRefresh={handleGlobalRefresh}
+            loading={loading || scheduleDoctorsLoading || schedulesLoading}
           />
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
             {[
@@ -1898,11 +1956,22 @@ export function DoctorManagementPage() {
       {activeTab === 'schedule' && (
         <div className="space-y-6">
           <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
-            <div>
-              <h3 className="font-bold text-lg text-slate-900">Weekly Availability Matrix</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Schedule slots from the API. Use day cells to add or update availability.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-lg text-slate-900">Weekly Availability Matrix</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Schedule slots from the API. Use day cells to add or update availability.
+                </p>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Input
+                  className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 text-xs"
+                  placeholder="Search doctors, specialization, department..."
+                  value={scheduleSearchQuery}
+                  onChange={(e) => setScheduleSearchQuery(e.target.value)}
+                />
+              </div>
             </div>
 
             {schedulesError && (

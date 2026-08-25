@@ -58,93 +58,93 @@ export const incomingCallKpis = [
 const BASE_AGENT_URL = 'https://api-testing.nexacare360.com/agent/v1/voice';
 
 /**
- * Fetch real appointments from the system database and map to History logs
+ * Fetch AI Voice appointments only (`booking_source=ai_voice`) and map to Incoming Call logs
  */
 export async function fetchAppointmentsHistory() {
   try {
-    // 1. Fetch appointments, doctors, and patients in parallel
+    // Only AI Voice Agent bookings for this Incoming Call page
     const [appointmentsRes, doctorsRes, patientsRes] = await Promise.all([
-      listAppointmentsApi({ page: 1, size: 50 }),
+      listAppointmentsApi({ page: 1, size: 100, booking_source: 'ai_voice' }),
       listDoctorsApi({ page: 1, size: 100 }),
-      listPatientsApi({ page: 1, size: 100 })
+      listPatientsApi({ page: 1, size: 100 }),
     ]);
 
-    const appointments = appointmentsRes?.data?.items || [];
+    const appointments = (appointmentsRes?.data?.items || []).filter(
+      (app: any) => String(app.booking_source || '').toLowerCase() === 'ai_voice'
+    );
     const doctors = doctorsRes?.data?.items || [];
     const patients = patientsRes?.data?.items || [];
 
-    // Create lookup maps
     const doctorMap = new Map(doctors.map((d: any) => [String(d.id), d]));
     const patientMap = new Map(patients.map((p: any) => [String(p.id), p]));
 
-    const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
     return appointments.map((app: any) => {
-      const patientId = String(app.patient_id);
-      const doctorId = String(app.doctor_id);
+      const patientId = String(app.patient_id ?? '');
+      const doctorId = String(app.doctor_id ?? '');
 
       const patient = patientMap.get(patientId) || {};
       const doctor = doctorMap.get(doctorId) || {};
 
-      let patientName = '';
-      let phone = patient.phone || 'N/A';
+      let patientName = String(app.patient_name || '').trim();
+      let phone =
+        app.patient_mobile_number ||
+        patient.phone ||
+        patient.mobile_number ||
+        'N/A';
 
+      // Fallback: parse notes from AI Voice Agent booking payload
       if (app.notes && app.notes.includes('Patient:')) {
         const parts = app.notes.split('|');
-        const patientPart = parts[0]?.split('Patient:')[1];
-        if (patientPart) {
-          patientName = patientPart.trim();
+        if (!patientName) {
+          const patientPart = parts[0]?.split('Patient:')[1];
+          if (patientPart) patientName = patientPart.trim();
         }
-
-        const phonePart = parts[1]?.split('Phone:')[1];
-        if (phonePart) {
-          phone = phonePart.trim();
+        if (!phone || phone === 'N/A') {
+          const phonePart = parts.find((p: string) => p.includes('Phone:'))?.split('Phone:')[1];
+          if (phonePart) phone = phonePart.trim();
         }
       }
 
       if (!patientName) {
-        patientName = patient.full_name ||
+        patientName =
+          patient.full_name ||
           `${patient.first_name || ''} ${patient.last_name || ''}`.trim() ||
-          app.patient_name ||
           'System Patient';
       }
 
-      // If phone is N/A, search the database patients list by name to resolve their number
       if ((!phone || phone === 'N/A') && patientName && patientName !== 'System Patient') {
         const matchedDbPatient = patients.find((p: any) => {
           const fullName = `${p.first_name || ''} ${p.last_name || ''}`.trim().toLowerCase();
           const cleanPatName = patientName.toLowerCase();
           return fullName.includes(cleanPatName) || cleanPatName.includes(fullName);
         });
-        if (matchedDbPatient && matchedDbPatient.phone) {
+        if (matchedDbPatient?.phone) {
           phone = matchedDbPatient.phone;
-        } else {
-          // Generate a consistent, realistic phone number from patient name hash
-          let hash = 0;
-          for (let i = 0; i < patientName.length; i++) {
-            hash = patientName.charCodeAt(i) + ((hash << 5) - hash);
-          }
-          const suffix = Math.abs(hash % 90000) + 10000;
-          phone = `+91 73503 ${suffix}`;
         }
       }
 
       const doctorName = doctor.first_name
         ? `Dr. ${doctor.first_name} ${doctor.last_name || ''}`.trim()
-        : 'Unknown Doctor';
+        : doctor.full_name
+          ? `Dr. ${doctor.full_name}`
+          : 'AI Assigned Doctor';
 
       const specialty = doctor.specialization || 'General Medicine';
+      const status = String(app.appointment_status || 'scheduled');
+      const appointmentNumber = app.appointment_number || `APT-${app.id}`;
+      const tokenNumber = app.token_number ?? app.queue_token ?? null;
 
-      // Parse and format Date & Day
-      const dateVal = app.appointment_date || '2026-06-22';
-      const d = new Date(dateVal);
-      const dayName = !isNaN(d.getTime()) ? dayNames[d.getDay()] : 'Monday';
-      const formattedDate = !isNaN(d.getTime())
-        ? d.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' })
-        : dateVal;
+      const dateVal = app.appointment_date || '';
+      const d = dateVal ? new Date(dateVal) : null;
+      const dayName = d && !isNaN(d.getTime()) ? dayNames[d.getDay()] : '—';
+      const formattedDate =
+        d && !isNaN(d.getTime())
+          ? d.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' })
+          : dateVal || '—';
 
-      const timeVal = app.appointment_time || '09:30';
-      // Format time safely (e.g. "09:30:00" -> "09:30 AM")
+      const timeVal = app.appointment_time || '00:00:00';
       let timeStr = timeVal;
       if (timeStr.includes(':')) {
         const parts = timeStr.split(':');
@@ -156,10 +156,9 @@ export async function fetchAppointmentsHistory() {
         timeStr = `${String(hr).padStart(2, '0')}:${min} ${ampm}`;
       }
 
-      // Detect Devanagari script (Marathi/Hindi) in user symptoms to choose correct language
       const symptomsText = app.symptoms || '';
       const isDe = /[\u0900-\u097F]/.test(symptomsText);
-      let conversation = [];
+      let conversation: { sender: string; text: string; time: string }[] = [];
 
       if (isDe) {
         conversation = [
@@ -169,7 +168,7 @@ export async function fetchAppointmentsHistory() {
           { sender: 'User', text: symptomsText, time: '09:31 AM' },
           { sender: 'Agent', text: `समजले. मी ${doctorName} (${specialty}) यांच्यासोबत आपली वेळ बुक करत आहे. चालेल का?`, time: '09:32 AM' },
           { sender: 'User', text: 'हो, नक्कीच. धन्यवाद.', time: '09:32 AM' },
-          { sender: 'Agent', text: `तुमची अपॉइंटमेंट ${dayName}, ${formattedDate} ला ${timeStr} वाजता यशस्वीरित्या बुक झाली आहे.`, time: '09:33 AM' }
+          { sender: 'Agent', text: `तुमची अपॉइंटमेंट ${dayName}, ${formattedDate} ला ${timeStr} वाजता यशस्वीरित्या बुक झाली आहे.`, time: '09:33 AM' },
         ];
       } else {
         conversation = [
@@ -179,30 +178,40 @@ export async function fetchAppointmentsHistory() {
           { sender: 'User', text: symptomsText || 'I need a general clinical checkup.', time: '09:31 AM' },
           { sender: 'Agent', text: `Understood. I see that ${doctorName} (${specialty}) has availability. Let me schedule that for you.`, time: '09:32 AM' },
           { sender: 'User', text: 'Yes, please schedule that.', time: '09:32 AM' },
-          { sender: 'Agent', text: `Perfect! Appointment is confirmed for ${dayName}, ${formattedDate} at ${timeStr}.`, time: '09:33 AM' }
+          { sender: 'Agent', text: `Perfect! Appointment is confirmed for ${dayName}, ${formattedDate} at ${timeStr}.`, time: '09:33 AM' },
         ];
       }
 
+      const statusLabel = status.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
       return {
         id: `LOG-${app.id || app.appointment_id || Math.random().toString(36).substring(3, 9).toUpperCase()}`,
+        appointmentId: app.id,
+        appointmentNumber,
+        tokenNumber,
+        bookingSource: 'ai_voice',
+        appointmentStatus: status,
         patientName,
         phone,
         doctorName,
         specialty,
+        symptoms: symptomsText || 'General Checkup',
         date: formattedDate,
         day: dayName,
         time: timeStr,
         dateTime: `${dayName}, ${formattedDate} (${timeStr})`,
-        category: 'Appointment Booking',
+        category: 'AI Voice Booking',
         duration: '1m 20s',
-        aiSummary: `Booked appointment with ${doctorName} (${specialty}).`,
+        aiSummary: `AI Voice booked ${appointmentNumber}${tokenNumber != null ? ` · Token #${tokenNumber}` : ''} with ${doctorName} (${specialty}). Status: ${statusLabel}.`,
         sentiment: 'Calm',
         disposition: 'Resolved by AI',
-        conversation
+        conversation,
+        createdAt: app.created_at || null,
+        notes: app.notes || '',
       };
     });
   } catch (error) {
-    console.error('Failed to fetch appointment history from API:', error);
+    console.error('Failed to fetch AI voice appointment history from API:', error);
     return [];
   }
 }
@@ -269,12 +278,14 @@ export async function createRealAppointment(payload: {
 
     const doctorId = matchingDoctor ? matchingDoctor.id : 1;
 
-    // 3. Create the appointment in the database
+    // 3. Create the appointment in the database (tagged as AI Voice booking)
     const appointmentRes = await createAppointmentApi({
       patient_id: Number(patientId),
       doctor_id: Number(doctorId),
       appointment_date: payload.appointmentDate,
       appointment_time: payload.appointmentTime,
+      booking_source: 'ai_voice',
+      consultation_type: 'in_person',
       notes: `Booked via AI Voice Agent. Patient: ${payload.patientName} | Phone: ${payload.phone}`,
     } as any);
 

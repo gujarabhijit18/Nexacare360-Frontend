@@ -3,6 +3,7 @@ import { Loader2, MoreHorizontal, Plus, Search, Sparkles, X } from 'lucide-react
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,6 +35,7 @@ interface FAQSectionProps {
 }
 
 function formatDate(value: string) {
+  if (!value) return 'N/A';
   return new Date(value).toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -61,6 +63,9 @@ export function FAQSection({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<VoiceFaq | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const PAGE_SIZE = 10;
 
   useEffect(() => {
     if (languageFilter === undefined || languageFilter === null) {
@@ -75,6 +80,7 @@ export function FAQSection({
 
   const handleLanguageChange = (displayLang: string) => {
     setLanguage(displayLang);
+    setCurrentPage(1);
     if (!onLanguageChange) return;
     if (displayLang === 'All') {
       onLanguageChange(null);
@@ -95,6 +101,11 @@ export function FAQSection({
       return matchesSearch;
     });
   }, [faqs, search]);
+
+  const totalPages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
+  const paginatedFaqs = useMemo(() => {
+    return filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  }, [filtered, currentPage]);
 
   if (loading) return <FAQSkeleton />;
 
@@ -141,7 +152,10 @@ export function FAQSection({
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Search FAQs by question, answer, or tags"
             className={cn('pl-9 pr-9 bg-slate-50', lightInputClassName)}
             aria-label="Search FAQs"
@@ -151,7 +165,10 @@ export function FAQSection({
               type="button"
               className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
               aria-label="Clear search"
-              onClick={() => setSearch('')}
+              onClick={() => {
+                setSearch('');
+                setCurrentPage(1);
+              }}
             >
               <X size={14} />
             </button>
@@ -171,113 +188,128 @@ export function FAQSection({
         </select>
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-          <h4 className="font-semibold text-slate-900">No FAQs found</h4>
-          <p className="text-sm text-slate-500 mt-1 max-w-md mx-auto">
-            Your Voice AI knowledge base does not contain any FAQs matching this search.
-          </p>
-          <div className="flex justify-center gap-2 mt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onSeed}
-              disabled={seeding}
-              className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-            >
-              {seeding ? (
-                <Loader2 size={14} className="mr-1.5 animate-spin" />
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead>
+              <tr className="uppercase text-slate-400 font-extrabold tracking-wider border-b border-slate-100 pb-2">
+                <th className="pb-3 pr-2 text-center w-12">Sr No.</th>
+                <th className="pb-3 pr-2 min-w-[200px]">Question</th>
+                <th className="pb-3 pr-2 min-w-[260px]">Answer</th>
+                <th className="pb-3 pr-2">Language</th>
+                <th className="pb-3 pr-2">Tags</th>
+                <th className="pb-3 pr-2">Status</th>
+                <th className="pb-3 pr-2 whitespace-nowrap">Updated At</th>
+                <th className="pb-3 pr-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                    No FAQs found. Click "Add FAQ" or "Seed Default FAQs" to populate records.
+                  </td>
+                </tr>
               ) : (
-                <Sparkles size={14} className="mr-1.5" />
+                paginatedFaqs.map((faq, index) => {
+                  const srNo = (currentPage - 1) * PAGE_SIZE + index + 1;
+                  return (
+                    <tr key={faq.id} className="border-b border-slate-50 hover:bg-slate-50/50">
+                      <td className="py-3.5 pr-2 text-center font-bold text-slate-500">
+                        {srNo}
+                      </td>
+                      <td className="py-3.5 pr-2 font-bold text-slate-900">
+                        <div className="line-clamp-2">{faq.question}</div>
+                      </td>
+                      <td className="py-3.5 pr-2 text-slate-600 font-medium">
+                        <div className="line-clamp-2" title={faq.answer}>{faq.answer}</div>
+                      </td>
+                      <td className="py-3.5 pr-2 whitespace-nowrap">
+                        <Badge className="border border-slate-200 bg-slate-50 text-slate-700 font-semibold">
+                          {faq.language}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 pr-2">
+                        <div className="flex flex-wrap gap-1 max-w-[160px]">
+                          {faq.tags.length > 0 ? (
+                            faq.tags.map((tag) => (
+                              <Badge key={tag} className="border border-slate-200 bg-slate-50 text-slate-600 text-[10px] px-1.5 py-0">
+                                {tag}
+                              </Badge>
+                            ))
+                          ) : (
+                            <span className="text-slate-400 italic">None</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3.5 pr-2 whitespace-nowrap">
+                        <Badge
+                          className={
+                            faq.active
+                              ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 font-semibold'
+                              : 'border border-slate-200 bg-slate-100 text-slate-600 font-semibold'
+                          }
+                        >
+                          {faq.active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 pr-2 whitespace-nowrap text-slate-500 font-medium">
+                        {formatDate(faq.updatedAt)}
+                      </td>
+                      <td className="py-3.5 pr-2 text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Actions for ${faq.question}`}
+                              disabled={updatingId === faq.id}
+                            >
+                              {updatingId === faq.id ? (
+                                <Loader2 size={16} className="animate-spin" />
+                              ) : (
+                                <MoreHorizontal size={16} />
+                              )}
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setEditing(faq);
+                                setDialogOpen(true);
+                              }}
+                            >
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => onToggle(faq.id)}>
+                              {faq.active ? 'Deactivate' : 'Activate'}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-rose-600" onClick={() => setDeleteId(faq.id)}>
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
-              Seed Default FAQs
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                setEditing(null);
-                setDialogOpen(true);
-              }}
-            >
-              Add FAQ
-            </Button>
-          </div>
+            </tbody>
+          </table>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((faq) => (
-            <article
-              key={faq.id}
-              className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h4 className="font-semibold text-slate-900">{faq.question}</h4>
-                  <p className="text-sm text-slate-500 mt-1 line-clamp-2">{faq.answer}</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <Badge className="border border-slate-200 bg-white text-slate-700">
-                      {faq.language}
-                    </Badge>
-                    <Badge className="border border-slate-200 bg-white text-slate-700">
-                      {faq.category}
-                    </Badge>
-                    {faq.tags.map((tag) => (
-                      <Badge key={tag} className="border border-slate-200 bg-white text-slate-600">
-                        {tag}
-                      </Badge>
-                    ))}
-                    <Badge
-                      className={
-                        faq.active
-                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
-                          : 'border border-slate-200 bg-white text-slate-600'
-                      }
-                    >
-                      {faq.active ? 'Active' : 'Inactive'}
-                    </Badge>
-                    <span className="text-xs text-slate-400">
-                      Updated {formatDate(faq.updatedAt)}
-                    </span>
-                  </div>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Actions for ${faq.question}`}
-                      disabled={updatingId === faq.id}
-                    >
-                      {updatingId === faq.id ? (
-                        <Loader2 size={16} className="animate-spin" />
-                      ) : (
-                        <MoreHorizontal size={16} />
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setEditing(faq);
-                        setDialogOpen(true);
-                      }}
-                    >
-                      Edit
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => onToggle(faq.id)}>
-                      {faq.active ? 'Deactivate' : 'Activate'}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem className="text-rose-600" onClick={() => setDeleteId(faq.id)}>
-                      Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
+
+        {filtered.length > 0 && (
+          <Pagination
+            page={currentPage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={(nextPage) => setCurrentPage(nextPage)}
+            className="mt-4 pt-4 border-t border-slate-100"
+          />
+        )}
+      </div>
 
       <FAQDialog
         open={dialogOpen}
