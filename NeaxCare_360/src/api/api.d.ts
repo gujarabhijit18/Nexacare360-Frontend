@@ -497,6 +497,11 @@ export declare const addFamilyMemberApi: (
   }
 ) => Promise<ApiResponse<FamilyMember>>;
 
+export declare const deleteFamilyMemberApi: (
+  patientId: number | string,
+  memberId: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
 export interface PharmacyMedicine {
   id: number | string;
   name?: string;
@@ -1547,6 +1552,9 @@ export declare const getInventoryItemByIdApi: (id: number | string) => Promise<A
 export declare const createInventoryItemApi: (payload: any) => Promise<ApiResponse<any>>;
 export declare const updateInventoryItemApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const deleteInventoryItemApi: (id: number | string) => Promise<ApiResponse<any>>;
+export declare const downloadInventoryBulkTemplateApi: () => Promise<Blob | ApiResponse<any>>;
+export declare const bulkUploadInventoryItemsApi: (fileOrFormData: File | FormData) => Promise<ApiResponse<any>>;
+export declare const exportInventoryItemsApi: (format?: string) => Promise<Blob | ApiResponse<any>>;
 
 export declare const listStockTransactionsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockTransactionByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
