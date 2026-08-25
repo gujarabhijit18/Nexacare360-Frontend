@@ -348,7 +348,9 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
           )}
           <nav className="space-y-1">
             {menuItems.map((id) => {
-              const isActive = currentPage === id && !isModuleDropdownActive;
+              const isActive = (id === 'dashboard' || id === 'pharmacy-dashboard')
+                ? (currentPage === 'dashboard' || currentPage === 'pharmacy-dashboard') && !isModuleDropdownActive
+                : currentPage === id && !isModuleDropdownActive;
               const Icon = ICONS[id];
 
               return (

@@ -93,7 +93,7 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'settings',
   ],
   pharmacy: [
-    'pharmacy-dashboard',
+    'dashboard',
     'pharmacy-medicines',
     'pharmacy-inventory',
     'pharmacy-prescriptions',
