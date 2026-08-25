@@ -142,14 +142,46 @@ export function ensureDoctorSlotUniqueness(tokens: QueueToken[]): QueueToken[] {
   });
 }
 
+export function formatApiQueueToken(rawItem: any): string | null {
+  if (!rawItem) return null;
+
+  // 1. Primary priority: backend-generated `queue_token` (e.g. "T-9") mapped directly to this appointment
+  const queueToken = rawItem.queue_token ?? rawItem.queueToken;
+  if (queueToken !== undefined && queueToken !== null && String(queueToken).trim() !== '') {
+    const str = String(queueToken).trim();
+    if (str.startsWith('T-') || str.startsWith('A-')) return str;
+    if (/^\d+$/.test(str)) return `T-${str}`;
+    return str;
+  }
+
+  // 2. Secondary priority: generic token or tokenNumber string
+  const tokenStr = rawItem.tokenNumber ?? rawItem.token;
+  if (tokenStr !== undefined && tokenStr !== null && String(tokenStr).trim() !== '') {
+    const str = String(tokenStr).trim();
+    if (str.startsWith('T-') || str.startsWith('A-')) return str;
+    if (/^\d+$/.test(str)) return `T-${str}`;
+    return str;
+  }
+
+  // 3. Fallback: numeric token_number if queue_token is not present
+  const tokenNum = rawItem.token_number;
+  if (tokenNum !== undefined && tokenNum !== null && String(tokenNum).trim() !== '') {
+    const str = String(tokenNum).trim();
+    if (str.startsWith('T-') || str.startsWith('A-')) return str;
+    if (/^\d+$/.test(str)) return `T-${str}`;
+    return str;
+  }
+
+  return null;
+}
+
 function ensureUniqueTokenNumbers(tokens: QueueToken[]): QueueToken[] {
-  const usedNumbers = new Set<string>();
   let maxSeq = 0;
 
-  // First pass: collect existing numeric suffixes
+  // First pass: collect existing numeric suffixes across T-X and A-X
   tokens.forEach((t) => {
     if (t.tokenNumber) {
-      const match = t.tokenNumber.match(/^A-(\d+)$/i);
+      const match = t.tokenNumber.match(/^[AT]-?(\d+)$/i);
       if (match) {
         const num = parseInt(match[1], 10);
         if (!isNaN(num) && num > maxSeq) {
@@ -159,14 +191,13 @@ function ensureUniqueTokenNumbers(tokens: QueueToken[]): QueueToken[] {
     }
   });
 
-  // Second pass: reassign duplicates sequentially
+  // Second pass: fill only missing tokens without altering valid appointment tokens
   return tokens.map((t) => {
-    let numStr = (t.tokenNumber || '').trim().toUpperCase();
-    if (!numStr || usedNumbers.has(numStr)) {
+    let numStr = (t.tokenNumber || '').trim();
+    if (!numStr) {
       maxSeq += 1;
-      numStr = `A-${String(maxSeq).padStart(2, '0')}`;
+      numStr = `T-${maxSeq}`;
     }
-    usedNumbers.add(numStr);
     return {
       ...t,
       tokenNumber: numStr,
@@ -178,7 +209,7 @@ function generateNextTokenNumber(existingTokens: QueueToken[]): string {
   let maxSeq = 0;
   existingTokens.forEach((t) => {
     if (t.tokenNumber) {
-      const match = t.tokenNumber.match(/^A-(\d+)$/i);
+      const match = t.tokenNumber.match(/^[AT]-?(\d+)$/i);
       if (match) {
         const num = parseInt(match[1], 10);
         if (!isNaN(num) && num > maxSeq) {
@@ -187,7 +218,7 @@ function generateNextTokenNumber(existingTokens: QueueToken[]): string {
       }
     }
   });
-  return `A-${String(maxSeq + 1).padStart(2, '0')}`;
+  return `T-${maxSeq + 1}`;
 }
 
 let deptsCachePromise: Promise<{ byId: Record<string, string>; byName: Record<string, string> }> | null = null;
@@ -200,7 +231,7 @@ export function clearQueueLookupCache() {
   patientsCachePromise = null;
 }
 
-async function fetchDoctorsLookup(deptsById?: Record<string, string>): Promise<Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }>> {
+export async function fetchDoctorsLookup(deptsById?: Record<string, string>): Promise<Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }>> {
   if (doctorsCachePromise) return doctorsCachePromise;
   doctorsCachePromise = (async () => {
     const lookup: Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }> = {};
@@ -271,7 +302,7 @@ async function fetchPatientsLookup(): Promise<{
   return patientsCachePromise;
 }
 
-async function fetchDepartmentsLookup(): Promise<{ byId: Record<string, string>; byName: Record<string, string> }> {
+export async function fetchDepartmentsLookup(): Promise<{ byId: Record<string, string>; byName: Record<string, string> }> {
   if (deptsCachePromise) return deptsCachePromise;
   deptsCachePromise = (async () => {
     const byId: Record<string, string> = {};
@@ -346,11 +377,11 @@ export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boole
   const hasDate = Boolean(dateStr && dateStr.trim());
   const hasCreated = Boolean(createdAtStr && createdAtStr.trim());
 
-  if (hasDate && isSameDayAsToday(dateStr)) return true;
-  if (hasCreated && isSameDayAsToday(createdAtStr)) return true;
-
-  if (hasDate || hasCreated) {
-    return false;
+  if (hasDate) {
+    return isSameDayAsToday(dateStr);
+  }
+  if (hasCreated) {
+    return isSameDayAsToday(createdAtStr);
   }
 
   return true;
@@ -442,14 +473,19 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     };
 
     try {
-      const [todayRes, listRes] = await Promise.allSettled([
-        getTodayAppointmentsApi(),
-        listAppointmentsApi(params),
-      ]);
-      if (todayRes.status === 'fulfilled') addItems(todayRes.value);
-      if (listRes.status === 'fulfilled') addItems(listRes.value);
+      const todayRes = await getTodayAppointmentsApi();
+      addItems(todayRes);
+      if (rawItems.length === 0) {
+        const listRes = await listAppointmentsApi(params);
+        addItems(listRes);
+      }
     } catch (err) {
-      console.warn('Error fetching appointments for tokens:', err);
+      try {
+        const listRes = await listAppointmentsApi(params);
+        addItems(listRes);
+      } catch (e) {
+        console.warn('Error fetching appointments for tokens:', e);
+      }
     }
 
     let items = rawItems;
@@ -516,7 +552,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         const isApptInConsultation = apptStatusLower === 'in-progress' || apptStatusLower === 'in_consultation' || apptStatusLower === 'in consultation' || queueStatusLower === 'in_consultation' || queueStatusLower === 'in consultation';
 
         const createdAtStr = (item as any).createdAt || (item as any).created_at || (item as any).createdDate || (item as any).appointment_date || '';
-        const apiQueueToken = (item as any).token_number || (item as any).queue_token || (item as any).tokenNumber || (item as any).token;
+        const apiQueueToken = formatApiQueueToken(item);
         const apiQueueStatus = (item as any).queue_status || (item as any).token_status || (item as any).status;
 
         if (!isTodayTokenDate(appointmentDate, createdAtStr)) {
@@ -534,7 +570,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           existing.appointmentTime = existing.appointmentTime || appointmentTime;
           existing.appointmentDate = existing.appointmentDate || appointmentDate;
           if (apiQueueToken) {
-            existing.tokenNumber = String(apiQueueToken).startsWith('T-') ? String(apiQueueToken) : `T-${apiQueueToken}`;
+            existing.tokenNumber = apiQueueToken;
           }
 
           if (isApptCompleted) {
@@ -580,10 +616,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             initialStatus = mapQueueStatus(apiQueueStatus);
           }
 
-          let tokenNumber = generateNextTokenNumber([...storedTokens, ...todayTokens]);
-          if (apiQueueToken) {
-            tokenNumber = String(apiQueueToken).startsWith('T-') ? String(apiQueueToken) : `T-${apiQueueToken}`;
-          }
+          const tokenNumber = apiQueueToken || generateNextTokenNumber([...storedTokens, ...todayTokens]);
           
           todayTokens.push({
             tokenId: `TK-${appt.id}`,
@@ -625,8 +658,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
 
   let resultTokens = storedTokens.filter((t) => {
     if (isMockToken(t)) return false;
-    const isActive = t.status === 'Waiting' || t.status === 'Called' || t.status === 'Checked In' || t.status === 'In Consultation' || t.status === 'Confirmed';
-    if (!isActive && !isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
+    if (!isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
     return true;
   });
 

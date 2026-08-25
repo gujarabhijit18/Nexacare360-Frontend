@@ -145,6 +145,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
 
   return {
     billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
+    billNumber: billNumber,
     patientId: String(item.patient_id ?? item.patientId ?? (item.patient as any)?.id ?? ''),
     patientName: String(
       item.patient_name ??

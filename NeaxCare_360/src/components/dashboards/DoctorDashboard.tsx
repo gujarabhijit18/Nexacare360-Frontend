@@ -201,7 +201,7 @@ export function DoctorDashboard() {
                     {appointmentsList.map((a) => (
                       <tr key={a.id} className="hover:bg-white/[0.02] transition-colors">
                         <td className="px-4 py-3 font-mono font-bold text-blue-400">
-                          {a.token_number ?? '—'}
+                          {(a as any).queue_token || (a.token_number !== undefined && a.token_number !== null ? (String(a.token_number).startsWith('T-') ? a.token_number : `T-${a.token_number}`) : '—')}
                         </td>
                         <td className="px-4 py-3 font-medium text-white">
                           {getPatientName(a.patient_id, a.patient_name)}
@@ -500,9 +500,9 @@ export function DoctorDashboard() {
                   >
                     Status: {selectedAppointment.appointment_status}
                   </span>
-                  {selectedAppointment.token_number !== undefined && (
+                  {((selectedAppointment as any).queue_token || selectedAppointment.token_number !== undefined) && (
                     <span className="text-xs font-mono font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20">
-                      Token: {selectedAppointment.token_number}
+                      Token: {(selectedAppointment as any).queue_token || (String(selectedAppointment.token_number).startsWith('T-') ? selectedAppointment.token_number : `T-${selectedAppointment.token_number}`)}
                     </span>
                   )}
                   <span
