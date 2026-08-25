@@ -1275,7 +1275,7 @@ export const InventoryPage: React.FC = () => {
       toast.success('Bulk template downloaded successfully!');
     } catch (error: any) {
       console.error('Failed to download bulk template:', error);
-      showApiError(toast, error, 'Failed to download template. Please try again.');
+      showApiError(error, 'Failed to download template. Please try again.');
     } finally {
       setIsDownloadingTemplate(false);
     }
@@ -1295,7 +1295,7 @@ export const InventoryPage: React.FC = () => {
       loadStockSummaryOnly();
     } catch (error: any) {
       console.error('Failed to bulk upload items:', error);
-      showApiError(toast, error, 'Bulk upload failed. Please verify your file format.');
+      showApiError(error, 'Bulk upload failed. Please verify your file format.');
     } finally {
       setIsUploadingBulk(false);
       if (e.target) {
@@ -1326,7 +1326,7 @@ export const InventoryPage: React.FC = () => {
       toast.success(`Inventory items exported as ${format.toUpperCase()} successfully!`);
     } catch (error: any) {
       console.error('Failed to export inventory items:', error);
-      showApiError(toast, error, 'Failed to export inventory. Please try again.');
+      showApiError(error, 'Failed to export inventory. Please try again.');
     } finally {
       setIsExporting(false);
     }
