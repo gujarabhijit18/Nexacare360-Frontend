@@ -99,7 +99,7 @@ export function MedicalRecordsPage() {
   // Pagination state
   const [pagination, setPagination] = useState({
     page: 1,
-    size: 10,
+    size: 20,
     total: 0,
     pages: 1,
   });
@@ -366,22 +366,21 @@ export function MedicalRecordsPage() {
         }));
 
         setRecords(mappedBackend);
-        const totalCount = data.total ?? (data as any)?.count ?? mappedBackend.length;
-        const pageSize = data.size || pagination.size || 10;
-        const calculatedPages = data.pages || Math.ceil(totalCount / pageSize) || 1;
         setPagination((prev) => ({
           ...prev,
-          page: data.page || prev.page,
-          size: pageSize,
-          total: totalCount,
-          pages: calculatedPages,
+          page: data.page ?? prev.page,
+          size: data.size ?? prev.size,
+          total: data.total ?? 0,
+          pages: data.pages ?? 1,
         }));
       } else {
         setRecords([]);
+        setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
       }
     } catch (err) {
       console.error('Failed to load medical records:', err);
       setRecords([]);
+      setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
     } finally {
       setLoadingRecords(false);
     }
@@ -705,8 +704,23 @@ export function MedicalRecordsPage() {
         </Button>
       </div>
 
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-slate-500 font-medium">
+          Showing <span className="font-bold text-slate-800">{filteredRecords.length}</span> of{' '}
+          <span className="font-bold text-slate-800">{pagination.total}</span> medical records
+        </p>
+        <p className="text-xs text-slate-400 font-mono">
+          Page {pagination.page} / {pagination.pages}
+        </p>
+      </div>
+
       {/* List/Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
+        {loadingRecords && (
+          <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">
+            <Loader2 className="animate-spin text-cyan-600" size={32} />
+          </div>
+        )}
         <AISmartTable
           title=""
           columns={[
@@ -765,13 +779,25 @@ export function MedicalRecordsPage() {
             }
           ]}
           data={filteredRecords}
+          hidePagination
         />
-        {filteredRecords.length === 0 && (
+        {filteredRecords.length === 0 && !loadingRecords && (
           <div className="p-8 text-center text-slate-500">
             <ClipboardList className="mx-auto mb-2 text-slate-300" size={32} />
             <p className="text-sm font-semibold">No medical records found</p>
             <p className="text-xs mt-1">Try adjusting search query or create a new profile record.</p>
           </div>
+        )}
+        {pagination.total > 0 && (
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.pages}
+            totalItems={pagination.total}
+            pageSize={pagination.size}
+            onPageChange={(newPage) => setPagination((p) => ({ ...p, page: newPage }))}
+            onPageSizeChange={(newSize) => setPagination((p) => ({ ...p, page: 1, size: newSize }))}
+            className="border-t border-slate-100"
+          />
         )}
       </div>
 

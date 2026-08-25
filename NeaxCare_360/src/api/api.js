@@ -2469,6 +2469,20 @@ export const downloadLabReportApi = async (id) => {
   }
 };
 
+export const downloadLabReportFileApi = async (id) => {
+  try {
+    const response = await api.get(`/lab/reports/${id}/download`, {
+      responseType: 'blob',
+    });
+    return {
+      blob: response.data,
+      filename: extractFilenameFromDisposition(response.headers),
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
+
 // STAFF
 export const listStaffApi = async (params = {}) =>
   handleApiRequest(() => api.get("/staff", { params }));
@@ -2591,7 +2605,75 @@ export const updateTransactionApi = async (id, payload) =>
 export const createTransactionApi = async (payload) =>
   handleApiRequest(() => api.post("/transactions", payload));
 
+const extractFilenameFromDisposition = (headers = {}) => {
+  const disposition = headers["content-disposition"] || headers["Content-Disposition"];
+  if (!disposition || disposition.indexOf("attachment") === -1) return null;
+  const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+  const matches = filenameRegex.exec(disposition);
+  if (matches != null && matches[1]) {
+    return matches[1].replace(/['"]/g, "");
+  }
+  return null;
+};
 
+const parseBlobApiError = async (error) => {
+  const data = error.response?.data;
+  if (data instanceof Blob) {
+    try {
+      const text = await data.text();
+      const parsed = JSON.parse(text);
+      return { ...parsed, status: error.response?.status };
+    } catch {
+      return { message: getApiErrorMessage(error), status: error.response?.status };
+    }
+  }
+  return data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+};
+
+export const downloadTransactionsBulkTemplateApi = async () => {
+  try {
+    const response = await api.get("/transactions/bulk-template", {
+      responseType: "blob",
+    });
+    return {
+      blob: response.data,
+      filename:
+        extractFilenameFromDisposition(response.headers) ||
+        `transactions_bulk_template_${new Date().toISOString().split("T")[0]}.xlsx`,
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
+
+export const uploadTransactionsBulkApi = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  const result = await handleApiRequest(() =>
+    api.post("/transactions/bulk-upload", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    })
+  );
+  clearApiCache("/transactions");
+  return result;
+};
+
+export const exportTransactionsApi = async (params = {}) => {
+  try {
+    const response = await api.get("/transactions/export", {
+      params,
+      responseType: "blob",
+    });
+    return {
+      blob: response.data,
+      filename:
+        extractFilenameFromDisposition(response.headers) ||
+        `transactions_export_${new Date().toISOString().split("T")[0]}.xlsx`,
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
 
 
 

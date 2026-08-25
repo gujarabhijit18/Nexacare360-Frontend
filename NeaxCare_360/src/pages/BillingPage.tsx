@@ -511,6 +511,7 @@ export const BillingPage: React.FC = () => {
   // Pagination & Filtering States for Ledger
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [billTypeFilter, setBillTypeFilter] = useState<string>('All');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [dateFilterType, setDateFilterType] = useState<'created_at' | 'due_date'>('created_at');
@@ -722,6 +723,9 @@ export const BillingPage: React.FC = () => {
       if (statusFilter !== 'All') {
         params.status = statusFilter;
       }
+      if (billTypeFilter !== 'All') {
+        params.bill_type = billTypeFilter;
+      }
       if (startDate) {
         params.start_date = startDate;
       }
@@ -760,7 +764,7 @@ export const BillingPage: React.FC = () => {
     } finally {
       setLoadingBills(false);
     }
-  }, [page, pageSize, searchQuery, statusFilter, startDate, endDate, dateFilterType, sortBy, sortOrder]);
+  }, [page, pageSize, searchQuery, statusFilter, billTypeFilter, startDate, endDate, dateFilterType, sortBy, sortOrder]);
 
   // Fetch Selected Bill Detail
   const fetchBillDetail = useCallback(async (billId: string) => {
@@ -1994,45 +1998,51 @@ export const BillingPage: React.FC = () => {
 
   // Get Patient details from list
   const getPatientDisplay = (patientIdInput: string | number | undefined, billObj?: any) => {
-    if (billObj) {
-      const directName =
-        billObj.patient_name ??
-        billObj.patientName ??
-        (billObj.patient as any)?.name ??
-        (billObj.patient as any)?.patient_name ??
-        ((billObj.patient as any)?.first_name ? `${(billObj.patient as any).first_name} ${(billObj.patient as any).last_name || ''}`.trim() : undefined) ??
-        (billObj.appointment as any)?.patient_name ??
-        (billObj.appointment as any)?.patientName;
-      if (directName && directName !== 'Unknown Patient' && !String(directName).startsWith('Patient #')) {
-        return String(directName).trim();
-      }
+    const directName =
+      billObj?.patient_name ??
+      billObj?.patientName ??
+      (billObj?.patient as any)?.name ??
+      (billObj?.patient as any)?.patient_name ??
+      ((billObj?.patient as any)?.first_name ? `${(billObj?.patient as any).first_name} ${(billObj?.patient as any).last_name || ''}`.trim() : undefined) ??
+      (billObj?.patient as any)?.full_name ??
+      (billObj?.appointment as any)?.patient_name ??
+      (billObj?.appointment as any)?.patientName;
+
+    if (directName && directName !== 'Unknown Patient' && !String(directName).startsWith('Patient #')) {
+      return String(directName).trim();
     }
-    if (!patientIdInput) return '—';
+
+    if (!patientIdInput) return directName ? String(directName).trim() : '—';
+
     const pStr = String(patientIdInput).trim();
     const pDigits = pStr.replace(/\D/g, '');
-    const pat =
-      (typeof allPatientsList !== 'undefined' ? allPatientsList : []).find(
-        (p: any) => String(p.id) === pStr || String(p.patient_code) === pStr
-      ) ||
-      patientsList.find(
-        (p: any) => {
-          const pIdStr = String(p.id ?? '').trim();
-          const pCodeStr = String(p.patient_code ?? p.patientCode ?? '').trim();
-          const pIdDigits = pIdStr.replace(/\D/g, '');
-          const pCodeDigits = pCodeStr.replace(/\D/g, '');
-          return (
-            (pIdStr && pIdStr === pStr) ||
-            (pCodeStr && pCodeStr === pStr) ||
-            (pIdDigits && pDigits && pIdDigits === pDigits) ||
-            (pCodeDigits && pDigits && pCodeDigits === pDigits)
-          );
-        }
+
+    const findPatient = (p: any) => {
+      const pIdStr = String(p.id ?? '').trim();
+      const pCodeStr = String(p.patient_code ?? p.patientCode ?? '').trim();
+      const pIdDigits = pIdStr.replace(/\D/g, '');
+      const pCodeDigits = pCodeStr.replace(/\D/g, '');
+
+      return (
+        (pIdStr && pIdStr === pStr) ||
+        (pCodeStr && pCodeStr === pStr) ||
+        (pIdDigits && pDigits && pIdDigits === pDigits) ||
+        (pCodeDigits && pDigits && pCodeDigits === pDigits)
       );
-    if (!pat) return pStr.startsWith('P-') || pStr.startsWith('PAT-') ? `Patient ${pStr}` : `Patient #${pStr}`;
-    const first = pat.first_name || pat.firstName || pat.name || '';
-    const last = pat.last_name || pat.lastName || '';
-    const fullName = `${first} ${last}`.trim() || pat.name || pat.patient_name;
-    return fullName && fullName !== 'Unknown Patient' ? fullName : `Patient #${pStr}`;
+    };
+
+    const pat = allPatientsList.find(findPatient) || patientsList.find(findPatient);
+
+    if (pat) {
+      const first = pat.first_name || pat.firstName || '';
+      const last = pat.last_name || pat.lastName || '';
+      const full = `${first} ${last}`.trim() || pat.name || pat.patient_name;
+      if (full && full !== 'Unknown Patient') return full;
+    }
+
+    if (directName && directName !== 'Unknown Patient') return String(directName).trim();
+
+    return pStr.startsWith('P-') || pStr.startsWith('PAT-') ? `Patient ${pStr}` : `Patient #${pStr}`;
   };
 
   const visibleBills = useMemo(() => {
@@ -2604,6 +2614,23 @@ export const BillingPage: React.FC = () => {
                 </select>
               </div>
 
+              {/* Bill Type Filter */}
+              <div className="flex items-center gap-2 whitespace-nowrap">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Bill Type</span>
+                <select
+                  value={billTypeFilter}
+                  onChange={(e) => {
+                    setBillTypeFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="All">All</option>
+                  <option value="pharmacy">Pharmacy</option>
+                  <option value="consultation">Consultation</option>
+                </select>
+              </div>
+
               {/* Date Filters */}
               <div className="flex flex-col gap-1.5 min-w-[300px] md:mr-6">
                 <div className="flex items-center gap-2 whitespace-nowrap">
@@ -2656,11 +2683,12 @@ export const BillingPage: React.FC = () => {
               </div>
 
               {/* Clear button */}
-              {(searchQuery || statusFilter !== 'All' || startDate || endDate || dateFilterType !== 'created_at') && (
+              {(searchQuery || statusFilter !== 'All' || billTypeFilter !== 'All' || startDate || endDate || dateFilterType !== 'created_at') && (
                 <button
                   onClick={() => {
                     setSearchQuery('');
                     setStatusFilter('All');
+                    setBillTypeFilter('All');
                     setStartDate('');
                     setEndDate('');
                     setDateFilterType('created_at');
