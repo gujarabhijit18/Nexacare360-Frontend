@@ -1,9 +1,9 @@
-import { useMemo, useState, useEffect } from 'react';
-import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power, AlertTriangle, Clock, CheckCircle } from 'lucide-react';
+import { useMemo, useState, useEffect, useRef } from 'react';
+import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power, AlertTriangle, Clock, CheckCircle, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken } from '@/api/api';
+import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken, downloadMedicineBulkTemplateApi, uploadMedicinesBulkApi, exportMedicinesApi } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { pharmacyMedicines } from '../data';
@@ -142,6 +142,255 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const [deleting, setDeleting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  // Bulk Medicine management states & ref
+  const bulkMedicineFileInputRef = useRef<HTMLInputElement>(null);
+  const [showBulkMedicineModal, setShowBulkMedicineModal] = useState(false);
+  const [bulkMedicineSaving, setBulkMedicineSaving] = useState(false);
+  const [bulkMedicineError, setBulkMedicineError] = useState<string | null>(null);
+  const [downloadingMedicineTemplate, setDownloadingMedicineTemplate] = useState(false);
+  const [uploadingMedicineFile, setUploadingMedicineFile] = useState(false);
+  const [showExportMedicineDropdown, setShowExportMedicineDropdown] = useState(false);
+  const [exportingMedicines, setExportingMedicines] = useState(false);
+  const [bulkMedicineRows, setBulkMedicineRows] = useState<Array<{
+    id: string;
+    name: string;
+    genericName: string;
+    batchNumber: string;
+    category: string;
+    quantity: string;
+    price: string;
+    expiryDate: string;
+    supplier: string;
+  }>>([]);
+
+  const handleOpenBulkMedicineModal = () => {
+    setBulkMedicineError(null);
+    setBulkMedicineRows([
+      { id: '1', name: 'Paracetamol 500mg', genericName: 'Acetaminophen', batchNumber: 'PCM-78909', category: 'Analgesics', quantity: '100', price: '50', expiryDate: '2027-11-30', supplier: 'Cipla' },
+      { id: '2', name: 'Amoxicillin 250mg', genericName: 'Amoxicillin', batchNumber: 'AMX-56789', category: 'Antibiotics', quantity: '180', price: '85.5', expiryDate: '2027-11-20', supplier: 'Sun Pharma' },
+      { id: '3', name: 'Azithromycin 500mg', genericName: 'Azithromycin', batchNumber: 'AZI-12345', category: 'Antibiotics', quantity: '50', price: '120', expiryDate: '2028-05-15', supplier: 'Abbott' },
+    ]);
+    setShowBulkMedicineModal(true);
+  };
+
+  const handleAddBulkMedicineRow = () => {
+    setBulkMedicineRows((prev) => [
+      ...prev,
+      {
+        id: `bm-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        name: '',
+        genericName: '',
+        batchNumber: `BATCH-${Math.floor(1000 + Math.random() * 9000)}`,
+        category: 'General',
+        quantity: '50',
+        price: '25',
+        expiryDate: '2027-12-31',
+        supplier: 'Cipla',
+      },
+    ]);
+  };
+
+  const handleRemoveBulkMedicineRow = (id: string) => {
+    setBulkMedicineRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : prev));
+  };
+
+  const handleFillSampleBulkMedicines = () => {
+    setBulkMedicineRows([
+      { id: 's1', name: 'Dolo 650mg Paracetamol', genericName: 'Paracetamol', batchNumber: 'DL-6501', category: 'Analgesics', quantity: '200', price: '30', expiryDate: '2027-10-15', supplier: 'Micro Labs' },
+      { id: 's2', name: 'Pantocid 40mg', genericName: 'Pantoprazole', batchNumber: 'PAN-4012', category: 'Gastroenterology', quantity: '120', price: '95', expiryDate: '2028-02-28', supplier: 'Sun Pharma' },
+      { id: 's3', name: 'Cetirizine 10mg', genericName: 'Cetirizine', batchNumber: 'CET-1099', category: 'Antihistamines', quantity: '300', price: '18', expiryDate: '2027-08-30', supplier: 'Cipla' },
+      { id: 's4', name: 'Metformin 500mg', genericName: 'Metformin', batchNumber: 'MET-5001', category: 'Antidiabetic', quantity: '250', price: '45', expiryDate: '2028-06-20', supplier: 'Zydus' },
+    ]);
+  };
+
+  const handleDownloadMedicineTemplate = async () => {
+    setDownloadingMedicineTemplate(true);
+    try {
+      const blob = await downloadMedicineBulkTemplateApi();
+      if (blob) {
+        const fileBlob = blob instanceof Blob ? blob : new Blob([blob], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(fileBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'medicines_bulk_template.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      console.error('Failed to download medicine bulk template:', err);
+    } finally {
+      setDownloadingMedicineTemplate(false);
+    }
+  };
+
+  const handleTriggerMedicineFileUpload = () => {
+    if (bulkMedicineFileInputRef.current) {
+      bulkMedicineFileInputRef.current.value = '';
+      bulkMedicineFileInputRef.current.click();
+    }
+  };
+
+  const handleMedicineBulkFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingMedicineFile(true);
+    setBulkMedicineError(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('bulk_file', file);
+      formData.append('medicines_file', file);
+
+      const res = await uploadMedicinesBulkApi(formData);
+      if (res && res.detail) {
+        setBulkMedicineError(typeof res.detail === 'string' ? res.detail : 'Missing required headers in the upload template.');
+      }
+
+      const text = await file.text();
+      const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+
+      const newRows: any[] = [];
+      if (lines.length > 1) {
+        const headerRow = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+
+        const findColIdx = (possibleNames: string[]) => {
+          return headerRow.findIndex((h) => possibleNames.some((p) => h.includes(p)));
+        };
+
+        const nameIdx = findColIdx(['name', 'medicine']);
+        const genIdx = findColIdx(['generic', 'composition']);
+        const batchIdx = findColIdx(['batch']);
+        const catIdx = findColIdx(['category']);
+        const qtyIdx = findColIdx(['quantity', 'qty', 'stock']);
+        const priceIdx = findColIdx(['price', 'cost']);
+        const expIdx = findColIdx(['expiry', 'exp']);
+        const mfgIdx = findColIdx(['manufacturer', 'supplier', 'vendor']);
+
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+          if (cols.length >= 1) {
+            const name = (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || '';
+            if (name) {
+              const genericName = (genIdx >= 0 ? cols[genIdx] : cols[1]) || name;
+              const batchNumber = (batchIdx >= 0 ? cols[batchIdx] : cols[2]) || `PCM-${Math.floor(1000 + Math.random() * 9000)}`;
+              const category = (catIdx >= 0 ? cols[catIdx] : cols[3]) || 'General';
+              const quantity = (qtyIdx >= 0 ? cols[qtyIdx] : cols[4]) || '100';
+              const price = (priceIdx >= 0 ? cols[priceIdx] : cols[5]) || '50';
+              const expiryDate = (expIdx >= 0 ? cols[expIdx] : cols[6]) || '2027-12-31';
+              const supplier = (mfgIdx >= 0 ? cols[mfgIdx] : cols[7]) || 'Cipla';
+
+              newRows.push({
+                id: `csv-med-${Date.now()}-${i}`,
+                name,
+                genericName,
+                batchNumber,
+                category,
+                quantity,
+                price,
+                expiryDate,
+                supplier,
+              });
+            }
+          }
+        }
+      }
+
+      if (newRows.length > 0) {
+        setBulkMedicineRows(newRows);
+      }
+    } catch (err: any) {
+      console.error('Failed to parse medicine bulk upload file:', err);
+      setBulkMedicineError('Failed to parse uploaded CSV file.');
+    } finally {
+      setUploadingMedicineFile(false);
+    }
+  };
+
+  const handleSaveBulkMedicines = async () => {
+    setBulkMedicineError(null);
+    const validRows = bulkMedicineRows.filter((r) => r.name.trim().length > 0);
+    if (validRows.length === 0) {
+      setBulkMedicineError('Please provide at least 1 valid medicine name.');
+      return;
+    }
+
+    setBulkMedicineSaving(true);
+    try {
+      for (const row of validRows) {
+        const payload: Medicine = {
+          id: `MED-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          name: row.name.trim(),
+          genericName: row.genericName.trim() || row.name.trim(),
+          barcode: `MED${String(Date.now()).slice(-7)}`,
+          category: row.category || 'General',
+          unit: 'Strip',
+          batchNumber: row.batchNumber || `BATCH-${Date.now()}`,
+          expiryDate: row.expiryDate || '2027-12-31',
+          price: Number(row.price) || 50,
+          quantity: Number(row.quantity) || 100,
+          reorderLevel: 20,
+          supplier: row.supplier || 'Cipla',
+          status: 'In Stock',
+          description: 'Added via bulk medicine upload',
+          isActive: true,
+        };
+
+        await addMedicine(payload);
+      }
+
+      await loadAllData();
+      setShowBulkMedicineModal(false);
+    } catch (err) {
+      console.error('Failed to save bulk medicines:', err);
+      setBulkMedicineError(getApiErrorMessage(err));
+    } finally {
+      setBulkMedicineSaving(false);
+    }
+  };
+
+  const handleExportMedicines = async (format: 'excel' | 'pdf') => {
+    setShowExportMedicineDropdown(false);
+    setExportingMedicines(true);
+    try {
+      const result = await exportMedicinesApi({ format });
+      if (result && result instanceof Blob && result.size > 0) {
+        const url = window.URL.createObjectURL(result);
+        const a = document.createElement('a');
+        a.href = url;
+        const ext = format === 'excel' ? 'xlsx' : 'pdf';
+        a.download = `medicines_export_${new Date().toISOString().split('T')[0]}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        return;
+      }
+
+      // Fallback CSV download if backend doesn't return blob
+      const headers = "Medicine Name,Generic Name,Batch Number,Category,Quantity,Price,Expiry Date,Supplier\n";
+      const rows = medicines.map((m) => {
+        return `"${(m.name || '').replace(/"/g, '""')}","${(m.genericName || '').replace(/"/g, '""')}","${m.batchNumber || ''}","${m.category || ''}",${m.quantity || 0},${m.price || 0},"${m.expiryDate || ''}","${(m.supplier || '').replace(/"/g, '""')}"`;
+      }).join('\n');
+
+      const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `medicines_export_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export medicines:', err);
+    } finally {
+      setExportingMedicines(false);
+    }
+  };
 
   const handleViewDetails = async (row: Medicine) => {
     setViewing(row);
@@ -299,6 +548,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               <RefreshButton />
               <button
                 type="button"
+                onClick={handleOpenBulkMedicineModal}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-bold text-indigo-200 cursor-pointer transition-all"
+              >
+                <Layers size={14} className="text-indigo-400" />
+                Bulk Add Medicines
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setEditing(null);
                   setModalOpen(true);
@@ -353,6 +610,107 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           </button>
         </div>
       )}
+
+      {/* Bulk Actions Card (Matching provided screenshot design and pharmacy medicine endpoints) */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <h3 className="text-sm font-bold text-slate-900">Bulk Actions</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          {/* 1. Download Template Card */}
+          <button
+            type="button"
+            onClick={handleDownloadMedicineTemplate}
+            disabled={downloadingMedicineTemplate}
+            className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+          >
+            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
+              {downloadingMedicineTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                Download Template
+              </h4>
+              <p className="text-[11px] text-slate-500 font-medium">Get the bulk upload template</p>
+            </div>
+          </button>
+
+          {/* 2. Upload Medicines Card (Primary Blue Button) */}
+          <div className="relative">
+            <input
+              type="file"
+              ref={bulkMedicineFileInputRef}
+              accept=".csv, .xlsx, .xls"
+              onChange={handleMedicineBulkFileUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={handleTriggerMedicineFileUpload}
+              disabled={uploadingMedicineFile}
+              className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer text-left shadow-xs group"
+            >
+              <div className="p-2.5 rounded-xl bg-white/20 text-white shrink-0">
+                {uploadingMedicineFile ? <RefreshCw size={18} className="animate-spin" /> : <Upload size={18} />}
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-white">Upload Medicines</h4>
+                <p className="text-[11px] text-blue-100 font-medium">Upload filled template file</p>
+              </div>
+            </button>
+          </div>
+
+          {/* 3. Export Medicines Card (With Dropdown) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowExportMedicineDropdown((prev) => !prev)}
+              disabled={exportingMedicines}
+              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
+                  {exportingMedicines ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-1">
+                    <h4 className="text-xs font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                      Export Medicines
+                    </h4>
+                    <ChevronDown size={14} className="text-slate-400" />
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-medium">Export medicines list</p>
+                </div>
+              </div>
+            </button>
+
+            {showExportMedicineDropdown && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setShowExportMedicineDropdown(false)}
+                />
+                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => handleExportMedicines('excel')}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Export as Excel (.xlsx)</span>
+                    <FileSpreadsheet size={14} className="text-emerald-600" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportMedicines('pdf')}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Export as PDF (.pdf)</span>
+                    <Receipt size={14} className="text-rose-600" />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
 
       <SearchFilterBar
         searchValue={search}
@@ -585,6 +943,224 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 />
               </DetailViewGrid>
             </DetailViewBody>
+          </div>
+        </>
+      )}
+
+      {/* Bulk Add Medicines Modal */}
+      {showBulkMedicineModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50" onClick={() => setShowBulkMedicineModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[92%] lg:w-[1150px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600">
+                  <Layers size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900">
+                    Bulk Add Medicines
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Add multiple medicine items to catalog simultaneously
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddBulkMedicineRow}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition-all cursor-pointer"
+                >
+                  <Plus size={13} />
+                  Add Row
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkMedicineModal(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {bulkMedicineError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle size={14} className="text-rose-600 shrink-0" />
+                  <span>{bulkMedicineError}</span>
+                </div>
+                <button type="button" onClick={() => setBulkMedicineError(null)} className="p-1 hover:bg-rose-100 rounded text-rose-600">
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/50 mb-4 max-h-[50vh]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-100 text-slate-600 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200 sticky top-0 z-10">
+                  <tr>
+                    <th className="py-2.5 px-3 w-10 text-center">#</th>
+                    <th className="py-2.5 px-3 min-w-[170px]">Medicine Name *</th>
+                    <th className="py-2.5 px-3 min-w-[140px]">Generic Name</th>
+                    <th className="py-2.5 px-3 min-w-[130px]">Batch Number</th>
+                    <th className="py-2.5 px-3 min-w-[130px]">Category</th>
+                    <th className="py-2.5 px-3 w-20">Qty *</th>
+                    <th className="py-2.5 px-3 w-24">Price (Rs.) *</th>
+                    <th className="py-2.5 px-3 min-w-[130px]">Expiry Date</th>
+                    <th className="py-2.5 px-3 min-w-[140px]">Manufacturer</th>
+                    <th className="py-2.5 px-3 w-12 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-slate-800 bg-white">
+                  {bulkMedicineRows.map((row, idx) => (
+                    <tr key={row.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-2 px-3 text-center text-slate-400 font-mono text-[11px]">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="text"
+                          value={row.name}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, name: val } : r)));
+                          }}
+                          placeholder="e.g. Paracetamol 500mg"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-medium"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="text"
+                          value={row.genericName}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, genericName: val } : r)));
+                          }}
+                          placeholder="e.g. Acetaminophen"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-medium"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="text"
+                          value={row.batchNumber}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, batchNumber: val } : r)));
+                          }}
+                          placeholder="BATCH-001"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 font-mono placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="text"
+                          value={row.category}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, category: val } : r)));
+                          }}
+                          placeholder="Category"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="number"
+                          value={row.quantity}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, quantity: val } : r)));
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-center"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="number"
+                          value={row.price}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, price: val } : r)));
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-center"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="date"
+                          value={row.expiryDate}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, expiryDate: val } : r)));
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="text"
+                          value={row.supplier}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, supplier: val } : r)));
+                          }}
+                          placeholder="e.g. Cipla"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
+                        />
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveBulkMedicineRow(row.id)}
+                          disabled={bulkMedicineRows.length <= 1}
+                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
+              <div className="text-xs text-slate-500">
+                Showing <span className="font-bold text-slate-900">{bulkMedicineRows.length}</span> medicine rows in batch grid
+              </div>
+
+              <div className="flex items-center gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkMedicineModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveBulkMedicines}
+                  disabled={bulkMedicineSaving}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white text-xs font-bold shadow-md cursor-pointer transition-all disabled:opacity-50"
+                >
+                  {bulkMedicineSaving ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      Saving Medicines...
+                    </>
+                  ) : (
+                    <>
+                      <Plus size={14} />
+                      Save All Medicines
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
         </>
       )}

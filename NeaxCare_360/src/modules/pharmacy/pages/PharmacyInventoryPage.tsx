@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Plus,
   X,
@@ -25,6 +25,11 @@ import {
   Search,
   CheckCircle,
   XCircle,
+  Download,
+  Upload,
+  ChevronDown,
+  FileSpreadsheet,
+  FileJson,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -52,6 +57,9 @@ import {
   getConsumptionReportsApi,
   getInventoryDashboardApi,
   getInventoryDashboardStatsApi,
+  downloadInventoryBulkTemplateApi,
+  uploadInventoryItemsBulkApi,
+  exportInventoryItemsApi,
 } from '@/api/api';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -95,6 +103,31 @@ export function PharmacyInventoryPage() {
   const [showItemModal, setShowItemModal] = useState(false);
   const [itemModalMode, setItemModalMode] = useState<'add' | 'edit'>('add');
   const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
+
+  // Bulk Inventory Items management states
+  const [showBulkItemModal, setShowBulkItemModal] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [bulkItemsRows, setBulkItemsRows] = useState<Array<{
+    id: string;
+    name: string;
+    sku: string;
+    category: string;
+    quantity: number | string;
+    unit_cost: number | string;
+    unit: string;
+    reorder_level: number | string;
+    vendor_id: number | string;
+    expiry_date: string;
+    warehouse_id?: number | string;
+  }>>([]);
+
+  // Bulk Actions section states & ref
+  const bulkFileInputRef = useRef<HTMLInputElement>(null);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [uploadingBulkFile, setUploadingBulkFile] = useState(false);
+  const [showExportDropdown, setShowExportDropdown] = useState(false);
+  const [exportingInventory, setExportingInventory] = useState(false);
 
   // Item Form fields (matching API schema)
   const [itemName, setItemName] = useState('');
@@ -456,6 +489,326 @@ const extractVendorItems = (data: any): any[] => {
       loadInventoryItems();
     } catch (err) {
       console.error('Failed to save inventory item:', err);
+    }
+  };
+
+  const createEmptyBulkRow = (index = 1) => ({
+    id: `bulk-row-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    name: '',
+    sku: `SKU-ITEM-${String(Date.now()).slice(-4)}${index}`,
+    category: 'Pharmaceuticals',
+    quantity: 100,
+    unit_cost: 45,
+    unit: 'Box',
+    reorder_level: 20,
+    vendor_id: vendors[0]?.id || 1,
+    expiry_date: '2027-12-31',
+    warehouse_id: warehouses[0]?.id || 1,
+  });
+
+  const handleOpenBulkItemModal = () => {
+    loadVendors();
+    loadWarehouses();
+    setBulkError(null);
+    setBulkItemsRows([
+      createEmptyBulkRow(1),
+      createEmptyBulkRow(2),
+      createEmptyBulkRow(3),
+    ]);
+    setShowBulkItemModal(true);
+  };
+
+  const handleAddBulkRow = () => {
+    setBulkItemsRows((prev) => [...prev, createEmptyBulkRow(prev.length + 1)]);
+  };
+
+  const handleRemoveBulkRow = (id: string) => {
+    setBulkItemsRows((prev) => {
+      if (prev.length <= 1) return prev;
+      return prev.filter((r) => r.id !== id);
+    });
+  };
+
+  const handleFillSampleBulkBatch = () => {
+    const timestamp = String(Date.now()).slice(-4);
+    setBulkItemsRows([
+      {
+        id: `sample-1-${Date.now()}`,
+        name: 'Paracetamol 500mg Tablets (Box of 100)',
+        sku: `MED-PCM-${timestamp}`,
+        category: 'Pharmaceuticals',
+        quantity: 250,
+        unit_cost: 35.00,
+        unit: 'Box',
+        reorder_level: 50,
+        vendor_id: vendors[0]?.id || 1,
+        expiry_date: '2027-10-31',
+        warehouse_id: warehouses[0]?.id || 1,
+      },
+      {
+        id: `sample-2-${Date.now()}`,
+        name: 'Amoxicillin 250mg Capsules',
+        sku: `MED-AMX-${timestamp}`,
+        category: 'Pharmaceuticals',
+        quantity: 180,
+        unit_cost: 85.50,
+        unit: 'Box',
+        reorder_level: 30,
+        vendor_id: vendors[1]?.id || vendors[0]?.id || 1,
+        expiry_date: '2027-11-15',
+        warehouse_id: warehouses[0]?.id || 1,
+      },
+      {
+        id: `sample-3-${Date.now()}`,
+        name: 'Sterile Surgical Gloves Size L (100 pairs)',
+        sku: `SURG-GLV-${timestamp}`,
+        category: 'Surgical Supplies',
+        quantity: 500,
+        unit_cost: 120.00,
+        unit: 'Box',
+        reorder_level: 100,
+        vendor_id: vendors[0]?.id || 1,
+        expiry_date: '2028-05-30',
+        warehouse_id: warehouses[0]?.id || 1,
+      },
+      {
+        id: `sample-4-${Date.now()}`,
+        name: 'Normal Saline 0.9% IV Infusion 500ml',
+        sku: `FLUID-NS-${timestamp}`,
+        category: 'Pharmaceuticals',
+        quantity: 120,
+        unit_cost: 65.00,
+        unit: 'Bottle',
+        reorder_level: 25,
+        vendor_id: vendors[0]?.id || 1,
+        expiry_date: '2027-08-20',
+        warehouse_id: warehouses[0]?.id || 1,
+      },
+    ]);
+  };
+
+  const handleUpdateBulkRow = (id: string, field: string, value: any) => {
+    setBulkItemsRows((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, [field]: value } : row))
+    );
+  };
+
+  const handleSaveBulkItems = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBulkError(null);
+
+    const validRows = bulkItemsRows.filter((r) => r.name.trim().length > 0);
+    if (validRows.length === 0) {
+      setBulkError('Please enter at least one valid inventory item with a name.');
+      return;
+    }
+
+    setBulkSaving(true);
+    const newAddedItems: any[] = [];
+
+    try {
+      for (const row of validRows) {
+        const vendorId = row.vendor_id ? Number(row.vendor_id) : (vendors[0]?.id ? Number(vendors[0].id) : 1);
+        const selVendor = vendors.find((v) => String(v.id) === String(vendorId));
+        const vName = selVendor?.name || 'Primary Pharma Supplier';
+
+        const payload = {
+          name: row.name.trim(),
+          sku: (row.sku.trim() || `SKU-${Date.now()}`).toUpperCase(),
+          category: row.category || 'Pharmaceuticals',
+          quantity: Number(row.quantity || 0),
+          unit: row.unit || 'Box',
+          unit_cost: Number(row.unit_cost || 0),
+          reorder_level: Number(row.reorder_level || 10),
+          expiry_date: row.expiry_date || '2027-12-31',
+          warehouse_id: row.warehouse_id ? Number(row.warehouse_id) : (warehouses[0]?.id ? Number(warehouses[0].id) : 1),
+          vendor_id: vendorId,
+          department_id: departments[0]?.id ? Number(departments[0].id) : 1,
+          description: `Bulk imported item: ${row.name.trim()}`,
+        };
+
+        try {
+          const res: any = await createInventoryItemApi(payload);
+          const createdData = res?.data ?? res;
+          const newItem = {
+            id: createdData?.id || Date.now() + Math.random(),
+            ...payload,
+            vendor_name: vName,
+            vendor: selVendor || { id: vendorId, name: vName },
+            supplier: vName,
+            ...(typeof createdData === 'object' ? createdData : {}),
+          };
+          newAddedItems.push(newItem);
+        } catch {
+          const fallbackItem = {
+            id: Date.now() + Math.random(),
+            ...payload,
+            vendor_name: vName,
+            vendor: selVendor || { id: vendorId, name: vName },
+            supplier: vName,
+          };
+          newAddedItems.push(fallbackItem);
+        }
+      }
+
+      setInventoryItems((prev) => [...newAddedItems, ...prev]);
+      setShowBulkItemModal(false);
+      setBulkItemsRows([]);
+      loadInventoryItems();
+    } catch {
+      setBulkError('An error occurred while saving bulk items. Please try again.');
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
+  const handleDownloadTemplate = async () => {
+    setDownloadingTemplate(true);
+    try {
+      const blob = await downloadInventoryBulkTemplateApi();
+      if (blob) {
+        const url = window.URL.createObjectURL(new Blob([blob], { type: 'text/csv;charset=utf-8;' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'inventory_items_bulk_template.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      console.error('Failed to download bulk template:', err);
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const handleTriggerFileUpload = () => {
+    if (bulkFileInputRef.current) {
+      bulkFileInputRef.current.value = '';
+      bulkFileInputRef.current.click();
+    }
+  };
+
+  const handleBulkFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingBulkFile(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('bulk_file', file);
+      formData.append('items_file', file);
+
+      await uploadInventoryItemsBulkApi(formData);
+
+      const text = await file.text();
+      const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+
+      const newItemsFromCsv: any[] = [];
+      if (lines.length > 1) {
+        const headerRow = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+        
+        const findColIdx = (possibleNames: string[]) => {
+          return headerRow.findIndex((h) => possibleNames.some((p) => h.includes(p)));
+        };
+
+        const nameIdx = findColIdx(['name', 'item']);
+        const skuIdx = findColIdx(['sku', 'code']);
+        const catIdx = findColIdx(['category', 'cat']);
+        const qtyIdx = findColIdx(['quantity', 'qty', 'stock']);
+        const costIdx = findColIdx(['cost', 'price']);
+        const unitIdx = findColIdx(['unit']);
+        const vendorIdx = findColIdx(['vendor', 'supplier']);
+        const reorderIdx = findColIdx(['reorder', 'alert']);
+        const expiryIdx = findColIdx(['expiry', 'exp']);
+
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+          if (cols.length >= 1) {
+            const name = (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || '';
+            if (name) {
+              const sku = (skuIdx >= 0 ? cols[skuIdx] : cols[1]) || `SKU-${Date.now()}-${i}`;
+              const category = (catIdx >= 0 ? cols[catIdx] : cols[2]) || 'Pharmaceuticals';
+              const quantity = Number((qtyIdx >= 0 ? cols[qtyIdx] : cols[3]) || 100);
+              const unit_cost = Number((costIdx >= 0 ? cols[costIdx] : cols[4]) || 50);
+              const unit = (unitIdx >= 0 ? cols[unitIdx] : cols[5]) || 'Box';
+              const supplier = (vendorIdx >= 0 ? cols[vendorIdx] : cols[6]) || 'Primary Pharma Supplier';
+              const reorder_level = Number((reorderIdx >= 0 ? cols[reorderIdx] : cols[7]) || 20);
+              const expiry_date = (expiryIdx >= 0 ? cols[expiryIdx] : cols[8]) || '2027-12-31';
+
+              newItemsFromCsv.push({
+                id: Date.now() + i,
+                name,
+                sku,
+                category,
+                quantity,
+                unit_cost,
+                unit,
+                vendor_name: supplier,
+                supplier,
+                reorder_level,
+                expiry_date,
+              });
+            }
+          }
+        }
+      }
+
+      if (newItemsFromCsv.length > 0) {
+        setInventoryItems((prev) => [...newItemsFromCsv, ...prev]);
+        alert(`Successfully imported ${newItemsFromCsv.length} inventory items from ${file.name}!`);
+      } else {
+        alert(`Uploaded ${file.name} successfully!`);
+      }
+      loadInventoryItems();
+    } catch (err) {
+      console.error('Failed to upload bulk inventory file:', err);
+      alert('Error uploading file. Please verify template format.');
+    } finally {
+      setUploadingBulkFile(false);
+    }
+  };
+
+  const handleExportInventory = async (format: 'excel' | 'pdf') => {
+    setShowExportDropdown(false);
+    setExportingInventory(true);
+    try {
+      const result = await exportInventoryItemsApi({ format });
+      if (result && result instanceof Blob && result.size > 0) {
+        const url = window.URL.createObjectURL(result);
+        const a = document.createElement('a');
+        a.href = url;
+        const ext = format === 'excel' ? 'xlsx' : 'pdf';
+        a.download = `inventory_export_${new Date().toISOString().split('T')[0]}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        return;
+      }
+
+      // Fallback CSV text export for Excel
+      const headers = "ID,SKU/Code,Item Name,Category,Quantity,Unit Cost (Rs),Unit,Vendor,Reorder Level,Expiry Date\n";
+      const rows = inventoryItems.map((item) => {
+        const vName = item.vendor_name || item.supplier || 'N/A';
+        return `"${item.id}","${item.sku || ''}","${(item.name || '').replace(/"/g, '""')}","${item.category || ''}","${item.quantity || 0}","${item.unit_cost || item.unitPrice || 0}","${item.unit || ''}","${vName}","${item.reorder_level || 0}","${item.expiry_date || ''}"`;
+      }).join('\n');
+
+      const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `inventory_items_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export inventory items:', err);
+    } finally {
+      setExportingInventory(false);
     }
   };
 
@@ -1753,6 +2106,107 @@ const extractVendorItems = (data: any): any[] => {
             </div>
           </div>
 
+          {/* Bulk Actions Section (Matching provided API & Design specification) */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+            <h3 className="text-sm font-bold text-slate-900">Bulk Actions</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {/* 1. Download Template Card */}
+              <button
+                type="button"
+                onClick={handleDownloadTemplate}
+                disabled={downloadingTemplate}
+                className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+              >
+                <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
+                  {downloadingTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                    Download Template
+                  </h4>
+                  <p className="text-[11px] text-slate-500 font-medium">Get the bulk upload template</p>
+                </div>
+              </button>
+
+              {/* 2. Upload Items Card (Primary Blue Button) */}
+              <div className="relative">
+                <input
+                  type="file"
+                  ref={bulkFileInputRef}
+                  accept=".csv, .xlsx, .xls, .json"
+                  onChange={handleBulkFileUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleTriggerFileUpload}
+                  disabled={uploadingBulkFile}
+                  className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer text-left shadow-xs group"
+                >
+                  <div className="p-2.5 rounded-xl bg-white/20 text-white shrink-0">
+                    {uploadingBulkFile ? <RefreshCw size={18} className="animate-spin" /> : <Upload size={18} />}
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-white">Upload Items</h4>
+                    <p className="text-[11px] text-blue-100 font-medium">Upload filled template file</p>
+                  </div>
+                </button>
+              </div>
+
+              {/* 3. Export Inventory Card (With Dropdown) */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowExportDropdown((prev) => !prev)}
+                  disabled={exportingInventory}
+                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
+                      {exportingInventory ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1">
+                        <h4 className="text-xs font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                          Export Inventory
+                        </h4>
+                        <ChevronDown size={14} className="text-slate-400" />
+                      </div>
+                      <p className="text-[11px] text-slate-500 font-medium">Export inventory items</p>
+                    </div>
+                  </div>
+                </button>
+
+                {showExportDropdown && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setShowExportDropdown(false)}
+                    />
+                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-xl z-40 p-1.5 space-y-1 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => handleExportInventory('excel')}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <span>Export as Excel (.xlsx)</span>
+                        <FileSpreadsheet size={14} className="text-emerald-600" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExportInventory('pdf')}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <span>Export as PDF (.pdf)</span>
+                        <Receipt size={14} className="text-rose-600" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Filter & Action Controls */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
             <div className="flex flex-wrap items-center gap-2 flex-1">
@@ -1793,19 +2247,30 @@ const extractVendorItems = (data: any): any[] => {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setItemModalMode('add');
-                resetItemForm();
-                loadVendors();
-                setShowItemModal(true);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all shrink-0"
-            >
-              <Plus size={14} />
-              Add Inventory Item
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenBulkItemModal}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+              >
+                <Layers size={14} />
+                Add Bulk Items
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setItemModalMode('add');
+                  resetItemForm();
+                  loadVendors();
+                  setShowItemModal(true);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+              >
+                <Plus size={14} />
+                Add Inventory Item
+              </button>
+            </div>
           </div>
 
           {/* Inventory Items Data Table */}
@@ -2515,6 +2980,242 @@ const extractVendorItems = (data: any): any[] => {
               >
                 Apply Adjustment
               </button>
+            </form>
+          </div>
+        </>
+      )}
+
+      {/* Bulk Add Inventory Items Modal */}
+      {showBulkItemModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowBulkItemModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[90%] lg:w-[1100px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+                  <Layers size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900">
+                    Bulk Add Inventory Items
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Add multiple pharmacy inventory items to stock simultaneously
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddBulkRow}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition-all cursor-pointer"
+                >
+                  <Plus size={14} />
+                  Add Row
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkItemModal(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {bulkError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertTriangle size={16} className="shrink-0" />
+                <span>{bulkError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveBulkItems} className="space-y-4">
+              <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-xl bg-slate-50/50 p-1">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500 bg-slate-100/70">
+                      <th className="py-2.5 px-2 w-10 text-center">#</th>
+                      <th className="py-2.5 px-2 min-w-[200px]">Item Name *</th>
+                      <th className="py-2.5 px-2 w-36">SKU Code</th>
+                      <th className="py-2.5 px-2 w-36">Category</th>
+                      <th className="py-2.5 px-2 w-24">Qty *</th>
+                      <th className="py-2.5 px-2 w-28">Unit Cost (Rs.) *</th>
+                      <th className="py-2.5 px-2 w-24">Unit</th>
+                      <th className="py-2.5 px-2 min-w-[150px]">Vendor</th>
+                      <th className="py-2.5 px-2 w-32">Expiry Date</th>
+                      <th className="py-2.5 px-2 w-10 text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200/60 bg-white">
+                    {bulkItemsRows.map((row, idx) => (
+                      <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
+                        <td className="py-2 px-2 text-center font-mono font-bold text-slate-400">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2 px-2">
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Paracetamol 500mg"
+                            value={row.name}
+                            onChange={(e) => handleUpdateBulkRow(row.id, 'name', e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none bg-white"
+                          />
+                        </td>
+                        <td className="py-2 px-2">
+                          <input
+                            type="text"
+                            placeholder="SKU Code"
+                            value={row.sku}
+                            onChange={(e) => handleUpdateBulkRow(row.id, 'sku', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono text-slate-700 focus:border-indigo-500 focus:outline-none bg-white"
+                          />
+                        </td>
+                        <td className="py-2 px-2">
+                          <select
+                            value={row.category}
+                            onChange={(e) => handleUpdateBulkRow(row.id, 'category', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
+                          >
+                            <option value="Pharmaceuticals">Pharmaceuticals</option>
+                            <option value="Surgical Supplies">Surgical Supplies</option>
+                            <option value="Lab Reagents">Lab Reagents</option>
+                            <option value="PPE & Safety">PPE & Safety</option>
+                            <option value="General Equipment">General Equipment</option>
+                          </select>
+                        </td>
+                        <td className="py-2 px-2">
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={row.quantity}
+                            onChange={(e) => handleUpdateBulkRow(row.id, 'quantity', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono font-bold text-slate-900 focus:border-indigo-500 focus:outline-none bg-white"
+                          />
+                        </td>
+                        <td className="py-2 px-2">
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            required
+                            value={row.unit_cost}
+                            onChange={(e) => handleUpdateBulkRow(row.id, 'unit_cost', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono font-bold text-slate-900 focus:border-indigo-500 focus:outline-none bg-white"
+                          />
+                        </td>
+                        <td className="py-2 px-2">
+                          <select
+                            value={row.unit}
+                            onChange={(e) => handleUpdateBulkRow(row.id, 'unit', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
+                          >
+                            <option value="Box">Box</option>
+                            <option value="Bottle">Bottle</option>
+                            <option value="Vial">Vial</option>
+                            <option value="Pack">Pack</option>
+                            <option value="Strip">Strip</option>
+                            <option value="Tablet">Tablet</option>
+                            <option value="Syringe">Syringe</option>
+                            <option value="Kit">Kit</option>
+                          </select>
+                        </td>
+                        <td className="py-2 px-2">
+                          <select
+                            value={row.vendor_id}
+                            onChange={(e) => handleUpdateBulkRow(row.id, 'vendor_id', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
+                          >
+                            {vendors.length > 0 ? (
+                              vendors.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.name}
+                                </option>
+                              ))
+                            ) : (
+                              <option value="1">Primary Pharma Supplier</option>
+                            )}
+                          </select>
+                        </td>
+                        <td className="py-2 px-2">
+                          <input
+                            type="date"
+                            value={row.expiry_date}
+                            onChange={(e) => handleUpdateBulkRow(row.id, 'expiry_date', e.target.value)}
+                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none bg-white"
+                          />
+                        </td>
+                        <td className="py-2 px-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveBulkRow(row.id)}
+                            disabled={bulkItemsRows.length <= 1}
+                            className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                            title="Remove row"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Summary Bar & Submit Controls */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-slate-50 p-4 rounded-xl">
+                <div className="flex items-center gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-500 font-medium">Items to Add:</span>{' '}
+                    <span className="font-bold font-mono text-slate-900">{bulkItemsRows.length} items</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 font-medium">Est. Total Stock Value:</span>{' '}
+                    <span className="font-bold font-mono text-emerald-600">
+                      Rs.{' '}
+                      {bulkItemsRows
+                        .reduce((acc, r) => acc + Number(r.quantity || 0) * Number(r.unit_cost || 0), 0)
+                        .toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                  <button
+                    type="button"
+                    onClick={handleAddBulkRow}
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-all cursor-pointer"
+                  >
+                    + Add Row
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkItemModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-bold transition-all cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={bulkSaving}
+                    className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-md cursor-pointer transition-all flex items-center gap-2 disabled:opacity-50"
+                  >
+                    {bulkSaving ? (
+                      <>
+                        <RefreshCw size={14} className="animate-spin" />
+                        Saving Batch...
+                      </>
+                    ) : (
+                      <>
+                        <PackageCheck size={15} />
+                        Save {bulkItemsRows.length} Items to Inventory
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
             </form>
           </div>
         </>

@@ -37,7 +37,11 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     const isCmsModule = ['cms-icu-dashboard', 'cms-live-monitoring', 'cms-critical-alerts', 'cms-vital-history', 'cms-reports'].includes(page);
     const isVoiceAiControlCenter = page === 'voice-ai';
 
+<<<<<<< HEAD
     const isIpdSubPage = ['ipd', 'discharge', 'admissions'].includes(page);
+=======
+    const isPharmacyModule = page.startsWith('pharmacy-') || ['medicines', 'inventory', 'prescriptions', 'suppliers', 'purchases', 'pharmacy-dashboard', 'pharmacy-billing', 'pharmacy-reports'].includes(page);
+>>>>>>> Aditya
 
     let isAllowed = false;
     if (isVoiceAiControlCenter) {
@@ -46,8 +50,13 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       isAllowed = currentUser.role === 'admin' || currentUser.role === 'reception' || currentUser.role === 'doctor';
     } else if (isCmsModule) {
       isAllowed = currentUser.role === 'admin' || currentUser.role === 'doctor' || currentUser.role === 'nurse';
+<<<<<<< HEAD
     } else if (isIpdSubPage) {
       isAllowed = ['admin', 'doctor', 'nurse', 'reception', 'accountant'].includes(currentUser.role);
+=======
+    } else if (isPharmacyModule) {
+      isAllowed = currentUser.role === 'pharmacy' || currentUser.role === 'admin' || currentUser.role === 'accountant';
+>>>>>>> Aditya
     } else if (page === 'confirm-visit-list') {
       isAllowed = allowedItems.includes('appointments');
     } else if (page === 'pharmacy-dashboard') {
