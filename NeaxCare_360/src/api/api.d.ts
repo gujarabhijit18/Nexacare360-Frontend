@@ -78,6 +78,8 @@ export interface ApiResponse<T> {
   success?: boolean;
   message?: string;
   data?: T;
+  detail?: string | any;
+  [key: string]: any;
 }
 
 export type PatientStatus = 'active' | 'inactive';

@@ -103,7 +103,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 />
                 <DetailViewField
                   label="Bill ID"
-                  value={<span className="font-mono font-bold text-indigo-600 break-all">{bill.billNumber || bill.billId}</span>}
+                  value={<span className="font-mono font-bold text-slate-800 break-all">{bill.billNumber || bill.billId}</span>}
                 />
                 <DetailViewField
                   label="Appointment ID"
@@ -111,14 +111,22 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 />
                 <DetailViewField
                   label="Payment Status"
-                  value={bill.paymentStatus}
-                  variant="badge"
-                  badgeActive={bill.paymentStatus === 'Paid'}
+                  value={
+                    <span
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                        String(bill.paymentStatus).toLowerCase() === 'paid'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                          : 'bg-rose-50 border-rose-200 text-rose-600'
+                      }`}
+                    >
+                      {bill.paymentStatus}
+                    </span>
+                  }
                 />
                 {bill.dueDate && (
                   <DetailViewField
                     label="Due Date"
-                    value={<span className="text-indigo-700 font-mono font-bold text-xs break-words">{formatDetailDate(bill.dueDate)}</span>}
+                    value={<span className="text-rose-600 font-mono font-bold text-xs break-words">{formatDetailDate(bill.dueDate)}</span>}
                   />
                 )}
                 {bill.createdAt && (
@@ -133,7 +141,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
               <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
                 <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bill Details</span>
-                  <span className="text-xs font-mono text-indigo-700 font-semibold bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-md">Bill Breakdown</span>
+                  <span className="text-xs font-mono text-slate-700 font-semibold bg-slate-200/60 border border-slate-300 px-2.5 py-0.5 rounded-md">Bill Breakdown</span>
                 </div>
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
@@ -148,7 +156,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                       <td className="px-4 py-2.5 font-mono font-semibold text-right text-slate-900">Rs. {consultationFee.toLocaleString()}</td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-2.5 font-medium text-emerald-800">
+                      <td className="px-4 py-2.5 font-medium text-emerald-700">
                         Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : '(0%)'}
                       </td>
                       <td className="px-4 py-2.5 font-mono font-bold text-right text-emerald-600">
@@ -156,16 +164,16 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                       </td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-2.5 font-medium text-indigo-800">
+                      <td className="px-4 py-2.5 font-medium text-slate-800">
                         GST {gstRate > 0 ? `(${gstRate}%)` : '(0%)'}
                       </td>
-                      <td className="px-4 py-2.5 font-mono font-semibold text-right text-indigo-600">
+                      <td className="px-4 py-2.5 font-mono font-semibold text-right text-slate-900">
                         {gstAmount > 0 ? `+Rs. ${Math.round(gstAmount).toLocaleString()}` : 'Rs. 0'}
                       </td>
                     </tr>
-                    <tr className="bg-indigo-50/80 font-bold border-t-2 border-indigo-200">
-                      <td className="px-4 py-2.5 text-indigo-950 uppercase text-xs tracking-wider">Grand Total</td>
-                      <td className="px-4 py-2.5 font-mono text-right text-sm text-indigo-700 font-black">Rs. {rawTotal.toLocaleString()}</td>
+                    <tr className="bg-slate-100/80 font-bold border-t-2 border-slate-300">
+                      <td className="px-4 py-2.5 text-slate-900 uppercase text-xs tracking-wider font-bold">Grand Total</td>
+                      <td className="px-4 py-2.5 font-mono text-right text-sm text-slate-900 font-bold">Rs. {rawTotal.toLocaleString()}</td>
                     </tr>
                     {(() => {
                       const rawDueDate = bill?.dueDate || (bill as any)?.due_date || (bill as any)?.dueDate || bill?.createdAt || (bill as any)?.created_at;
@@ -175,7 +183,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                       return (
                         <tr className="bg-slate-50 font-semibold border-t border-slate-200">
                           <td className="px-4 py-2.5 text-slate-800 text-xs font-semibold">Payment Due Date</td>
-                          <td className={`px-4 py-2.5 font-mono text-right text-xs font-bold ${isOverdue ? 'text-rose-600' : 'text-indigo-700'}`}>
+                          <td className="px-4 py-2.5 font-mono text-right text-xs font-bold text-rose-600">
                             {formattedDueDate}
                             {isOverdue && (
                               <span className="ml-1.5 inline-block px-2 py-0.5 text-xs font-bold bg-rose-100 text-rose-700 rounded border border-rose-200">
@@ -193,7 +201,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 <div className="p-3.5 bg-slate-50 border-t border-slate-200 space-y-1.5 text-xs">
                   <div className="flex justify-between items-center text-emerald-700 font-semibold">
                     <span>Paid Amount {bill.paymentMode ? `(${bill.paymentMode})` : ''}</span>
-                    <span className="font-mono font-bold">Rs. {effectivePaidAmount.toLocaleString()}</span>
+                    <span className="font-mono font-bold text-emerald-600">Rs. {effectivePaidAmount.toLocaleString()}</span>
                   </div>
                   {Boolean(bill.refundAmount && bill.refundAmount > 0) && (
                     <div className="space-y-0.5">
@@ -206,9 +214,9 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                       )}
                     </div>
                   )}
-                  <div className="flex justify-between items-center text-amber-700 font-semibold pt-1 border-t border-slate-200/80">
+                  <div className="flex justify-between items-center text-rose-600 font-semibold pt-1 border-t border-slate-200/80">
                     <span>Balance Amount</span>
-                    <span className="font-mono font-bold">Rs. {effectiveBalanceAmount.toLocaleString()}</span>
+                    <span className="font-mono font-bold text-rose-600">Rs. {effectiveBalanceAmount.toLocaleString()}</span>
                   </div>
                 </div>
               </div>

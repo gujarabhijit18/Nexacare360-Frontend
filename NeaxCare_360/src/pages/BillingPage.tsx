@@ -3625,9 +3625,9 @@ export const BillingPage: React.FC = () => {
                               <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
                             </div>
                             {(Number(discountRate) > 0 || estDiscount > 0) && (
-                              <div className="flex justify-between text-rose-600">
+                              <div className="flex justify-between text-emerald-600 font-semibold">
                                 <span>Discount ({discountRate}%)</span>
-                                <span className="font-mono">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
+                                <span className="font-mono font-bold">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
                               </div>
                             )}
                             <div className="flex justify-between text-slate-600">
@@ -3636,13 +3636,13 @@ export const BillingPage: React.FC = () => {
                             </div>
                             <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
                               <span>Grand Total</span>
-                              <span className="font-mono text-indigo-600">{formatCurrency(total)}</span>
+                              <span className="font-mono text-slate-900 font-bold">{formatCurrency(total)}</span>
                             </div>
                             <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
                               <span>Paid Amount</span>
                               <span className="font-mono">{formatCurrency(paid)}</span>
                             </div>
-                            <div className="flex justify-between text-amber-600 font-bold">
+                            <div className="flex justify-between text-rose-600 font-bold">
                               <span>Balance Amount</span>
                               <span className="font-mono">{formatCurrency(balance)}</span>
                             </div>
