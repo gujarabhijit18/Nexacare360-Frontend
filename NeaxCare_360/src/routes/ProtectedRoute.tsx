@@ -50,6 +50,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       isAllowed = ['admin', 'doctor', 'nurse', 'reception', 'accountant'].includes(currentUser.role);
     } else if (page === 'confirm-visit-list') {
       isAllowed = allowedItems.includes('appointments');
+    } else if (page === 'pharmacy-dashboard') {
+      isAllowed = currentUser.role === 'pharmacy' || currentUser.role === 'admin';
     } else {
       isAllowed = allowedItems.includes(page as any);
     }
