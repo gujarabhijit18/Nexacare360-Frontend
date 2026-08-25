@@ -1998,13 +1998,13 @@ export const BillingPage: React.FC = () => {
 
   // Get Patient details from list
   const getPatientDisplay = (patientIdInput: string | number | undefined, billObj?: any) => {
-<<<<<<< HEAD
     const directName =
       billObj?.patient_name ??
       billObj?.patientName ??
       (billObj?.patient as any)?.name ??
       (billObj?.patient as any)?.patient_name ??
       ((billObj?.patient as any)?.first_name ? `${(billObj?.patient as any).first_name} ${(billObj?.patient as any).last_name || ''}`.trim() : undefined) ??
+      (billObj?.patient as any)?.full_name ??
       (billObj?.appointment as any)?.patient_name ??
       (billObj?.appointment as any)?.patientName;
 
@@ -2017,7 +2017,7 @@ export const BillingPage: React.FC = () => {
     const pStr = String(patientIdInput).trim();
     const pDigits = pStr.replace(/\D/g, '');
 
-    const pat = patientsList.find((p) => {
+    const findPatient = (p: any) => {
       const pIdStr = String(p.id ?? '').trim();
       const pCodeStr = String(p.patient_code ?? p.patientCode ?? '').trim();
       const pIdDigits = pIdStr.replace(/\D/g, '');
@@ -2029,7 +2029,9 @@ export const BillingPage: React.FC = () => {
         (pIdDigits && pDigits && pIdDigits === pDigits) ||
         (pCodeDigits && pDigits && pCodeDigits === pDigits)
       );
-    });
+    };
+
+    const pat = allPatientsList.find(findPatient) || patientsList.find(findPatient);
 
     if (pat) {
       const first = pat.first_name || pat.firstName || '';
@@ -2041,32 +2043,6 @@ export const BillingPage: React.FC = () => {
     if (directName && directName !== 'Unknown Patient') return String(directName).trim();
 
     return pStr.startsWith('P-') || pStr.startsWith('PAT-') ? `Patient ${pStr}` : `Patient #${pStr}`;
-=======
-    if (billObj) {
-      const directName =
-        billObj.patient_name ??
-        billObj.patientName ??
-        billObj.patient?.name ??
-        (billObj.patient?.first_name ? `${billObj.patient.first_name} ${billObj.patient.last_name || ''}`.trim() : '') ??
-        billObj.patient?.full_name;
-      if (directName && typeof directName === 'string' && directName.trim()) {
-        return directName.trim();
-      }
-    }
-    if (!patientIdInput) return '—';
-    const pat =
-      allPatientsList.find(
-        (p) => String(p.id) === String(patientIdInput) || String(p.patient_code) === String(patientIdInput)
-      ) ||
-      patientsList.find(
-        (p) => String(p.id) === String(patientIdInput) || String(p.patient_code) === String(patientIdInput)
-      );
-    if (!pat) return `Patient ID: ${patientIdInput}`;
-    const first = pat.first_name || pat.firstName || pat.name || '';
-    const last = pat.last_name || pat.lastName || '';
-    const fullName = `${first} ${last}`.trim() || pat.name;
-    return fullName || `Patient ID: ${patientIdInput}`;
->>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
   };
 
   const visibleBills = useMemo(() => {
@@ -2794,8 +2770,6 @@ export const BillingPage: React.FC = () => {
                               </td>
                               <td className="py-4 px-3">
                                 <div className="font-bold text-slate-900">{getPatientDisplay(patId, bill)}</div>
-<<<<<<< HEAD
-=======
                               </td>
                               <td className="py-4 px-3">
                                 <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
@@ -2804,7 +2778,6 @@ export const BillingPage: React.FC = () => {
                                   }`}>
                                   {itemTypeLabel}
                                 </span>
->>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
                               </td>
                               <td className="py-4 px-3 font-mono text-xs">
                                 <div className="space-y-0.5">
@@ -3504,44 +3477,6 @@ export const BillingPage: React.FC = () => {
                 <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
               </div>
             ) : selectedBillDetail ? (
-<<<<<<< HEAD
-              <DetailViewBody showClose={false}>
-                <DetailViewGrid>
-                  <DetailViewField
-                    label="Bill Status"
-                    value={getEffectiveBillStatus(selectedBillDetail)}
-                    variant="badge"
-                    badgeActive={getEffectiveBillStatus(selectedBillDetail) === 'Paid'}
-                  />
-                  <DetailViewField
-                    label="Patient"
-                    value={getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId, selectedBillDetail)}
-                  />
-                  <DetailViewField
-                    label="Patient ID"
-                    value={selectedBillDetail.patient_id ?? selectedBillDetail.patientId}
-                    variant="highlight"
-                  />
-                  <DetailViewField
-                    label="Due Date"
-                    value={formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}
-                    variant="mono"
-                  />
-                  <DetailViewField
-                    label="Created"
-                    value={formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}
-                    variant="mono"
-                  />
-                  {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
-                    <DetailViewField
-                      label="Appointment"
-                      value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
-                      variant="highlight"
-                      fullWidth
-                    />
-                  )}
-                </DetailViewGrid>
-=======
               (() => {
                 const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
                 const detailItems = selectedBillDetail.items ??
@@ -3549,7 +3484,6 @@ export const BillingPage: React.FC = () => {
                   selectedBillDetail.invoice_items ??
                   selectedBillDetail.line_items ??
                   selectedBillDetail.details ?? [];
->>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
 
                 return (
                   <DetailViewBody showClose={false}>
