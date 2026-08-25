@@ -89,7 +89,7 @@ interface PharmacyContextType {
 
   // Invoice/Billing Actions
   addInvoice: (
-    invoice: Omit<Invoice, 'id' | 'date' | 'paymentStatus'>,
+    invoice: Omit<Invoice, 'id' | 'date'>,
     items: { medicineId: string; quantity: number; unitPrice?: number }[],
     prescriptionId?: string
   ) => Promise<void>;
@@ -1451,10 +1451,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Billing & Payments
   const addInvoice = async (
-    invoice: Omit<Invoice, 'id' | 'date' | 'paymentStatus'>,
+    invoice: Omit<Invoice, 'id' | 'date'>,
     items: { medicineId: string; quantity: number; unitPrice?: number }[],
     prescriptionId?: string
   ) => {
+    const paymentStatusVal = invoice.paymentStatus || 'Paid';
+    const statusApiVal = String(paymentStatusVal).toLowerCase();
+
     if (!hasApiAccessToken() || isApiOffline) {
       const newInvoiceId = `INV-${5600 + invoices.length + 1}`;
       const today = new Date().toISOString().split('T')[0];
@@ -1470,7 +1473,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...invoice,
         id: newInvoiceId,
         date: today,
-        paymentStatus: 'Paid',
+        paymentStatus: paymentStatusVal,
       };
 
       setInvoices((prev) => [newInvoice, ...prev]);
@@ -1605,7 +1608,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         gst_amount: taxAmountVal,
         total_amount: computedTotalVal,
         paid_amount: computedTotalVal,
-        status: 'paid',
+        status: statusApiVal,
+        payment_status: paymentStatusVal,
         items: cleanItems,
       };
 
@@ -1652,7 +1656,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ...invoice,
           id: newInvoiceId,
           date: today,
-          paymentStatus: 'Paid',
+          paymentStatus: paymentStatusVal,
         };
 
         setInvoices((prev) => [newInvoice, ...prev]);

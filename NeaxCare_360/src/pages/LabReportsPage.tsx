@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, deleteLabReportApi, downloadLabReportApi, listLabReportsApi, getLabReportByIdApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi, clearApiCache, updateAppointmentApi } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, deleteLabReportApi, downloadLabReportFileApi, listLabReportsApi, getLabReportByIdApi, listAppointmentsApi, getAppointmentByIdApi, getLabOrderByIdApi, listDepartmentsApi, clearApiCache, updateAppointmentApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
@@ -62,9 +62,68 @@ interface TestOrder {
   } | null;
 }
 
+const formatPatientRecordName = (patient: any): string | null => {
+  if (!patient || typeof patient !== 'object') return null;
+  const combined = `${patient.first_name || patient.firstName || ''} ${patient.last_name || patient.lastName || ''}`.trim();
+  return (
+    combined ||
+    patient.name ||
+    patient.full_name ||
+    patient.fullName ||
+    patient.patient_name ||
+    patient.patientName ||
+    null
+  );
+};
 
+const findPatientById = (patientId: string | number | null | undefined, patients: any[]): any | undefined => {
+  if (patientId == null || patientId === '') return undefined;
+  const idStr = String(patientId);
+  const idNum = idStr.replace(/\D/g, '');
+  return patients.find(
+    (p: any) =>
+      String(p.id) === idStr ||
+      String(p.patient_id) === idStr ||
+      String(p.patientId) === idStr ||
+      (idNum !== '' && String(p.id).replace(/\D/g, '') === idNum)
+  );
+};
 
+const resolveOrderPatientName = (
+  order: any,
+  patients: any[] = [],
+  appointments: any[] = []
+): string => {
+  const patientId = order.patient_id ?? order.patientId ?? order.patient?.id ?? order.patient?.patient_id;
 
+  const fromNestedPatient = formatPatientRecordName(order.patient);
+  if (fromNestedPatient) return fromNestedPatient;
+
+  const rawOrderName = order.patient_name ?? order.patientName;
+  if (typeof rawOrderName === 'string' && rawOrderName.trim() && !/^patient\s*#\d+$/i.test(rawOrderName.trim())) {
+    return rawOrderName.trim();
+  }
+
+  const matchedPatient = findPatientById(patientId, patients);
+  const fromPatientList = formatPatientRecordName(matchedPatient);
+  if (fromPatientList) return fromPatientList;
+
+  const appointmentId = order.appointment_id ?? order.appointmentId;
+  const matchedAppt = appointments.find(
+    (a: any) =>
+      (appointmentId != null && String(a.id) === String(appointmentId)) ||
+      (patientId != null && String(a.patient_id || a.patientId || a.patient?.id) === String(patientId))
+  );
+  if (matchedAppt) {
+    const apptName =
+      (typeof matchedAppt.patient_name === 'string' && matchedAppt.patient_name.trim() ? matchedAppt.patient_name.trim() : null) ||
+      (typeof matchedAppt.patientName === 'string' && matchedAppt.patientName.trim() ? matchedAppt.patientName.trim() : null) ||
+      formatPatientRecordName(matchedAppt.patient);
+    if (apptName) return apptName;
+  }
+
+  return patientId != null ? `Patient #${patientId}` : '—';
+};
 
 export function LabReportsPage() {
   const { theme, currentUser } = useApp();
@@ -115,6 +174,7 @@ export function LabReportsPage() {
   const [testStatusFilter, setTestStatusFilter] = useState<string>('all');
   const [orderNotes, setOrderNotes] = useState('');
   const [orderErrors, setOrderErrors] = useState<Record<string, string>>({});
+  const [linkedEditAppointment, setLinkedEditAppointment] = useState<any | null>(null);
 
   const loggedInDoctorDept = useMemo(() => {
     return loggedInDoctor?.department || null;
@@ -122,6 +182,9 @@ export function LabReportsPage() {
 
   const patientsListRef = useRef<any[]>(patientsList);
   patientsListRef.current = patientsList;
+
+  const appointmentsListRef = useRef<any[]>(appointmentsList);
+  appointmentsListRef.current = appointmentsList;
 
   const doctorsListRef = useRef<any[]>(doctorsList);
   doctorsListRef.current = doctorsList;
@@ -208,6 +271,44 @@ export function LabReportsPage() {
 
     fetchPatientAppointments();
   }, [orderPatientId, currentUser, loggedInDoctorId]);
+
+  const loadLinkedEditAppointment = useCallback(async (apptId: string | number, patientId?: string | number) => {
+    if (!apptId) {
+      setLinkedEditAppointment(null);
+      return;
+    }
+
+    const apptIdStr = String(apptId);
+    const existing =
+      appointmentsList.find((a) => String(a.id) === apptIdStr) ||
+      patientAppointmentsList.find((a) => String(a.id) === apptIdStr);
+
+    if (existing) {
+      setLinkedEditAppointment(existing);
+      return;
+    }
+
+    if (!hasApiAccessToken()) {
+      setLinkedEditAppointment(null);
+      return;
+    }
+
+    try {
+      const res = await getAppointmentByIdApi(apptId);
+      if (res?.success && res?.data) {
+        const appt = res.data as any;
+        setLinkedEditAppointment({
+          ...appt,
+          patient_id: appt.patient_id || appt.patientId || patientId,
+        });
+      } else {
+        setLinkedEditAppointment(null);
+      }
+    } catch (err) {
+      console.error('Failed to load linked appointment for edit:', err);
+      setLinkedEditAppointment(null);
+    }
+  }, [appointmentsList, patientAppointmentsList]);
 
   const filteredPatientsList = useMemo(() => {
     if (currentUser?.role !== 'doctor') {
@@ -304,9 +405,12 @@ export function LabReportsPage() {
   const filteredOrderAppointments = useMemo(() => {
     if (!orderPatientId) return [];
 
-    const combined = patientAppointmentsList.length > 0
+    const combinedBase = patientAppointmentsList.length > 0
       ? [...patientAppointmentsList, ...appointmentsList]
       : appointmentsList;
+    const combined = linkedEditAppointment
+      ? [linkedEditAppointment, ...combinedBase]
+      : combinedBase;
 
     const seenIds = new Set<string>();
     const uniqueAppts: any[] = [];
@@ -319,6 +423,10 @@ export function LabReportsPage() {
     });
 
     return uniqueAppts.filter((a: any) => {
+      if (orderAppointmentId && String(a.id) === String(orderAppointmentId)) {
+        return true;
+      }
+
       const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
       const selPatId = String(orderPatientId);
 
@@ -342,10 +450,6 @@ export function LabReportsPage() {
 
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
         if (!isAppointmentForDoctor(a)) return false;
-      }
-
-      if (orderAppointmentId && String(a.id) === String(orderAppointmentId)) {
-        return true;
       }
 
       const frontendAppt = mapApiAppointmentToFrontend(a);
@@ -378,7 +482,7 @@ export function LabReportsPage() {
 
       return isCompleted;
     });
-  }, [orderPatientId, orderAppointmentId, patientAppointmentsList, appointmentsList, patientsList, currentUser, loggedInDoctorId, isAppointmentForDoctor]);
+  }, [orderPatientId, orderAppointmentId, patientAppointmentsList, appointmentsList, patientsList, currentUser, loggedInDoctorId, isAppointmentForDoctor, linkedEditAppointment]);
 
   const loadOrderDropdownData = useCallback(async () => {
     setLoadingLists(true);
@@ -455,7 +559,7 @@ export function LabReportsPage() {
   // Pagination state
   const [pagination, setPagination] = useState({
     page: 1,
-    size: 10,
+    size: 20,
     total: 0,
     pages: 1,
   });
@@ -549,6 +653,7 @@ export function LabReportsPage() {
 
           return {
             id: report.id,
+            report_id: report.id,
             order_id: order.id || report.id,
             order_number: report.report_number || order.order_number || `RPT-${report.id}`,
             patient_id: patientId,
@@ -749,235 +854,53 @@ export function LabReportsPage() {
   };
 
   const handleDownloadReport = async (order: TestOrder) => {
-    setDownloadingOrderId(order.id);
-    showToast(`Initiating report download for order ${order.order_number}...`, 'success');
-
-    try {
-      if (hasApiAccessToken()) {
-        const reportId = (order as any).report_id || order.id; // It's a report now, order.id is report ID
-
-        try {
-          const blob = await downloadLabReportApi(reportId);
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `${order.order_number}_Report.html`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          window.URL.revokeObjectURL(url);
-          showToast(`Report downloaded successfully for ${order.order_number}`, 'success');
-          setDownloadingOrderId(null);
-          return;
-        } catch (downloadErr) {
-          console.error('Failed to download from report ID, falling back...', downloadErr);
-        }
-      }
-    } catch (err) {
-      console.error('API report download failed, falling back to local generation:', err);
-    } finally {
-      setDownloadingOrderId(null);
+    const reportId = (order as any).report_id ?? order.id;
+    if (!reportId) {
+      showToast('Report ID is missing. Unable to download.', 'error');
+      return;
     }
 
-    // Fallback: Generate a beautiful, premium local HTML report download!
+    setDownloadingOrderId(order.id);
     try {
-      const pat = patientsList.find(p => p.id === order.patient_id);
-      const patientName = pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : order.patient_name || `Patient #${order.patient_id}`;
-      const doc = doctorsList.find(d => d.id === order.doctor_id);
-      const doctorName = doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : order.doctor_name || (order.doctor_id ? `Doctor #${order.doctor_id}` : '—');
+      if (!hasApiAccessToken()) {
+        showToast('Authentication required to download reports.', 'error');
+        return;
+      }
 
-      const htmlContent = `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Lab Report - ${order.order_number}</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            color: #334155;
-            margin: 0;
-            padding: 40px;
-            background-color: #f8fafc;
-        }
-        .report-card {
-            max-width: 800px;
-            margin: 0 auto;
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 16px;
-            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-            padding: 40px;
-        }
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 2px solid #e2e8f0;
-            padding-bottom: 20px;
-            margin-bottom: 30px;
-        }
-        .logo {
-            font-size: 24px;
-            font-weight: 800;
-            color: #0891b2;
-            letter-spacing: -0.5px;
-        }
-        .title {
-            text-align: right;
-        }
-        .title h1 {
-            margin: 0;
-            font-size: 20px;
-            color: #0f172a;
-        }
-        .title p {
-            margin: 5px 0 0;
-            font-size: 12px;
-            color: #64748b;
-        }
-        .grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-        .info-block {
-            background: #f8fafc;
-            border: 1px solid #f1f5f9;
-            border-radius: 8px;
-            padding: 15px;
-        }
-        .info-block h3 {
-            margin: 0 0 10px;
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #94a3b8;
-        }
-        .info-block p {
-            margin: 5px 0;
-            font-size: 14px;
-            font-weight: 600;
-            color: #1e293b;
-        }
-        .results-section {
-            margin-bottom: 30px;
-        }
-        .results-section h2 {
-            font-size: 16px;
-            border-bottom: 1px solid #e2e8f0;
-            padding-bottom: 8px;
-            margin-bottom: 15px;
-            color: #0f172a;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        th, td {
-            text-align: left;
-            padding: 12px;
-            border-bottom: 1px solid #f1f5f9;
-            font-size: 13px;
-        }
-        th {
-            background-color: #f8fafc;
-            font-weight: 600;
-            color: #64748b;
-        }
-        .badge {
-            display: inline-block;
-            padding: 3px 8px;
-            border-radius: 12px;
-            font-size: 11px;
-            font-weight: 600;
-            text-transform: capitalize;
-        }
-        .badge-success { background: #dcfce7; color: #15803d; }
-        .badge-warning { background: #fef9c3; color: #a16207; }
-        .badge-danger { background: #fee2e2; color: #b91c1c; }
-        .footer {
-            margin-top: 40px;
-            border-top: 1px solid #e2e8f0;
-            padding-top: 20px;
-            text-align: center;
-            font-size: 11px;
-            color: #94a3b8;
-        }
-    </style>
-</head>
-<body>
-    <div class="report-card">
-        <div class="header">
-            <div class="logo">
-                <div class="logo-icon"></div>
-                <div class="logo-text">NexaCare 360</div>
-            </div>
-            <div style="text-align: right">
-                <h2 style="margin: 0; color: #0891b2; font-size: 24px">LAB REPORT</h2>
-                <p style="margin: 5px 0 0 0; color: #64748b">Order #: ${order.order_number}</p>
-                <p style="margin: 5px 0 0 0; color: #64748b">Date: ${new Date().toLocaleDateString()}</p>
-            </div>
-        </div>
-        
-        <div class="grid">
-            <div class="info-block">
-                <h3>Patient Details</h3>
-                <p>Name: ${patientName}</p>
-                <p>ID: ${order.patient_id}</p>
-            </div>
-            <div class="info-block">
-                <h3>Request Details</h3>
-                <p>Referring Doctor: ${doctorName}</p>
-                <p>Order Date: ${order.ordered_at.split('T')[0]}</p>
-            </div>
-        </div>
-        
-        <div class="results-section">
-            <h2>Test Results</h2>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Test Component</th>
-                        <th>Status</th>
-                        <th>Priority</th>
-                        <th>Clinical Remarks</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td style="font-weight: 600;">${order.lab_test_name}</td>
-                        <td><span class="badge badge-success">${order.status}</span></td>
-                        <td><span class="badge badge-warning">${order.priority}</span></td>
-                        <td>${order.notes || 'No remarks provided.'}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        
-        <div class="footer">
-            <p>This document is a certified digital report from NexaCare AI 360 Health System.</p>
-            <p>&copy; 2026 NexaCare360. All rights reserved.</p>
-        </div>
-    </div>
-</body>
-</html>
-      `;
+      const { blob, filename } = await downloadLabReportFileApi(reportId);
 
-      const dummyBlob = new Blob([htmlContent], { type: 'text/html' });
-      const dummyUrl = window.URL.createObjectURL(dummyBlob);
-      const downloadLink = document.createElement('a');
-      downloadLink.href = dummyUrl;
-      downloadLink.download = `${order.order_number}_Report.html`;
-      document.body.appendChild(downloadLink);
-      downloadLink.click();
-      document.body.removeChild(downloadLink);
-      window.URL.revokeObjectURL(dummyUrl);
+      if (blob.type?.includes('application/json')) {
+        const text = await blob.text();
+        try {
+          const parsed = JSON.parse(text);
+          showApiError(parsed, 'Failed to download lab report.');
+          return;
+        } catch {
+          // Treat as a downloadable file if it is not a JSON error payload.
+        }
+      }
+
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      if (filename) {
+        a.download = filename;
+      } else {
+        const fallbackName = (order as any).report_number || order.order_number;
+        if (fallbackName) {
+          a.download = String(fallbackName);
+        }
+      }
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
       showToast(`Report downloaded successfully for ${order.order_number}`, 'success');
     } catch (err) {
-      console.error('Failed to generate local report:', err);
-      showToast('Failed to download report', 'error');
+      console.error('Failed to download lab report:', err);
+      showApiError(err, 'Failed to download lab report.');
+    } finally {
+      setDownloadingOrderId(null);
     }
   };
 
@@ -1161,9 +1084,6 @@ export function LabReportsPage() {
           const matchedDropdownTest = curDropdownTests.find(
             (t: any) => String(t.id) === String(order.lab_test_id)
           );
-          const pat = curPatients.find(
-            (p: any) => String(p.id) === String(order.patient_id)
-          );
           const resolvedTestName =
             testObj.test_name ||
             testObj.name ||
@@ -1176,15 +1096,11 @@ export function LabReportsPage() {
             order.price ??
             order.test_price ??
             matchedDropdownTest?.price;
-          const resolvedPatientName =
-            order.patient_name ||
-            (order.patient
-              ? `${order.patient.first_name || ''} ${order.patient.last_name || ''}`.trim() || order.patient.name
-              : null) ||
-            (pat
-              ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() || pat.name || `Patient #${pat.id}`
-              : null) ||
-            (order.patient_id ? `Patient #${order.patient_id}` : '—');
+          const resolvedPatientName = resolveOrderPatientName(
+            order,
+            curPatients,
+            appointmentsListRef.current.length > 0 ? appointmentsListRef.current : appointmentsList
+          );
 
           return {
             ...testObj,
@@ -1192,6 +1108,7 @@ export function LabReportsPage() {
             price: resolvedPrice,
             patient_name: resolvedPatientName,
             patient_id: order.patient_id,
+            patient: order.patient,
             doctor_id: order.doctor_id,
             lab_test_id: order.lab_test_id,
             appointment_id: order.appointment_id,
@@ -1204,21 +1121,20 @@ export function LabReportsPage() {
           };
         }).filter(Boolean);
         setTests(mappedData);
-        const totalCount = res.data.total ?? mappedData.length;
-        const pageSize = res.data.size || pagination.size || 10;
-        const calculatedPages = res.data.pages || Math.ceil(totalCount / pageSize) || 1;
         setPagination({
-          page: res.data.page || pagination.page,
-          size: pageSize,
-          total: totalCount,
-          pages: calculatedPages,
+          page: res.data.page ?? pagination.page,
+          size: res.data.size ?? pagination.size,
+          total: res.data.total ?? 0,
+          pages: res.data.pages ?? 1,
         });
       } else {
         setTests([]);
+        setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
       }
     } catch (err) {
       console.error('Failed to load lab tests:', err);
       setTests([]);
+      setPagination((prev) => ({ ...prev, total: 0, pages: 1 }));
     } finally {
       setLoading(false);
     }
@@ -1233,7 +1149,7 @@ export function LabReportsPage() {
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
-  }, [debouncedSearch]);
+  }, [debouncedSearch, testStatusFilter]);
 
   useEffect(() => {
     fetchTests();
@@ -1309,6 +1225,7 @@ export function LabReportsPage() {
     setOrderDoctorId((currentUser?.role === 'doctor' && loggedInDoctor) ? String(loggedInDoctor.id) : '');
     setOrderLabTestId('');
     setOrderAppointmentId('');
+    setLinkedEditAppointment(null);
     setOrderPriority('normal');
     setOrderNotes('');
     setOrderErrors({});
@@ -1322,6 +1239,7 @@ export function LabReportsPage() {
     const testId = t.lab_test_id || t.labTestId || (t.lab_test?.id ? String(t.lab_test.id) : '');
     const apptId = t.appointment_id || t.appointmentId || (t.appointment?.id ? String(t.appointment.id) : '');
 
+    setLinkedEditAppointment(null);
     setOrderPatientId(patId ? String(patId) : '');
     setOrderDoctorId(docId ? String(docId) : '');
     setOrderLabTestId(testId ? String(testId) : '');
@@ -1332,17 +1250,27 @@ export function LabReportsPage() {
     setOrderErrors({});
     setShowEditModal(true);
 
-    const orderIdToFetch = t.order_id || t.test_order_id || t.id;
+    let resolvedApptId = apptId ? String(apptId) : '';
+    let resolvedPatId = patId ? String(patId) : '';
+
+    const orderIdToFetch = t.order_id || t.test_order_id;
     if (orderIdToFetch && hasApiAccessToken()) {
       try {
         const res = await getLabOrderByIdApi(orderIdToFetch);
         if (res?.success && res?.data) {
           const detail = res.data as any;
           setEditTest((prev: any) => ({ ...prev, ...detail }));
-          if (detail.patient_id) setOrderPatientId(String(detail.patient_id));
+          if (detail.patient_id) {
+            resolvedPatId = String(detail.patient_id);
+            setOrderPatientId(resolvedPatId);
+          }
           if (detail.doctor_id) setOrderDoctorId(String(detail.doctor_id));
           if (detail.lab_test_id) setOrderLabTestId(String(detail.lab_test_id));
-          if (detail.appointment_id) setOrderAppointmentId(String(detail.appointment_id));
+          const detailApptId = detail.appointment_id ?? detail.appointment?.id ?? detail.appointmentId;
+          if (detailApptId) {
+            resolvedApptId = String(detailApptId);
+            setOrderAppointmentId(resolvedApptId);
+          }
           if (detail.priority) setOrderPriority(detail.priority);
           if (detail.status) setOrderStatus(detail.status);
           if (detail.notes !== undefined && detail.notes !== null) setOrderNotes(detail.notes);
@@ -1350,6 +1278,10 @@ export function LabReportsPage() {
       } catch (err) {
         console.error('Failed to auto-fetch lab order details for edit:', err);
       }
+    }
+
+    if (resolvedApptId) {
+      await loadLinkedEditAppointment(resolvedApptId, resolvedPatId);
     }
   };
 
@@ -1532,6 +1464,16 @@ export function LabReportsPage() {
             </div>
           </div>
 
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-slate-500 font-medium">
+              Showing <span className="font-bold text-slate-800">{tests.length}</span> of{' '}
+              <span className="font-bold text-slate-800">{pagination.total}</span> test orders
+            </p>
+            <p className="text-xs text-slate-400 font-mono">
+              Page {pagination.page} / {pagination.pages}
+            </p>
+          </div>
+
           {/* List/Table */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
             {loading && (
@@ -1563,11 +1505,14 @@ export function LabReportsPage() {
                 {
                   key: 'patient_name',
                   label: 'Patient Name',
-                  render: (row: any) => (
-                    <span className="font-semibold text-slate-800">
-                      <ExpandableText text={row.patient_name} maxLength={22} />
-                    </span>
-                  )
+                  render: (row: any) => {
+                    const displayName = resolveOrderPatientName(row, patientsList, appointmentsList);
+                    return (
+                      <span className="font-semibold text-slate-800">
+                        <ExpandableText text={displayName} maxLength={22} />
+                      </span>
+                    );
+                  }
                 },
                 {
                   key: 'category',
@@ -1643,6 +1588,7 @@ export function LabReportsPage() {
                 }
               ]}
               data={tests}
+              hidePagination
             />
             {!loading && tests.length === 0 && (
               <div className="p-8 text-center text-slate-500">
@@ -1650,6 +1596,17 @@ export function LabReportsPage() {
                 <p className="text-sm font-semibold">No lab reports found</p>
                 <p className="text-xs mt-1">Try adapting your search parameters.</p>
               </div>
+            )}
+            {pagination.total > 0 && (
+              <Pagination
+                page={pagination.page}
+                totalPages={pagination.pages}
+                totalItems={pagination.total}
+                pageSize={pagination.size}
+                onPageChange={(newPage) => setPagination((p) => ({ ...p, page: newPage }))}
+                onPageSizeChange={(newSize) => setPagination((p) => ({ ...p, page: 1, size: newSize }))}
+                className="border-t border-slate-100"
+              />
             )}
           </div>
 
@@ -1788,7 +1745,10 @@ export function LabReportsPage() {
                   render: (row: TestOrder) => {
                     const statusLower = row.status.toLowerCase();
                     const canEdit = statusLower === 'ordered' || statusLower === 'pending';
-                    const canDownload = statusLower === 'completed' || statusLower === 'report ready';
+                    const canDownload =
+                      statusLower === 'completed' ||
+                      statusLower === 'report ready' ||
+                      statusLower === 'approved';
                     return (
                       <div className="flex items-center gap-2">
                         <ViewActionButton
@@ -2060,6 +2020,7 @@ export function LabReportsPage() {
                   onChange={(e) => {
                     setOrderPatientId(e.target.value);
                     setOrderAppointmentId('');
+                    setLinkedEditAppointment(null);
                   }}
                   className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.patient ? 'border-rose-400' : 'border-slate-200'}`}
                   required
@@ -2075,7 +2036,7 @@ export function LabReportsPage() {
               </div>
               <div>
                 <label className="font-semibold text-slate-500 block mb-1">
-                  Select Lab Report <span className="text-rose-600">*</span>
+                  Select Lab Test <span className="text-rose-600">*</span>
                 </label>
                 <select
                   value={orderLabTestId}
@@ -2083,7 +2044,7 @@ export function LabReportsPage() {
                   className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.labTest ? 'border-rose-400' : 'border-slate-200'}`}
                   required
                 >
-                  <option value="">Choose Lab Report</option>
+                  <option value="">Choose Lab Test</option>
                   {dropdownTests.map((t) => (
                     <option key={t.id} value={t.id}>{t.test_name} ({t.category})</option>
                   ))}

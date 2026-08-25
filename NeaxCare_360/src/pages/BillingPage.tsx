@@ -511,6 +511,7 @@ export const BillingPage: React.FC = () => {
   // Pagination & Filtering States for Ledger
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [billTypeFilter, setBillTypeFilter] = useState<string>('All');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [dateFilterType, setDateFilterType] = useState<'created_at' | 'due_date'>('created_at');
@@ -728,6 +729,9 @@ export const BillingPage: React.FC = () => {
       if (statusFilter !== 'All') {
         params.status = statusFilter;
       }
+      if (billTypeFilter !== 'All') {
+        params.bill_type = billTypeFilter;
+      }
       if (startDate) {
         params.start_date = startDate;
       }
@@ -766,7 +770,7 @@ export const BillingPage: React.FC = () => {
     } finally {
       setLoadingBills(false);
     }
-  }, [page, pageSize, searchQuery, statusFilter, startDate, endDate, dateFilterType, sortBy, sortOrder]);
+  }, [page, pageSize, searchQuery, statusFilter, billTypeFilter, startDate, endDate, dateFilterType, sortBy, sortOrder]);
 
   // Fetch Selected Bill Detail
   const fetchBillDetail = useCallback(async (billId: string) => {
@@ -2591,6 +2595,23 @@ export const BillingPage: React.FC = () => {
                 </select>
               </div>
 
+              {/* Bill Type Filter */}
+              <div className="flex items-center gap-2 whitespace-nowrap">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Bill Type</span>
+                <select
+                  value={billTypeFilter}
+                  onChange={(e) => {
+                    setBillTypeFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="All">All</option>
+                  <option value="pharmacy">Pharmacy</option>
+                  <option value="consultation">Consultation</option>
+                </select>
+              </div>
+
               {/* Date Filters */}
               <div className="flex flex-col gap-1.5 min-w-[300px] md:mr-6">
                 <div className="flex items-center gap-2 whitespace-nowrap">
@@ -2643,11 +2664,12 @@ export const BillingPage: React.FC = () => {
               </div>
 
               {/* Clear button */}
-              {(searchQuery || statusFilter !== 'All' || startDate || endDate || dateFilterType !== 'created_at') && (
+              {(searchQuery || statusFilter !== 'All' || billTypeFilter !== 'All' || startDate || endDate || dateFilterType !== 'created_at') && (
                 <button
                   onClick={() => {
                     setSearchQuery('');
                     setStatusFilter('All');
+                    setBillTypeFilter('All');
                     setStartDate('');
                     setEndDate('');
                     setDateFilterType('created_at');

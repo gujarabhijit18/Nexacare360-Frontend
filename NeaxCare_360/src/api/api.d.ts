@@ -1830,6 +1830,15 @@ export declare const downloadLabReportApi: (
   id: number | string
 ) => Promise<Blob>;
 
+export interface LabReportDownloadResult {
+  blob: Blob;
+  filename: string | null;
+}
+
+export declare const downloadLabReportFileApi: (
+  id: number | string
+) => Promise<LabReportDownloadResult>;
+
 export declare const listLabPendingTestsApi: (params?: {
   page?: number;
   size?: number;
@@ -2271,9 +2280,20 @@ export declare const createTransactionApi: (
   }
 ) => Promise<ApiResponse<TransactionItem>>;
 
+export interface TransactionBulkDownloadResult {
+  blob: Blob;
+  filename: string;
+}
 
+export declare const downloadTransactionsBulkTemplateApi: () => Promise<TransactionBulkDownloadResult>;
 
+export declare const uploadTransactionsBulkApi: (
+  file: File
+) => Promise<ApiResponse<unknown>>;
 
+export declare const exportTransactionsApi: (
+  params?: Record<string, unknown>
+) => Promise<TransactionBulkDownloadResult>;
 
 export interface AccountantDashboardData {
   total_bills: number;
@@ -2596,6 +2616,15 @@ export declare const downloadMedicalRecordReportApi: (
 export declare const downloadLabReportApi: (
   id: number | string
 ) => Promise<Blob>;
+
+export interface LabReportDownloadResult {
+  blob: Blob;
+  filename: string | null;
+}
+
+export declare const downloadLabReportFileApi: (
+  id: number | string
+) => Promise<LabReportDownloadResult>;
 
 export declare const listNursePrescriptionsApi: (params?: {
   patient_id?: number | string;
