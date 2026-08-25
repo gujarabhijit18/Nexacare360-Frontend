@@ -58,7 +58,7 @@ import {
   updateInventoryItemApi,
   deleteInventoryItemApi,
   downloadInventoryBulkTemplateApi,
-  bulkUploadInventoryItemsApi,
+  uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
   listStockTransactionsApi,
   getStockTransactionByIdApi,
@@ -1288,7 +1288,7 @@ export const InventoryPage: React.FC = () => {
 
     setIsUploadingBulk(true);
     try {
-      const res: any = await bulkUploadInventoryItemsApi(file);
+      const res: any = await uploadInventoryItemsBulkApi(file);
       const msg = res?.message || `Successfully processed bulk upload ("${file.name}")`;
       toast.success(msg);
       loadItemsOnly();
@@ -1309,7 +1309,7 @@ export const InventoryPage: React.FC = () => {
     setIsExporting(true);
     setExportDropdownOpen(false);
     try {
-      const res = await exportInventoryItemsApi(format);
+      const res = await exportInventoryItemsApi({ format });
       const mimeType = format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       const ext = format === 'pdf' ? 'pdf' : 'xlsx';
       const blob = res instanceof Blob
