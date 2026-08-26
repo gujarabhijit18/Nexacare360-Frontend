@@ -3,7 +3,6 @@ import {
   listAppointmentsApi,
   getTodayAppointmentsApi,
   listPatientsApi,
-  getPatientByIdApi,
   getAppointmentByIdApi,
   listDoctorsApi,
   listDepartmentsApi,

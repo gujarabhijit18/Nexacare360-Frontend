@@ -7,7 +7,7 @@ import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/compone
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';

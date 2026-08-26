@@ -1667,7 +1667,18 @@ export const downloadMedicineBulkTemplateApi = async () => {
         const response = await api.get(ep, { responseType: 'blob' });
         if (response) {
           const blobData = response.data || response;
-          if (blobData && (blobData instanceof Blob || typeof blobData === 'string' || blobData.size > 0)) {
+          if (blobData instanceof Blob) {
+            if (blobData.type && blobData.type.includes('json')) {
+              const text = await blobData.text();
+              try {
+                const json = JSON.parse(text);
+                if (json.detail || json.message) continue;
+              } catch {}
+            }
+            if (blobData.size > 0) {
+              return blobData;
+            }
+          } else if (typeof blobData === 'string' && blobData.length > 0) {
             return blobData;
           }
         }
@@ -1677,10 +1688,12 @@ export const downloadMedicineBulkTemplateApi = async () => {
     }
 
     console.warn("[vite] GET bulk medicine template API fallback to CSV template generation.");
-    const headers = "name,generic_name,batch_number,category,quantity,price,expiry_date,manufacturer\n";
+    const bom = "\uFEFF";
+    const headers = "Name,Generic Name,Batch Number,Category,Quantity,Price,Expiry Date,Supplier\n";
     const sample1 = "Paracetamol 500mg,Acetaminophen,PCM-78909,Analgesics,100,50.00,2027-11-30,Cipla\n";
     const sample2 = "Amoxicillin 250mg,Amoxicillin,AMX-56789,Antibiotics,180,85.50,2027-11-20,Sun Pharma\n";
-    return new Blob([headers + sample1 + sample2], { type: 'text/csv;charset=utf-8;' });
+    const sample3 = "Azithromycin 500mg,Azithromycin,AZI-12345,Antibiotics,50,120.00,2028-05-15,Abbott\n";
+    return new Blob([bom + headers + sample1 + sample2 + sample3], { type: 'text/csv;charset=utf-8;' });
   });
 };
 
@@ -1799,7 +1812,18 @@ export const downloadSupplierBulkTemplateApi = async () => {
         const response = await api.get(ep, { responseType: 'blob' });
         if (response) {
           const blobData = response.data || response;
-          if (blobData && (blobData instanceof Blob || typeof blobData === 'string' || blobData.size > 0)) {
+          if (blobData instanceof Blob) {
+            if (blobData.type && blobData.type.includes('json')) {
+              const text = await blobData.text();
+              try {
+                const json = JSON.parse(text);
+                if (json.detail || json.message) continue;
+              } catch {}
+            }
+            if (blobData.size > 0) {
+              return blobData;
+            }
+          } else if (typeof blobData === 'string' && blobData.length > 0) {
             return blobData;
           }
         }
@@ -1809,10 +1833,11 @@ export const downloadSupplierBulkTemplateApi = async () => {
     }
 
     console.warn("[vite] GET bulk supplier template API fallback to CSV template generation.");
-    const headers = "name,contact_person,phone,email,address,gst_number\n";
+    const bom = "\uFEFF";
+    const headers = "Name,Contact Person,Phone,Email,Address,GST Number\n";
     const sample1 = "AK Pharma Distributors,Akash,9898765432,akash@alphapharma.com,456 Medical Park Sector 4,27AAAAA1111A1Z6\n";
     const sample2 = "MediCare Supplies,Rahul Sharma,9198765432,rahul@medicaresupplies.com,123 MG Road Pune,26YUIOE1234F1Z5\n";
-    return new Blob([headers + sample1 + sample2], { type: 'text/csv;charset=utf-8;' });
+    return new Blob([bom + headers + sample1 + sample2], { type: 'text/csv;charset=utf-8;' });
   });
 };
 
@@ -2115,12 +2140,19 @@ export const updatePharmacyInvoiceApi = updateInvoiceApi;
 export const deletePharmacyInvoiceApi = deleteInvoiceApi;
 
 export const downloadPharmacyInvoiceApi = async (id) => {
-  const numericId = String(id).replace(/\D/g, "") || id;
+  const rawId = String(id || '').trim();
+  const numericId = rawId.replace(/\D/g, "");
   const targetEndpoints = [
-    `/pharmacy/invoices/${numericId}/download`,
-    `/pharmacy/invoices/${id}/download`,
-    `/invoices/${numericId}/download`,
-    `/invoices/${id}/download`,
+    `/pharmacy/invoices/${rawId}/download`,
+    `/api/v1/pharmacy/invoices/${rawId}/download`,
+    `/v1/pharmacy/invoices/${rawId}/download`,
+    `/invoices/${rawId}/download`,
+    ...(numericId && numericId !== rawId ? [
+      `/pharmacy/invoices/${numericId}/download`,
+      `/api/v1/pharmacy/invoices/${numericId}/download`,
+      `/v1/pharmacy/invoices/${numericId}/download`,
+      `/invoices/${numericId}/download`,
+    ] : [])
   ];
 
   let lastErr = null;
@@ -2133,7 +2165,24 @@ export const downloadPharmacyInvoiceApi = async (id) => {
         },
       });
       if (response?.data) {
-        return response.data;
+        const blob = response.data;
+        if (blob instanceof Blob) {
+          if (blob.type && blob.type.includes('json')) {
+            const text = await blob.text();
+            try {
+              const parsed = JSON.parse(text);
+              if (parsed.detail || parsed.message || parsed.error) {
+                lastErr = parsed;
+                continue;
+              }
+            } catch {}
+          }
+          if (blob.size > 0) {
+            return blob;
+          }
+        } else if (typeof blob === 'string' && blob.length > 0) {
+          return new Blob([blob], { type: 'application/pdf' });
+        }
       }
     } catch (err) {
       lastErr = err;
@@ -2143,10 +2192,8 @@ export const downloadPharmacyInvoiceApi = async (id) => {
     }
   }
 
-  const data = lastErr?.response?.data;
-  throw data
-    ? { ...data, status: lastErr.response?.status }
-    : { message: getApiErrorMessage(lastErr) };
+  console.warn(`[vite] GET /api/v1/pharmacy/invoices/${rawId}/download returned 404 or failed on server endpoints. Fallback to client PDF generator.`);
+  return null;
 };
 
 // PHARMACY & INVENTORY - ALERTS & REPORTS

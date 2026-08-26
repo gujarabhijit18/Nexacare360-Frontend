@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power, AlertTriangle, Clock, CheckCircle, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -141,6 +142,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // Bulk Medicine management states & ref
@@ -207,13 +209,54 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const handleDownloadMedicineTemplate = async () => {
     setDownloadingMedicineTemplate(true);
     try {
-      const blob = await downloadMedicineBulkTemplateApi();
-      if (blob) {
-        const fileBlob = blob instanceof Blob ? blob : new Blob([blob], { type: 'text/csv;charset=utf-8;' });
+      const result = await downloadMedicineBulkTemplateApi();
+      if (result) {
+        let fileBlob: Blob;
+        let isExcel = false;
+
+        if (result instanceof Blob) {
+          fileBlob = result;
+          if (
+            fileBlob.type.includes('spreadsheet') ||
+            fileBlob.type.includes('excel') ||
+            fileBlob.type.includes('openxmlformats') ||
+            fileBlob.type.includes('zip')
+          ) {
+            isExcel = true;
+          } else {
+            // Read first 4 bytes to check for ZIP PK magic signature (0x50 0x4B)
+            try {
+              const arrayBuffer = await fileBlob.slice(0, 4).arrayBuffer();
+              const bytes = new Uint8Array(arrayBuffer);
+              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+                isExcel = true;
+              }
+            } catch { }
+          }
+        } else if (typeof result === 'string') {
+          const bom = "\uFEFF";
+          const content = result.startsWith(bom) ? result : bom + result;
+          fileBlob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+        } else {
+          fileBlob = result as Blob;
+        }
+
+        // If it's a CSV blob, ensure UTF-8 BOM is prepended for clean rendering in Excel
+        if (!isExcel && fileBlob.type.includes('csv')) {
+          try {
+            const text = await fileBlob.text();
+            const bom = "\uFEFF";
+            if (!text.startsWith(bom)) {
+              fileBlob = new Blob([bom + text], { type: 'text/csv;charset=utf-8;' });
+            }
+          } catch { }
+        }
+
+        const fileName = isExcel ? 'medicines_bulk_template.xlsx' : 'medicines_bulk_template.csv';
         const url = window.URL.createObjectURL(fileBlob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'medicines_bulk_template.csv';
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -239,6 +282,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
     setUploadingMedicineFile(true);
     setBulkMedicineError(null);
+    setPageError(null);
+    setSuccessMsg(null);
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -250,31 +295,47 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         setBulkMedicineError(typeof res.detail === 'string' ? res.detail : 'Missing required headers in the upload template.');
       }
 
-      const text = await file.text();
-      const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+      // Read and parse uploaded XLSX / XLS / CSV sheet file using SheetJS (XLSX)
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
       const newRows: any[] = [];
-      if (lines.length > 1) {
-        const headerRow = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+      if (rawData && rawData.length > 0) {
+        let headerIdx = 0;
+        while (
+          headerIdx < rawData.length &&
+          (!rawData[headerIdx] || !Array.isArray(rawData[headerIdx]) || rawData[headerIdx].every((cell: any) => String(cell ?? '').trim() === ''))
+        ) {
+          headerIdx++;
+        }
 
-        const findColIdx = (possibleNames: string[]) => {
-          return headerRow.findIndex((h) => possibleNames.some((p) => h.includes(p)));
-        };
+        if (headerIdx < rawData.length) {
+          const headerRow = rawData[headerIdx].map((h: any) => String(h ?? '').trim().toLowerCase());
+          const findColIdx = (possibleNames: string[]) => {
+            return headerRow.findIndex((h: string) => possibleNames.some((p) => h.includes(p)));
+          };
 
-        const nameIdx = findColIdx(['name', 'medicine']);
-        const genIdx = findColIdx(['generic', 'composition']);
-        const batchIdx = findColIdx(['batch']);
-        const catIdx = findColIdx(['category']);
-        const qtyIdx = findColIdx(['quantity', 'qty', 'stock']);
-        const priceIdx = findColIdx(['price', 'cost']);
-        const expIdx = findColIdx(['expiry', 'exp']);
-        const mfgIdx = findColIdx(['manufacturer', 'supplier', 'vendor']);
+          const nameIdx = findColIdx(['name', 'medicine', 'item']);
+          const genIdx = findColIdx(['generic', 'composition', 'formula']);
+          const batchIdx = findColIdx(['batch', 'lot']);
+          const catIdx = findColIdx(['category', 'type']);
+          const qtyIdx = findColIdx(['quantity', 'qty', 'stock', 'count']);
+          const priceIdx = findColIdx(['price', 'cost', 'rate', 'unit_cost']);
+          const expIdx = findColIdx(['expiry', 'exp', 'expiry_date']);
+          const mfgIdx = findColIdx(['manufacturer', 'supplier', 'vendor', 'mfg']);
 
-        for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-          if (cols.length >= 1) {
+          const startRow = (nameIdx >= 0 || genIdx >= 0 || catIdx >= 0 || priceIdx >= 0) ? headerIdx + 1 : headerIdx;
+
+          for (let i = startRow; i < rawData.length; i++) {
+            const row = rawData[i];
+            if (!row || !Array.isArray(row) || row.every((c: any) => String(c ?? '').trim() === '')) continue;
+
+            const cols = row.map((c: any) => String(c ?? '').trim());
             const name = (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || '';
-            if (name) {
+            if (name && name.toLowerCase() !== 'name' && name.toLowerCase() !== 'medicine name' && name.toLowerCase() !== 'medicine') {
               const genericName = (genIdx >= 0 ? cols[genIdx] : cols[1]) || name;
               const batchNumber = (batchIdx >= 0 ? cols[batchIdx] : cols[2]) || `PCM-${Math.floor(1000 + Math.random() * 9000)}`;
               const category = (catIdx >= 0 ? cols[catIdx] : cols[3]) || 'General';
@@ -285,14 +346,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
               newRows.push({
                 id: `csv-med-${Date.now()}-${i}`,
-                name,
-                genericName,
-                batchNumber,
-                category,
+                name: name.trim(),
+                genericName: genericName.trim(),
+                batchNumber: batchNumber.trim(),
+                category: category.trim(),
                 quantity,
                 price,
                 expiryDate,
-                supplier,
+                supplier: supplier.trim(),
               });
             }
           }
@@ -301,10 +362,39 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
       if (newRows.length > 0) {
         setBulkMedicineRows(newRows);
+
+        // Add all uploaded medicines into PharmacyContext store to immediately render them in the medicines table below
+        for (const row of newRows) {
+          const payload: Medicine = {
+            id: `MED-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+            name: row.name.trim(),
+            genericName: row.genericName.trim() || row.name.trim(),
+            barcode: `MED${String(Date.now()).slice(-7)}`,
+            category: row.category || 'General',
+            unit: 'Strip',
+            batchNumber: row.batchNumber || `BATCH-${Date.now()}`,
+            expiryDate: row.expiryDate || '2027-12-31',
+            price: Number(row.price) || 50,
+            quantity: Number(row.quantity) || 100,
+            reorderLevel: 20,
+            supplier: row.supplier || 'Cipla',
+            status: 'In Stock',
+            description: 'Added via bulk medicine upload',
+            isActive: true,
+          };
+          await addMedicine(payload);
+        }
+        await loadAllData();
+        setSuccessMsg(`File uploaded successfully! Added ${newRows.length} medicine(s) to the table below.`);
+      } else if (res && (res.success || res.message)) {
+        await loadAllData();
+        setSuccessMsg('Bulk file uploaded successfully! Medicine list updated in table below.');
+      } else {
+        setBulkMedicineError('No valid medicine rows found in the uploaded file.');
       }
     } catch (err: any) {
       console.error('Failed to parse medicine bulk upload file:', err);
-      setBulkMedicineError('Failed to parse uploaded CSV file.');
+      setBulkMedicineError('Failed to parse uploaded sheet file.');
     } finally {
       setUploadingMedicineFile(false);
     }
@@ -611,6 +701,22 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         </div>
       )}
 
+      {successMsg && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-700">
+          <div className="flex items-center gap-2">
+            <CheckCircle size={16} className="text-emerald-600 shrink-0" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            className="p-1 hover:bg-emerald-500/20 rounded text-emerald-700 shrink-0 cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {/* Bulk Actions Card (Matching provided screenshot design and pharmacy medicine endpoints) */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
         <h3 className="text-sm font-bold text-slate-900">Bulk Actions</h3>
@@ -735,22 +841,20 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         <button
           type="button"
           onClick={() => setAlertFilter('All')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            alertFilter === 'All'
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'All'
               ? 'bg-slate-800 text-white shadow-2xs'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-          }`}
+            }`}
         >
           All Medicines ({medicines.length})
         </button>
         <button
           type="button"
           onClick={() => setAlertFilter((prev) => (prev === 'Low Stock' ? 'All' : 'Low Stock'))}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            alertFilter === 'Low Stock'
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'Low Stock'
               ? 'bg-amber-500 text-white shadow-2xs ring-2 ring-amber-500/30'
               : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
-          }`}
+            }`}
         >
           <AlertTriangle size={13} />
           Low Stock ({lowStockCount})
@@ -758,11 +862,10 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         <button
           type="button"
           onClick={() => setAlertFilter((prev) => (prev === 'Expiry Alerts' ? 'All' : 'Expiry Alerts'))}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            alertFilter === 'Expiry Alerts'
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'Expiry Alerts'
               ? 'bg-rose-600 text-white shadow-2xs ring-2 ring-rose-600/30'
               : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
-          }`}
+            }`}
         >
           <Clock size={13} />
           Expiry Alerts ({expiryAlertCount})

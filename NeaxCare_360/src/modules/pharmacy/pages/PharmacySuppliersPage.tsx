@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -67,6 +68,7 @@ export function PharmacySuppliersPage() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [viewType, setViewType] = useState<'list' | 'grid'>('list');
   const [viewingSupplier, setViewingSupplier] = useState<Supplier | null>(null);
@@ -222,15 +224,15 @@ export function PharmacySuppliersPage() {
       return;
     }
 
-    const next = { 
-      ...form, 
+    const next = {
+      ...form,
       name,
       contactPerson,
       contact,
       email,
       address,
       gstNumber: gstNumber.toUpperCase(),
-      id: form.id || `SUP-${Date.now()}` 
+      id: form.id || `SUP-${Date.now()}`
     };
     setSaving(true);
     setPageError(null);
@@ -331,13 +333,52 @@ export function PharmacySuppliersPage() {
   const handleDownloadSupplierTemplate = async () => {
     setDownloadingSupplierTemplate(true);
     try {
-      const blob = await downloadSupplierBulkTemplateApi();
-      if (blob) {
-        const fileBlob = blob instanceof Blob ? blob : new Blob([blob], { type: 'text/csv;charset=utf-8;' });
+      const result = await downloadSupplierBulkTemplateApi();
+      if (result) {
+        let fileBlob: Blob;
+        let isExcel = false;
+
+        if (result instanceof Blob) {
+          fileBlob = result;
+          if (
+            fileBlob.type.includes('spreadsheet') ||
+            fileBlob.type.includes('excel') ||
+            fileBlob.type.includes('openxmlformats') ||
+            fileBlob.type.includes('zip')
+          ) {
+            isExcel = true;
+          } else {
+            try {
+              const arrayBuffer = await fileBlob.slice(0, 4).arrayBuffer();
+              const bytes = new Uint8Array(arrayBuffer);
+              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+                isExcel = true;
+              }
+            } catch { }
+          }
+        } else if (typeof result === 'string') {
+          const bom = "\uFEFF";
+          const content = result.startsWith(bom) ? result : bom + result;
+          fileBlob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+        } else {
+          fileBlob = result as Blob;
+        }
+
+        if (!isExcel && fileBlob.type.includes('csv')) {
+          try {
+            const text = await fileBlob.text();
+            const bom = "\uFEFF";
+            if (!text.startsWith(bom)) {
+              fileBlob = new Blob([bom + text], { type: 'text/csv;charset=utf-8;' });
+            }
+          } catch { }
+        }
+
+        const fileName = isExcel ? 'suppliers_bulk_template.xlsx' : 'suppliers_bulk_template.csv';
         const url = window.URL.createObjectURL(fileBlob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'suppliers_bulk_template.csv';
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -363,6 +404,8 @@ export function PharmacySuppliersPage() {
 
     setUploadingSupplierFile(true);
     setBulkSupplierError(null);
+    setPageError(null);
+    setSuccessMsg(null);
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -374,29 +417,45 @@ export function PharmacySuppliersPage() {
         setBulkSupplierError(typeof res.detail === 'string' ? res.detail : 'Missing required headers in the upload template. Required headers: name, contact_person, phone, email, address, gst_number.');
       }
 
-      const text = await file.text();
-      const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+      // Read and parse uploaded XLSX / XLS / CSV sheet file using SheetJS (XLSX)
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
       const newRows: any[] = [];
-      if (lines.length > 1) {
-        const headerRow = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
+      if (rawData && rawData.length > 0) {
+        let headerIdx = 0;
+        while (
+          headerIdx < rawData.length &&
+          (!rawData[headerIdx] || !Array.isArray(rawData[headerIdx]) || rawData[headerIdx].every((cell: any) => String(cell ?? '').trim() === ''))
+        ) {
+          headerIdx++;
+        }
 
-        const findColIdx = (possibleNames: string[]) => {
-          return headerRow.findIndex((h) => possibleNames.some((p) => h.includes(p)));
-        };
+        if (headerIdx < rawData.length) {
+          const headerRow = rawData[headerIdx].map((h: any) => String(h ?? '').trim().toLowerCase());
+          const findColIdx = (possibleNames: string[]) => {
+            return headerRow.findIndex((h: string) => possibleNames.some((p) => h.includes(p)));
+          };
 
-        const nameIdx = findColIdx(['name', 'supplier']);
-        const personIdx = findColIdx(['contact_person', 'person']);
-        const phoneIdx = findColIdx(['phone', 'contact', 'mobile']);
-        const emailIdx = findColIdx(['email']);
-        const addrIdx = findColIdx(['address', 'location']);
-        const gstIdx = findColIdx(['gst']);
+          const nameIdx = findColIdx(['name', 'supplier', 'vendor', 'company']);
+          const personIdx = findColIdx(['contact_person', 'person', 'contact person', 'contact_name', 'owner']);
+          const phoneIdx = findColIdx(['phone', 'contact', 'mobile', 'tel', 'cell']);
+          const emailIdx = findColIdx(['email', 'mail']);
+          const addrIdx = findColIdx(['address', 'location', 'city']);
+          const gstIdx = findColIdx(['gst', 'gstin', 'tax']);
 
-        for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-          if (cols.length >= 1) {
+          const startRow = (nameIdx >= 0 || personIdx >= 0 || phoneIdx >= 0 || gstIdx >= 0) ? headerIdx + 1 : headerIdx;
+
+          for (let i = startRow; i < rawData.length; i++) {
+            const row = rawData[i];
+            if (!row || !Array.isArray(row) || row.every((c: any) => String(c ?? '').trim() === '')) continue;
+
+            const cols = row.map((c: any) => String(c ?? '').trim());
             const name = (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || '';
-            if (name) {
+            if (name && name.toLowerCase() !== 'name' && name.toLowerCase() !== 'supplier name' && name.toLowerCase() !== 'supplier') {
               const contactPerson = (personIdx >= 0 ? cols[personIdx] : cols[1]) || 'Rohan Patil';
               const contact = (phoneIdx >= 0 ? cols[phoneIdx] : cols[2]) || '9876543210';
               const email = (emailIdx >= 0 ? cols[emailIdx] : cols[3]) || 'medipharma@gmail.com';
@@ -404,13 +463,13 @@ export function PharmacySuppliersPage() {
               const gstNumber = (gstIdx >= 0 ? cols[gstIdx] : cols[5]) || '27ABCDE1234F1Z5';
 
               newRows.push({
-                id: `csv-${Date.now()}-${i}`,
-                name,
-                contactPerson,
-                contact,
-                email,
-                address,
-                gstNumber,
+                id: `SUP-${Date.now()}-${i}-${Math.floor(Math.random() * 1000)}`,
+                name: name.trim(),
+                contactPerson: contactPerson.trim() || 'Rohan Patil',
+                contact: contact.trim() || '9876543210',
+                email: email.trim() || 'medipharma@gmail.com',
+                address: address.trim() || 'Pune',
+                gstNumber: gstNumber.trim().toUpperCase() || '27ABCDE1234F1Z5',
               });
             }
           }
@@ -419,10 +478,33 @@ export function PharmacySuppliersPage() {
 
       if (newRows.length > 0) {
         setBulkSupplierRows(newRows);
+
+        // Add all uploaded suppliers into PharmacyContext store to immediately render them in the suppliers table below
+        for (const r of newRows) {
+          const payload: Supplier = {
+            id: r.id,
+            name: r.name,
+            contactPerson: r.contactPerson,
+            contact: r.contact,
+            email: r.email,
+            address: r.address,
+            gstNumber: r.gstNumber,
+            totalOrders: 0,
+            status: 'Active',
+          };
+          await addSupplier(payload);
+        }
+        await loadAllData();
+        setSuccessMsg(`File uploaded successfully! Added ${newRows.length} supplier(s) to the table below.`);
+      } else if (res && (res.success || res.message)) {
+        await loadAllData();
+        setSuccessMsg('Bulk file uploaded successfully! Supplier list updated in table below.');
+      } else {
+        setBulkSupplierError('No valid supplier rows found in the uploaded file.');
       }
     } catch (err: any) {
       console.error('Failed to parse supplier bulk upload file:', err);
-      const errMsg = err?.detail || err?.response?.data?.detail || 'Failed to parse uploaded CSV file. Required headers: name, contact_person, phone, email, address, gst_number.';
+      const errMsg = err?.detail || err?.response?.data?.detail || 'Failed to parse uploaded sheet file. Required headers: name, contact_person, phone, email, address, gst_number.';
       setBulkSupplierError(errMsg);
     } finally {
       setUploadingSupplierFile(false);
@@ -531,11 +613,10 @@ export function PharmacySuppliersPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setViewType(tab.id as 'list' | 'grid')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      active
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
                         ? 'bg-indigo-600 text-white shadow-sm'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                    }`}
+                      }`}
                   >
                     <Icon size={14} />
                     {tab.label}
@@ -596,12 +677,28 @@ export function PharmacySuppliersPage() {
               <button
                 type="button"
                 onClick={() => setPageError(null)}
-                className="p-1 hover:bg-white/5 rounded text-amber-300 shrink-0 cursor-pointer"
+                className="p-1 hover:bg-white/10 rounded cursor-pointer"
               >
                 <X size={14} />
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-700">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={14} className="shrink-0 text-emerald-600 rotate-180" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            className="p-1 hover:bg-emerald-500/20 rounded text-emerald-700 shrink-0 cursor-pointer"
+          >
+            <X size={14} />
+          </button>
         </div>
       )}
 
@@ -864,7 +961,7 @@ export function PharmacySuppliersPage() {
                 <X size={18} />
               </button>
             </div>
-            
+
             <DetailViewBody onClose={() => setViewingSupplier(null)}>
               <DetailViewGrid>
                 <DetailViewField label="Supplier Name" value={viewingSupplier.name} fullWidth />

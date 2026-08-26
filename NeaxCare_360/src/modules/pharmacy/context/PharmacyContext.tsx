@@ -1929,8 +1929,9 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
 
   // Supplier CRUD
   const addSupplier = async (supplier: Supplier) => {
+    addAddedItem('pharmacy_added_suppliers', supplier);
     if (!hasApiAccessToken() || isApiOffline) {
-      setSuppliers((prev) => [supplier, ...prev]);
+      setSuppliers((prev) => [supplier, ...prev.filter((s) => s.id !== supplier.id)]);
       return;
     }
 
@@ -1941,11 +1942,15 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
       if (res) {
         const newSupplierData = res.data ?? res;
         const mappedNewSupplier = mapBackendSupplier(newSupplierData);
-        setSuppliers((prev) => [mappedNewSupplier, ...prev]);
+        const finalSupplier = { ...supplier, ...mappedNewSupplier };
+        addAddedItem('pharmacy_added_suppliers', finalSupplier);
+        setSuppliers((prev) => [finalSupplier, ...prev.filter((s) => s.id !== finalSupplier.id)]);
+      } else {
+        setSuppliers((prev) => [supplier, ...prev.filter((s) => s.id !== supplier.id)]);
       }
     } catch (err) {
       console.warn('API add supplier failed, falling back to local simulation:', err);
-      setSuppliers((prev) => [supplier, ...prev]);
+      setSuppliers((prev) => [supplier, ...prev.filter((s) => s.id !== supplier.id)]);
     } finally {
       setLoading(false);
     }

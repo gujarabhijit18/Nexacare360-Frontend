@@ -1591,6 +1591,7 @@ export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) 
 export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
+export declare const downloadPharmacyInvoiceApi: (id: number | string) => Promise<any>;
 
 export interface Department {
   department_id: number;

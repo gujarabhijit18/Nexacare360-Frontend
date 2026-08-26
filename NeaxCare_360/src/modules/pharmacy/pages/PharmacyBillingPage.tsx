@@ -487,19 +487,19 @@ export function PharmacyBillingPage() {
 
     // 1. CALL BACKEND DOWNLOAD API FIRST (GET /api/v1/pharmacy/invoices/{invoice_id}/download)
     try {
-      const fileBlob: any = await downloadPharmacyInvoiceApi(apiInvoiceId);
+      const fetchId = targetInvoice.id || apiInvoiceId;
+      const fileBlob: any = await downloadPharmacyInvoiceApi(fetchId);
       if (fileBlob && (fileBlob instanceof Blob || fileBlob.size > 0)) {
         const blobObj = fileBlob instanceof Blob ? fileBlob : new Blob([fileBlob], { type: 'application/pdf' });
         const url = window.URL.createObjectURL(blobObj);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `Pharmacy_Invoice_${targetInvoice.id || apiInvoiceId}.pdf`;
+        a.download = `Pharmacy_Invoice_${fetchId}.pdf`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         window.URL.revokeObjectURL(url);
-        toast.success(`Invoice downloaded successfully via API for Invoice #${targetInvoice.id || apiInvoiceId}`);
-        handlePrintInvoice(targetInvoice);
+        toast.success(`Invoice downloaded successfully via API for Invoice #${fetchId}`);
         setDownloadingId(null);
         return;
       }
@@ -568,9 +568,7 @@ export function PharmacyBillingPage() {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
       toast.success(`Invoice PDF downloaded successfully for ${targetInvoice.id}`);
-      handlePrintInvoice(targetInvoice);
     } catch (err) {
       console.error('Invoice PDF generation failed:', err);
       showApiError(err, 'Failed to download invoice PDF');

@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Plus,
   X,
@@ -703,32 +704,48 @@ const extractVendorItems = (data: any): any[] => {
 
       await uploadInventoryItemsBulkApi(formData);
 
-      const text = await file.text();
-      const lines = text.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+      // Read and parse uploaded XLSX / XLS / CSV sheet file using SheetJS (XLSX)
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
 
       const newItemsFromCsv: any[] = [];
-      if (lines.length > 1) {
-        const headerRow = lines[0].split(',').map((h) => h.replace(/^"|"$/g, '').trim().toLowerCase());
-        
-        const findColIdx = (possibleNames: string[]) => {
-          return headerRow.findIndex((h) => possibleNames.some((p) => h.includes(p)));
-        };
+      if (rawData && rawData.length > 0) {
+        let headerIdx = 0;
+        while (
+          headerIdx < rawData.length &&
+          (!rawData[headerIdx] || !Array.isArray(rawData[headerIdx]) || rawData[headerIdx].every((cell: any) => String(cell ?? '').trim() === ''))
+        ) {
+          headerIdx++;
+        }
 
-        const nameIdx = findColIdx(['name', 'item']);
-        const skuIdx = findColIdx(['sku', 'code']);
-        const catIdx = findColIdx(['category', 'cat']);
-        const qtyIdx = findColIdx(['quantity', 'qty', 'stock']);
-        const costIdx = findColIdx(['cost', 'price']);
-        const unitIdx = findColIdx(['unit']);
-        const vendorIdx = findColIdx(['vendor', 'supplier']);
-        const reorderIdx = findColIdx(['reorder', 'alert']);
-        const expiryIdx = findColIdx(['expiry', 'exp']);
+        if (headerIdx < rawData.length) {
+          const headerRow = rawData[headerIdx].map((h: any) => String(h ?? '').trim().toLowerCase());
+          const findColIdx = (possibleNames: string[]) => {
+            return headerRow.findIndex((h: string) => possibleNames.some((p) => h.includes(p)));
+          };
 
-        for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-          if (cols.length >= 1) {
+          const nameIdx = findColIdx(['name', 'item']);
+          const skuIdx = findColIdx(['sku', 'code', 'barcode']);
+          const catIdx = findColIdx(['category', 'cat']);
+          const qtyIdx = findColIdx(['quantity', 'qty', 'stock', 'count']);
+          const costIdx = findColIdx(['cost', 'price', 'unit_cost', 'unit cost']);
+          const unitIdx = findColIdx(['unit']);
+          const vendorIdx = findColIdx(['vendor', 'supplier', 'manufacturer']);
+          const reorderIdx = findColIdx(['reorder', 'alert', 'reorder_level']);
+          const expiryIdx = findColIdx(['expiry', 'exp', 'expiry_date']);
+
+          const startRow = (nameIdx >= 0 || skuIdx >= 0 || catIdx >= 0 || costIdx >= 0) ? headerIdx + 1 : headerIdx;
+
+          for (let i = startRow; i < rawData.length; i++) {
+            const row = rawData[i];
+            if (!row || !Array.isArray(row) || row.every((c: any) => String(c ?? '').trim() === '')) continue;
+
+            const cols = row.map((c: any) => String(c ?? '').trim());
             const name = (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || '';
-            if (name) {
+            if (name && name.toLowerCase() !== 'name' && name.toLowerCase() !== 'item name' && name.toLowerCase() !== 'item') {
               const sku = (skuIdx >= 0 ? cols[skuIdx] : cols[1]) || `SKU-${Date.now()}-${i}`;
               const category = (catIdx >= 0 ? cols[catIdx] : cols[2]) || 'Pharmaceuticals';
               const quantity = Number((qtyIdx >= 0 ? cols[qtyIdx] : cols[3]) || 100);
@@ -740,16 +757,17 @@ const extractVendorItems = (data: any): any[] => {
 
               newItemsFromCsv.push({
                 id: Date.now() + i,
-                name,
-                sku,
-                category,
+                name: name.trim(),
+                sku: sku.trim(),
+                category: category.trim(),
                 quantity,
                 unit_cost,
-                unit,
-                vendor_name: supplier,
-                supplier,
+                unit: unit.trim(),
+                vendor_name: supplier.trim(),
+                supplier: supplier.trim(),
                 reorder_level,
-                expiry_date,
+                expiry_date: expiry_date.trim(),
+                status: quantity > 0 ? 'In Stock' : 'Out of Stock',
               });
             }
           }
@@ -761,8 +779,8 @@ const extractVendorItems = (data: any): any[] => {
         alert(`Successfully imported ${newItemsFromCsv.length} inventory items from ${file.name}!`);
       } else {
         alert(`Uploaded ${file.name} successfully!`);
+        await loadInventoryItems();
       }
-      loadInventoryItems();
     } catch (err) {
       console.error('Failed to upload bulk inventory file:', err);
       alert('Error uploading file. Please verify template format.');
