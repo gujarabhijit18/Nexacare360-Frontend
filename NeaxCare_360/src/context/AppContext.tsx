@@ -270,17 +270,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshPatients = useCallback(async () => {
     if (!hasApiAccessToken()) return;
     try {
-      const res = await listPatientsApi({ page: 1, size: 1000 });
+      const res = await listPatientsApi({ page: 1, size: 100 });
       const rawObj: any = res?.data ?? res;
-      const items = Array.isArray(rawObj)
+      let items = Array.isArray(rawObj)
         ? rawObj
         : (Array.isArray(rawObj?.items)
           ? rawObj.items
           : (Array.isArray(rawObj?.data) ? rawObj.data : []));
 
+      const totalPages = rawObj?.pages || 1;
+      if (totalPages > 1) {
+        const promises = [];
+        for (let p = 2; p <= totalPages; p++) {
+          promises.push(listPatientsApi({ page: p, size: 100 }));
+        }
+        const results = await Promise.allSettled(promises);
+        results.forEach((r) => {
+          if (r.status === 'fulfilled' && r.value) {
+            const pData = r.value.data ?? r.value;
+            const pItems = Array.isArray(pData?.items)
+              ? pData.items
+              : Array.isArray(pData)
+                ? pData
+                : [];
+            items = items.concat(pItems);
+          }
+        });
+      }
+
       if (items.length > 0) {
-        const activeItems = items.filter((item: any) => !item.is_deleted && !item.deleted && String(item.status || '').toLowerCase() !== 'deleted');
-        const mapped = activeItems.map((item: any) => {
+        const map = new Map<string | number, any>();
+        items.forEach((item: any) => {
+          if (item && item.id) map.set(item.id, item);
+        });
+        const uniqueItems = Array.from(map.values());
+
+        const mapped = uniqueItems.map((item: any) => {
           const fName = item.first_name || '';
           const lName = item.last_name || '';
           const fullName = `${fName} ${lName}`.trim() || item.name || `Patient #${item.id}`;
