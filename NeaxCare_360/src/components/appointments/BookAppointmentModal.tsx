@@ -285,16 +285,57 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   const patientSearchRef = useRef<HTMLDivElement>(null);
   const patientDropdownListRef = useRef<HTMLDivElement>(null);
 
-  // Fetch patient list when modal opens
+  // Fetch ALL patients across all pages when modal opens
   useEffect(() => {
     if (!open) return;
     let active = true;
     async function loadPatients() {
       setLoadingPatients(true);
       try {
-        const res = await listPatientsApi({ page: 1, size: 1000 });
-        if (res?.data?.items && active) {
-          setDbPatients(res.data.items);
+        const res = await listPatientsApi({ page: 1, size: 100 });
+        if (!active) return;
+
+        const rawData = res?.data ?? res;
+        let items: any[] = [];
+        let totalPages = 1;
+
+        if (Array.isArray(rawData?.items)) {
+          items = [...rawData.items];
+          totalPages = rawData.pages || 1;
+        } else if (Array.isArray(rawData)) {
+          items = [...rawData];
+        }
+
+        if (totalPages > 1) {
+          const promises = [];
+          for (let p = 2; p <= totalPages; p++) {
+            promises.push(listPatientsApi({ page: p, size: 100 }));
+          }
+          const results = await Promise.allSettled(promises);
+          results.forEach((r) => {
+            if (r.status === 'fulfilled' && r.value) {
+              const pData = r.value.data ?? r.value;
+              const pItems = Array.isArray(pData?.items)
+                ? pData.items
+                : Array.isArray(pData)
+                ? pData
+                : [];
+              items = items.concat(pItems);
+            }
+          });
+        }
+
+        // Deduplicate patients by ID
+        const map = new Map<string | number, any>();
+        items.forEach((pt) => {
+          if (pt && (pt.id != null || pt.patient_id != null)) {
+            const key = pt.id ?? pt.patient_id;
+            map.set(key, pt);
+          }
+        });
+
+        if (active) {
+          setDbPatients(Array.from(map.values()));
         }
       } catch (err) {
         console.error('Failed to load patient list:', err);
@@ -307,6 +348,44 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       active = false;
     };
   }, [open]);
+
+  // Real-time backend search fallback when typing in patient search input
+  useEffect(() => {
+    if (!open || !patientSearch.trim()) return;
+    const term = patientSearch.trim();
+    if (term.length < 2) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await listPatientsApi({ search: term, page: 1, size: 50 });
+        const rawData = res?.data ?? res;
+        const searchItems = Array.isArray(rawData?.items)
+          ? rawData.items
+          : Array.isArray(rawData)
+          ? rawData
+          : [];
+
+        if (searchItems.length > 0) {
+          setDbPatients((prev) => {
+            const map = new Map<string | number, any>();
+            prev.forEach((pt) => {
+              const k = pt.id ?? pt.patient_id;
+              if (k != null) map.set(k, pt);
+            });
+            searchItems.forEach((pt: any) => {
+              const k = pt.id ?? pt.patient_id;
+              if (k != null) map.set(k, pt);
+            });
+            return Array.from(map.values());
+          });
+        }
+      } catch (e) {
+        // Silently ignore search error fallback
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [patientSearch, open]);
 
   useEffect(() => {
     appointmentsListRef.current = appointmentsList;
@@ -376,9 +455,25 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     const q = patientSearch.trim().toLowerCase();
     if (!q) return dbPatients;
     return dbPatients.filter((p) => {
-      const name = `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase();
+      const firstName = String(p.first_name || '').toLowerCase();
+      const lastName = String(p.last_name || '').toLowerCase();
+      const fullName = `${firstName} ${lastName}`.trim();
       const phone = String(p.phone || '').toLowerCase();
-      return name.includes(q) || phone.includes(q);
+      const email = String(p.email || '').toLowerCase();
+      const ptId = String(p.id || p.patient_id || '').toLowerCase();
+      const formattedId = `pat-${ptId}`;
+      const uhid = String(p.uhid || p.mrn || '').toLowerCase();
+
+      return (
+        fullName.includes(q) ||
+        firstName.includes(q) ||
+        lastName.includes(q) ||
+        phone.includes(q) ||
+        email.includes(q) ||
+        ptId.includes(q) ||
+        formattedId.includes(q) ||
+        uhid.includes(q)
+      );
     });
   }, [dbPatients, patientSearch]);
 
@@ -780,35 +875,51 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
     setIsBooking(true);
     try {
-      let patientId: number | null = null;
-      const patientsRes = await listPatientsApi({ page: 1, size: 1000 });
-      const patients = patientsRes?.data?.items || [];
-      const existing = patients.find(
-        (p: any) => String(p.phone).replace(/\D/g, '').slice(-10) === form.mobile
-      );
-
-      if (existing) {
-        patientId = existing.id;
-      } else {
-        const { first_name, last_name } = splitPatientName(form.patientName);
-        const genderMap: Record<Gender, string> = {
-          Male: 'male',
-          Female: 'female',
-          Other: 'other',
-        };
-        const createRes = await createPatientApi({
-          first_name,
-          last_name,
-          gender: genderMap[form.gender],
-          dob: deriveDobFromAge(form.age as number),
-          phone: form.mobile,
-          status: 'active',
-          diagnosis: form.symptoms.trim() || '',
-        });
-        if (!createRes?.data?.id) {
-          throw new Error(createRes?.message || 'Failed to create patient.');
+      let patientId: number | null = selectedPatientId;
+      if (!patientId) {
+        const existing = dbPatients.find(
+          (p: any) => String(p.phone || '').replace(/\D/g, '').slice(-10) === form.mobile
+        );
+        if (existing) {
+          patientId = existing.id ?? existing.patient_id;
         }
-        patientId = createRes.data.id;
+      }
+
+      if (!patientId) {
+        const patientsRes = await listPatientsApi({ page: 1, size: 100 });
+        const rawPData = patientsRes?.data ?? patientsRes;
+        const fetchedItems = Array.isArray(rawPData?.items)
+          ? rawPData.items
+          : Array.isArray(rawPData)
+          ? rawPData
+          : [];
+        const existing = fetchedItems.find(
+          (p: any) => String(p.phone || '').replace(/\D/g, '').slice(-10) === form.mobile
+        );
+
+        if (existing) {
+          patientId = existing.id ?? existing.patient_id;
+        } else {
+          const { first_name, last_name } = splitPatientName(form.patientName);
+          const genderMap: Record<Gender, string> = {
+            Male: 'male',
+            Female: 'female',
+            Other: 'other',
+          };
+          const createRes = await createPatientApi({
+            first_name,
+            last_name,
+            gender: genderMap[form.gender],
+            dob: deriveDobFromAge(form.age as number),
+            phone: form.mobile,
+            status: 'active',
+            diagnosis: form.symptoms.trim() || '',
+          });
+          if (!createRes?.data?.id) {
+            throw new Error(createRes?.message || 'Failed to create patient.');
+          }
+          patientId = createRes.data.id;
+        }
       }
 
       const appointmentTime = convertTimeTo24h(form.slot);

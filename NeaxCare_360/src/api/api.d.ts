@@ -356,6 +356,8 @@ export declare const listPatientsApi: (params?: {
   size?: number;
   sort_by?: string;
   sort_order?: string;
+  search?: string;
+  q?: string;
 }) => Promise<ApiResponse<PaginatedPatients>>;
 
 export declare const searchPatientsApi: (params?: {

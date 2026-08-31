@@ -1545,31 +1545,55 @@ export const AppointmentsPage: React.FC = () => {
     return enrichedAppointments.filter(a => {
       if (!isDocItemMatch(a)) return false;
 
-      const matchesSearch = a.patientName.toLowerCase().includes(search.toLowerCase()) ||
+      const matchesSearch =
+        viewType !== 'list' ||
+        !search.trim() ||
+        a.patientName.toLowerCase().includes(search.toLowerCase()) ||
         a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
         a.specialty.toLowerCase().includes(search.toLowerCase()) ||
-        a.id.toLowerCase().includes(search.toLowerCase());
+        a.id.toLowerCase().includes(search.toLowerCase()) ||
+        a.type.toLowerCase().includes(search.toLowerCase()) ||
+        a.status.toLowerCase().includes(search.toLowerCase()) ||
+        a.room.toLowerCase().includes(search.toLowerCase());
       const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
 
       return matchesSearch && matchesFilter;
     });
-  }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser]);
+  }, [enrichedAppointments, search, statusFilter, viewType, loggedInDoctorId, dbDoctors, currentUser]);
 
   const listAppts = useMemo(() => {
-    if (isAdvancedFilterActive || statusFilter !== 'All') {
+    if (isAdvancedFilterActive || statusFilter !== 'All' || viewType === 'list') {
       return filteredAppts;
     }
     const cellDateStr = formatDateString(selectedDate);
     return filteredAppts.filter((appt) => appt.date === cellDateStr);
-  }, [filteredAppts, selectedDate, isAdvancedFilterActive, statusFilter]);
+  }, [filteredAppts, selectedDate, isAdvancedFilterActive, statusFilter, viewType]);
 
-  const displayTotalItems = isAdvancedFilterActive
-    ? totalItems
-    : (currentUser?.role === 'doctor' || viewType === 'list' ? listAppts.length : (totalItems || appointmentsList.length));
+  const displayTotalItems = useMemo(() => {
+    if (search.trim() || statusFilter !== 'All') {
+      return listAppts.length;
+    }
+    if (isAdvancedFilterActive) {
+      return totalItems;
+    }
+    if (viewType === 'list') {
+      return totalItems || listAppts.length;
+    }
+    return currentUser?.role === 'doctor' ? listAppts.length : (totalItems || appointmentsList.length);
+  }, [search, statusFilter, isAdvancedFilterActive, viewType, totalItems, listAppts.length, currentUser?.role, appointmentsList.length]);
 
-  const displayTotalPages = isAdvancedFilterActive
-    ? totalPages
-    : (currentUser?.role === 'doctor' || viewType === 'list' ? 1 : totalPages);
+  const displayTotalPages = useMemo(() => {
+    if (search.trim() || statusFilter !== 'All') {
+      return Math.max(1, Math.ceil(listAppts.length / pageSize));
+    }
+    if (isAdvancedFilterActive) {
+      return totalPages;
+    }
+    if (viewType === 'list') {
+      return totalPages || 1;
+    }
+    return currentUser?.role === 'doctor' ? 1 : totalPages;
+  }, [search, statusFilter, isAdvancedFilterActive, viewType, totalPages, listAppts.length, pageSize, currentUser?.role]);
 
   const hours = useMemo(() => {
     const baseHours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
@@ -1779,12 +1803,38 @@ export const AppointmentsPage: React.FC = () => {
       {/* View Switcher Controls - Clean Light Theme */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 p-4 border border-slate-200 bg-white shadow-sm rounded-2xl">
 
-        {/* Navigation for Date Ranges — hidden while advanced filter is active */}
+        {/* Navigation for Date Ranges — hidden while advanced filter is active or list view */}
         <div className="flex items-center gap-3">
           {isAdvancedFilterActive ? (
             <h3 className="text-sm font-black font-heading text-slate-800">
               All time data
             </h3>
+          ) : viewType === 'list' ? (
+            <div className="flex items-center gap-3">
+              <h3 className="text-sm font-black font-heading text-slate-800 whitespace-nowrap hidden sm:block">
+                All Appointments List
+              </h3>
+              {/* Search Box shown ONLY when List view is selected */}
+              <div className="relative min-w-[200px] sm:min-w-[280px]">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={15} />
+                <input
+                  type="text"
+                  placeholder="Search patient, doctor, ID..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50 hover:bg-slate-100/80 transition-all text-slate-800 placeholder-slate-400 shadow-xs"
+                />
+                {search && (
+                  <button
+                    onClick={() => setSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                    title="Clear search"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
           ) : (
             <>
               <div className="flex gap-1">
@@ -1876,15 +1926,6 @@ export const AppointmentsPage: React.FC = () => {
                       end.setDate(end.getDate() + 6);
                       return end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                     })()}
-                  </>
-                ) : viewType === 'list' ? (
-                  <>
-                    <span>{selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                    {formatDateString(selectedDate) === formatDateString(new Date()) && (
-                      <span className="bg-indigo-600 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow-xs">
-                        Today
-                      </span>
-                    )}
                   </>
                 ) : (
                   currentMonthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
@@ -2380,8 +2421,12 @@ export const AppointmentsPage: React.FC = () => {
           {listAppts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-500">
               <Calendar size={48} className="text-slate-300 mb-2" />
-              <p className="text-sm font-bold">No appointments scheduled for this date</p>
-              <p className="text-xs text-slate-400">There are no slots booked for this day.</p>
+              <p className="text-sm font-bold">
+                {search.trim() ? `No appointments found matching "${search}"` : 'No appointments found'}
+              </p>
+              <p className="text-xs text-slate-400">
+                {search.trim() ? 'Try searching with a different term or clear the search filter.' : 'There are no appointment records to display.'}
+              </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
