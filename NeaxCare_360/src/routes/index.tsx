@@ -187,7 +187,7 @@ export function AppRoutes() {
         <Route path="pharmacy-medicines" element={<PharmacyMedicinesPage />} />
         <Route path="medicines" element={<PharmacyMedicinesPage />} />
         <Route path="pharmacy-inventory" element={<PharmacyInventoryPage />} />
-        <Route path="inventory" element={<PharmacyInventoryPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
         <Route path="pharmacy-prescriptions" element={<PharmacyPrescriptionsPage />} />
         <Route path="prescriptions" element={<PharmacyPrescriptionsPage />} />
         <Route path="pharmacy-billing" element={<PharmacyBillingPage />} />

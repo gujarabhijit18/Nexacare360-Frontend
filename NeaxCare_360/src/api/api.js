@@ -164,6 +164,12 @@ const processQueue = (error, token = null) => {
 };
 
 api.interceptors.request.use((config) => {
+  if (config.params && typeof config.params === "object") {
+    if (config.params.size && Number(config.params.size) > 20) {
+      config.params.size = 20;
+    }
+  }
+
   const isPublicUrl =
     config.url?.includes("/auth/login") ||
     config.url?.includes("/auth/register") ||

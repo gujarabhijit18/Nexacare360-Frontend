@@ -959,7 +959,7 @@ export const InventoryPage: React.FC = () => {
     try {
       const params: any = {
         page: whPage,
-        size: 1000
+        size: 20
       };
       if (whSearch.trim()) {
         params.q = whSearch.trim();
@@ -1056,7 +1056,7 @@ export const InventoryPage: React.FC = () => {
   // Load Reorder Alerts list
   const loadReorderAlertsOnly = useCallback(async () => {
     try {
-      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
+      const res: any = await getReorderAlertsApi({ page: 1, size: 20 });
       const resData = res?.data ?? res;
       setReorderAlerts(Array.isArray(resData) ? resData : (Array.isArray(resData?.items) ? resData.items : []));
     } catch (err) {
@@ -1107,7 +1107,7 @@ export const InventoryPage: React.FC = () => {
   const loadStaticLookups = useCallback(async () => {
     // 1. Load Warehouses
     try {
-      const whRes: any = await listWarehousesApi({ page: 1, size: 100 });
+      const whRes: any = await listWarehousesApi({ page: 1, size: 20 });
       const whData = whRes?.data ?? whRes;
       const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
       if (whItems.length > 0) {
@@ -1121,8 +1121,8 @@ export const InventoryPage: React.FC = () => {
     // 2. Load Vendors
     try {
       const [invRes, genRes]: any[] = await Promise.allSettled([
-        listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' }),
-        listVendorsApi({ page: 1, size: 1000 }),
+        listVendorsApi({ page: 1, size: 20, vendor_type: 'inventory' }),
+        listVendorsApi({ page: 1, size: 20 }),
       ]);
 
       const allVItems: any[] = [];
@@ -1132,10 +1132,10 @@ export const InventoryPage: React.FC = () => {
           const vItems = Array.isArray(vData?.items)
             ? vData.items
             : Array.isArray(vData?.data)
-            ? vData.data
-            : Array.isArray(vData)
-            ? vData
-            : [];
+              ? vData.data
+              : Array.isArray(vData)
+                ? vData
+                : [];
           allVItems.push(...vItems);
         }
       });
@@ -1159,7 +1159,7 @@ export const InventoryPage: React.FC = () => {
 
     // 3. Load Items
     try {
-      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 100 });
+      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 20 });
       const iData = itemsRes?.data ?? itemsRes;
       const iItems = Array.isArray(iData?.items) ? iData.items : (Array.isArray(iData) ? iData : []);
       if (iItems.length > 0) {
@@ -1171,7 +1171,7 @@ export const InventoryPage: React.FC = () => {
 
     // 4. Load Departments
     try {
-      const deptsRes: any = await listDepartmentsApi({ page: 1, size: 100 });
+      const deptsRes: any = await listDepartmentsApi({ page: 1, size: 20 });
       const dData = deptsRes?.data ?? deptsRes;
       const dItems = Array.isArray(dData?.items) ? dData.items : (Array.isArray(dData) ? dData : []);
       if (dItems.length > 0) {
@@ -1262,8 +1262,8 @@ export const InventoryPage: React.FC = () => {
       const blob = res instanceof Blob
         ? res
         : new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-          });
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Users, UserCheck, Calendar, CalendarCheck, TrendingUp, Building2 } from 'lucide-react';
+import { Users, UserCheck, Calendar, CalendarCheck, TrendingUp, Building2, RefreshCw } from 'lucide-react';
 import api, { getApiErrorMessage } from '@/api/api';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { cn } from '@/lib/utils';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { RefreshButton } from '@/components/ui/RefreshButton';
+import { useToast } from '@/hooks/useToast';
 
 const kpiIconColorMap = {
   blue: 'text-blue-600 bg-blue-50 border-blue-200',
@@ -73,26 +75,44 @@ export function HospitalAdminDashboard() {
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const { toast } = useToast();
 
-  const fetchDashboard = useCallback(async () => {
+  const fetchDashboard = useCallback(async (isManualRefresh = false) => {
     setLoading(true);
     setError(null);
     try {
       const response = await api.get('/dashboard/admin');
       if (response.data?.success && response.data?.data) {
         setDashboard(response.data.data);
+        setLastUpdated(new Date());
+        if (isManualRefresh) {
+          toast.success('Admin dashboard refreshed successfully');
+        }
       } else {
-        setError(response.data?.message || 'Failed to load dashboard data');
+        const errMsg = response.data?.message || 'Failed to load dashboard data';
+        setError(errMsg);
+        if (isManualRefresh) {
+          toast.error(errMsg);
+        }
       }
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      const errMsg = getApiErrorMessage(err);
+      setError(errMsg);
+      if (isManualRefresh) {
+        toast.error(errMsg);
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
-    fetchDashboard();
+    fetchDashboard(false);
+  }, [fetchDashboard]);
+
+  const handleRefresh = useCallback(() => {
+    return fetchDashboard(true);
   }, [fetchDashboard]);
 
   const metrics = dashboard
@@ -132,9 +152,25 @@ export function HospitalAdminDashboard() {
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-white">Hospital Operations</h1>
-        <p className="text-slate-400 text-sm mt-1">Admin dashboard overview</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-white">Hospital Operations</h1>
+          <p className="text-slate-400 text-sm mt-1">Admin dashboard overview</p>
+        </div>
+        <div className="flex items-center gap-3">
+          {lastUpdated && (
+            <div className="hidden sm:flex flex-col text-right">
+              <span className="text-[10px] text-slate-400 font-medium">Last updated</span>
+              <span className="text-xs text-slate-300 font-semibold font-mono">
+                {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              </span>
+            </div>
+          )}
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={loading}
+          />
+        </div>
       </div>
 
       {loading && (
