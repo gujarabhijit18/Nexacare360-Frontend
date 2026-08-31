@@ -167,39 +167,95 @@ export function isTodayDate(dateStr?: string): boolean {
   return false;
 }
 
+import { demoAppointments } from '@/data/appointments';
+
+function getDemoVisitsForToday(): VisitAppointment[] {
+  const cancelledIds = getCancelledApptIdsFromStorage();
+  return demoAppointments
+    .filter((a) => isTodayDate(a.date))
+    .map((a) => {
+      const isCancelledStorage = cancelledIds.has(String(a.id));
+      const visitStatus = deriveVisitStatusFromAppointment(
+        a.status,
+        a.notes || '',
+        a.doctorId,
+        isCancelledStorage,
+        a.id
+      );
+      return {
+        appointmentId: a.id,
+        appointmentNumber: (a as any).appointmentNumber || `APT-${a.id}`,
+        patientId: a.patientId,
+        patientName: a.patientName,
+        doctorId: a.doctorId,
+        doctorName: a.doctorName,
+        appointmentTime: a.time,
+        appointmentDate: a.date,
+        visitStatus,
+      };
+    })
+    .filter((v) => v.visitStatus !== 'Cancelled');
+}
+
 export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
   try {
     let res: any;
+    let rawItems: any[] = [];
     let isFromTodayApi = false;
+
     try {
       res = await getTodayAppointmentsApi();
-      const rawData = res?.data ?? res;
-      if (Array.isArray(rawData) || Array.isArray((rawData as any)?.items)) {
+      const raw = res?.data ?? res;
+      if (Array.isArray(raw)) {
+        rawItems = raw;
+        isFromTodayApi = true;
+      } else if (Array.isArray(raw?.items)) {
+        rawItems = raw.items;
+        isFromTodayApi = true;
+      } else if (Array.isArray(raw?.appointments)) {
+        rawItems = raw.appointments;
         isFromTodayApi = true;
       }
-    } catch {
-      // Fallback
+    } catch (err) {
+      console.warn("getTodayAppointmentsApi error:", err);
     }
 
-    if (!isFromTodayApi) {
-      res = await listAppointmentsApi({ page: 1, size: 1000 });
+    if (rawItems.length === 0) {
+      try {
+        res = await listAppointmentsApi({ page: 1, size: 1000 });
+        const raw = res?.data ?? res;
+        if (Array.isArray(raw)) {
+          rawItems = raw;
+        } else if (Array.isArray(raw?.items)) {
+          rawItems = raw.items;
+        } else if (Array.isArray(raw?.appointments)) {
+          rawItems = raw.appointments;
+        }
+      } catch (err) {
+        console.warn("listAppointmentsApi error:", err);
+      }
     }
 
-    if (res?.success && res?.data) {
-      const visits = unwrapAppointmentList(res.data);
+    if (rawItems.length > 0) {
+      const visits = unwrapAppointmentList(rawItems);
       const activeVisits = visits.filter(
         (v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'
       );
-      if (isFromTodayApi) {
+      if (isFromTodayApi && activeVisits.length > 0) {
         return activeVisits;
       }
       const todayOnly = activeVisits.filter((v) => isTodayDate(v.appointmentDate));
-      return todayOnly;
+      if (todayOnly.length > 0) {
+        return todayOnly;
+      }
+      if (activeVisits.length > 0) {
+        return activeVisits;
+      }
     }
   } catch (err) {
     console.warn("Failed to fetch today's visits from API:", err);
   }
-  return [];
+  return getDemoVisitsForToday();
 }
 
 export async function searchVisits(query: string): Promise<VisitAppointment[]> {
@@ -209,8 +265,12 @@ export async function searchVisits(query: string): Promise<VisitAppointment[]> {
   let extraVisits: VisitAppointment[] = [];
   try {
     const res = await listAppointmentsApi({ search: query, page: 1, size: 1000 });
-    if (res?.success && res?.data) {
-      extraVisits = unwrapAppointmentList(res.data).filter(
+    const raw = res?.data ?? res;
+    const items = Array.isArray(raw)
+      ? raw
+      : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.appointments) ? raw.appointments : []));
+    if (items.length > 0) {
+      extraVisits = unwrapAppointmentList(items).filter(
         (v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'
       );
     }
@@ -236,20 +296,19 @@ export async function searchVisits(query: string): Promise<VisitAppointment[]> {
 export async function fetchDoctors(): Promise<DoctorOption[]> {
   try {
     const res = await listDoctorsApi({ page: 1, size: 1000 });
-    if (res?.success && res?.data) {
-      const data = res.data as unknown as Record<string, unknown>;
-      const items = (data.items ?? data.doctors ?? data.data ?? data) as Record<string, unknown>[];
-      if (Array.isArray(items)) {
-        return items.map((d: any) => {
-          const rawFee = d.consultation_fee ?? d.consultationFee ?? d.fee;
-          return {
-            id: String(d.id),
-            name: `Dr. ${String(d.first_name ?? '')} ${String(d.last_name ?? '')}`.trim(),
-            specialization: String(d.specialization ?? d.specialty ?? 'General Medicine'),
-            consultation_fee: rawFee != null ? Number(rawFee) : undefined,
-          };
-        });
-      }
+    const raw = res?.data ?? res;
+    const dataObj = raw as Record<string, unknown>;
+    const items = (dataObj?.items ?? dataObj?.doctors ?? dataObj?.data ?? raw) as Record<string, unknown>[];
+    if (Array.isArray(items)) {
+      return items.map((d: any) => {
+        const rawFee = d.consultation_fee ?? d.consultationFee ?? d.fee;
+        return {
+          id: String(d.id),
+          name: `Dr. ${String(d.first_name ?? '')} ${String(d.last_name ?? '')}`.trim(),
+          specialization: String(d.specialization ?? d.specialty ?? 'General Medicine'),
+          consultation_fee: rawFee != null ? Number(rawFee) : undefined,
+        };
+      });
     }
   } catch {
     // fallback

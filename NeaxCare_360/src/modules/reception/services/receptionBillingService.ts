@@ -8,6 +8,7 @@ import {
   collectPaymentApi,
   processRefundApi,
   hasApiAccessToken,
+  clearApiCache,
 } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionBillItem, ReceptionPaymentStatus } from '../types';
 
@@ -351,15 +352,23 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
     }
   });
 
-  // 3. ONLY add local storage bills if NOT connected to live API
-  if (!isApi) {
-    localBills.forEach((b) => {
-      const key = getBillKey(b);
-      if (key && !map.has(key)) {
+  // 3. Always merge local storage bills so previously generated bills are ALWAYS visible
+  localBills.forEach((b) => {
+    const key = getBillKey(b);
+    if (key) {
+      const existing = map.get(key);
+      if (!existing) {
         map.set(key, b);
+      } else {
+        map.set(key, {
+          ...b,
+          ...existing,
+          patientName: (existing.patientName && existing.patientName !== 'Unknown Patient') ? existing.patientName : b.patientName,
+          sentToBilling: existing.sentToBilling || b.sentToBilling,
+        });
       }
-    });
-  }
+    }
+  });
 
   // 4. Preserve local sentToBilling flag if stored locally
   const localSentMap = new Map(localBills.map((b) => [getBillKey(b), b.sentToBilling]));
@@ -385,8 +394,9 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
 export async function fetchBillSummary(billId: string): Promise<BillSummaryDetail | null> {
   try {
     const res = await getBillByIdApi(billId);
-    if (res?.success && res?.data) {
-      const item = res.data as Record<string, unknown>;
+    const raw = res?.data ?? res;
+    if (raw && typeof raw === 'object') {
+      const item = raw as Record<string, unknown>;
       const base = mapApiBillToReceptionBill(item);
       const items = (item.items as Record<string, unknown>[] | undefined) ?? [];
 
@@ -575,8 +585,9 @@ export async function generateBillSummary(payload: {
       }
     }
 
-    if (res?.success && res?.data) {
-      const bill = mapApiBillToReceptionBill(res.data as Record<string, unknown>);
+    const rawBill = res?.data ?? res;
+    if (rawBill && typeof rawBill === 'object') {
+      const bill = mapApiBillToReceptionBill(rawBill as Record<string, unknown>);
       const createdBill: ReceptionBill = {
         ...bill,
         patientName: payload.patientName,
@@ -598,6 +609,7 @@ export async function generateBillSummary(payload: {
         department: 'reception',
       };
       saveStoredLocalBill(createdBill);
+      clearApiCache('/billing');
 
       if (netPaid > 0) {
         const rawData = res.data as Record<string, any>;

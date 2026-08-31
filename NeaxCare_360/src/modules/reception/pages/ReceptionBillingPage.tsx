@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
@@ -752,7 +753,7 @@ export function ReceptionBillingPage() {
         const res = await getInvoicePdfApi(bill.billId);
         if (res && (res.data || res instanceof Blob)) {
           const rawData = res.data ?? res;
-          if (rawData instanceof Blob && rawData.size > 100 && (rawData.type.includes('pdf') || rawData.type === '')) {
+          if (rawData instanceof Blob && rawData.size > 10) {
             pdfBlob = rawData;
             isRealPdfBlob = true;
           }
@@ -762,15 +763,17 @@ export function ReceptionBillingPage() {
       }
 
       if (isRealPdfBlob && pdfBlob) {
+        const isPdf = pdfBlob.type.includes('pdf');
+        const ext = isPdf ? 'pdf' : 'html';
         const url = window.URL.createObjectURL(pdfBlob);
         const link = document.createElement('a');
         link.href = url;
-        link.setAttribute('download', `Invoice_${billId}.pdf`);
+        link.setAttribute('download', `Invoice_${billId}.${ext}`);
         document.body.appendChild(link);
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);
-        showSuccess(`Invoice #${billId} PDF downloaded successfully.`);
+        showSuccess(`Invoice #${billId} downloaded successfully.`);
         return;
       }
 
@@ -959,17 +962,19 @@ export function ReceptionBillingPage() {
       return;
     }
 
-    // Check if the patient already has an active bill in the system
-    const hasActiveBill = bills.some(
-      (b) =>
-        (b.patientId === genPatientId.trim() ||
-          (b.patientName && b.patientName !== 'Unknown Patient' && b.patientName.toLowerCase() === genPatientName.trim().toLowerCase())) &&
-        (b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial')
-    );
+    // Check if a bill has already been generated for this specific appointment
+    const targetApptId = genAppointmentId.trim();
+    const targetApptDigits = targetApptId.replace(/\D/g, '');
+    const hasBillForAppt = bills.some((b) => {
+      if (!b.appointmentId) return false;
+      const bApptId = String(b.appointmentId).trim();
+      const bApptDigits = bApptId.replace(/\D/g, '');
+      return (bApptId && bApptId === targetApptId) || (bApptDigits && targetApptDigits && bApptDigits === targetApptDigits);
+    });
 
-    if (hasActiveBill) {
-      toast.warning('This patient already has an active bill.');
-      setError('This patient already has an active bill.');
+    if (hasBillForAppt) {
+      toast.warning('A bill has already been generated for this appointment.');
+      setError('A bill has already been generated for this appointment.');
       return;
     }
     const fee = Number(genFee);
@@ -1007,6 +1012,7 @@ export function ReceptionBillingPage() {
         dueDate: genDueDate || new Date().toISOString().split('T')[0],
       });
       if (created) {
+        setBills((prev) => [created, ...prev.filter(b => b.billId !== created.billId && b.billNumber !== created.billNumber)]);
         showSuccess(`Bill summary generated for ${created.patientName}`);
         handleCloseGenerateModal();
         await loadBills(false);
@@ -1047,6 +1053,13 @@ export function ReceptionBillingPage() {
       <PageHeader
         title="Basic Billing Information"
         subtitle="View consultation charges and forward bill information to the Billing Department"
+        action={
+          <RefreshButton
+            onRefresh={() => loadBills()}
+            loading={loading}
+            showText
+          />
+        }
       />
 
       {successMsg && (
@@ -1424,32 +1437,39 @@ export function ReceptionBillingPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Consultation Fee (Rs.) *</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="500"
-                  value={genFee}
-                  onKeyDown={blockInvalidNumberKeys}
-                  disabled={Boolean(genAppointmentId)}
-                  onChange={(e) => {
-                    if (genAppointmentId) return;
-                    const clean = e.target.value.replace(/[^0-9.]/g, '');
-                    const parts = clean.split('.');
-                    if (parts.length > 2) return;
-                    setGenFee(clean);
-                    const feeNum = Number(clean) || 0;
-                    const percent = Number(genDiscountPercent) || 0;
-                    if (feeNum > 0 && percent >= 0) {
-                      const calculatedAmount = (feeNum * percent) / 100;
-                      setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
-                    }
-                  }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-200"
-                />
-                <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                  {genAppointmentId ? 'Locked from selected appointment / doctor fee.' : 'Auto-set from doctor fee or enter manually.'}
-                </p>
+                <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1 mb-1">
+                  <span>Consultation Fee (Rs.) *</span>
+                  {Boolean(genAppointmentId) && <Lock size={11} className="text-slate-400" />}
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="500"
+                    value={genFee}
+                    onKeyDown={blockInvalidNumberKeys}
+                    disabled={Boolean(genAppointmentId)}
+                    onChange={(e) => {
+                      if (genAppointmentId) return;
+                      const clean = e.target.value.replace(/[^0-9.]/g, '');
+                      const parts = clean.split('.');
+                      if (parts.length > 2) return;
+                      setGenFee(clean);
+                      const feeNum = Number(clean) || 0;
+                      const percent = Number(genDiscountPercent) || 0;
+                      if (feeNum > 0 && percent >= 0) {
+                        const calculatedAmount = (feeNum * percent) / 100;
+                        setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
+                      }
+                    }}
+                    className={`w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-200 ${genAppointmentId ? 'pr-8' : ''}`}
+                  />
+                  {Boolean(genAppointmentId) && (
+                    <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                      <Lock size={13} />
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>

@@ -7,7 +7,7 @@ import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/compone
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi, clearApiCache } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
@@ -381,7 +381,8 @@ export function TokenQueuePage() {
       let isFromTodayApi = false;
       try {
         res = await getTodayAppointmentsApi();
-        if (res?.success && (Array.isArray(res?.data) || Array.isArray((res?.data as any)?.items))) {
+        const raw = res?.data ?? res;
+        if (Array.isArray(raw) || Array.isArray((raw as any)?.items)) {
           isFromTodayApi = true;
         }
       } catch {}
@@ -390,10 +391,11 @@ export function TokenQueuePage() {
         res = await listAppointmentsApi(params);
       }
 
-      if (res?.success && res?.data) {
-        const items = Array.isArray(res.data)
-          ? res.data
-          : ((res.data as Record<string, unknown>).items ?? []);
+      const rawData = res?.data ?? res;
+      if (rawData) {
+        const items = Array.isArray(rawData)
+          ? rawData
+          : ((rawData as Record<string, unknown>).items ?? (rawData as Record<string, unknown>).appointments ?? []);
         
         if (Array.isArray(items)) {
           const patientsLookup: Record<string, string> = {};

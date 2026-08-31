@@ -339,16 +339,16 @@ export function PharmacyBillingPage() {
   };
 
   const resolveInvoiceDbId = (invoice: Invoice): number | undefined => {
-    if (invoice.dbId) return invoice.dbId;
+    if (invoice.dbId && Number(invoice.dbId) < 1000000000000) return invoice.dbId;
     const matched = invoices.find((inv) => inv.id === invoice.id);
-    if (matched?.dbId) return matched.dbId;
-    const invMatch = invoice.id.match(/INV-(\d+)/i);
+    if (matched?.dbId && Number(matched.dbId) < 1000000000000) return matched.dbId;
+    const invMatch = String(invoice.id).match(/INV-(\d+)/i);
     if (invMatch) {
       const derived = Number(invMatch[1]) - 5600;
-      if (derived > 0) return derived;
+      if (derived > 0 && derived < 1000000000000) return derived;
     }
     const numeric = Number(String(invoice.id).replace(/\D/g, ''));
-    return numeric > 0 ? numeric : undefined;
+    return (numeric > 0 && numeric < 1000000000000) ? numeric : undefined;
   };
 
   const handleViewParticularDetails = async (invoice: Invoice) => {
@@ -481,50 +481,59 @@ export function PharmacyBillingPage() {
     }
 
     const dbId = resolveInvoiceDbId(targetInvoice);
-    const queryId = dbId || targetInvoice.id;
-    const cleanNumericId = String(queryId).replace(/\D/g, '');
-    const apiInvoiceId = cleanNumericId || queryId;
+    const cleanNumeric = String(targetInvoice.id || '').replace(/\D/g, '');
+    const candidateIds = Array.from(new Set([
+      dbId ? String(dbId) : null,
+      targetInvoice.id,
+      cleanNumeric && cleanNumeric.length < 13 ? cleanNumeric : null,
+    ].filter(Boolean))) as string[];
 
-    // 1. CALL BACKEND DOWNLOAD API FIRST (GET /api/v1/pharmacy/invoices/{invoice_id}/download)
-    try {
-      const fetchId = targetInvoice.id || apiInvoiceId;
-      const fileBlob: any = await downloadPharmacyInvoiceApi(fetchId);
-      if (fileBlob && (fileBlob instanceof Blob || fileBlob.size > 0)) {
-        const blobObj = fileBlob instanceof Blob ? fileBlob : new Blob([fileBlob], { type: 'application/pdf' });
-        const url = window.URL.createObjectURL(blobObj);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Pharmacy_Invoice_${fetchId}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
-        toast.success(`Invoice downloaded successfully via API for Invoice #${fetchId}`);
-        setDownloadingId(null);
-        return;
+    // 1. CALL BACKEND DOWNLOAD API FIRST (refetching across all valid IDs)
+    for (const fetchId of candidateIds) {
+      try {
+        const fileBlob: any = await downloadPharmacyInvoiceApi(fetchId);
+        const rawBlob = fileBlob?.data ?? fileBlob;
+        if (rawBlob && (rawBlob instanceof Blob || typeof rawBlob === 'string' || (rawBlob.size && rawBlob.size > 0))) {
+          const blobObj = rawBlob instanceof Blob ? rawBlob : new Blob([String(rawBlob)], { type: 'application/pdf' });
+          const isPdf = blobObj.type?.includes('pdf');
+          const ext = isPdf ? 'pdf' : 'html';
+          const url = window.URL.createObjectURL(blobObj);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Pharmacy_Invoice_${fetchId}.${ext}`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          window.URL.revokeObjectURL(url);
+          toast.success(`Invoice downloaded successfully for Invoice #${fetchId}`);
+          setDownloadingId(null);
+          return;
+        }
+      } catch (apiErr) {
+        console.warn(`GET /pharmacy/invoices/${fetchId}/download API call encountered error:`, apiErr);
       }
-    } catch (apiErr) {
-      console.warn("GET /api/v1/pharmacy/invoices/{id}/download API call encountered error, using client PDF generator:", apiErr);
     }
 
-    try {
-      const apiRes = await getInvoiceByIdApi(queryId);
-      if (apiRes?.success && apiRes?.data) {
-        const item = apiRes.data;
-        const patient = patients.find((p) => String(p.id) === String(item.patient_id));
-        targetInvoice = {
-          id: targetInvoice.id || `PHR-${item.id}`,
-          dbId: item.id,
-          patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
-          date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
-          medicines: targetInvoice.medicines,
-          totalAmount: Number(item.total_amount ?? item.totalAmount ?? targetInvoice.totalAmount),
-          paymentStatus: item.payment_status === 'Paid' || item.status === 'paid' ? 'Paid' : 'Pending',
-          paymentMethod: (item.payment_method || item.payment_mode || targetInvoice.paymentMethod || 'Cash') as 'Cash' | 'Card' | 'UPI',
-        };
+    if (dbId) {
+      try {
+        const apiRes = await getInvoiceByIdApi(String(dbId));
+        if (apiRes?.success && apiRes?.data) {
+          const item = apiRes.data;
+          const patient = patients.find((p) => String(p.id) === String(item.patient_id));
+          targetInvoice = {
+            id: targetInvoice.id || `PHR-${item.id}`,
+            dbId: item.id,
+            patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
+            date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
+            medicines: targetInvoice.medicines,
+            totalAmount: Number(item.total_amount ?? item.totalAmount ?? targetInvoice.totalAmount),
+            paymentStatus: item.payment_status === 'Paid' || item.status === 'paid' ? 'Paid' : 'Pending',
+            paymentMethod: (item.payment_method || item.payment_mode || targetInvoice.paymentMethod || 'Cash') as 'Cash' | 'Card' | 'UPI',
+          };
+        }
+      } catch (err) {
+        console.warn("Failed to fetch invoice details for download via GET /pharmacy/invoices/{id}:", err);
       }
-    } catch (err) {
-      console.warn("Failed to fetch invoice details for download via GET /api/v1/pharmacy/invoices/{id}:", err);
     }
 
     try {

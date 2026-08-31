@@ -448,7 +448,13 @@ export function CheckInCheckOutPage() {
       <PageHeader
         title="Check-In / Check-Out Management"
         subtitle="Manage patient arrivals, doctor assignment, and consultation flow"
-        action={<RefreshButton />}
+        action={
+          <RefreshButton
+            onRefresh={loadVisits}
+            loading={loading}
+            showText
+          />
+        }
       />
 
       {successMsg && (
@@ -502,15 +508,12 @@ export function CheckInCheckOutPage() {
               </select>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={loadVisits}
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+          <RefreshButton
+            onRefresh={loadVisits}
+            loading={loading}
+            showText
+            text="Refresh"
+          />
         </div>
 
         {loading ? (

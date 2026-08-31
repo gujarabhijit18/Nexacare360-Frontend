@@ -1963,27 +1963,34 @@ export const BillingPage: React.FC = () => {
         const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
         return String(bNum) === String(billId);
       });
-      const internalId = localBill ? localBill.id : billId;
+      const internalId = localBill?.dbId ? String(localBill.dbId) : (localBill ? localBill.id : billId);
 
-      let blob;
+      let rawBlob: any;
       if (String(billId).startsWith('PHR-')) {
         const { downloadPharmacyInvoiceApi } = await import('@/api/api');
         const res = await downloadPharmacyInvoiceApi(internalId);
-        blob = new Blob([res], { type: 'application/pdf' });
+        rawBlob = res?.data ?? res;
       } else {
         const res = await getInvoicePdfApi(internalId);
-        blob = new Blob([res.data], { type: 'application/pdf' });
+        rawBlob = res?.data ?? res;
       }
 
-      const url = window.URL.createObjectURL(blob);
+      const finalBlob = rawBlob instanceof Blob
+        ? rawBlob
+        : new Blob([typeof rawBlob === 'string' ? rawBlob : JSON.stringify(rawBlob)], { type: 'text/html' });
+
+      const isPdf = finalBlob.type.includes('pdf');
+      const fileExt = isPdf ? 'pdf' : 'html';
+
+      const url = window.URL.createObjectURL(finalBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `Invoice_${billId}.pdf`);
+      link.setAttribute('download', `Invoice_${billId}.${fileExt}`);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      triggerToast('Invoice PDF downloaded', 'success');
+      triggerToast(`Invoice #${billId} downloaded successfully`, 'success');
     } catch (err) {
       triggerToast('Invoice PDF unavailable or failed to download', 'error');
       console.error(err);

@@ -1636,7 +1636,8 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
       if (res && (res.data || res.id)) {
         const newInvoiceData = res.data ?? res;
         const mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines, patients);
-        setInvoices((prev) => [mappedNewInvoice, ...prev]);
+        addAddedItem('pharmacy_added_invoices', mappedNewInvoice);
+        setInvoices((prev) => [mappedNewInvoice, ...prev.filter(i => i.id !== mappedNewInvoice.id)]);
       } else {
         const newInvoiceId = `PHR-${Date.now()}`;
         const today = new Date().toISOString().split('T')[0];
@@ -1655,7 +1656,8 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
           paymentStatus: 'Paid',
         };
 
-        setInvoices((prev) => [newInvoice, ...prev]);
+        addAddedItem('pharmacy_added_invoices', newInvoice);
+        setInvoices((prev) => [newInvoice, ...prev.filter(i => i.id !== newInvoiceId)]);
       }
 
       // Refetch API data after generating invoice so GET endpoints hit Network Tab
@@ -1685,7 +1687,8 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
         paymentStatus: 'Paid',
       };
 
-      setInvoices((prev) => [newInvoice, ...prev]);
+      addAddedItem('pharmacy_added_invoices', newInvoice);
+      setInvoices((prev) => [newInvoice, ...prev.filter(i => i.id !== newInvoiceId)]);
     } finally {
       setLoading(false);
     }
@@ -2047,20 +2050,25 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
 
     setLoading(true);
     try {
-      const liveSuppliers = suppliers.filter(s => s && !isNaN(Number(s.id)) && Number(s.id) > 0);
-      const supplierObj = suppliers.find(s => s.name === supplierName);
-      let supplierId = supplierObj ? Number(supplierObj.id) : NaN;
+      const extractSupplierNum = (idVal: any) => {
+        const num = Number(idVal);
+        if (!isNaN(num) && num > 0) return num;
+        const digits = Number(String(idVal || '').replace(/\D/g, ''));
+        return (!isNaN(digits) && digits > 0) ? digits : NaN;
+      };
+
+      const supplierObj = suppliers.find(s => s.name === supplierName || s.id === supplierName);
+      let supplierId = supplierObj ? extractSupplierNum(supplierObj.id) : NaN;
 
       if (isNaN(supplierId) || supplierId <= 0) {
         const dbSupplier = suppliers.find(
-          s => s.name.toLowerCase() === supplierName.toLowerCase() && !isNaN(Number(s.id))
+          s => s.name.toLowerCase() === supplierName.toLowerCase() && !isNaN(extractSupplierNum(s.id))
         );
         if (dbSupplier) {
-          supplierId = Number(dbSupplier.id);
-        } else if (liveSuppliers.length > 0) {
-          supplierId = Number(liveSuppliers[0].id);
+          supplierId = extractSupplierNum(dbSupplier.id);
         } else {
-          supplierId = 1;
+          const firstValid = suppliers.map(s => extractSupplierNum(s.id)).find(n => !isNaN(n) && n > 0);
+          supplierId = firstValid || 1;
         }
       }
 
@@ -2202,16 +2210,20 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
       }
     }
 
-    const targetId = order.dbId ? String(order.dbId) : rawNumId || String(id);
+    const isTimestampId = (idStr: string) => {
+      const num = Number(idStr);
+      return !isNaN(num) && num > 1000000000000;
+    };
+    const targetId = order.dbId
+      ? String(order.dbId)
+      : (rawNumId && !isTimestampId(rawNumId) ? rawNumId : null);
+
     if (hasApiAccessToken() && !isApiOffline && targetId) {
       try {
         await receivePurchaseOrderApi(targetId);
-        try {
-          await updatePurchaseApi(targetId, { status: 'received' } as any);
-        } catch (uErr) {
-          // ignore status patch fallback
-        }
         clearApiCache('/pharmacy/purchases');
+        clearApiCache('/pharmacy/medicines');
+        clearApiCache('/pharmacy/inventory');
       } catch (err) {
         console.warn('Backend API receive purchase order failed, saved locally:', err);
       }
@@ -2220,7 +2232,14 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
 
   const getPurchaseOrder = async (id: string) => {
     const existing = purchases.find(p => p.id === id || p.purchaseNumber === id || String(p.dbId) === id);
-    const targetId = existing?.dbId ? String(existing.dbId) : id;
+    const rawNumId = String(id).replace(/\D/g, '');
+    const isTimestampId = (idStr: string) => {
+      const num = Number(idStr);
+      return !isNaN(num) && num > 1000000000000;
+    };
+    const targetId = existing?.dbId
+      ? String(existing.dbId)
+      : (rawNumId && !isTimestampId(rawNumId) ? rawNumId : null);
 
     if (hasApiAccessToken() && !isApiOffline && targetId) {
       try {
@@ -2326,7 +2345,7 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
     const savedOrderDetails = JSON.stringify(items);
     localStorage.setItem(`purchase_details_${rawId}`, savedOrderDetails);
 
-    if (!hasApiAccessToken() || isApiOffline) {
+    if (!hasApiAccessToken() || isApiOffline || (targetApiId && Number(targetApiId) > 1000000000000)) {
       return;
     }
 
@@ -2421,7 +2440,7 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
     setPurchases((prev) => prev.filter((p) => p.id !== id && p.purchaseNumber !== id));
     localStorage.removeItem(`purchase_details_${id}`);
 
-    if (hasApiAccessToken() && !isApiOffline && targetId && !isNaN(Number(targetId))) {
+    if (hasApiAccessToken() && !isApiOffline && targetId && !isNaN(Number(targetId)) && Number(targetId) < 1000000000000) {
       setLoading(true);
       try {
         await deletePurchaseApi(targetId);

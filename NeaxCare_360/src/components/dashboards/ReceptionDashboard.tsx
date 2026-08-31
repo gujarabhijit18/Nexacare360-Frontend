@@ -8,11 +8,9 @@ import { useApp } from '@/context/AppContext';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { listDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
+import { listDoctorsApi, searchDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
 import type { Doctor, DoctorScheduleSlot } from '@/api/api';
 import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
-import { fetchReceptionBills } from '@/modules/reception/services/receptionBillingService';
-import type { ReceptionBill } from '@/modules/reception/types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 // Queue item interface
@@ -50,11 +48,25 @@ const dateMatches = (apptDate?: string, targetDate?: string) => {
   return cleanAppt === cleanTarget;
 };
 
-const getDayLabelFromDow = (dow: number): string => {
+const getDayLabelFromDow = (dow: any): string => {
+  if (dow === undefined || dow === null) return 'Mon';
+  if (typeof dow === 'string') {
+    const trimmed = dow.trim();
+    const parsed = parseInt(trimmed, 10);
+    if (!isNaN(parsed)) {
+      return getDayLabelFromDow(parsed);
+    }
+    const clean = trimmed.substring(0, 3);
+    const capitalized = clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+    if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
+      return capitalized;
+    }
+  }
+  const num = Number(dow);
   const map: Record<number, string> = {
     1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun', 0: 'Sun',
   };
-  return map[dow] || 'Mon';
+  return map[num] || 'Mon';
 };
 
 const getApiDayFromDateStr = (dateStr: string): number => {
@@ -140,52 +152,56 @@ export function ReceptionDashboard() {
   } | null>(null);
   const [fetchingStats, setFetchingStats] = useState<boolean>(false);
 
-  const [receptionBills, setReceptionBills] = useState<ReceptionBill[]>([]);
-  const [fetchingBills, setFetchingBills] = useState<boolean>(false);
-
-  const isDoctorOnLeave = useCallback((doc: any, dateStr?: string) => {
+  const isDoctorOnLeave = useCallback((doc: any, dateStr?: string, schedules: DoctorScheduleSlot[] = [], apptCount: number = 0) => {
     if (!doc) return false;
 
-    const status = String(doc.availability_status || doc.availability || doc.status || doc.leave_status || '').toLowerCase().trim();
-    if (['on_leave', 'on-leave', 'onleave', 'leave', 'unavailable', 'off_duty', 'off-duty', 'busy', 'inactive'].includes(status)) {
+    // Explicit leave status check
+    const rawAvail = String(doc.availability_status || doc.availability || doc.leave_status || '').toLowerCase().trim();
+    if (['on_leave', 'on-leave', 'onleave', 'leave', 'off_duty', 'off-duty'].includes(rawAvail)) {
       return true;
     }
     if (doc.is_on_leave === true || doc.on_leave === true || doc.onLeave === true) {
       return true;
     }
+
+    // Explicit active & available overrides
+    if (doc.is_available === true || doc.is_available === 1 || rawAvail === 'available' || rawAvail === 'active' || rawAvail === 'on_duty' || String(doc.status || '').toLowerCase().trim() === 'active') {
+      return false;
+    }
+
+    // If doctor has appointments or duty schedule slots on this date, they are working and available
+    if (apptCount > 0) return false;
+
+    const currentDayShort = dateStr
+      ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(dateStr).getDay()]
+      : undefined;
+
+    if (currentDayShort && Array.isArray(schedules) && schedules.length > 0) {
+      const hasSlotToday = schedules.some((s) => getDayLabelFromDow(s.day_of_week) === currentDayShort);
+      if (hasSlotToday) return false;
+    }
+
     if (doc.is_available === false || doc.is_available === 0 || doc.is_available === 'false') {
       return true;
     }
 
-    if (dateStr) {
-      const selDateObj = new Date(dateStr);
-      if (!isNaN(selDateObj.getTime())) {
-        const currentDayIndex = selDateObj.getDay();
-        const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
-        const docWorkingDaysRaw = doc.working_days || doc.available_days || doc.available_days_list || doc.working_days_list || doc.duty_days || doc.days;
+    if (dateStr && currentDayShort) {
+      const docWorkingDaysRaw = doc.working_days || doc.available_days || doc.available_days_list || doc.working_days_list || doc.duty_days || doc.days;
 
-        if (docWorkingDaysRaw) {
-          const workingDaysSet = new Set<string>();
-          if (Array.isArray(docWorkingDaysRaw)) {
-            docWorkingDaysRaw.forEach((d: any) => {
-              if (typeof d === 'number') workingDaysSet.add(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d % 7]);
-              else if (typeof d === 'string') {
-                const trimmed = d.trim().substring(0, 3);
-                const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
-                workingDaysSet.add(capitalized);
-              }
-            });
-          } else if (typeof docWorkingDaysRaw === 'string') {
-            const parts = docWorkingDaysRaw.split(/[,;\s]+/);
-            parts.forEach((p) => {
-              const trimmed = p.trim().substring(0, 3);
-              const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
-              workingDaysSet.add(capitalized);
-            });
-          }
-          if (workingDaysSet.size > 0 && !workingDaysSet.has(currentDayShort)) {
-            return true;
-          }
+      if (docWorkingDaysRaw) {
+        const workingDaysSet = new Set<string>();
+        if (Array.isArray(docWorkingDaysRaw)) {
+          docWorkingDaysRaw.forEach((d: any) => {
+            workingDaysSet.add(getDayLabelFromDow(d));
+          });
+        } else if (typeof docWorkingDaysRaw === 'string') {
+          const parts = docWorkingDaysRaw.split(/[,;\s]+/);
+          parts.forEach((p) => {
+            workingDaysSet.add(getDayLabelFromDow(p));
+          });
+        }
+        if (workingDaysSet.size > 0 && !workingDaysSet.has(currentDayShort)) {
+          return true;
         }
       }
     }
@@ -196,7 +212,6 @@ export function ReceptionDashboard() {
   const fetchReceptionStats = useCallback(async (forceRefresh = false) => {
     setFetchingStats(true);
     setFetchingDateAppts(true);
-    setFetchingBills(true);
     if (forceRefresh || !schedulesFetchedRef.current) {
       setLoadingDoctors(true);
     }
@@ -239,6 +254,7 @@ export function ReceptionDashboard() {
           }
         })(),
         (async () => {
+          if (!forceRefresh && allApiAppointments.length > 0) return;
           try {
             const res = await listAppointmentsApi({ page: 1, size: 1000 });
             const items = unwrapAppointmentsList(res);
@@ -248,14 +264,6 @@ export function ReceptionDashboard() {
             }
           } catch (err) {
             console.warn("Failed to fetch all appointments list from API:", err);
-          }
-        })(),
-        (async () => {
-          try {
-            const fetchedBills = await fetchReceptionBills({ page: 1, size: 1000 });
-            setReceptionBills(fetchedBills);
-          } catch (err) {
-            console.warn("Failed to fetch reception bills:", err);
           }
         })(),
       ];
@@ -486,6 +494,63 @@ export function ReceptionDashboard() {
     setDocPage(1);
   }, [selectedDate, docSearch, docFilter]);
 
+  // Trigger Doctor Search API when input is given in doctor search field
+  useEffect(() => {
+    const q = docSearch.trim();
+    if (!q) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await searchDoctorsApi({ q, search: q });
+        const raw = res?.data ?? res;
+        const rawObj = raw as any;
+        const items: any[] = Array.isArray(raw) ? raw : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+
+        if (items.length > 0) {
+          setDoctors((prev) => {
+            const existingMap = new Map(prev.map((d) => [String(d.id), d]));
+            items.forEach((item) => {
+              if (item && item.id && !item.is_deleted) {
+                existingMap.set(String(item.id), item);
+              }
+            });
+            return Array.from(existingMap.values());
+          });
+        }
+      } catch (err) {
+        console.warn('Failed to search doctors via API:', err);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [docSearch]);
+
+  // Trigger Appointment Search API when input is given in appointment search field
+  useEffect(() => {
+    const q = apptSearch.trim();
+    if (!q) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await listAppointmentsApi({ search: q, page: 1, size: 1000 });
+        const items = unwrapAppointmentsList(res);
+
+        if (items.length > 0) {
+          const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+          setAllApiAppointments((prev) => {
+            const existingMap = new Map(prev.map((a) => [a.id, a]));
+            mapped.forEach((a) => existingMap.set(a.id, a));
+            return Array.from(existingMap.values());
+          });
+        }
+      } catch (err) {
+        console.warn('Failed to search appointments via API:', err);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [apptSearch]);
+
   const APPT_PAGE_SIZE = 10;
   const totalApptPages = Math.max(1, Math.ceil(filteredDateAppointments.length / APPT_PAGE_SIZE));
 
@@ -503,13 +568,21 @@ export function ReceptionDashboard() {
 
       if (!matchesSearch) return false;
 
-      const docOnLeave = isDoctorOnLeave(doc, selectedDate);
+      const strId = String(doc.id);
+      const docSchedules = doctorSchedules[strId] || doctorSchedules[doc.id] || (doc as any).schedules || (doc as any).schedule || (doc as any).doctor_schedules || (doc as any).slots || [];
+      const docApptsCount = enrichedDateAppointments.filter(
+        (a) =>
+          String(a.doctorId) === String(doc.id) ||
+          (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
+      ).length;
+
+      const docOnLeave = isDoctorOnLeave(doc, selectedDate, docSchedules, docApptsCount);
 
       if (docFilter === 'available') return !docOnLeave;
       if (docFilter === 'on_leave') return docOnLeave;
       return true;
     });
-  }, [safeDoctors, docSearch, docFilter, selectedDate, isDoctorOnLeave]);
+  }, [safeDoctors, docSearch, docFilter, selectedDate, isDoctorOnLeave, doctorSchedules, enrichedDateAppointments]);
 
   const DOC_PAGE_SIZE = 6;
   const totalDocPages = Math.max(1, Math.ceil(filteredDoctorsList.length / DOC_PAGE_SIZE));
@@ -639,12 +712,12 @@ export function ReceptionDashboard() {
     ? apiStats.walk_in_patients
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
 
-  const actualPendingBillsCount = receptionBills.filter(b => {
-    const s = String(b.paymentStatus || (b as any).payment_status || '').toLowerCase().trim();
+  const actualPendingBillsCount = safeBills.filter(b => {
+    const s = String((b as any).paymentStatus || b.payment_status || '').toLowerCase().trim();
     return s === 'pending' || s === 'partial' || s === 'overdue';
   }).length;
 
-  const pendingBillingCount = receptionBills.length > 0
+  const pendingBillingCount = safeBills.length > 0
     ? actualPendingBillsCount
     : (apiStats?.pending_billing ?? actualPendingBillsCount);
 
@@ -1106,12 +1179,10 @@ export function ReceptionDashboard() {
 
                 const activeApiDow = DAY_SHORT_TO_API_DOW[activeDayShort] ?? currentApiDay;
 
-                const selectedDaySlots = rawSchedules.filter((s) => {
+                const selectedDaySlots = rawSchedules.filter((s: any) => {
                   if (s.day_of_week === undefined || s.day_of_week === null) return true;
-                  return (
-                    s.day_of_week === activeApiDow ||
-                    (s.day_of_week % 7) === (activeApiDow % 7)
-                  );
+                  const slotLabel = getDayLabelFromDow(s.day_of_week);
+                  return slotLabel === activeDayShort;
                 });
 
                 const activeShiftSource = selectedDaySlots;
@@ -1124,7 +1195,7 @@ export function ReceptionDashboard() {
                     })
                   : [`${activeDayShort}: No shifts scheduled`];
 
-                const isOnLeave = isDoctorOnLeave(doc, selectedDate);
+                const isOnLeave = isDoctorOnLeave(doc, selectedDate, rawSchedules, apptCount);
                 const isAvailable = !isOnLeave;
 
                 const { workingDays, summaryText: weekSummary } = (() => {

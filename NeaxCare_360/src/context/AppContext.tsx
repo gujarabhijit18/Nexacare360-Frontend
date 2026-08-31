@@ -241,7 +241,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     try {
-      const res = await listAppointmentsApi({ page: 1, size: 100 });
+      const res = await listAppointmentsApi({ page: 1, size: 1000 });
       if (res?.success && res?.data?.items) {
         const mapped = res.data.items.map((item: any) => mapApiAppointmentToFrontend(item));
         setAppointments(mapped);
