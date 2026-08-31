@@ -1,6 +1,9 @@
 export type MedicineStatus = 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Expiring Soon' | 'Expired';
 export type PrescriptionStatus = 'Approved' | 'Pending' | 'Completed';
 export type InvoiceStatus = 'Paid' | 'Pending' | 'Cancelled';
+
+/** Payment statuses supported by the pharmacy invoice API (paid / pending / cancelled). */
+export const INVOICE_PAYMENT_STATUS_OPTIONS = ['Paid', 'Pending', 'Cancelled'] as const satisfies readonly InvoiceStatus[];
 export type SupplierStatus = 'Active' | 'Inactive';
 export type PurchaseStatus = 'Pending' | 'In Transit' | 'Delivered' | 'Ordered' | 'Received' | 'Canceled' | 'Cancelled';
 

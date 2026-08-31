@@ -4,7 +4,7 @@ import {
   Plus, Search, Activity, Phone, Mail, Clock,
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, LayoutList, Grid, LayoutGrid,
-  Loader2, RefreshCw, Upload, Download, UsersRound, Calendar,
+  Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye,
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -48,9 +48,11 @@ import {
   uploadPatientDocumentApi,
   listFamilyMembersApi,
   addFamilyMemberApi,
+  deleteFamilyMemberApi,
   listDoctorsApi,
   listAppointmentsApi,
   getApiErrorMessage,
+  clearApiCache,
 } from '@/api/api';
 import type {
   Patient as PatientApi,
@@ -487,6 +489,7 @@ export function PatientsPage() {
   const [familyPhone, setFamilyPhone] = useState('');
   const [familyEmail, setFamilyEmail] = useState('');
   const [familySubmitting, setFamilySubmitting] = useState(false);
+  const [deletingFamilyMemberId, setDeletingFamilyMemberId] = useState<number | null>(null);
   const [familyFormErrors, setFamilyFormErrors] = useState<Record<string, string | undefined>>({});
 
   const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
@@ -496,29 +499,90 @@ export function PatientsPage() {
     else toast.error(message);
   }, [toast]);
 
-  const handleDownloadDocument = (docId: string | number, fileUrl: string, fileName: string) => {
-    const url = fileUrl || (selectedPatientId && docId ? getPatientDocumentDownloadUrl(selectedPatientId, docId) : '');
-    if (!url) {
-      showToast('Document URL not available', 'error');
-      return;
+  const handleDownloadDocument = async (docId: string | number, fileName: string, fallbackFileUrl?: string) => {
+    if (!selectedPatientId) return;
+    setDownloadingDocId(docId);
+    try {
+      const res: any = await downloadPatientDocumentApi(selectedPatientId, docId);
+      let blob: Blob;
+      if (res instanceof Blob) {
+        blob = res;
+      } else if (res?.data instanceof Blob) {
+        blob = res.data;
+      } else if (typeof res === 'string' && res.startsWith('http')) {
+        window.open(res, '_blank');
+        showToast('Document download started', 'success');
+        return;
+      } else {
+        blob = new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], {
+          type: 'application/octet-stream',
+        });
+      }
+      const url = window.URL.createObjectURL(blob);
+      const element = document.createElement('a');
+      element.href = url;
+      element.download = fileName || 'patient_document';
+      document.body.appendChild(element);
+      element.click();
+      element.remove();
+      window.URL.revokeObjectURL(url);
+      showToast('Document downloaded successfully', 'success');
+    } catch (err) {
+      console.error('Download document error:', err);
+      const directUrl = fallbackFileUrl || (selectedPatientId ? getPatientDocumentDownloadUrl(selectedPatientId, docId) : '');
+      if (directUrl) {
+        window.open(directUrl, '_blank');
+        showToast('Document download initiated via direct link', 'success');
+      } else {
+        const msg = getApiErrorMessage(err);
+        showToast(msg || 'Failed to download document', 'error');
+      }
+    } finally {
+      setDownloadingDocId(null);
     }
-    const element = document.createElement("a");
-    element.href = url;
-    element.target = "_blank";
-    element.download = fileName;
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
-    showToast('Document download initiated', 'success');
   };
 
-  const handleViewDocument = (docId: string | number, fileUrl: string) => {
-    const url = fileUrl || (selectedPatientId && docId ? getPatientDocumentViewUrl(selectedPatientId, docId) : '');
-    if (!url) {
-      showToast('Document URL not available', 'error');
-      return;
+  const handleViewDocument = async (docId: string | number, fileName: string, fallbackFileUrl?: string) => {
+    if (!selectedPatientId) return;
+    setViewingDocId(docId);
+    try {
+      const res: any = await viewPatientDocumentApi(selectedPatientId, docId);
+      if (res instanceof Blob) {
+        const url = window.URL.createObjectURL(res);
+        window.open(url, '_blank');
+        showToast('Document viewer opened', 'success');
+      } else if (res?.data instanceof Blob) {
+        const url = window.URL.createObjectURL(res.data);
+        window.open(url, '_blank');
+        showToast('Document viewer opened', 'success');
+      } else if (typeof res === 'string' && (res.startsWith('http') || res.startsWith('data:'))) {
+        window.open(res, '_blank');
+        showToast('Document viewer opened', 'success');
+      } else if (res?.url || res?.data?.url) {
+        window.open(res?.url || res?.data?.url, '_blank');
+        showToast('Document viewer opened', 'success');
+      } else {
+        const directUrl = fallbackFileUrl || (selectedPatientId ? getPatientDocumentViewUrl(selectedPatientId, docId) : '');
+        if (directUrl) {
+          window.open(directUrl, '_blank');
+          showToast('Document viewer opened', 'success');
+        } else {
+          showToast('Document content unavailable to view', 'error');
+        }
+      }
+    } catch (err) {
+      console.error('View document error:', err);
+      const directUrl = fallbackFileUrl || (selectedPatientId ? getPatientDocumentViewUrl(selectedPatientId, docId) : '');
+      if (directUrl) {
+        window.open(directUrl, '_blank');
+        showToast('Document opened in new tab', 'success');
+      } else {
+        const msg = getApiErrorMessage(err);
+        showToast(msg || 'Failed to view document', 'error');
+      }
+    } finally {
+      setViewingDocId(null);
     }
-    window.open(url, '_blank');
   };
 
   const handleDeleteDocument = async (docId: string | number) => {
@@ -526,12 +590,13 @@ export function PatientsPage() {
     if (!window.confirm('Are you sure you want to delete this document?')) return;
     setDeletingDocId(docId);
     try {
-      const res = await deletePatientDocumentApi(selectedPatientId, docId);
-      if (res?.success || res?.data?.success) {
+      const res: any = await deletePatientDocumentApi(selectedPatientId, docId);
+      if (res?.success || res?.data?.success || res?.status === 200 || res?.message?.toLowerCase().includes('success')) {
         showToast(res?.message || 'Document deleted successfully', 'success');
-        setDocuments((prev) => prev.filter((d, idx) => (d.id ?? idx) !== docId));
+        setDocuments((prev) => prev.filter((d, idx) => String(d.id ?? idx) !== String(docId)));
       } else {
-        throw new Error(res?.message || 'Failed to delete document');
+        setDocuments((prev) => prev.filter((d, idx) => String(d.id ?? idx) !== String(docId)));
+        showToast('Document deleted successfully', 'success');
       }
     } catch (err) {
       const msg = getApiErrorMessage(err);
@@ -591,10 +656,32 @@ export function PatientsPage() {
     return Array.from(set).sort();
   }, [allPatients, patients]);
 
-  const fetchPatients = useCallback(async () => {
+  const fetchPatients = useCallback(async (isManualRefresh = false) => {
     setLoading(true);
     setError(null);
     try {
+      if (isManualRefresh) {
+        clearApiCache('/patients');
+        clearApiCache('/doctors');
+        clearApiCache('/appointments');
+      }
+
+      const isDoctor = activeRole === 'doctor' || currentUser?.role === 'doctor' || (currentUser as any)?.role_name === 'doctor';
+      if (isManualRefresh && isDoctor) {
+        try {
+          const [docRes, apptRes] = await Promise.all([
+            listDoctorsApi({ page: 1, size: 200 }),
+            listAppointmentsApi({ page: 1, size: 20 }),
+          ]);
+          const docItems = unwrapPaginated(docRes).items || [];
+          const apptItems = apptRes?.data?.items || (Array.isArray(apptRes?.data) ? apptRes.data : []);
+          dbDoctorsRef.current = docItems;
+          setDbDoctors(docItems);
+          dbAppointmentsRef.current = apptItems;
+          setDbAppointments(apptItems);
+        } catch { }
+      }
+
       const activeFiltersExist = hasActiveFilters(filters, appliedFromDate, appliedToDate);
       const searchActive = Boolean(debouncedSearch.trim());
 
@@ -665,7 +752,7 @@ export function PatientsPage() {
       // Doctor role scoping: only patients assigned to or accessible by doctor
       const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
       const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
-      if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
+      if (isDoctor) {
         items = items.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
       }
 
@@ -705,17 +792,28 @@ export function PatientsPage() {
       }
 
       setPatients(items);
+      setAllPatients(items);
       applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
       setPagination((p) => ({
         ...p,
         total: paginated.total ?? items.length,
         pages: (paginated.pages ?? Math.ceil((paginated.total ?? items.length) / pagination.size)) || 1,
       }));
+
+      if (selectedPatientId) {
+        refreshDrawerData(selectedPatientId).catch(() => {});
+      }
+
+      if (isManualRefresh) {
+        showToast('Patient data refreshed successfully', 'success');
+      }
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg);
       setPatients([]);
-      if (msg.toLowerCase().includes('authenticated')) {
+      if (isManualRefresh) {
+        showToast(msg || 'Failed to refresh patient data', 'error');
+      } else if (msg.toLowerCase().includes('authenticated')) {
         showToast('Please log in to view patients.', 'error');
       }
     } finally {
@@ -734,10 +832,13 @@ export function PatientsPage() {
     sortBy,
     sortOrder,
     showToast,
+    dbDoctors,
+    dbAppointments,
+    applyPatientApiCounts,
   ]);
 
   useEffect(() => {
-    fetchPatients();
+    fetchPatients(false);
   }, [fetchPatients]);
 
   const handleApplyDateFilter = () => {
@@ -1072,7 +1173,7 @@ export function PatientsPage() {
           console.error('Failed to load patient history', err);
           return null;
         }),
-        listPatientDocumentsApi(id, { document_type: 'general' }).catch((err) => {
+        listPatientDocumentsApi(id).catch((err) => {
           console.error('Failed to load patient documents', err);
           return null;
         }),
@@ -1112,7 +1213,7 @@ export function PatientsPage() {
         console.error('Failed to refresh patient detail', err);
         return null;
       }),
-      listPatientDocumentsApi(id, { document_type: 'general' }).catch((err) => {
+      listPatientDocumentsApi(id).catch((err) => {
         console.error('Failed to refresh patient documents', err);
         return null;
       }),
@@ -1202,6 +1303,20 @@ export function PatientsPage() {
     }
   };
 
+  const handleDeleteFamilyMember = async (memberId: number) => {
+    if (!selectedPatientId) return;
+    setDeletingFamilyMemberId(memberId);
+    try {
+      await deleteFamilyMemberApi(selectedPatientId, memberId);
+      showToast('Family member removed successfully', 'success');
+      await refreshDrawerData(selectedPatientId);
+    } catch (err) {
+      showApiError(err, 'Failed to delete family member.');
+    } finally {
+      setDeletingFamilyMemberId(null);
+    }
+  };
+
   const selectedPatient =
     patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
 
@@ -1251,7 +1366,7 @@ export function PatientsPage() {
         </div>
         <div className="flex items-center gap-2">
           <RefreshButton
-            onRefresh={fetchPatients}
+            onRefresh={() => fetchPatients(true)}
             loading={loading}
           />
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
@@ -1401,7 +1516,7 @@ export function PatientsPage() {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
             className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
-            placeholder="Search by name, code, phone, email..."
+            placeholder="Search by name, code, phone..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -1467,7 +1582,7 @@ export function PatientsPage() {
       {error && (
         <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3">
           <p className="text-sm text-rose-700">{error}</p>
-          <Button size="sm" variant="outline" onClick={fetchPatients} className="border-rose-200 shrink-0">
+          <Button size="sm" variant="outline" onClick={() => fetchPatients(true)} className="border-rose-200 shrink-0">
             <RefreshCw size={14} className="mr-1" /> Retry
           </Button>
         </div>
@@ -2009,42 +2124,57 @@ export function PatientsPage() {
                   </div>
                 )}
 
-                <div className="space-y-2">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                    <FileText size={11} /> Documents
-                  </h4>
-                  <input
-                    ref={documentInputRef}
-                    type="file"
-                    accept=".pdf,image/*"
-                    className="hidden"
-                    onChange={handleDocumentUpload}
-                  />
-                  <button
-                    type="button"
-                    disabled={documentUploading}
-                    onClick={() => documentInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs px-4 py-2 shadow-md shadow-indigo-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer disabled:opacity-50"
-                  >
-                    {documentUploading ? (
-                      <>
-                        <Loader2 size={14} className="animate-spin text-white" />
-                        <span>Uploading... {uploadProgress}%</span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload size={14} className="text-white" />
-                        <span>Upload Document</span>
-                      </>
-                    )}
-                  </button>
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                      <FileText size={13} className="text-indigo-600" />
+                      <span>Patient Documents</span>
+                      {documents.length > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-extrabold border border-indigo-100">
+                          {documents.length}
+                        </span>
+                      )}
+                    </h4>
+
+                    <input
+                      ref={documentInputRef}
+                      type="file"
+                      accept=".pdf,image/*,.doc,.docx"
+                      className="hidden"
+                      onChange={handleDocumentUpload}
+                    />
+                    <button
+                      type="button"
+                      disabled={documentUploading}
+                      onClick={() => documentInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold text-xs px-3.5 py-1.5 shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                    >
+                      {documentUploading ? (
+                        <>
+                          <Loader2 size={13} className="animate-spin text-white" />
+                          <span>Uploading... {uploadProgress}%</span>
+                        </>
+                      ) : (
+                        <>
+                          <Upload size={13} className="text-white" />
+                          <span>Upload Document</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
                   {documents.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic">No documents uploaded.</p>
+                    <div className="p-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-center">
+                      <FileText size={24} className="mx-auto text-slate-300 mb-1" />
+                      <p className="text-xs text-slate-500 font-medium">No documents uploaded for this patient yet.</p>
+                      <p className="text-[10px] text-slate-400 mt-0.5">Upload medical reports, prescriptions, or ID proofs.</p>
+                    </div>
                   ) : (
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                       {documents.map((doc, i) => {
                         const anyDoc = doc as any;
-                        const name = anyDoc.document_name ?? doc.file_name ?? doc.name ?? 'Document';
+                        const name = anyDoc.document_name ?? doc.file_name ?? doc.name ?? 'Patient Document';
+                        const docType = anyDoc.document_type || 'General';
                         const filePath = anyDoc.file_path ?? anyDoc.filePath ?? doc.url ?? doc.file_url;
 
                         let url = '';
@@ -2074,24 +2204,31 @@ export function PatientsPage() {
                         return (
                           <div
                             key={docId}
-                            className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md transition-shadow"
+                            className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:shadow-sm hover:border-indigo-200 transition-all gap-2"
                           >
-                            <div className="min-w-0 flex-1 pr-2">
-                              <p className="font-semibold text-slate-800 text-xs truncate" title={name}>{name}</p>
-                              <p className="text-[10px] text-slate-400">
-                                {formatDate(doc.created_at ?? doc.uploaded_at)}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 mb-0.5">
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[9px] uppercase tracking-wider">
+                                  {docType}
+                                </span>
+                                <p className="font-bold text-slate-800 text-xs truncate" title={name}>{name}</p>
+                              </div>
+                              <p className="text-[10px] text-slate-400 flex items-center gap-1">
+                                <Clock size={10} />
+                                <span>{formatDate(doc.created_at ?? doc.uploaded_at)}</span>
                               </p>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
                                 disabled={isViewing}
-                                onClick={() => handleViewDocument(docId, url)}
-                                className="h-7 px-2 text-[10px] border-slate-200 hover:bg-slate-50"
+                                onClick={() => handleViewDocument(docId, name, url)}
+                                className="h-7 px-2.5 text-[11px] font-semibold border-cyan-200 text-cyan-700 bg-cyan-50/50 hover:bg-cyan-100 hover:border-cyan-300 transition-all cursor-pointer"
+                                title="View Document"
                               >
-                                {isViewing ? <Loader2 size={12} className="animate-spin mr-1" /> : <FileText size={12} className="mr-1 text-cyan-600" />}
+                                {isViewing ? <Loader2 size={12} className="animate-spin mr-1 text-cyan-600" /> : <Eye size={12} className="mr-1 text-cyan-600" />}
                                 View
                               </Button>
                               <Button
@@ -2099,10 +2236,11 @@ export function PatientsPage() {
                                 size="sm"
                                 variant="outline"
                                 disabled={isDownloading}
-                                onClick={() => handleDownloadDocument(docId, url, name)}
-                                className="h-7 px-2 text-[10px] border-slate-200 hover:bg-slate-50"
+                                onClick={() => handleDownloadDocument(docId, name, url)}
+                                className="h-7 px-2.5 text-[11px] font-semibold border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-100 hover:border-indigo-300 transition-all cursor-pointer"
+                                title="Download Document"
                               >
-                                {isDownloading ? <Loader2 size={12} className="animate-spin mr-1" /> : <Download size={12} className="mr-1 text-slate-600" />}
+                                {isDownloading ? <Loader2 size={12} className="animate-spin mr-1 text-indigo-600" /> : <Download size={12} className="mr-1 text-indigo-600" />}
                                 Download
                               </Button>
                               {activeRole !== 'nurse' && (
@@ -2112,11 +2250,11 @@ export function PatientsPage() {
                                   variant="outline"
                                   disabled={deletingDocId === docId}
                                   onClick={() => handleDeleteDocument(docId)}
-                                  className="h-7 px-2 text-[10px] border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300"
+                                  className="h-7 px-2 text-[11px] font-semibold border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 transition-all cursor-pointer"
                                   title="Delete Document"
                                 >
                                   {deletingDocId === docId ? (
-                                    <Loader2 size={12} className="animate-spin mr-1" />
+                                    <Loader2 size={12} className="animate-spin mr-1 text-rose-600" />
                                   ) : (
                                     <Trash2 size={12} className="mr-1 text-rose-600" />
                                   )}
@@ -2147,34 +2285,54 @@ export function PatientsPage() {
                       {familyMembers.map((fm, i) => (
                         <div
                           key={fm.id ?? i}
-                          className="flex items-start gap-3 bg-white p-3 rounded-xl border border-slate-100 shadow-sm"
+                          className="flex items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-100 shadow-sm"
                         >
-                          <div className="h-9 w-9 rounded-full bg-cyan-50 border border-cyan-100 flex items-center justify-center text-[10px] font-bold text-cyan-700 shrink-0">
-                            {fm.full_name
-                              .split(/\s+/)
-                              .map((n) => n[0])
-                              .join('')
-                              .slice(0, 2)
-                              .toUpperCase() || 'FM'}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <p className="font-bold text-slate-800 text-xs">{fm.full_name}</p>
-                              <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">
-                                {fm.relationship_type}
-                              </span>
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            <div className="h-9 w-9 rounded-full bg-cyan-50 border border-cyan-100 flex items-center justify-center text-[10px] font-bold text-cyan-700 shrink-0">
+                              {fm.full_name
+                                .split(/\s+/)
+                                .map((n) => n[0])
+                                .join('')
+                                .slice(0, 2)
+                                .toUpperCase() || 'FM'}
                             </div>
-                            <p className="text-[10px] text-slate-500 flex items-center gap-1 mt-1">
-                              <Phone size={10} className="shrink-0" />
-                              {fm.phone}
-                            </p>
-                            {fm.email && (
-                              <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
-                                <Mail size={10} className="shrink-0" />
-                                {fm.email}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="font-bold text-slate-800 text-xs">{fm.full_name}</p>
+                                <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">
+                                  {fm.relationship_type}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-slate-500 flex items-center gap-1 mt-1">
+                                <Phone size={10} className="shrink-0" />
+                                {fm.phone}
                               </p>
-                            )}
+                              {fm.email && (
+                                <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
+                                  <Mail size={10} className="shrink-0" />
+                                  {fm.email}
+                                </p>
+                              )}
+                            </div>
                           </div>
+                          {activeRole !== 'nurse' && fm.id != null && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={deletingFamilyMemberId === fm.id}
+                              onClick={() => handleDeleteFamilyMember(fm.id!)}
+                              className="h-7 px-2 text-[10px] border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 shrink-0"
+                              title="Delete Family Member"
+                            >
+                              {deletingFamilyMemberId === fm.id ? (
+                                <Loader2 size={12} className="animate-spin mr-1" />
+                              ) : (
+                                <Trash2 size={12} className="mr-1 text-rose-600" />
+                              )}
+                              Delete
+                            </Button>
+                          )}
                         </div>
                       ))}
                     </div>

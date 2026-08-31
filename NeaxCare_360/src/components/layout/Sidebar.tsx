@@ -37,16 +37,24 @@ import {
   ShieldCheck,
   LogIn,
   ClipboardList as ClipboardListIcon,
+  Stethoscope,
+  DoorOpen,
+  FileSpreadsheet,
+  LogOut as LogOutIcon,
+  Flame,
+  Radio,
+  CheckSquare,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 import { CLINICAL_MONITORING_MODULES } from '@/config/clinicalMonitoringModules';
 
-const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
+const ICONS: Record<PageId, React.ComponentType<{ size?: number; className?: string }>> = {
   dashboard: LayoutDashboard,
   'pharmacy-dashboard': LayoutDashboard,
   'pharmacy-medicines': Pill,
   'pharmacy-inventory': Package,
   'pharmacy-prescriptions': Calendar,
+  'pharmacy-dispense': Package,
   'pharmacy-billing': CreditCard,
   'pharmacy-suppliers': Users,
   'pharmacy-purchases': Truck,
@@ -56,6 +64,17 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'department-management': Building,
   'staff-management': UserCheck,
   'bed-allocation': Bed,
+  consultation: Stethoscope,
+  admissions: DoorOpen,
+  'admissions-new': DoorOpen,
+  ipd: FileSpreadsheet,
+  discharge: LogOutIcon,
+  housekeeping: CheckSquare,
+  emergency: Flame,
+  'radiology-orders': Radio,
+  'radiology-schedule': Clock,
+  'radiology-processing': Activity,
+  'radiology-reports': FileText,
   appointments: Calendar,
   billing: CreditCard,
   expenses: Wallet,
@@ -93,6 +112,7 @@ const LABELS: Record<PageId, string> = {
   'pharmacy-medicines': 'Medicine Management',
   'pharmacy-inventory': 'Inventory Management',
   'pharmacy-prescriptions': 'Prescriptions',
+  'pharmacy-dispense': 'Dispense & Returns',
   'pharmacy-billing': 'Pharmacy Billing',
   'pharmacy-suppliers': 'Suppliers',
   'pharmacy-purchases': 'Purchase Management',
@@ -102,6 +122,17 @@ const LABELS: Record<PageId, string> = {
   'department-management': 'Departments',
   'staff-management': 'Staff',
   'bed-allocation': 'Bed Allocation',
+  consultation: 'Doctor Consultation',
+  admissions: 'IPD Admissions',
+  'admissions-new': 'New IPD Admission',
+  ipd: 'IPD Treatment Chart',
+  discharge: 'Discharge Management',
+  housekeeping: 'Housekeeping Queue',
+  emergency: 'ED Emergency Triage',
+  'radiology-orders': 'Radiology Orders',
+  'radiology-schedule': 'Radiology Schedule',
+  'radiology-processing': 'Radiology Processing',
+  'radiology-reports': 'Radiology Reports',
   appointments: 'Appointments',
   billing: 'Billing & Payments',
   expenses: 'Expense Management',
@@ -144,9 +175,28 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const { role } = useParams<{ role: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+
+  // Persistent sidebar collapse state
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('nexacare_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
   const [aiModulesExpanded, setAiModulesExpanded] = useState(true);
   const [cmsExpanded, setCmsExpanded] = useState(true);
+
+  const toggleCollapse = () => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('nexacare_sidebar_collapsed', String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const userKey = currentUser ? `profile_override_${currentUser.email}` : 'profile_override_guest';
   const [customAvatar, setCustomAvatar] = useState('');
@@ -187,7 +237,6 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
     };
 
     updateAvatar();
-
     window.addEventListener('profile-updated', updateAvatar);
     return () => window.removeEventListener('profile-updated', updateAvatar);
   }, [userKey, currentUser]);
@@ -216,97 +265,159 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
     navigate('/login');
   };
 
-  const width = mobile ? 'w-full' : isCollapsed ? 'w-20' : 'w-72';
+  const isCollapsedState = !mobile && isCollapsed;
+  const widthClass = mobile ? 'w-full' : isCollapsed ? 'w-20' : 'w-72';
 
-  const navBtnBase = 'w-full flex items-center gap-3 rounded-lg font-medium transition-colors shrink-0';
-  const navBtnMain = `${navBtnBase} px-4 py-2.5 text-sm`;
-  const navBtnAi = `${navBtnBase} px-3 py-2 text-xs`;
-
-  const activeCls =
-    theme === 'dark'
-      ? 'bg-blue-500/10 text-cyan-400 border-l-2 border-cyan-500'
-      : 'bg-purple-50 text-[#5B2D6E] border-l-2 border-[#5B2D6E]';
-  const idleCls =
-    theme === 'dark'
-      ? 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
-      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900';
+  const isDark = theme === 'dark';
 
   return (
     <aside
-      className={`h-screen flex flex-col z-30 ${width} ${mobile ? '' : 'sticky top-0'} ${theme === 'dark'
-        ? 'bg-[#0b0f19] border-r border-white/5'
-        : 'bg-white border-r border-slate-200 shadow-sm'
-        }`}
+      className={`h-screen flex flex-col z-30 transition-[width] duration-300 ease-in-out select-none ${widthClass} ${
+        mobile ? '' : 'sticky top-0'
+      } ${
+        isDark
+          ? 'bg-[#0b0f19] border-r border-white/10 shadow-2xl'
+          : 'bg-white border-r border-slate-200 shadow-sm'
+      }`}
     >
-      {/* Header — fixed */}
+      {/* Header — Brand Logo & Collapse Toggle */}
       <div
-        className={`shrink-0 p-4 flex items-center justify-between border-b ${theme === 'dark' ? 'border-white/5' : 'border-slate-200'
-          }`}
+        className={`shrink-0 h-16 px-4 flex items-center justify-between border-b transition-colors ${
+          isDark ? 'border-white/10 bg-[#0b0f19]/80 backdrop-blur-md' : 'border-slate-100 bg-white/80 backdrop-blur-md'
+        }`}
       >
-        <div className="flex items-center gap-3 overflow-hidden min-w-0">
-          <div className="h-10 w-10 rounded-xl bg-[#5B2D6E] flex items-center justify-center shrink-0">
-            <Sparkles className="h-5 w-5 text-white" />
+        <div className={`flex items-center gap-3 min-w-0 ${isCollapsedState ? 'justify-center w-full' : ''}`}>
+          <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-purple-600 to-pink-500 p-0.5 shadow-md shadow-indigo-500/20 shrink-0 flex items-center justify-center">
+            <div className="h-full w-full bg-[#0b0f19] rounded-[10px] flex items-center justify-center">
+              <Sparkles className="h-5 w-5 text-indigo-400 animate-pulse" />
+            </div>
           </div>
-          {(!isCollapsed || mobile) && (
-            <span className={`font-extrabold text-lg tracking-tight truncate ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
-              NexaCare <span className={theme === 'dark' ? 'text-cyan-300' : 'text-[#5B2D6E]'}>AI 360</span>
-            </span>
+          {!isCollapsedState && (
+            <div className="flex flex-col truncate">
+              <span className={`font-black text-base tracking-tight truncate leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                NexaCare <span className="text-indigo-600 font-black">360</span>
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-500/90">
+                Healthcare OS
+              </span>
+            </div>
           )}
         </div>
-        {!mobile && (
+        {!mobile && !isCollapsedState && (
           <button
             type="button"
-            onClick={() => setIsCollapsed(!isCollapsed)}
-            className={`shrink-0 p-1.5 rounded-lg border ${theme === 'dark'
-              ? 'border-white/10 bg-white/5 text-slate-300'
-              : 'border-slate-200 bg-slate-50 text-slate-600'
-              }`}
+            onClick={toggleCollapse}
+            title="Collapse Sidebar"
+            className={`shrink-0 p-2 rounded-xl border transition-all hover:scale-105 active:scale-95 cursor-pointer ${
+              isDark
+                ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
           >
-            {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            <ChevronLeft size={16} />
           </button>
         )}
       </div>
 
-      {/* Scrollable nav — all menu + AI modules */}
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar overflow-x-hidden overscroll-contain">
-        <nav className="px-3 py-2 space-y-0.5">
-          {menuItems.map((id) => {
-            const isActive = currentPage === id && !isModuleDropdownActive;
-            const Icon = ICONS[id];
-            return (
-              <button
-                key={id}
-                type="button"
-                title={LABELS[id]}
-                onClick={() => go(id)}
-                className={`${navBtnMain} ${isActive ? activeCls : idleCls}`}
-              >
-                <span className="shrink-0"><Icon size={20} /></span>
-                {(!isCollapsed || mobile) && <span className="truncate text-left">{LABELS[id]}</span>}
-                {id === 'notifications' && unread > 0 && (!isCollapsed || mobile) && (
-                  <span className="ml-auto shrink-0 h-5 min-w-5 px-1 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center">
-                    {unread}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
+      {/* Collapse Button Centered when Collapsed */}
+      {!mobile && isCollapsedState && (
+        <div className="shrink-0 flex justify-center py-2 border-b border-slate-100 dark:border-white/5">
+          <button
+            type="button"
+            onClick={toggleCollapse}
+            title="Expand Sidebar"
+            className={`p-2 rounded-xl border transition-all hover:scale-110 active:scale-95 cursor-pointer ${
+              isDark
+                ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
+                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
 
+      {/* Main Navigation Items */}
+      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar overflow-x-hidden py-3 px-3 space-y-4">
+        {/* Core Navigation Items */}
+        <div className="space-y-1">
+          {!isCollapsedState && (
+            <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Main Menu
+            </p>
+          )}
+          <nav className="space-y-1">
+            {menuItems.map((id) => {
+              const isActive = (id === 'dashboard' || id === 'pharmacy-dashboard')
+                ? (currentPage === 'dashboard' || currentPage === 'pharmacy-dashboard') && !isModuleDropdownActive
+                : currentPage === id && !isModuleDropdownActive;
+              const Icon = ICONS[id];
+
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  title={isCollapsedState ? LABELS[id] : undefined}
+                  onClick={() => go(id)}
+                  className={`w-full relative flex items-center rounded-xl font-semibold transition-all duration-200 cursor-pointer ${
+                    isCollapsedState ? 'justify-center p-3' : 'px-3.5 py-2.5 gap-3 text-xs'
+                  } ${
+                    isActive
+                      ? isDark
+                        ? 'bg-indigo-600 text-white font-bold shadow-lg shadow-indigo-600/30'
+                        : 'bg-indigo-600 text-white font-bold shadow-md shadow-indigo-600/20'
+                      : isDark
+                      ? 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
+                      : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                  }`}
+                >
+                  {/* Left Active Indicator Bar for Expanded Mode */}
+                  {isActive && !isCollapsedState && (
+                    <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-white" />
+                  )}
+
+                  <span className="shrink-0 relative">
+                    <Icon size={18} />
+                    {id === 'notifications' && unread > 0 && isCollapsedState && (
+                      <span className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                        {unread}
+                      </span>
+                    )}
+                  </span>
+
+                  {!isCollapsedState && (
+                    <span className="truncate flex-1 text-left">{LABELS[id]}</span>
+                  )}
+
+                  {id === 'notifications' && unread > 0 && !isCollapsedState && (
+                    <span className="shrink-0 h-5 min-w-5 px-1.5 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center shadow-xs">
+                      {unread}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* AI Healthcare Modules */}
         {showAiModules && (
-          <div className={`px-3 pb-3 ${!isCollapsed || mobile ? 'pt-2' : 'pt-1'}`}>
+          <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-white/5">
             <button
               type="button"
               onClick={() => setAiModulesExpanded(!aiModulesExpanded)}
-              title="AI Healthcare Modules"
-              className={`w-full flex items-center gap-2 px-2 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
-                }`}
+              title={isCollapsedState ? 'AI Healthcare Modules' : undefined}
+              className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${
+                isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
+              } ${
+                isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-white/5' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+              }`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
               </span>
-              {(!isCollapsed || mobile) && (
+              {!isCollapsedState && (
                 <>
                   <span className="flex-1 text-left truncate">AI Healthcare Modules</span>
                   <span className="shrink-0">
@@ -316,8 +427,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               )}
             </button>
 
-            {aiModulesExpanded && (
-              <nav className="mt-1 space-y-0.5 pl-1">
+            {(aiModulesExpanded || isCollapsedState) && (
+              <nav className="space-y-1">
                 {AI_HEALTHCARE_MODULES.filter((mod) => {
                   if (!mod.roles) return true;
                   return mod.roles.includes(userRole as 'admin' | 'reception' | 'doctor');
@@ -328,15 +439,25 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                     <button
                       key={mod.path}
                       type="button"
-                      title={mod.label}
+                      title={isCollapsedState ? mod.label : undefined}
                       onClick={() => {
                         navigate(`/${userRole}/${mod.path}`);
                         onNavigate?.();
                       }}
-                      className={`${navBtnAi} ${isActive ? activeCls : idleCls}`}
+                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                        isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
+                      } ${
+                        isActive
+                          ? isDark
+                            ? 'bg-emerald-500/20 text-emerald-300 font-bold border-l-2 border-emerald-400'
+                            : 'bg-emerald-50 text-emerald-800 font-bold border-l-2 border-emerald-600'
+                          : isDark
+                          ? 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      }`}
                     >
                       <span className="shrink-0"><ModIcon size={16} /></span>
-                      {(!isCollapsed || mobile) && (
+                      {!isCollapsedState && (
                         <span className="truncate text-left leading-tight">{mod.label}</span>
                       )}
                     </button>
@@ -347,23 +468,26 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
           </div>
         )}
 
+        {/* Clinical Monitoring System */}
         {showClinicalMonitoring && (
-          <div className={`px-3 pb-3 ${!isCollapsed || mobile ? 'pt-2' : 'pt-1'}`}>
+          <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-white/5">
             <button
               type="button"
               onClick={() => setCmsExpanded(!cmsExpanded)}
-              title="Clinical Monitoring System"
-              className={`w-full flex items-center gap-2 px-2 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${
-                theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
+              title={isCollapsedState ? 'Clinical Monitoring System' : undefined}
+              className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${
+                isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
+              } ${
+                isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-white/5' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
               }`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500" />
               </span>
-              {(!isCollapsed || mobile) && (
+              {!isCollapsedState && (
                 <>
-                  <span className="flex-1 text-left truncate">Clinical Monitoring System</span>
+                  <span className="flex-1 text-left truncate">Clinical Monitoring</span>
                   <span className="shrink-0">
                     {cmsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   </span>
@@ -371,8 +495,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               )}
             </button>
 
-            {cmsExpanded && (
-              <nav className="mt-1 space-y-0.5 pl-1">
+            {(cmsExpanded || isCollapsedState) && (
+              <nav className="space-y-1">
                 {CLINICAL_MONITORING_MODULES.map((mod) => {
                   const isActive = location.pathname.endsWith(mod.path);
                   const ModIcon = mod.icon;
@@ -380,15 +504,25 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                     <button
                       key={mod.path}
                       type="button"
-                      title={mod.label}
+                      title={isCollapsedState ? mod.label : undefined}
                       onClick={() => {
                         navigate(`/${userRole}/${mod.path}`);
                         onNavigate?.();
                       }}
-                      className={`${navBtnAi} ${isActive ? activeCls : idleCls}`}
+                      className={`w-full relative flex items-center rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                        isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2.5'
+                      } ${
+                        isActive
+                          ? isDark
+                            ? 'bg-cyan-500/20 text-cyan-300 font-bold border-l-2 border-cyan-400'
+                            : 'bg-cyan-50 text-cyan-900 font-bold border-l-2 border-cyan-600'
+                          : isDark
+                          ? 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      }`}
                     >
                       <span className="shrink-0"><ModIcon size={16} /></span>
-                      {(!isCollapsed || mobile) && (
+                      {!isCollapsedState && (
                         <span className="truncate text-left leading-tight">{mod.label}</span>
                       )}
                     </button>
@@ -400,53 +534,75 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         )}
       </div>
 
-      {/* Footer — fixed */}
-      <div className={`shrink-0 p-3 border-t ${theme === 'dark' ? 'border-white/5' : 'border-slate-200'}`}>
-        {(!isCollapsed || mobile) ? (
+      {/* Footer — User Profile Card & Logout */}
+      <div className={`shrink-0 p-3 border-t ${isDark ? 'border-white/10 bg-[#0b0f19]' : 'border-slate-100 bg-white'}`}>
+        {!isCollapsedState ? (
           <div
-            className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${theme === 'dark' ? 'border-white/5 bg-white/5' : 'border-slate-200 bg-slate-50'
-              }`}
+            className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
+              isDark ? 'border-white/10 bg-white/5 hover:bg-white/10' : 'border-slate-200/80 bg-slate-50/80 hover:bg-slate-100/60'
+            }`}
           >
-            <div className="flex items-center gap-3 min-w-0">
-              {avatarSrc ? (
-                <img
-                  src={avatarSrc}
-                  alt=""
-                  className="h-9 w-9 rounded-lg object-cover border border-slate-200 shrink-0"
-                />
-              ) : (
-                <div className="h-9 w-9 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 border border-slate-200 shrink-0">
-                  <User size={18} />
-                </div>
-              )}
-              <div className="text-left overflow-hidden min-w-0">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="relative shrink-0">
+                {avatarSrc ? (
+                  <img
+                    src={avatarSrc}
+                    alt=""
+                    className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shadow-xs"
+                  />
+                ) : (
+                  <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-xs">
+                    <User size={20} />
+                  </div>
+                )}
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+              </div>
+              <div className="text-left overflow-hidden min-w-0 flex-1">
                 <h4 
-                  className="font-semibold text-sm truncate"
-                  style={{ color: theme === 'dark' ? '#ffffff' : '#090d16' }}
+                  className="font-bold text-xs truncate leading-tight"
+                  style={{ color: isDark ? '#ffffff' : '#090d16' }}
                 >
                   {displayName}
                 </h4>
-                <p className="text-xs text-slate-500 truncate">
-                  {currentUser ? ROLE_LABELS[currentUser.role] : ''}
+                <p className="text-[10px] font-semibold text-slate-500 truncate mt-0.5">
+                  {currentUser ? ROLE_LABELS[currentUser.role] : 'User'}
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+              title="Logout"
+              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all shrink-0 cursor-pointer"
             >
               <LogOut size={18} />
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full p-2 flex justify-center text-slate-500 hover:text-rose-600"
-          >
-            <LogOut size={18} />
-          </button>
+          <div className="flex flex-col items-center gap-2">
+            <div className="relative group cursor-pointer" onClick={() => navigate(`/${userRole}/profile`)}>
+              {avatarSrc ? (
+                <img
+                  src={avatarSrc}
+                  alt=""
+                  className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shadow-xs"
+                />
+              ) : (
+                <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold shadow-xs">
+                  <User size={20} />
+                </div>
+              )}
+              <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Logout"
+              className="w-full p-2.5 flex justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all cursor-pointer"
+            >
+              <LogOut size={18} />
+            </button>
+          </div>
         )}
       </div>
     </aside>

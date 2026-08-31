@@ -606,7 +606,7 @@ export function AIIncomingCallPage() {
                 AI Voice Appointments
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Appointments booked via AI Voice Agent only (`booking_source=ai_voice`)
+                Appointments booked via AI Voice Agent only
               </p>
             </div>
 

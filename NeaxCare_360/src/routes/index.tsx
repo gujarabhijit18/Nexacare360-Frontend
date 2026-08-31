@@ -95,6 +95,15 @@ import {
   PatientSelectionPage,
 } from '@/modules/patient/pages';
 
+import { DoctorConsultationPage } from '@/pages/DoctorConsultationPage';
+import { IpdAdmissionsPage } from '@/pages/IpdAdmissionsPage';
+import { IpdPatientChartPage } from '@/pages/IpdPatientChartPage';
+import { DischargeManagementPage } from '@/pages/DischargeManagementPage';
+import { HousekeepingQueuePage } from '@/pages/HousekeepingQueuePage';
+import { EmergencyTriagePage } from '@/pages/EmergencyTriagePage';
+import { RadiologyModulePage } from '@/pages/RadiologyModulePage';
+import { PharmacyDispensePage } from '@/pages/PharmacyDispensePage';
+
 function RoleDashboard() {
   const { activeRole } = useApp();
   switch (activeRole) {
@@ -105,6 +114,8 @@ function RoleDashboard() {
     case 'accountant': return <AccountantDashboard />;
     case 'pharmacy': return <PharmacyDashboardPage />;
     case 'lab': return <LabDashboard />;
+    case 'housekeeping': return <HousekeepingQueuePage />;
+    case 'radiology': return <RadiologyModulePage />;
     default: return <HospitalAdminDashboard />;
   }
 }
@@ -112,7 +123,10 @@ function RoleDashboard() {
 function RootRedirect() {
   const { currentUser } = useApp();
   if (!currentUser) return <Navigate to="/login" replace />;
-  return <Navigate to={`/${currentUser.role}/dashboard`} replace />;
+  const role = currentUser.role;
+  if (role === 'housekeeping') return <Navigate to={`/${role}/housekeeping`} replace />;
+  if (role === 'radiology') return <Navigate to={`/${role}/radiology-orders`} replace />;
+  return <Navigate to={`/${role}/dashboard`} replace />;
 }
 
 export function AppRoutes() {
@@ -173,7 +187,7 @@ export function AppRoutes() {
         <Route path="pharmacy-medicines" element={<PharmacyMedicinesPage />} />
         <Route path="medicines" element={<PharmacyMedicinesPage />} />
         <Route path="pharmacy-inventory" element={<PharmacyInventoryPage />} />
-        <Route path="inventory" element={<PharmacyInventoryPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
         <Route path="pharmacy-prescriptions" element={<PharmacyPrescriptionsPage />} />
         <Route path="prescriptions" element={<PharmacyPrescriptionsPage />} />
         <Route path="pharmacy-billing" element={<PharmacyBillingPage />} />
@@ -182,6 +196,20 @@ export function AppRoutes() {
         <Route path="pharmacy-purchases" element={<PharmacyPurchasesPage />} />
         <Route path="purchases" element={<PharmacyPurchasesPage />} />
         <Route path="pharmacy-reports" element={<PharmacyReportsPage />} />
+        <Route path="consultation" element={<DoctorConsultationPage />} />
+        <Route path="consultation/:appointmentId" element={<DoctorConsultationPage />} />
+        <Route path="admissions" element={<IpdAdmissionsPage />} />
+        <Route path="admissions/new" element={<IpdAdmissionsPage />} />
+        <Route path="ipd" element={<IpdPatientChartPage />} />
+        <Route path="ipd/:admissionId" element={<IpdPatientChartPage />} />
+        <Route path="discharge" element={<DischargeManagementPage />} />
+        <Route path="discharge/:admissionId" element={<DischargeManagementPage />} />
+        <Route path="housekeeping" element={<HousekeepingQueuePage />} />
+        <Route path="emergency" element={<EmergencyTriagePage />} />
+        <Route path="radiology-orders" element={<RadiologyModulePage />} />
+        <Route path="radiology-schedule" element={<RadiologyModulePage />} />
+        <Route path="radiology-processing" element={<RadiologyModulePage />} />
+        <Route path="radiology-reports" element={<RadiologyModulePage />} />
         <Route path="nurse-vitals" element={<NurseVitalsPage />} />
         <Route path="nurse-medications" element={<NurseMedicationsPage />} />
         <Route path="nurse-tasks" element={<NurseTasksPage />} />
@@ -236,6 +264,8 @@ export function AppRoutes() {
         <Route path="cms-critical-alerts" element={<CmsCriticalAlertsPage />} />
         <Route path="cms-vital-history" element={<CmsVitalHistoryPage />} />
         <Route path="cms-reports" element={<CmsReportsPage />} />
+        <Route path="housekeeping" element={<HousekeepingQueuePage />} />
+        <Route path="emergency" element={<EmergencyTriagePage />} />
       </Route>
       <Route path="*" element={<RootRedirect />} />
     </Routes>

@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
-import type { InvoiceItem, Invoice } from '../types';
+import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type InvoiceStatus } from '../types';
 import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
@@ -590,6 +590,7 @@ export function PharmacyBillingPage() {
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState(prefilled?.prescriptionId ?? '');
   const [patientName, setPatientName] = useState(prefilled?.patientName ?? '');
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
+  const [paymentStatus, setPaymentStatus] = useState<InvoiceStatus>(INVOICE_PAYMENT_STATUS_OPTIONS[0]);
   const [items, setItems] = useState<InvoiceItem[]>(() => {
     if (prefilled?.items && prefilled.items.length > 0) {
       return prefilled.items;
@@ -637,20 +638,7 @@ export function PharmacyBillingPage() {
         subtitle="Generate medicine invoices with tax and discount calculations"
         action={
           <div className="flex items-center gap-2">
-            <RefreshButton />
-            <button
-              type="button"
-              onClick={async () => {
-                if (loadAllData) {
-                  await loadAllData();
-                  toast.success("Refetched invoice list from backend!");
-                }
-              }}
-              title="Refetch Live Invoices"
-              className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs cursor-pointer"
-            >
-              Refetch Invoices
-            </button>
+            <RefreshButton onRefresh={() => loadAllData()} />
             <button
               type="button"
               onClick={() => setShowDownloadModal(true)}
@@ -694,7 +682,7 @@ export function PharmacyBillingPage() {
         )}
 
         {/* Section 1: Prescription & Patient Details */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
           <div className="space-y-1.5">
             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Prescription (Optional)</label>
             <select
@@ -844,6 +832,21 @@ export function PharmacyBillingPage() {
               <option value="Cash">Cash</option>
               <option value="Card">Card</option>
               <option value="UPI">UPI</option>
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Payment Status</label>
+            <select
+              value={paymentStatus}
+              onChange={(e) => setPaymentStatus(e.target.value as InvoiceStatus)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+            >
+              {INVOICE_PAYMENT_STATUS_OPTIONS.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -1175,6 +1178,7 @@ export function PharmacyBillingPage() {
                         medicines: items.map((i) => `${i.medicineName} (${i.quantity})`).join(', '),
                         totalAmount: total,
                         paymentMethod,
+                        paymentStatus,
                         discount: discountVal,
                         discountPercent: Number(discountPercent),
                         taxPercent: Number(taxPercent),
@@ -1589,7 +1593,7 @@ export function PharmacyBillingPage() {
               medicines: items.map((it) => `${it.medicineName} (${it.quantity})`).join(', '),
               totalAmount: total,
               paymentMethod,
-              paymentStatus: 'Paid',
+              paymentStatus,
               date: new Date().toISOString().split('T')[0],
               discount: (subtotal * Number(discountPercent)) / 100,
               taxPercent: Number(taxPercent),

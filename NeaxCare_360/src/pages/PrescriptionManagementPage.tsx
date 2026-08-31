@@ -99,6 +99,9 @@ const getPrescriptionStatusBadgeVariant = (statusStr: string): 'success' | 'warn
   return 'default';
 };
 
+const isPrescriptionCompleted = (status?: string) =>
+  formatPrescriptionStatus(status).toLowerCase() === 'completed';
+
 interface AddedMedicine {
   medicine_id: number;
   medicine_name: string;
@@ -651,6 +654,7 @@ export function PrescriptionManagementPage() {
   };
 
   const openEditModal = (p: Prescription) => {
+    if (isPrescriptionCompleted(p.status)) return;
     setModalMode('edit');
     setEditingId(p.id);
     setPatientName(p.patientName);
@@ -706,21 +710,17 @@ export function PrescriptionManagementPage() {
   };
 
   const handleAddEditMedicine = () => {
-    const nextAvailable = medicinesList.find(
-      (m: any) => !editMedicines.some((med) => String(med.medicine_id) === String(m.id))
-    );
-
     setEditMedicines(prev => [
       ...prev,
       {
-        medicine_id: nextAvailable ? String(nextAvailable.id) : (medicinesList[0] ? String(medicinesList[0].id) : ''),
-        medicine_name: nextAvailable?.name || nextAvailable?.medicine_name || medicinesList[0]?.name || '',
-        dosage: '1 tablet',
-        frequency: 'Twice a day',
-        duration_days: 5,
-        quantity: 10,
-        instructions: 'Take after food',
-      }
+        medicine_id: '',
+        medicine_name: '',
+        dosage: '',
+        frequency: '',
+        duration_days: '',
+        quantity: '',
+        instructions: '',
+      },
     ]);
   };
 
@@ -1236,13 +1236,15 @@ export function PrescriptionManagementPage() {
                       title="View Details"
                       size={14}
                     />
-                    <button
-                      onClick={() => openEditModal(row)}
-                      className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
-                      title="Edit"
-                    >
-                      <Edit2 size={14} />
-                    </button>
+                    {!isPrescriptionCompleted(row.status) && (
+                      <button
+                        onClick={() => openEditModal(row)}
+                        className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
+                        title="Edit"
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                    )}
                     <button
                       onClick={() => setDeleteConfirm({ id: row.id, label: `Rx for ${row.patientName}` })}
                       className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"

@@ -33,7 +33,9 @@ import {
   Loader2,
   Bell,
   Layers,
-  ShieldAlert
+  ShieldAlert,
+  Download,
+  Upload
 } from 'lucide-react';
 import {
   Sheet,
@@ -55,6 +57,9 @@ import {
   createInventoryItemApi,
   updateInventoryItemApi,
   deleteInventoryItemApi,
+  downloadInventoryBulkTemplateApi,
+  uploadInventoryItemsBulkApi,
+  exportInventoryItemsApi,
   listStockTransactionsApi,
   getStockTransactionByIdApi,
   createStockTransactionApi,
@@ -641,6 +646,14 @@ export const InventoryPage: React.FC = () => {
   const [warehouseDropdownOpen, setWarehouseDropdownOpen] = useState(false);
   const warehouseDropdownRef = useRef<HTMLDivElement>(null);
 
+  // Bulk Actions & Export Refs & States
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const exportDropdownRef = useRef<HTMLDivElement>(null);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const [isUploadingBulk, setIsUploadingBulk] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
+
   // Sorting & Pagination States (Items)
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
@@ -946,7 +959,7 @@ export const InventoryPage: React.FC = () => {
     try {
       const params: any = {
         page: whPage,
-        size: 1000
+        size: 20
       };
       if (whSearch.trim()) {
         params.q = whSearch.trim();
@@ -1043,7 +1056,7 @@ export const InventoryPage: React.FC = () => {
   // Load Reorder Alerts list
   const loadReorderAlertsOnly = useCallback(async () => {
     try {
-      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
+      const res: any = await getReorderAlertsApi({ page: 1, size: 20 });
       const resData = res?.data ?? res;
       setReorderAlerts(Array.isArray(resData) ? resData : (Array.isArray(resData?.items) ? resData.items : []));
     } catch (err) {
@@ -1094,7 +1107,7 @@ export const InventoryPage: React.FC = () => {
   const loadStaticLookups = useCallback(async () => {
     // 1. Load Warehouses
     try {
-      const whRes: any = await listWarehousesApi({ page: 1, size: 100 });
+      const whRes: any = await listWarehousesApi({ page: 1, size: 20 });
       const whData = whRes?.data ?? whRes;
       const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
       if (whItems.length > 0) {
@@ -1108,8 +1121,8 @@ export const InventoryPage: React.FC = () => {
     // 2. Load Vendors
     try {
       const [invRes, genRes]: any[] = await Promise.allSettled([
-        listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' }),
-        listVendorsApi({ page: 1, size: 1000 }),
+        listVendorsApi({ page: 1, size: 20, vendor_type: 'inventory' }),
+        listVendorsApi({ page: 1, size: 20 }),
       ]);
 
       const allVItems: any[] = [];
@@ -1119,10 +1132,10 @@ export const InventoryPage: React.FC = () => {
           const vItems = Array.isArray(vData?.items)
             ? vData.items
             : Array.isArray(vData?.data)
-            ? vData.data
-            : Array.isArray(vData)
-            ? vData
-            : [];
+              ? vData.data
+              : Array.isArray(vData)
+                ? vData
+                : [];
           allVItems.push(...vItems);
         }
       });
@@ -1146,7 +1159,7 @@ export const InventoryPage: React.FC = () => {
 
     // 3. Load Items
     try {
-      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 100 });
+      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 20 });
       const iData = itemsRes?.data ?? itemsRes;
       const iItems = Array.isArray(iData?.items) ? iData.items : (Array.isArray(iData) ? iData : []);
       if (iItems.length > 0) {
@@ -1158,7 +1171,7 @@ export const InventoryPage: React.FC = () => {
 
     // 4. Load Departments
     try {
-      const deptsRes: any = await listDepartmentsApi({ page: 1, size: 100 });
+      const deptsRes: any = await listDepartmentsApi({ page: 1, size: 20 });
       const dData = deptsRes?.data ?? deptsRes;
       const dItems = Array.isArray(dData?.items) ? dData.items : (Array.isArray(dData) ? dData : []);
       if (dItems.length > 0) {
@@ -1227,6 +1240,97 @@ export const InventoryPage: React.FC = () => {
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [warehouseDropdownOpen]);
+
+  // Close export dropdown on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
+        setExportDropdownOpen(false);
+      }
+    }
+    if (exportDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [exportDropdownOpen]);
+
+  // 1. Download Bulk Template Handler (GET /api/v1/inventory/items/bulk-template)
+  const handleDownloadBulkTemplate = async () => {
+    setIsDownloadingTemplate(true);
+    try {
+      const res = await downloadInventoryBulkTemplateApi();
+      const blob = res instanceof Blob
+        ? res
+        : new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'inventory_bulk_template.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Bulk template downloaded successfully!');
+    } catch (error: any) {
+      console.error('Failed to download bulk template:', error);
+      showApiError(error, 'Failed to download template. Please try again.');
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
+
+  // 2. Bulk Upload Items Handler (POST /api/v1/inventory/items/bulk-upload)
+  const handleBulkUploadFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploadingBulk(true);
+    try {
+      const res: any = await uploadInventoryItemsBulkApi(file);
+      const msg = res?.message || `Successfully processed bulk upload ("${file.name}")`;
+      toast.success(msg);
+      loadItemsOnly();
+      loadStockSummaryOnly();
+    } catch (error: any) {
+      console.error('Failed to bulk upload items:', error);
+      showApiError(error, 'Bulk upload failed. Please verify your file format.');
+    } finally {
+      setIsUploadingBulk(false);
+      if (e.target) {
+        e.target.value = '';
+      }
+    }
+  };
+
+  // 3. Export Inventory Items Handler (GET /api/v1/inventory/items/export)
+  const handleExportInventory = async (format: 'excel' | 'pdf' = 'excel') => {
+    setIsExporting(true);
+    setExportDropdownOpen(false);
+    try {
+      const res = await exportInventoryItemsApi({ format });
+      const mimeType = format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+      const blob = res instanceof Blob
+        ? res
+        : new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], { type: mimeType });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `inventory_items_export.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success(`Inventory items exported as ${format.toUpperCase()} successfully!`);
+    } catch (error: any) {
+      console.error('Failed to export inventory items:', error);
+      showApiError(error, 'Failed to export inventory. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   // Debounce item list search so typing feels smooth and filters by name properly
   useEffect(() => {
@@ -2438,18 +2542,112 @@ export const InventoryPage: React.FC = () => {
             {/* Search and category filters */}
             <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
               <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <div className="relative w-full xl:max-w-xs group">
-                  <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto">
+                  {/* Search Field */}
+                  <div className="relative flex-1 xl:w-64 min-w-[200px] group">
+                    <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                    <input
+                      type="text"
+                      placeholder="Search item name..."
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value);
+                        setPage(1);
+                      }}
+                      className={SEARCH_INPUT_CLASS}
+                    />
+                  </div>
+
+                  {/* Hidden File Input for Bulk Upload */}
                   <input
-                    type="text"
-                    placeholder="Search item name..."
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value);
-                      setPage(1);
-                    }}
-                    className={SEARCH_INPUT_CLASS}
+                    type="file"
+                    ref={fileInputRef}
+                    onChange={handleBulkUploadFileChange}
+                    accept=".csv,.xlsx,.xls"
+                    className="hidden"
                   />
+
+                  {/* Button 1: Download Bulk Template */}
+                  <button
+                    type="button"
+                    onClick={handleDownloadBulkTemplate}
+                    disabled={isDownloadingTemplate}
+                    title="Download Bulk Upload Template"
+                    className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-xs hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    {isDownloadingTemplate ? (
+                      <Loader2 size={15} className="animate-spin text-emerald-600" />
+                    ) : (
+                      <FileSpreadsheet size={15} className="text-emerald-600 shrink-0" />
+                    )}
+                    <span>Download Template</span>
+                  </button>
+
+                  {/* Button 2: Bulk Upload */}
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploadingBulk}
+                    title="Upload Items Bulk"
+                    className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-xs hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    {isUploadingBulk ? (
+                      <Loader2 size={15} className="animate-spin text-indigo-600" />
+                    ) : (
+                      <Upload size={15} className="text-indigo-600 shrink-0" />
+                    )}
+                    <span>Bulk Upload</span>
+                  </button>
+
+                  {/* Button 3: Export Inventory Items */}
+                  <div className="relative" ref={exportDropdownRef}>
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-white shadow-xs hover:border-blue-300 transition-all">
+                      <button
+                        type="button"
+                        onClick={() => handleExportInventory('excel')}
+                        disabled={isExporting}
+                        title="Export Inventory Items (Excel)"
+                        className="flex h-11 items-center gap-2 px-3.5 text-xs font-bold text-slate-700 hover:bg-blue-50/50 hover:text-blue-700 transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap rounded-l-xl"
+                      >
+                        {isExporting ? (
+                          <Loader2 size={15} className="animate-spin text-blue-600" />
+                        ) : (
+                          <Download size={15} className="text-blue-600 shrink-0" />
+                        )}
+                        <span>Export Items</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExportDropdownOpen((prev) => !prev)}
+                        disabled={isExporting}
+                        title="More export options"
+                        className="flex h-11 items-center px-2 text-slate-400 hover:text-slate-700 border-l border-slate-200 hover:bg-slate-50 transition-all disabled:opacity-50 cursor-pointer rounded-r-xl"
+                      >
+                        <ChevronDown size={14} className={`transition-transform duration-200 ${exportDropdownOpen ? 'rotate-180' : ''}`} />
+                      </button>
+                    </div>
+
+                    {exportDropdownOpen && (
+                      <div className="absolute left-0 mt-1.5 z-50 w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                        <button
+                          type="button"
+                          onClick={() => handleExportInventory('excel')}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors text-left cursor-pointer"
+                        >
+                          <FileSpreadsheet size={14} className="text-emerald-600" />
+                          <span>Export Excel (.xlsx)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportInventory('pdf')}
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 transition-colors text-left cursor-pointer"
+                        >
+                          <Download size={14} className="text-rose-600" />
+                          <span>Export PDF (.pdf)</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex w-full flex-col gap-3 xl:w-auto xl:items-end">

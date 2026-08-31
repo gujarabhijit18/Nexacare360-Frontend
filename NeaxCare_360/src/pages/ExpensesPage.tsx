@@ -19,7 +19,10 @@ import {
     ChevronLeft,
     ChevronRight,
     LayoutGrid,
-    Eye
+    Eye,
+    Download,
+    Upload,
+    ChevronDown
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
@@ -117,6 +120,7 @@ export const ExpensesPage: React.FC = () => {
     const [vendorViewMode, setVendorViewMode] = useState<'grid' | 'list'>('grid');
     const [categoryViewMode, setCategoryViewMode] = useState<'grid' | 'list'>('grid');
     const [vendorTypeFilter, setVendorTypeFilter] = useState<string>('All');
+    const [activeVendorBulkAction, setActiveVendorBulkAction] = useState<'download' | 'upload' | 'export' | null>(null);
 
     // Core State
     const [expenses, setExpenses] = useState<Expense[]>([
@@ -1247,6 +1251,12 @@ export const ExpensesPage: React.FC = () => {
         }
     };
 
+    const handleVendorBulkActionClick = (action: 'download' | 'upload' | 'export') => {
+        if (activeVendorBulkAction) return;
+        setActiveVendorBulkAction(action);
+        window.setTimeout(() => setActiveVendorBulkAction(null), 900);
+    };
+
     const handleDeleteVendor = async (vendor: any) => {
         if (!window.confirm("Are you sure you want to delete this vendor?")) return;
         try {
@@ -2005,7 +2015,7 @@ export const ExpensesPage: React.FC = () => {
                         </div>
 
                         {vendorSubTab === 'vendors' && (
-                            <motion.div key="sub-vendors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                            <motion.div key="sub-vendors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
                                 <div className="flex justify-between items-center mb-4">
                                     <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Vendor Management</h3>
                                     <div className="flex items-center gap-3">
@@ -2046,6 +2056,85 @@ export const ExpensesPage: React.FC = () => {
                                         </button>
                                     </div>
                                 </div>
+
+                                <section className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                    <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500 mb-3">Bulk Actions</h4>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleVendorBulkActionClick('download')}
+                                            disabled={activeVendorBulkAction !== null}
+                                            className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                                                activeVendorBulkAction === 'download'
+                                                    ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
+                                                    : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
+                                                {activeVendorBulkAction === 'download' ? (
+                                                    <Loader2 size={16} className="animate-spin" />
+                                                ) : (
+                                                    <Download size={16} />
+                                                )}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-slate-900">Download Template</p>
+                                                <p className="text-xs text-slate-500">Get the bulk upload template</p>
+                                            </div>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => handleVendorBulkActionClick('upload')}
+                                            disabled={activeVendorBulkAction !== null}
+                                            className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                                                activeVendorBulkAction === 'upload'
+                                                    ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
+                                                    : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
+                                            }`}
+                                        >
+                                            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 shrink-0">
+                                                {activeVendorBulkAction === 'upload' ? (
+                                                    <Loader2 size={16} className="animate-spin" />
+                                                ) : (
+                                                    <Upload size={16} />
+                                                )}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-bold text-slate-900">Upload Vendors</p>
+                                                <p className="text-xs text-slate-500">Upload filled template file</p>
+                                            </div>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => handleVendorBulkActionClick('export')}
+                                            disabled={activeVendorBulkAction !== null}
+                                            className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                                                activeVendorBulkAction === 'export'
+                                                    ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
+                                                    : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-violet-50 text-violet-600 shrink-0">
+                                                    {activeVendorBulkAction === 'export' ? (
+                                                        <Loader2 size={16} className="animate-spin" />
+                                                    ) : (
+                                                        <Download size={16} />
+                                                    )}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-bold text-slate-900">Export Vendors</p>
+                                                    <p className="text-xs text-slate-500">Export vendor items</p>
+                                                </div>
+                                            </div>
+                                            <ChevronDown size={16} className="text-slate-400 shrink-0" />
+                                        </button>
+                                    </div>
+                                </section>
+
+                                <section className="space-y-4">
                                 {vendorViewMode === 'grid' ? (
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                         {vendors.map(vendor => (
@@ -2159,6 +2248,7 @@ export const ExpensesPage: React.FC = () => {
                                         className="mt-5 rounded-2xl border border-slate-200"
                                     />
                                 )}
+                                </section>
                             </motion.div>
                         )}
 

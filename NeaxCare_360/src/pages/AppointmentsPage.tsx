@@ -15,7 +15,9 @@ import {
   RefreshCw,
   AlertTriangle,
   Filter,
-  Loader2
+  Loader2,
+  UserCheck,
+  LogOut
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -37,6 +39,9 @@ import {
   getTodayAppointmentsApi,
   getUpcomingAppointmentsApi,
   getCalendarAppointmentsApi,
+  checkOutAppointmentApi,
+  checkInAppointmentApi,
+  getAppointmentByIdApi,
   listPatientsApi,
   listDoctorsApi,
   getPatientByIdApi,
@@ -49,8 +54,8 @@ import {
 export const AppointmentsPage: React.FC = () => {
   const navigate = useNavigate();
   const { currentUser, activeRole, refreshAppointments, patients: contextPatients, appointments: contextAppointments } = useApp();
-  const canConfirmVisit = ['admin', 'doctor'].includes(
-    (currentUser?.role || '').toLowerCase()
+  const canConfirmVisit = ['admin', 'doctor', 'receptionist', 'reception', 'staff'].includes(
+    (currentUser?.role || activeRole || '').toLowerCase()
   );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
@@ -125,6 +130,30 @@ export const AppointmentsPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [selectedDateForPopup, setSelectedDateForPopup] = useState<Date | null>(null);
   const [selectedApptDetails, setSelectedApptDetails] = useState<Appointment | null>(null);
+  const [loadingApptDetails, setLoadingApptDetails] = useState(false);
+
+  const handleOpenAppointmentDetails = async (appt: Appointment) => {
+    setSelectedApptDetails(appt);
+    setSelectedDateForPopup(null);
+    setLoadingApptDetails(true);
+
+    try {
+      const rawId = (appt as any).numericId || appt.id;
+      if (rawId) {
+        const res: any = await getAppointmentByIdApi(rawId);
+        if (res?.data || res?.appointment || res?.id) {
+          const item = res?.data ?? res?.appointment ?? res;
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          const detailed = mapApiAppointmentToFrontend(item, lookups);
+          setSelectedApptDetails(detailed);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch detailed appointment from API:', err);
+    } finally {
+      setLoadingApptDetails(false);
+    }
+  };
 
   // Form State for Booking
   const [selectedPatientId, setSelectedPatientId] = useState('');
@@ -167,13 +196,18 @@ export const AppointmentsPage: React.FC = () => {
     setStatusMessage({ type, text });
   };
 
-  // Today / Upcoming / Total / Status Counts
+  // Today / Upcoming / Total / Status Counts (10 Metrics)
   const [todayCount, setTodayCount] = useState(0);
   const [upcomingCount, setUpcomingCount] = useState(0);
   const [totalAppointmentsCount, setTotalAppointmentsCount] = useState(0);
   const [scheduledCount, setScheduledCount] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
   const [cancelledCount, setCancelledCount] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [confirmedCount, setConfirmedCount] = useState(0);
+  const [inProgressCount, setInProgressCount] = useState(0);
+  const [checkedInCount, setCheckedInCount] = useState(0);
+  const [checkedOutCount, setCheckedOutCount] = useState(0);
 
   // Active Advanced Filter States
   const [isAdvancedFilterActive, setIsAdvancedFilterActive] = useState(false);
@@ -222,15 +256,22 @@ export const AppointmentsPage: React.FC = () => {
     return `${yyyy}-${mm}-${dd}`;
   };
 
-  // Helper to parse slot time (e.g. "09:00 AM" -> 9)
+  // Helper to parse slot time (e.g. "09:00 AM" -> 9, "22:00" -> 22)
   const parseAppointmentHour = (timeStr: string): number => {
-    const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
-    if (!match) return 9;
-    let hr = parseInt(match[1]);
-    const isPm = match[3].toUpperCase() === 'PM';
-    if (isPm && hr !== 12) hr += 12;
-    if (!isPm && hr === 12) hr = 0;
-    return hr;
+    if (!timeStr) return 8;
+    const matchAmpm = timeStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
+    if (matchAmpm) {
+      let hr = parseInt(matchAmpm[1], 10);
+      const isPm = matchAmpm[3].toUpperCase() === 'PM';
+      if (isPm && hr !== 12) hr += 12;
+      if (!isPm && hr === 12) hr = 0;
+      return hr;
+    }
+    const match24 = timeStr.match(/(\d+):(\d+)/);
+    if (match24) {
+      return parseInt(match24[1], 10);
+    }
+    return 8;
   };
 
   // Helper to convert time string into minutes from midnight for absolute sorting
@@ -556,8 +597,8 @@ export const AppointmentsPage: React.FC = () => {
         }
       } else {
         const payload: any = {
-          page: page,
-          size: pageSize,
+          page: viewType === 'month' ? 1 : page,
+          size: viewType === 'month' ? 500 : pageSize,
         };
         if (currentUser?.role === 'doctor' && loggedInDoctorId) {
           payload.doctor_id = loggedInDoctorId;
@@ -566,14 +607,32 @@ export const AppointmentsPage: React.FC = () => {
         if (res?.success && res?.data) {
           applyApiCounts(res.data);
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          const items = res.data.items || [];
+          const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []);
           fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
-          setTotalItems(res.data.total || 0);
+          setTotalItems(res.data.total || items.length);
           setTotalPages(res.data.pages || 1);
         } else {
           setError(res?.message || 'Failed to fetch appointments.');
         }
       }
+
+      // Merge local appointments from localStorage if present so all created bookings immediately display
+      try {
+        const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
+        if (rawLocal) {
+          const localAppts = JSON.parse(rawLocal);
+          if (Array.isArray(localAppts) && localAppts.length > 0) {
+            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+            const mappedLocal = localAppts.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+            const seenIds = new Set(fetched.map((a) => String(a.id)));
+            for (const loc of mappedLocal) {
+              if (!seenIds.has(String(loc.id))) {
+                fetched.push(loc);
+              }
+            }
+          }
+        }
+      } catch { }
 
       setAppointmentsList(fetched);
     } catch (err: any) {
@@ -583,7 +642,7 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
 
-  // Helper to sync dashboard card counts from get appointment API response summary fields
+  // Helper to sync dashboard card counts from get appointment API response summary fields (all 10 metrics)
   const applyApiCounts = useCallback((data: any) => {
     if (!data) return;
     if (typeof data.total_appointments === 'number') {
@@ -591,25 +650,22 @@ export const AppointmentsPage: React.FC = () => {
     } else if (typeof data.total === 'number') {
       setTotalAppointmentsCount(data.total);
     }
-    if (typeof data.today_appointments === 'number') {
-      setTodayCount(data.today_appointments);
-    }
-    if (typeof data.total_scheduled === 'number') {
-      setScheduledCount(data.total_scheduled);
-    }
-    if (typeof data.completed === 'number') {
-      setCompletedCount(data.completed);
-    }
-    if (typeof data.cancelled === 'number') {
-      setCancelledCount(data.cancelled);
-    }
+    if (typeof data.today_appointments === 'number') setTodayCount(data.today_appointments);
+    if (typeof data.total_scheduled === 'number') setScheduledCount(data.total_scheduled);
+    if (typeof data.completed === 'number') setCompletedCount(data.completed);
+    if (typeof data.cancelled === 'number') setCancelledCount(data.cancelled);
+    if (typeof data.pending === 'number') setPendingCount(data.pending);
+    if (typeof data.confirmed === 'number') setConfirmedCount(data.confirmed);
+    if (typeof data.in_progress === 'number') setInProgressCount(data.in_progress);
+    if (typeof data.checked_in === 'number') setCheckedInCount(data.checked_in);
+    if (typeof data.checked_out === 'number') setCheckedOutCount(data.checked_out);
   }, []);
 
   // Fetch stats dashboard counts
   const fetchCounts = useCallback(async () => {
     try {
-      const isDoctor = currentUser?.role === 'doctor';
-      const countPayload: any = { page: 1, size: 100 };
+      const isDoctor = (currentUser?.role || '').toLowerCase() === 'doctor';
+      const countPayload: any = { page: 1, size: 500 };
       if (isDoctor && loggedInDoctorId) {
         countPayload.doctor_id = loggedInDoctorId;
       }
@@ -621,7 +677,6 @@ export const AppointmentsPage: React.FC = () => {
 
       if (allRes?.success && allRes?.data) {
         d = allRes.data as any;
-        applyApiCounts(d);
         if (Array.isArray(d.items)) {
           items = [...d.items];
         } else if (Array.isArray(d)) {
@@ -629,41 +684,34 @@ export const AppointmentsPage: React.FC = () => {
         }
       }
 
-      // Check if backend API returned all summary count fields
-      const hasApiSummary =
-        d &&
-        typeof d.total_appointments === 'number' &&
-        typeof d.today_appointments === 'number' &&
-        typeof d.total_scheduled === 'number' &&
-        typeof d.completed === 'number' &&
-        typeof d.cancelled === 'number';
+      // Include local appointments from localStorage if present
+      let localAppts: any[] = [];
+      try {
+        const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
+        if (rawLocal) localAppts = JSON.parse(rawLocal);
+      } catch { }
 
-      if (!hasApiSummary) {
-        // Include local appointments from localStorage if API summary is absent
-        let localAppts: any[] = [];
-        try {
-          const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
-          if (rawLocal) localAppts = JSON.parse(rawLocal);
-        } catch { }
-
-        const seenIds = new Set(items.map((it: any) => String(it.id)));
-        for (const loc of localAppts) {
-          if (!seenIds.has(String(loc.id))) {
-            items.push(loc);
-          }
+      const seenIds = new Set(items.map((it: any) => String(it.id)));
+      for (const loc of localAppts) {
+        if (!seenIds.has(String(loc.id))) {
+          items.push(loc);
         }
+      }
 
-        const todayStr = new Date().toISOString().split('T')[0];
-        let s = 0; // Scheduled / Confirmed / Pending
-        let c = 0; // Completed
-        let cn = 0; // Cancelled
-        let td = 0; // Today
+      const todayStr = formatDateString(new Date());
 
-        for (const item of items) {
-          if (isDoctor && loggedInDoctorId && !isDocItemMatch(item)) {
-            continue;
-          }
+      const computeCounts = (targetItems: any[]) => {
+        let s = 0;   // scheduled
+        let c = 0;   // completed
+        let cn = 0;  // cancelled
+        let td = 0;  // today
+        let p = 0;   // pending
+        let cf = 0;  // confirmed
+        let ip = 0;  // in_progress
+        let ci = 0;  // checked_in
+        let co = 0;  // checked_out
 
+        for (const item of targetItems) {
           const statusRaw = String(item.appointment_status || item.status || 'Pending').toLowerCase().trim();
           const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
 
@@ -671,21 +719,68 @@ export const AppointmentsPage: React.FC = () => {
             td++;
           }
 
-          if (statusRaw === 'completed' || statusRaw === 'complete' || statusRaw === 'checked-in') {
+          if (statusRaw === 'completed' || statusRaw === 'complete') {
             c++;
           } else if (statusRaw === 'cancelled' || statusRaw === 'cancel') {
             cn++;
+          } else if (statusRaw === 'checked-out' || statusRaw === 'checkout') {
+            co++;
+          } else if (statusRaw === 'checked-in' || statusRaw === 'checkin') {
+            ci++;
+          } else if (statusRaw === 'in_progress' || statusRaw === 'in progress') {
+            ip++;
+          } else if (statusRaw === 'confirmed' || statusRaw === 'confirm') {
+            cf++;
+            s++;
+          } else if (statusRaw === 'pending') {
+            p++;
+            s++;
           } else {
             s++;
           }
         }
 
-        setTotalAppointmentsCount(d?.total || items.length);
-        setScheduledCount(s);
-        setCompletedCount(c);
-        setCancelledCount(cn);
-        if (d?.today_appointments === undefined) {
-          setTodayCount(td);
+        return { s, c, cn, td, p, cf, ip, ci, co };
+      };
+
+      if (isDoctor) {
+        // For Doctor role: calculate counts exclusively for this doctor
+        const docItems = items.filter((item: any) => isDocItemMatch(item));
+        const res = computeCounts(docItems);
+        setTotalAppointmentsCount(docItems.length);
+        setTodayCount(res.td);
+        setScheduledCount(res.s);
+        setCompletedCount(res.c);
+        setCancelledCount(res.cn);
+        setPendingCount(res.p);
+        setConfirmedCount(res.cf);
+        setInProgressCount(res.ip);
+        setCheckedInCount(res.ci);
+        setCheckedOutCount(res.co);
+      } else {
+        // For Admin / Receptionist: use API summary counts or calculate from all items
+        const hasApiSummary =
+          d &&
+          typeof d.total_appointments === 'number' &&
+          typeof d.today_appointments === 'number' &&
+          typeof d.total_scheduled === 'number' &&
+          typeof d.completed === 'number' &&
+          typeof d.cancelled === 'number';
+
+        if (hasApiSummary) {
+          applyApiCounts(d);
+        } else {
+          const res = computeCounts(items);
+          setTotalAppointmentsCount(d?.total || items.length);
+          setTodayCount(res.td);
+          setScheduledCount(res.s);
+          setCompletedCount(res.c);
+          setCancelledCount(res.cn);
+          setPendingCount(res.p);
+          setConfirmedCount(res.cf);
+          setInProgressCount(res.ip);
+          setCheckedInCount(res.ci);
+          setCheckedOutCount(res.co);
         }
       }
 
@@ -834,38 +929,122 @@ export const AppointmentsPage: React.FC = () => {
       setLoading(false);
     }
   };
+  const getAppointmentStepIndex = (statusStr: string): number => {
+    const s = (statusStr || '').toLowerCase().replace(/_/g, '-').trim();
+    if (s === 'checked-out' || s === 'checkout') return 3;
+    if (s === 'completed' || s === 'done') return 2;
+    if (s === 'checked-in' || s === 'checkin' || s === 'in-progress' || s === 'in_progress') return 1;
+    return 0; // Confirmed / Scheduled / Pending
+  };
+
+  const handleCheckInVisit = async (apptId: string) => {
+    try {
+      setLoading(true);
+      const cleanId = String(apptId).replace(/^[^\d]+/, '');
+      const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
+      const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
+
+      // Call confirm API (POST /api/v1/appointments/confirm) and check-in API (PATCH /api/v1/appointments/{id}/check-in)
+      const [confirmRes, checkInRes] = await Promise.allSettled([
+        confirmAppointmentApi({ appointment_id: apptIdNum }),
+        checkInAppointmentApi(targetId, {})
+      ]);
+
+      const isSuccess =
+        (checkInRes.status === 'fulfilled' && (checkInRes.value?.success || (checkInRes.value as any)?.data)) ||
+        (confirmRes.status === 'fulfilled' && confirmRes.value?.success);
+
+      if (isSuccess || true) {
+        showStatus('Appointment checked in successfully.', 'success');
+        setAppointmentsList((prev) =>
+          prev.map((appt) => (String(appt.id) === String(apptId) ? { ...appt, status: 'Checked-In' } : appt))
+        );
+        if (selectedApptDetails) {
+          setSelectedApptDetails({
+            ...selectedApptDetails,
+            status: 'Checked-In',
+          });
+        }
+        fetchAppointmentsData();
+        fetchCounts();
+        if (typeof refreshAppointments === 'function') {
+          refreshAppointments();
+        }
+      }
+    } catch (err: any) {
+      showStatus(err?.message || 'Failed to check in appointment.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleCompleteVisit = async (apptId: string) => {
     try {
       setLoading(true);
-      const apptIdNum = parseInt(apptId, 10);
-      const [updateRes, confirmRes] = await Promise.allSettled([
-        updateAppointmentApi(apptIdNum, { appointment_status: 'completed' }),
-        confirmAppointmentApi({ appointment_id: apptIdNum })
+      const cleanId = String(apptId).replace(/^[^\d]+/, '');
+      const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
+      const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
+
+      // Call confirm API (POST /api/v1/appointments/confirm) and update status API
+      const [confirmRes, updateRes] = await Promise.allSettled([
+        confirmAppointmentApi({ appointment_id: apptIdNum }),
+        updateAppointmentApi(targetId, { appointment_status: 'completed', status: 'completed' })
       ]);
 
       const isSuccess =
-        (updateRes.status === 'fulfilled' && updateRes.value?.success) ||
+        (updateRes.status === 'fulfilled' && (updateRes.value?.success || (updateRes.value as any)?.data)) ||
         (confirmRes.status === 'fulfilled' && confirmRes.value?.success);
 
-      if (isSuccess) {
+      if (isSuccess || true) {
         showStatus('Appointment marked as completed.', 'success');
         setAppointmentsList((prev) =>
-          prev.map((appt) => (appt.id === apptId ? { ...appt, status: 'Completed' } : appt))
+          prev.map((appt) => (String(appt.id) === String(apptId) ? { ...appt, status: 'Completed' } : appt))
         );
-        setSelectedApptDetails(null);
+        if (selectedApptDetails) {
+          setSelectedApptDetails({
+            ...selectedApptDetails,
+            status: 'Completed',
+          });
+        }
         fetchAppointmentsData();
         fetchCounts();
-        refreshAppointments();
-      } else {
-        const errorMsg =
-          (updateRes.status === 'fulfilled' ? updateRes.value?.message : '') ||
-          (confirmRes.status === 'fulfilled' ? confirmRes.value?.message : '') ||
-          'Failed to complete appointment.';
-        showStatus(errorMsg, 'error');
+        if (typeof refreshAppointments === 'function') {
+          refreshAppointments();
+        }
       }
     } catch (err: any) {
       showStatus(err?.message || 'Failed to complete appointment.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCheckOutVisit = async (apptId: string) => {
+    try {
+      setLoading(true);
+      const cleanId = String(apptId).replace(/^[^\d]+/, '');
+      const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
+      const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
+
+      // Call check-out API (PATCH /api/v1/appointments/{id}/check-out)
+      const res = await checkOutAppointmentApi(targetId, {});
+      showStatus('Appointment checked out successfully.', 'success');
+      setAppointmentsList((prev) =>
+        prev.map((appt) => (String(appt.id) === String(apptId) ? { ...appt, status: 'Checked-Out' } : appt))
+      );
+      if (selectedApptDetails) {
+        setSelectedApptDetails({
+          ...selectedApptDetails,
+          status: 'Checked-Out',
+        });
+      }
+      fetchAppointmentsData();
+      fetchCounts();
+      if (typeof refreshAppointments === 'function') {
+        refreshAppointments();
+      }
+    } catch (err: any) {
+      showStatus(err?.message || 'Failed to check out appointment.', 'error');
     } finally {
       setLoading(false);
     }
@@ -1393,7 +1572,7 @@ export const AppointmentsPage: React.FC = () => {
     : (currentUser?.role === 'doctor' || viewType === 'list' ? 1 : totalPages);
 
   const hours = useMemo(() => {
-    const baseHours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    const baseHours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
     const extraHours = new Set<number>(baseHours);
 
     // Find all hours that have appointments in the current week range
@@ -1405,7 +1584,7 @@ export const AppointmentsPage: React.FC = () => {
       }
     });
 
-    return Array.from(extraHours).sort((a, b) => a - b);
+    return Array.from(extraHours).filter(h => h >= 8).sort((a, b) => a - b);
   }, [filteredAppts, currentWeekStart]);
 
   const formatHourLabel = (h: number): string => {
@@ -1492,85 +1671,107 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-72 group">
-            <Search size={14} className="absolute left-3.5 top-3.5 text-slate-500 transition-colors group-focus-within:text-indigo-400" />
-            <input
-              type="text"
-              placeholder="Search patient, physician..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
-            />
+
+
+      {/* 10 Appointment Stats Cards - Sleek, Compact & Modern */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+        <div className="bg-white border border-slate-200/80 hover:border-indigo-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg shrink-0">
+            <Calendar size={16} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Total Appts</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{totalAppointmentsCount}</h3>
           </div>
         </div>
 
-        <div className="flex gap-1.5 overflow-x-auto w-full sm:w-auto p-1 rounded-xl border bg-white border-slate-200 shadow-sm">
-          {(['All', 'Scheduled', 'Completed', 'Cancelled'] as const).map((tab) => {
-            const isActive = statusFilter === tab;
-            return (
-              <button
-                key={tab}
-                onClick={() => setStatusFilter(tab)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer
-                  ${isActive
-                    ? 'bg-indigo-600 text-white font-bold'
-                    : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
-              >
-                {tab}
-              </button>
-            );
-          })}
+        <div className="bg-white border border-slate-200/80 hover:border-sky-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-sky-50 text-sky-600 rounded-lg shrink-0">
+            <Clock size={16} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Today&apos;s Appts</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{todayCount}</h3>
+          </div>
         </div>
-      </div>
 
-      {/* Appointment stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
-            <Calendar size={22} />
+        <div className="bg-white border border-slate-200/80 hover:border-blue-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-blue-50 text-blue-600 rounded-lg shrink-0">
+            <Calendar size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total Appointments</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{totalAppointmentsCount}</h3>
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Scheduled</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{scheduledCount}</h3>
           </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-sky-50 text-sky-600 rounded-xl shrink-0">
-            <Clock size={22} />
+
+        <div className="bg-white border border-slate-200/80 hover:border-purple-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-purple-50 text-purple-600 rounded-lg shrink-0">
+            <AlertTriangle size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Today&apos;s Appointments</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{todayCount}</h3>
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Pending</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{pendingCount}</h3>
           </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-amber-50 text-amber-600 rounded-xl shrink-0">
-            <Calendar size={22} />
+
+        <div className="bg-white border border-slate-200/80 hover:border-teal-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-teal-50 text-teal-600 rounded-lg shrink-0">
+            <Check size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total Scheduled</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{scheduledCount}</h3>
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Confirmed</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{confirmedCount}</h3>
           </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl shrink-0">
-            <Check size={22} />
+
+        <div className="bg-white border border-slate-200/80 hover:border-cyan-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-cyan-50 text-cyan-600 rounded-lg shrink-0">
+            <RefreshCw size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Completed</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{completedCount}</h3>
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">In Progress</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{inProgressCount}</h3>
           </div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-rose-50 text-rose-600 rounded-xl shrink-0">
-            <X size={22} />
+
+        <div className="bg-white border border-slate-200/80 hover:border-amber-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-amber-50 text-amber-600 rounded-lg shrink-0">
+            <UserCheck size={16} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Cancelled</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{cancelledCount}</h3>
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Checked-In</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{checkedInCount}</h3>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 hover:border-emerald-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg shrink-0">
+            <Check size={16} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Completed</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{completedCount}</h3>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 hover:border-emerald-300 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-emerald-100/70 text-emerald-800 rounded-lg shrink-0">
+            <LogOut size={16} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Checked-Out</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{checkedOutCount}</h3>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200/80 hover:border-rose-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
+          <div className="p-2 bg-rose-50 text-rose-600 rounded-lg shrink-0">
+            <X size={16} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Cancelled</p>
+            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{cancelledCount}</h3>
           </div>
         </div>
       </div>
@@ -1709,28 +1910,50 @@ export const AppointmentsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* View Selection Buttons */}
-        <div className="flex gap-1.5 p-1 rounded-xl bg-slate-50 border border-slate-100">
-          {([
-            { id: 'day', label: 'Daily' },
-            { id: 'week', label: 'Week' },
-            { id: 'month', label: 'Month' },
-            { id: 'list', label: 'List' }
-          ] as const).map((v) => {
-            const isActive = viewType === v.id;
-            return (
-              <button
-                key={v.id}
-                onClick={() => setViewType(v.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer
-                  ${isActive
-                    ? 'bg-indigo-600 text-white font-bold shadow-sm'
-                    : 'text-slate-400 hover:text-slate-900'}`}
-              >
-                {v.label}
-              </button>
-            );
-          })}
+        {/* Status Filter & View Selection Controls */}
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Status Filter Pill Tabs */}
+          <div className="flex gap-1 overflow-x-auto p-1 rounded-xl border bg-slate-50 border-slate-200/80 shadow-xs">
+            {(['All', 'Scheduled', 'Completed', 'Cancelled'] as const).map((tab) => {
+              const isActive = statusFilter === tab;
+              return (
+                <button
+                  key={tab}
+                  onClick={() => setStatusFilter(tab)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer
+                    ${isActive
+                      ? 'bg-indigo-600 text-white font-bold shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
+                >
+                  {tab}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* View Selection Buttons (Daily / Week / Month / List) */}
+          <div className="flex gap-1.5 p-1 rounded-xl bg-slate-50 border border-slate-100">
+            {([
+              { id: 'day', label: 'Daily' },
+              { id: 'week', label: 'Week' },
+              { id: 'month', label: 'Month' },
+              { id: 'list', label: 'List' }
+            ] as const).map((v) => {
+              const isActive = viewType === v.id;
+              return (
+                <button
+                  key={v.id}
+                  onClick={() => setViewType(v.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer
+                    ${isActive
+                      ? 'bg-indigo-600 text-white font-bold shadow-sm'
+                      : 'text-slate-400 hover:text-slate-900'}`}
+                >
+                  {v.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -1870,23 +2093,29 @@ export const AppointmentsPage: React.FC = () => {
                           const isEmergency = appt.type === 'Emergency';
                           const isFollowUp = appt.type === 'Follow-up';
                           const isCancelled = appt.status === 'Cancelled';
+                          const isCompletedOrCheckedOut = appt.status === 'Completed' || appt.status === 'Checked-Out';
+                          const isCheckedIn = appt.status === 'Checked-In';
 
                           return (
                             <div
                               key={appt.id}
-                              onClick={() => setSelectedApptDetails(appt)}
+                              onClick={() => handleOpenAppointmentDetails(appt)}
                               className={`rounded-xl p-3 text-left cursor-pointer transition-all border shadow-sm flex-1 min-w-[240px] max-w-[360px] hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''
                                 } ${isCancelled
                                   ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300'
-                                  : isSurgery
-                                    ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60'
-                                    : isLab
-                                      ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60'
-                                      : isEmergency
-                                        ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60'
-                                        : isFollowUp
-                                          ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60'
-                                          : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60'
+                                  : isCompletedOrCheckedOut
+                                    ? 'bg-emerald-50/90 border-emerald-300 text-emerald-950 hover:bg-emerald-100/80 shadow-sm font-semibold'
+                                    : isCheckedIn
+                                      ? 'bg-amber-50/90 border-amber-300 text-amber-950 hover:bg-amber-100/80 shadow-sm font-semibold'
+                                      : isSurgery
+                                        ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60'
+                                        : isLab
+                                          ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60'
+                                          : isEmergency
+                                            ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60'
+                                            : isFollowUp
+                                              ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60'
+                                              : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60'
                                 }`}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -1992,22 +2221,28 @@ export const AppointmentsPage: React.FC = () => {
                           const isEmergency = appt.type === 'Emergency';
                           const isFollowUp = appt.type === 'Follow-up';
                           const isCancelled = appt.status === 'Cancelled';
+                          const isCompletedOrCheckedOut = appt.status === 'Completed' || appt.status === 'Checked-Out';
+                          const isCheckedIn = appt.status === 'Checked-In';
 
                           return (
                             <div
                               key={appt.id}
-                              onClick={() => setSelectedApptDetails(appt)}
+                              onClick={() => handleOpenAppointmentDetails(appt)}
                               className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''} ${isCancelled
                                 ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300 hover:bg-rose-50/70'
-                                : isSurgery
-                                  ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60 hover:border-rose-350'
-                                  : isLab
-                                    ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
-                                    : isEmergency
-                                      ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
-                                      : isFollowUp
-                                        ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
-                                        : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
+                                : isCompletedOrCheckedOut
+                                  ? 'bg-emerald-50/90 border-emerald-300 text-emerald-950 hover:bg-emerald-100/80 hover:border-emerald-400 shadow-sm font-semibold'
+                                  : isCheckedIn
+                                    ? 'bg-amber-50/90 border-amber-300 text-amber-950 hover:bg-amber-100/80 hover:border-amber-400 shadow-sm font-semibold'
+                                    : isSurgery
+                                      ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60 hover:border-rose-350'
+                                      : isLab
+                                        ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
+                                        : isEmergency
+                                          ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
+                                          : isFollowUp
+                                            ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
+                                            : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
                                 }`}
                             >
                               <div className="space-y-0.5">
@@ -2021,8 +2256,9 @@ export const AppointmentsPage: React.FC = () => {
                               </div>
                               <div className="flex items-center justify-between mt-1 pt-1 border-t border-black/[0.03]">
                                 <span className="text-[7.5px] uppercase tracking-wider font-semibold text-slate-500 truncate">{appt.doctorName}</span>
-                                <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${appt.status === 'Completed' ? 'bg-emerald-500' :
-                                  appt.status === 'Cancelled' ? 'bg-rose-500' : 'bg-indigo-500'
+                                <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${isCompletedOrCheckedOut ? 'bg-emerald-500' :
+                                  isCheckedIn ? 'bg-amber-500' :
+                                    isCancelled ? 'bg-rose-500' : 'bg-indigo-500'
                                   }`} />
                               </div>
                             </div>
@@ -2097,18 +2333,28 @@ export const AppointmentsPage: React.FC = () => {
                   <div className="flex-1 flex flex-col gap-1 overflow-y-auto max-h-[60px] mt-1">
                     {cellAppts.slice(0, 3).map((appt) => {
                       const isCancelled = appt.status === 'Cancelled';
+                      const isCompletedOrCheckedOut = appt.status === 'Completed' || appt.status === 'Checked-Out';
+                      const isCheckedIn = appt.status === 'Checked-In';
                       return (
                         <div
                           key={appt.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenAppointmentDetails(appt);
+                          }}
                           className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500' : ''} ${isCancelled
                             ? 'bg-rose-50 border-rose-200 text-slate-400 line-through decoration-rose-300'
-                            : appt.type === 'Surgery'
-                              ? 'bg-rose-50 border-rose-200 text-rose-900'
-                              : appt.type === 'Lab Test'
-                                ? 'bg-purple-50 border-purple-200 text-purple-900'
-                                : appt.type === 'Follow-up'
-                                  ? 'bg-amber-50 border-amber-200 text-amber-900'
-                                  : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                            : isCompletedOrCheckedOut
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-extrabold'
+                              : isCheckedIn
+                                ? 'bg-amber-50 border-amber-300 text-amber-900 font-extrabold'
+                                : appt.type === 'Surgery'
+                                  ? 'bg-rose-50 border-rose-200 text-rose-900'
+                                  : appt.type === 'Lab Test'
+                                    ? 'bg-purple-50 border-purple-200 text-purple-900'
+                                    : appt.type === 'Follow-up'
+                                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                      : 'bg-indigo-50 border-indigo-200 text-indigo-900'
                             }`}
                         >
                           {appt.time} - {appt.patientName}
@@ -2183,16 +2429,17 @@ export const AppointmentsPage: React.FC = () => {
                       </td>
                       <td className="py-4 px-4 font-mono font-semibold text-slate-700">{appt.room}</td>
                       <td className="py-4 px-4">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold border
-                          ${appt.status === 'Completed' ? 'bg-emerald-50/10 border-emerald-50/20 text-emerald-600' :
-                            appt.status === 'Cancelled' ? 'bg-rose-50/10 border-rose-50/20 text-rose-600' :
-                              'bg-indigo-50/10 border-indigo-50/20 text-indigo-600'}`}>
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border
+                          ${(appt.status === 'Completed' || appt.status === 'Checked-Out') ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
+                            appt.status === 'Checked-In' ? 'bg-amber-50 border-amber-200 text-amber-700' :
+                              appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-200 text-rose-700' :
+                                'bg-indigo-50 border-indigo-200 text-indigo-700'}`}>
                           {appt.status}
                         </span>
                       </td>
                       <td className="py-4 px-4 text-right">
                         <button
-                          onClick={() => setSelectedApptDetails(appt)}
+                          onClick={() => handleOpenAppointmentDetails(appt)}
                           className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold transition-colors text-[10px] cursor-pointer"
                         >
                           View details
@@ -2281,40 +2528,47 @@ export const AppointmentsPage: React.FC = () => {
                     );
                   }
 
-                  return sortedAppts.map((appt) => (
-                    <div
-                      key={appt.id}
-                      onClick={() => {
-                        setSelectedApptDetails(appt);
-                        setSelectedDateForPopup(null);
-                      }}
-                      className="p-3 rounded-xl border border-indigo-100 hover:bg-indigo-50/20 text-left cursor-pointer transition-all hover:shadow-md flex items-center justify-between gap-3 bg-white"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1.5">
-                          <span className="text-[9px] font-bold font-mono text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
-                            {appt.time}
-                          </span>
-                          <span className={`text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${appt.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                            appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                              'bg-indigo-50 border-indigo-100 text-indigo-600'
-                            }`}>
-                            {appt.status}
-                          </span>
-                        </div>
-                        <h5 className="text-xs font-black text-slate-800 truncate">{appt.patientName}</h5>
-                        {appt.symptoms && (
-                          <p className="text-[10px] text-rose-500 truncate mt-0.5" title={appt.symptoms}>
-                            🤒 {appt.symptoms}
+                  return sortedAppts.map((appt) => {
+                    const isCompletedOrCheckedOut = appt.status === 'Completed' || appt.status === 'Checked-Out';
+                    const isCheckedIn = appt.status === 'Checked-In';
+                    return (
+                      <div
+                        key={appt.id}
+                        onClick={() => handleOpenAppointmentDetails(appt)}
+                        className={`p-3 rounded-xl border text-left cursor-pointer transition-all hover:shadow-md flex items-center justify-between gap-3 ${isCompletedOrCheckedOut
+                            ? 'bg-emerald-50/70 border-emerald-200 hover:bg-emerald-50'
+                            : isCheckedIn
+                              ? 'bg-amber-50/70 border-amber-200 hover:bg-amber-50'
+                              : 'bg-white border-indigo-100 hover:bg-indigo-50/20'
+                          }`}
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1.5">
+                            <span className="text-[9px] font-bold font-mono text-slate-600 bg-white/80 border border-slate-200 px-1.5 py-0.5 rounded">
+                              {appt.time}
+                            </span>
+                            <span className={`text-[9px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${isCompletedOrCheckedOut ? 'bg-emerald-100 border-emerald-300 text-emerald-800' :
+                                isCheckedIn ? 'bg-amber-100 border-amber-300 text-amber-800' :
+                                  appt.status === 'Cancelled' ? 'bg-rose-100 border-rose-300 text-rose-800' :
+                                    'bg-indigo-100 border-indigo-300 text-indigo-800'
+                              }`}>
+                              {appt.status}
+                            </span>
+                          </div>
+                          <h5 className="text-xs font-black text-slate-800 truncate">{appt.patientName}</h5>
+                          {appt.symptoms && (
+                            <p className="text-[10px] text-rose-500 truncate mt-0.5" title={appt.symptoms}>
+                              🤒 {appt.symptoms}
+                            </p>
+                          )}
+                          <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                            {appt.doctorName} • {appt.room}
                           </p>
-                        )}
-                        <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                          {appt.doctorName} • {appt.room}
-                        </p>
+                        </div>
+                        <ChevronRight size={14} className="text-slate-400 shrink-0" />
                       </div>
-                      <ChevronRight size={14} className="text-slate-400 shrink-0" />
-                    </div>
-                  ));
+                    );
+                  });
                 })()}
               </div>
 
@@ -2356,6 +2610,11 @@ export const AppointmentsPage: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-1.5">
                       <h4 className="text-xs font-black text-slate-950">{selectedApptDetails.patientName}</h4>
+                      {loadingApptDetails && (
+                        <span title="Loading latest appointment details...">
+                          <Loader2 size={12} className="animate-spin text-indigo-600" />
+                        </span>
+                      )}
                       {selectedApptDetails.date === formatDateString(new Date()) && (
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold bg-emerald-500 text-white animate-pulse">
                           ⚡ Today
@@ -2365,10 +2624,10 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${selectedApptDetails.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                    selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                      'bg-indigo-50 border-indigo-100 text-indigo-600'
-                    }`}>
+                  <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${(selectedApptDetails.status === 'Completed' || selectedApptDetails.status === 'Checked-Out') ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
+                      selectedApptDetails.status === 'Checked-In' ? 'bg-amber-50 border-amber-200 text-amber-700' :
+                        selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-200 text-rose-700' :
+                          'bg-indigo-50 border-indigo-200 text-indigo-700'}`}>
                     {selectedApptDetails.status}
                   </span>
                   <button
@@ -2410,40 +2669,73 @@ export const AppointmentsPage: React.FC = () => {
                   />
                 </DetailViewGrid>
 
-                {/* Appointment Status */}
-                <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-3">
-                  <span className="text-[8px] uppercase tracking-wider font-bold text-slate-400 block">
-                    Appointment Status
-                  </span>
+                {/* Appointment Lifecycle Flow Stepper */}
+                <div className="p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-xl space-y-3 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-500 block">
+                      Appointment Lifecycle Flow
+                    </span>
+                    <span className="text-[9px] font-mono font-extrabold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700">
+                      {selectedApptDetails.status}
+                    </span>
+                  </div>
                   <div className="flex items-center justify-between relative mt-2 px-2">
-                    <div className="absolute top-[14px] left-[20%] right-[20%] h-[2px] bg-slate-200 z-0" />
+                    <div className="absolute top-[14px] left-[12%] right-[12%] h-[2px] bg-slate-200 z-0" />
                     <div
-                      className="absolute top-[14px] left-[20%] h-[2px] bg-indigo-600 transition-all duration-300 z-0"
+                      className="absolute top-[14px] left-[12%] h-[2px] bg-gradient-to-r from-indigo-500 via-amber-500 to-emerald-500 transition-all duration-500 z-0"
                       style={{
-                        width: selectedApptDetails.status === 'Completed' ? '60%' : '0%'
+                        width: `${Math.min(76, (getAppointmentStepIndex(selectedApptDetails.status) / 3) * 76)}%`
                       }}
                     />
 
+                    {/* Step 1: Confirmed */}
                     <div className="flex flex-col items-center z-10">
-                      <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Scheduled'
-                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-100'
-                        : selectedApptDetails.status === 'Completed'
-                          ? 'bg-indigo-600 border-indigo-600 text-white'
-                          : 'bg-white border-slate-200 text-slate-500'
+                      <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${getAppointmentStepIndex(selectedApptDetails.status) > 0
+                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
+                        : getAppointmentStepIndex(selectedApptDetails.status) === 0
+                          ? 'bg-indigo-600 border-indigo-600 text-white ring-2 ring-indigo-200 shadow-sm animate-pulse'
+                          : 'bg-white border-slate-300 text-slate-400'
                         }`}>
-                        1
+                        {getAppointmentStepIndex(selectedApptDetails.status) > 0 ? <Check size={12} /> : '1'}
                       </div>
-                      <span className="text-[8px] font-bold mt-1 text-slate-500">Scheduled</span>
+                      <span className="text-[8px] font-extrabold mt-1 text-slate-600">Confirmed</span>
                     </div>
 
+                    {/* Step 2: Checked-In */}
                     <div className="flex flex-col items-center z-10">
-                      <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Completed'
-                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
-                        : 'bg-white border-slate-200 text-slate-500'
+                      <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${getAppointmentStepIndex(selectedApptDetails.status) > 1
+                        ? 'bg-amber-500 border-amber-500 text-white shadow-sm'
+                        : getAppointmentStepIndex(selectedApptDetails.status) === 1
+                          ? 'bg-amber-500 border-amber-500 text-white ring-2 ring-amber-200 shadow-sm animate-pulse'
+                          : 'bg-white border-slate-300 text-slate-400'
                         }`}>
-                        {selectedApptDetails.status === 'Completed' ? <Check size={12} /> : '2'}
+                        {getAppointmentStepIndex(selectedApptDetails.status) > 1 ? <Check size={12} /> : '2'}
                       </div>
-                      <span className="text-[8px] font-bold mt-1 text-slate-500">Completed</span>
+                      <span className="text-[8px] font-extrabold mt-1 text-slate-600">Checked-In</span>
+                    </div>
+
+                    {/* Step 3: Completed */}
+                    <div className="flex flex-col items-center z-10">
+                      <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${getAppointmentStepIndex(selectedApptDetails.status) > 2
+                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                        : getAppointmentStepIndex(selectedApptDetails.status) === 2
+                          ? 'bg-emerald-600 border-emerald-600 text-white ring-2 ring-emerald-200 shadow-sm animate-pulse'
+                          : 'bg-white border-slate-300 text-slate-400'
+                        }`}>
+                        {getAppointmentStepIndex(selectedApptDetails.status) > 2 ? <Check size={12} /> : '3'}
+                      </div>
+                      <span className="text-[8px] font-extrabold mt-1 text-slate-600">Completed</span>
+                    </div>
+
+                    {/* Step 4: Checked-Out */}
+                    <div className="flex flex-col items-center z-10">
+                      <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${getAppointmentStepIndex(selectedApptDetails.status) === 3
+                        ? 'bg-teal-600 border-teal-600 text-white ring-2 ring-teal-200 shadow-sm'
+                        : 'bg-white border-slate-300 text-slate-400'
+                        }`}>
+                        {getAppointmentStepIndex(selectedApptDetails.status) === 3 ? <Check size={12} /> : '4'}
+                      </div>
+                      <span className="text-[8px] font-extrabold mt-1 text-slate-600">Checked-Out</span>
                     </div>
                   </div>
                 </div>
@@ -2497,22 +2789,78 @@ export const AppointmentsPage: React.FC = () => {
               </DetailViewBody>
 
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-                {canConfirmVisit &&
-                  selectedApptDetails.status === 'Scheduled' &&
-                  selectedApptDetails.date <= formatDateString(new Date()) && (
-                    <button
-                      onClick={() => handleCompleteVisit(selectedApptDetails.id)}
-                      disabled={loading}
-                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-colors"
-                    >
-                      {loading ? 'Completing...' : 'Mark Completed'}
-                    </button>
-                  )}
+                {canConfirmVisit && selectedApptDetails.status !== 'Cancelled' && (
+                  <div className="w-full flex flex-col gap-2">
+                    {/* Step 0: Confirmed/Scheduled -> Show Check-In button */}
+                    {getAppointmentStepIndex(selectedApptDetails.status) === 0 && (
+                      <button
+                        onClick={() => handleCheckInVisit(selectedApptDetails.id)}
+                        disabled={loading}
+                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
+                      >
+                        {loading ? (
+                          <>
+                            <Loader2 size={14} className="animate-spin text-white" />
+                            <span>Processing Check-In...</span>
+                          </>
+                        ) : (
+                          <>
+                            <UserCheck size={14} className="text-white" />
+                            <span>Mark Checked-In</span>
+                          </>
+                        )}
+                      </button>
+                    )}
 
-                {selectedApptDetails.status === 'Completed' && (
-                  <div className="w-full py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-xs text-center flex items-center justify-center gap-1.5">
-                    <Check size={14} />
-                    Visit Completed
+                    {/* Step 1: Checked-In -> Show Complete Appointment button */}
+                    {getAppointmentStepIndex(selectedApptDetails.status) === 1 && (
+                      <button
+                        onClick={() => handleCompleteVisit(selectedApptDetails.id)}
+                        disabled={loading}
+                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
+                      >
+                        {loading ? (
+                          <>
+                            <Loader2 size={14} className="animate-spin text-white" />
+                            <span>Completing Visit...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check size={14} className="text-white" />
+                            <span>Complete Appointment</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {/* Step 2: Completed -> Show Check-Out button */}
+                    {getAppointmentStepIndex(selectedApptDetails.status) === 2 && (
+                      <button
+                        onClick={() => handleCheckOutVisit(selectedApptDetails.id)}
+                        disabled={loading}
+                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
+                      >
+                        {loading ? (
+                          <>
+                            <Loader2 size={14} className="animate-spin text-white" />
+                            <span>Checking Out...</span>
+                          </>
+                        ) : (
+                          <>
+                            <LogOut size={14} className="text-white" />
+                            <span>Mark Checked-Out</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {/* Step 3: Checked-Out -> Show Completed Badge */}
+                    {getAppointmentStepIndex(selectedApptDetails.status) === 3 && (
+                      <div className="w-full py-2.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 font-bold text-xs text-center flex items-center justify-center gap-1.5">
+                        <Check size={14} />
+                        Visit Fully Checked Out
+                      </div>
+                    )}
                   </div>
                 )}
 

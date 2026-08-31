@@ -44,10 +44,22 @@ export type PageId =
   | 'staff-management'
   | 'department-management'
   | 'bed-allocation'
+  | 'consultation'
+  | 'admissions'
+  | 'admissions-new'
+  | 'ipd'
+  | 'discharge'
+  | 'housekeeping'
+  | 'emergency'
+  | 'radiology-orders'
+  | 'radiology-schedule'
+  | 'radiology-processing'
+  | 'radiology-reports'
   | 'pharmacy-dashboard'
   | 'pharmacy-medicines'
   | 'pharmacy-inventory'
   | 'pharmacy-prescriptions'
+  | 'pharmacy-dispense'
   | 'pharmacy-billing'
   | 'pharmacy-suppliers'
   | 'pharmacy-purchases'
@@ -186,6 +198,10 @@ function mapApiRoleToUserRole(roleName: string): UserRole {
     lab: 'lab',
     laboratory: 'lab',
     labtechnician: 'lab',
+    housekeeping: 'housekeeping',
+    cleaning: 'housekeeping',
+    radiology: 'radiology',
+    radiologist: 'radiology',
   };
 
   if (aliasMap[normalized]) return aliasMap[normalized];

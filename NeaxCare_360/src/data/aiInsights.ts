@@ -61,6 +61,12 @@ export const roleInsights: Record<UserRole, AIInsight[]> = {
     { id: 'ai-l1', title: 'Critical Results', description: '2 STAT results require physician review', confidence: 100, trend: 'up', category: 'critical' },
     { id: 'ai-l2', title: 'OCR Ready', description: '3 handwritten reports queued for digitization', confidence: 96, trend: 'stable', category: 'ocr' },
   ],
+  housekeeping: [
+    { id: 'ai-h1', title: 'Cleaning Queue', description: '2 discharged beds awaiting sanitization', confidence: 95, trend: 'up', category: 'sanitization' },
+  ],
+  radiology: [
+    { id: 'ai-rad1', title: 'STAT Scans', description: '1 STAT CT Scan queued for acquisition', confidence: 98, trend: 'up', category: 'imaging' },
+  ],
 };
 
 export const roleRecommendations: Record<UserRole, AIRecommendation[]> = {
@@ -86,5 +92,11 @@ export const roleRecommendations: Record<UserRole, AIRecommendation[]> = {
   ],
   lab: [
     { id: 'rec-l1', title: 'Notify cardiology', action: 'STAT troponin for Tony Stark', priority: 'high' },
+  ],
+  housekeeping: [
+    { id: 'rec-hk1', title: 'Sanitize Bed-301A', action: 'Mark completed to release bed', priority: 'high' },
+  ],
+  radiology: [
+    { id: 'rec-rad1', title: 'Verify Brain CT', action: 'Finalize impression for Dr. Carter', priority: 'high' },
   ],
 };

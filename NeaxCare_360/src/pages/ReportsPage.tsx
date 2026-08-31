@@ -122,6 +122,20 @@ const SECTION_CONFIG: Record<
   },
 };
 
+const REPORT_TABS = [
+  { id: 'Hospital Overview', label: 'Hospital Overview', icon: Building2 },
+  { id: 'Revenue Analytics', label: 'Revenue Analytics', icon: TrendingUp },
+  { id: 'Appointment Analytics', label: 'Appointment Analytics', icon: Calendar },
+  { id: 'Doctor Analytics', label: 'Doctor Analytics', icon: Stethoscope },
+  { id: 'Patient Analytics', label: 'Patient Analytics', icon: Users },
+  { id: 'AI Chatbot Analytics', label: 'AI Chatbot Analytics', icon: Bot },
+  { id: 'Voice Reminder Analytics', label: 'Voice Reminder Analytics', icon: PhoneCall },
+  { id: 'WhatsApp Analytics', label: 'WhatsApp Analytics', icon: MessageCircle },
+  { id: 'KPI List', label: 'KPI List', icon: Target },
+  { id: 'Analytics Section', label: 'Analytics Section', icon: FileText },
+  { id: 'All', label: 'All Analytics', icon: Activity },
+];
+
 const SectionHeader = ({ title }: SectionHeaderProps) => {
   const config = SECTION_CONFIG[title] || {
     icon: Activity,
@@ -133,7 +147,7 @@ const SectionHeader = ({ title }: SectionHeaderProps) => {
   const Icon = config.icon;
 
   return (
-    <div className="mt-10 mb-6 space-y-3">
+    <div className="mt-6 mb-6 space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-slate-50 via-indigo-50/20 to-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
         <div className="flex items-center gap-3.5">
           <div className={`p-2.5 rounded-lg shadow-xs ${config.iconBg}`}>
@@ -154,7 +168,6 @@ const SectionHeader = ({ title }: SectionHeaderProps) => {
           </div>
         </div>
       </div>
-      {/* Horizontal Divider / Separator Line */}
       <div className="relative pt-1">
         <hr className="border-t-2 border-slate-200/90" />
       </div>
@@ -173,6 +186,7 @@ export const ReportsPage = () => {
     dataUpdatedAt,
   } = useAnalyticsDashboard();
 
+  const [activeTab, setActiveTab] = useState<string>('Hospital Overview');
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
   const [isExportListOpen, setIsExportListOpen] = useState(false);
   const [isDownloadExportOpen, setIsDownloadExportOpen] = useState(false);
@@ -189,6 +203,167 @@ export const ReportsPage = () => {
     }
   };
 
+  const renderSectionContent = (tabId: string) => {
+    switch (tabId) {
+      case 'Hospital Overview':
+        return (
+          <>
+            <SectionHeader title="Hospital Overview" />
+            {isLoading ? (
+              <DashboardSkeleton />
+            ) : isError ? (
+              <Card className="border-rose-500/30 bg-rose-500/10">
+                <CardHeader>
+                  <CardTitle className="text-rose-200">Unable to load analytics dashboard.</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-rose-100/90">
+                    {(error as Error)?.message || 'Please try again later.'}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      void refetch();
+                    }}
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Retry
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : dashboard ? (
+              <KPIGrid dashboard={dashboard} />
+            ) : null}
+          </>
+        );
+      case 'Revenue Analytics':
+        return (
+          <>
+            <SectionHeader title="Revenue Analytics" />
+            <RevenueAnalyticsSection />
+          </>
+        );
+      case 'Appointment Analytics':
+        return (
+          <>
+            <SectionHeader title="Appointment Analytics" />
+            <AppointmentAnalyticsSection />
+          </>
+        );
+      case 'Doctor Analytics':
+        return (
+          <>
+            <SectionHeader title="Doctor Analytics" />
+            <DoctorAnalyticsSection />
+          </>
+        );
+      case 'Patient Analytics':
+        return (
+          <>
+            <SectionHeader title="Patient Analytics" />
+            <PatientAnalyticsSection />
+          </>
+        );
+      case 'AI Chatbot Analytics':
+        return (
+          <>
+            <SectionHeader title="AI Chatbot Analytics" />
+            <AiChatbotAnalyticsSection />
+          </>
+        );
+      case 'Voice Reminder Analytics':
+        return (
+          <>
+            <SectionHeader title="Voice Reminder Analytics" />
+            <VoiceReminderAnalyticsSection />
+          </>
+        );
+      case 'WhatsApp Analytics':
+        return (
+          <>
+            <SectionHeader title="WhatsApp Analytics" />
+            <WhatsappAnalyticsSection />
+          </>
+        );
+      case 'KPI List':
+        return (
+          <>
+            <SectionHeader title="KPI List" />
+            <KpiListAnalyticsSection />
+          </>
+        );
+      case 'Analytics Section':
+        return (
+          <>
+            <SectionHeader title="Analytics Section" />
+            <ReportsAnalyticsSection />
+          </>
+        );
+      case 'All':
+        return (
+          <>
+            <SectionHeader title="Hospital Overview" />
+            {isLoading ? (
+              <DashboardSkeleton />
+            ) : isError ? (
+              <Card className="border-rose-500/30 bg-rose-500/10">
+                <CardHeader>
+                  <CardTitle className="text-rose-200">Unable to load analytics dashboard.</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-rose-100/90">
+                    {(error as Error)?.message || 'Please try again later.'}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      void refetch();
+                    }}
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Retry
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : dashboard ? (
+              <KPIGrid dashboard={dashboard} />
+            ) : null}
+
+            <SectionHeader title="Revenue Analytics" />
+            <RevenueAnalyticsSection />
+
+            <SectionHeader title="Appointment Analytics" />
+            <AppointmentAnalyticsSection />
+
+            <SectionHeader title="Doctor Analytics" />
+            <DoctorAnalyticsSection />
+
+            <SectionHeader title="Patient Analytics" />
+            <PatientAnalyticsSection />
+
+            <SectionHeader title="AI Chatbot Analytics" />
+            <AiChatbotAnalyticsSection />
+
+            <SectionHeader title="Voice Reminder Analytics" />
+            <VoiceReminderAnalyticsSection />
+
+            <SectionHeader title="WhatsApp Analytics" />
+            <WhatsappAnalyticsSection />
+
+            <SectionHeader title="KPI List" />
+            <KpiListAnalyticsSection />
+
+            <SectionHeader title="Analytics Section" />
+            <ReportsAnalyticsSection />
+          </>
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <DashboardHeader
@@ -199,6 +374,7 @@ export const ReportsPage = () => {
         }}
       />
 
+      {/* Top Action & Export Bar */}
       <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <Button 
           variant="outline" 
@@ -230,60 +406,34 @@ export const ReportsPage = () => {
         </Button>
       </div>
 
-      <SectionHeader title="Hospital Overview" />
-      {isLoading ? (
-        <DashboardSkeleton />
-      ) : isError ? (
-        <Card className="border-rose-500/30 bg-rose-500/10">
-          <CardHeader>
-            <CardTitle className="text-rose-200">Unable to load analytics dashboard.</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-rose-100/90">
-              {(error as Error)?.message || 'Please try again later.'}
-            </p>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              <RefreshCw className="h-4 w-4" />
-              Retry
-            </Button>
-          </CardContent>
-        </Card>
-      ) : dashboard ? (
-        <KPIGrid dashboard={dashboard} />
-      ) : null}
+      {/* Horizontal Tab Navigation Bar */}
+      <div className="bg-white p-2 rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+        <div className="flex items-center gap-1.5 min-w-max">
+          {REPORT_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
+                  isActive
+                    ? 'bg-indigo-600 text-white font-bold shadow-md shadow-indigo-500/20 scale-[1.02]'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium'
+                }`}
+              >
+                <Icon size={15} className={isActive ? 'text-white' : 'text-slate-500'} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-      <SectionHeader title="Revenue Analytics" />
-      <RevenueAnalyticsSection />
-
-      <SectionHeader title="Appointment Analytics" />
-      <AppointmentAnalyticsSection />
-
-      <SectionHeader title="Doctor Analytics" />
-      <DoctorAnalyticsSection />
-
-      <SectionHeader title="Patient Analytics" />
-      <PatientAnalyticsSection />
-
-      <SectionHeader title="AI Chatbot Analytics" />
-      <AiChatbotAnalyticsSection />
-
-      <SectionHeader title="Voice Reminder Analytics" />
-      <VoiceReminderAnalyticsSection />
-
-      <SectionHeader title="WhatsApp Analytics" />
-      <WhatsappAnalyticsSection />
-
-      <SectionHeader title="KPI List" />
-      <KpiListAnalyticsSection />
-
-      <SectionHeader title="Analytics Section" />
-      <ReportsAnalyticsSection />
+      {/* Tab Content Display */}
+      <div className="transition-all duration-200">
+        {renderSectionContent(activeTab)}
+      </div>
 
       <ExportReportDialog 
         open={isExportDialogOpen} 

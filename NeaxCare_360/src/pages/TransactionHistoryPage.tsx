@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -31,6 +31,9 @@ import {
     Plus,
     AlertCircle,
     Activity,
+    Download,
+    Upload,
+    ChevronDown,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -49,6 +52,9 @@ import {
     createTransactionHistoryApi,
     listBillsApi,
     getApiErrorMessage,
+    downloadTransactionsBulkTemplateApi,
+    uploadTransactionsBulkApi,
+    exportTransactionsApi,
     TransactionItem,
 } from '../api/api';
 
@@ -335,6 +341,8 @@ export const TransactionHistoryPage: React.FC = () => {
     const [selectedTxn, setSelectedTxn] = useState<TransactionItem | null>(null);
     const [loadingTxnDetail, setLoadingTxnDetail] = useState(false);
     const [deletingTxnTabId, setDeletingTxnTabId] = useState<number | null>(null);
+    const [activeTxnBulkAction, setActiveTxnBulkAction] = useState<'download' | 'upload' | 'export' | null>(null);
+    const txnBulkUploadInputRef = useRef<HTMLInputElement>(null);
 
     // Create Transaction State (POST /api/v1/transactions)
     const [showCreateTxnModal, setShowCreateTxnModal] = useState(false);
@@ -592,6 +600,84 @@ export const TransactionHistoryPage: React.FC = () => {
             fetchTransactions();
         }
     }, [activeTab, fetchTransactions]);
+
+    const triggerBlobDownload = useCallback((blob: Blob, filename: string) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }, []);
+
+    const buildTxnExportParams = useCallback((): Record<string, unknown> => {
+        const params: Record<string, unknown> = {};
+        if (txnSearch.trim()) params.q = txnSearch.trim();
+        if (txnBillingId.trim()) params.billing_id = Number(txnBillingId.trim());
+        if (txnPaymentFilter !== 'All') params.payment_method = txnPaymentFilter;
+        if (txnStatusFilter !== 'All') params.status = txnStatusFilter.toLowerCase();
+        if (txnStartDate) params.start_date = txnStartDate;
+        if (txnEndDate) params.end_date = txnEndDate;
+        return params;
+    }, [txnSearch, txnBillingId, txnPaymentFilter, txnStatusFilter, txnStartDate, txnEndDate]);
+
+    const handleTxnBulkDownloadOrExport = useCallback(async (action: 'download' | 'export') => {
+        setActiveTxnBulkAction(action);
+        try {
+            if (action === 'download') {
+                const { blob, filename } = await downloadTransactionsBulkTemplateApi();
+                triggerBlobDownload(blob, filename);
+                showToast('Template downloaded successfully', 'success');
+            } else {
+                const { blob, filename } = await exportTransactionsApi(buildTxnExportParams());
+                triggerBlobDownload(blob, filename);
+                showToast('Transactions exported successfully', 'success');
+            }
+        } catch (err) {
+            console.error(`Transaction bulk ${action} failed:`, err);
+            showApiError(err, action === 'download' ? 'Failed to download template.' : 'Failed to export transactions.');
+        } finally {
+            setActiveTxnBulkAction(null);
+        }
+    }, [buildTxnExportParams, showToast, triggerBlobDownload]);
+
+    const handleTxnBulkActionClick = useCallback((action: 'download' | 'upload' | 'export') => {
+        if (activeTxnBulkAction) return;
+        if (action === 'upload') {
+            txnBulkUploadInputRef.current?.click();
+            return;
+        }
+        void handleTxnBulkDownloadOrExport(action);
+    }, [activeTxnBulkAction, handleTxnBulkDownloadOrExport]);
+
+    const handleTxnBulkFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+
+        setActiveTxnBulkAction('upload');
+        try {
+            const res = await uploadTransactionsBulkApi(file);
+            if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+                showApiError(res, 'Bulk upload failed.');
+                return;
+            }
+            const message =
+                (res && typeof res === 'object' && 'message' in res && typeof res.message === 'string'
+                    ? res.message
+                    : null) || 'Transactions uploaded successfully';
+            showToast(message, 'success');
+            await fetchTransactions();
+        } catch (err) {
+            console.error('Transaction bulk upload failed:', err);
+            showApiError(err, 'Failed to upload transactions.');
+        } finally {
+            setActiveTxnBulkAction(null);
+        }
+    }, [fetchTransactions, showToast]);
 
     const fetchAvailableBills = useCallback(async () => {
         setLoadingBills(true);
@@ -1251,6 +1337,91 @@ export const TransactionHistoryPage: React.FC = () => {
                         </div>
                     </div>
 
+                    <input
+                        ref={txnBulkUploadInputRef}
+                        type="file"
+                        accept=".csv,.xlsx,.xls"
+                        className="hidden"
+                        onChange={handleTxnBulkFileSelected}
+                    />
+
+                    <section className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
+                        <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500 mb-3">Bulk Actions</h4>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <button
+                                type="button"
+                                onClick={() => handleTxnBulkActionClick('download')}
+                                disabled={activeTxnBulkAction !== null}
+                                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    activeTxnBulkAction === 'download'
+                                        ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
+                                        : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
+                                }`}
+                            >
+                                <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
+                                    {activeTxnBulkAction === 'download' ? (
+                                        <Loader2 size={16} className="animate-spin" />
+                                    ) : (
+                                        <Download size={16} />
+                                    )}
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-bold text-slate-900">Download Template</p>
+                                    <p className="text-xs text-slate-500">Get the bulk upload template</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleTxnBulkActionClick('upload')}
+                                disabled={activeTxnBulkAction !== null}
+                                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    activeTxnBulkAction === 'upload'
+                                        ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
+                                        : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
+                                }`}
+                            >
+                                <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 shrink-0">
+                                    {activeTxnBulkAction === 'upload' ? (
+                                        <Loader2 size={16} className="animate-spin" />
+                                    ) : (
+                                        <Upload size={16} />
+                                    )}
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-bold text-slate-900">Upload Transactions</p>
+                                    <p className="text-xs text-slate-500">Upload filled template file</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleTxnBulkActionClick('export')}
+                                disabled={activeTxnBulkAction !== null}
+                                className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
+                                    activeTxnBulkAction === 'export'
+                                        ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
+                                        : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
+                                }`}
+                            >
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-violet-50 text-violet-600 shrink-0">
+                                        {activeTxnBulkAction === 'export' ? (
+                                            <Loader2 size={16} className="animate-spin" />
+                                        ) : (
+                                            <Download size={16} />
+                                        )}
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-bold text-slate-900">Export Transactions</p>
+                                        <p className="text-xs text-slate-500">Export transactions using current filters</p>
+                                    </div>
+                                </div>
+                                <ChevronDown size={16} className="text-slate-400 shrink-0" />
+                            </button>
+                        </div>
+                    </section>
+
                     {/* Count Badge */}
                     <div className="flex items-center justify-between">
                         <p className="text-xs text-slate-500 font-medium">
@@ -1274,9 +1445,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                 <thead>
                                     <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
                                         <th className="py-3 px-3">SR. NO.</th>
-                                        <th className="py-3 px-3">Txn ID</th>
                                         <th className="py-3 px-3">Billing ID</th>
-                                        <th className="py-3 px-3">Reference</th>
+                                        <th className="py-3 px-3">Transaction ID</th>
                                         <th className="py-3 px-3">Payment Method</th>
                                         <th className="py-3 px-3">Amount</th>
                                         <th className="py-3 px-3">Payment Date</th>
@@ -1293,14 +1463,11 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 <td className="py-3 px-3 font-mono font-semibold text-slate-500 whitespace-nowrap">
                                                     {srNo}
                                                 </td>
-                                                <td className="py-3 px-3 font-mono font-bold text-indigo-600 whitespace-nowrap">
-                                                    #{txn.id}
-                                                </td>
                                                 <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">
                                                     {txn.billing_id ? `Bill #${txn.billing_id}` : '—'}
                                                 </td>
-                                                <td className="py-3 px-3 font-mono text-slate-600 max-w-[160px] truncate">
-                                                    {txn.transaction_ref || '—'}
+                                                <td className="py-3 px-3 font-mono font-bold text-indigo-600 whitespace-nowrap">
+                                                    {txn.id != null ? `#${txn.id}` : '—'}
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap font-medium text-slate-800">
                                                     {formatPaymentMethod(txn.payment_method)}
@@ -1364,7 +1531,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     })}
                                     {txnItems.length === 0 && !loadingTxns && (
                                         <tr>
-                                            <td colSpan={10} className="py-10 text-center text-slate-500 italic">
+                                            <td colSpan={9} className="py-10 text-center text-slate-500 italic">
                                                 No transactions match the selected parameters.
                                             </td>
                                         </tr>
