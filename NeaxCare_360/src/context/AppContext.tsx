@@ -246,7 +246,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshAppointments = useCallback(async () => {
     if (!hasApiAccessToken()) {
-      setAppointments(demoAppointments);
+      setAppointments([]);
       return;
     }
     const allowedRoles = ['admin', 'doctor', 'reception'];

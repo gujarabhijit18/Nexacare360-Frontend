@@ -1,26 +1,28 @@
 import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi } from '@/api/api';
-import { mapApiAppointmentToFrontend } from '@/data/appointments';
+import { mapApiAppointmentToFrontend, demoAppointments } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
 import { updateTokenStatus } from './tokenService';
 
 const VISIT_PREFIX = '[VISIT_STATUS:';
 
-export function parseVisitStatusFromNotes(notes: string): VisitStatus | null {
+export function parseVisitStatusFromNotes(notes?: string | null): VisitStatus | null {
+  if (!notes || typeof notes !== 'string') return null;
   const match = notes.match(/\[VISIT_STATUS:([^\]]+)\]/);
   if (!match) return null;
   return match[1] as VisitStatus;
 }
 
-export function appendVisitStatusToNotes(notes: string, status: VisitStatus): string {
-  const cleaned = notes.replace(/\[VISIT_STATUS:[^\]]+\]\s*/g, '').trim();
+export function appendVisitStatusToNotes(notes: string | undefined | null, status: VisitStatus): string {
+  const safeNotes = notes ? String(notes) : '';
+  const cleaned = safeNotes.replace(/\[VISIT_STATUS:[^\]]+\]\s*/g, '').trim();
   return `${VISIT_PREFIX}${status}] ${cleaned}`.trim();
 }
 
 function getCancelledApptIdsFromStorage(): Set<string> {
   const cancelledIds = new Set<string>();
   try {
-    const raw = localStorage.getItem('reception_queue_tokens_v8') || localStorage.getItem('reception_queue_tokens_v2');
+    const raw = localStorage.getItem('reception_queue_tokens_today_v9') || localStorage.getItem('reception_queue_tokens_v8') || localStorage.getItem('reception_queue_tokens_v2');
     if (raw) {
       const tokens = JSON.parse(raw);
       if (Array.isArray(tokens)) {
@@ -88,7 +90,7 @@ function deriveVisitStatusFromAppointment(
 
 function unwrapAppointmentList(raw: unknown): VisitAppointment[] {
   const data = raw as Record<string, unknown>;
-  const items = (data.items ?? data.appointments ?? data.data ?? raw) as Record<string, unknown>[];
+  const items = (data?.items ?? data?.appointments ?? data?.data ?? raw) as Record<string, unknown>[];
   if (!Array.isArray(items)) return [];
 
   const cancelledIds = getCancelledApptIdsFromStorage();
@@ -167,8 +169,6 @@ export function isTodayDate(dateStr?: string): boolean {
   return false;
 }
 
-import { demoAppointments } from '@/data/appointments';
-
 function getDemoVisitsForToday(): VisitAppointment[] {
   const cancelledIds = getCancelledApptIdsFromStorage();
   return demoAppointments
@@ -206,14 +206,15 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
     try {
       res = await getTodayAppointmentsApi();
       const raw = res?.data ?? res;
+      const rawObj = raw as any;
       if (Array.isArray(raw)) {
         rawItems = raw;
         isFromTodayApi = true;
-      } else if (Array.isArray(raw?.items)) {
-        rawItems = raw.items;
+      } else if (Array.isArray(rawObj?.items)) {
+        rawItems = rawObj.items;
         isFromTodayApi = true;
-      } else if (Array.isArray(raw?.appointments)) {
-        rawItems = raw.appointments;
+      } else if (Array.isArray(rawObj?.appointments)) {
+        rawItems = rawObj.appointments;
         isFromTodayApi = true;
       }
     } catch (err) {
@@ -224,12 +225,13 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
       try {
         res = await listAppointmentsApi({ page: 1, size: 1000 });
         const raw = res?.data ?? res;
+        const rawObj = raw as any;
         if (Array.isArray(raw)) {
           rawItems = raw;
-        } else if (Array.isArray(raw?.items)) {
-          rawItems = raw.items;
-        } else if (Array.isArray(raw?.appointments)) {
-          rawItems = raw.appointments;
+        } else if (Array.isArray(rawObj?.items)) {
+          rawItems = rawObj.items;
+        } else if (Array.isArray(rawObj?.appointments)) {
+          rawItems = rawObj.appointments;
         }
       } catch (err) {
         console.warn("listAppointmentsApi error:", err);
@@ -255,7 +257,7 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
   } catch (err) {
     console.warn("Failed to fetch today's visits from API:", err);
   }
-  return getDemoVisitsForToday();
+  return [];
 }
 
 export async function searchVisits(query: string): Promise<VisitAppointment[]> {
@@ -266,9 +268,10 @@ export async function searchVisits(query: string): Promise<VisitAppointment[]> {
   try {
     const res = await listAppointmentsApi({ search: query, page: 1, size: 1000 });
     const raw = res?.data ?? res;
+    const rawObj = raw as any;
     const items = Array.isArray(raw)
       ? raw
-      : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.appointments) ? raw.appointments : []));
+      : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.appointments) ? rawObj.appointments : []));
     if (items.length > 0) {
       extraVisits = unwrapAppointmentList(items).filter(
         (v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'
@@ -373,13 +376,17 @@ export async function advanceVisitStatus(
 
   try {
     if (newStatus === 'Checked In') {
+      const payload: Record<string, unknown> = {};
+      if (extra?.notes) payload.notes = appendVisitStatusToNotes(extra.notes, newStatus);
+      if (extra?.doctorId) payload.doctor_id = extra.doctorId;
       try {
-        await checkInAppointmentApi(targetId);
+        await checkInAppointmentApi(targetId, payload);
       } catch {
         try {
           await updateAppointmentApi(targetId, {
             notes: appendVisitStatusToNotes(extra?.notes ?? '', newStatus),
             appointment_status: 'Checked-In',
+            ...(extra?.doctorId ? { doctor_id: extra.doctorId } : {}),
           } as any);
         } catch {
           // Fallback gracefully on backend error
@@ -387,8 +394,10 @@ export async function advanceVisitStatus(
       }
       updateTokenStatus(visit.appointmentId || targetId, 'Checked In').catch(() => {});
     } else if (newStatus === 'Checked Out' || newStatus === 'Completed') {
+      const payload: Record<string, unknown> = {};
+      if (extra?.notes) payload.notes = appendVisitStatusToNotes(extra.notes, 'Checked Out');
       try {
-        await checkOutAppointmentApi(targetId);
+        await checkOutAppointmentApi(targetId, payload);
       } catch (err) {
         console.warn(`checkOutAppointmentApi failed for ${targetId}, applying fallback:`, err);
         try {
@@ -426,3 +435,4 @@ export async function advanceVisitStatus(
 
   return updated;
 }
+

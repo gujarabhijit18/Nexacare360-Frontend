@@ -1972,10 +1972,10 @@ export const BillingPage: React.FC = () => {
       let rawBlob: any;
       if (String(billId).startsWith('PHR-')) {
         const { downloadPharmacyInvoiceApi } = await import('@/api/api');
-        const res = await downloadPharmacyInvoiceApi(internalId);
+        const res: any = await downloadPharmacyInvoiceApi(internalId);
         rawBlob = res?.data ?? res;
       } else {
-        const res = await getInvoicePdfApi(internalId);
+        const res: any = await getInvoicePdfApi(internalId);
         rawBlob = res?.data ?? res;
       }
 
