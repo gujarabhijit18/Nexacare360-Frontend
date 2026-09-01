@@ -276,10 +276,43 @@ export function ReceptionDashboard() {
         promises.push(
           (async () => {
             try {
+              let allFetchedDocs: any[] = [];
               const response = await listDoctorsApi({ page: 1, size: 1000 });
               const raw = response?.data ?? response;
               const rawObj = raw as any;
-              const items = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
+              const firstPageItems = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
+              allFetchedDocs = [...firstPageItems];
+
+              const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
+              const totalCount = Number(rawObj?.total ?? rawObj?.total_doctors ?? rawObj?.data?.total ?? 0);
+
+              if (totalPages > 1 || (totalCount > allFetchedDocs.length && allFetchedDocs.length > 0)) {
+                const calculatedPages = totalPages > 1 ? totalPages : Math.ceil(totalCount / (rawObj?.size || allFetchedDocs.length));
+                const pagePromises = [];
+                for (let p = 2; p <= calculatedPages; p++) {
+                  pagePromises.push(listDoctorsApi({ page: p, size: 1000 }));
+                }
+                const pageResults = await Promise.allSettled(pagePromises);
+                pageResults.forEach((res) => {
+                  if (res.status === 'fulfilled' && res.value) {
+                    const pRaw = res.value?.data ?? res.value;
+                    const pObj = pRaw as any;
+                    const pItems = Array.isArray(pObj?.items) ? pObj.items : (Array.isArray(pRaw) ? pRaw : []);
+                    if (pItems.length > 0) {
+                      allFetchedDocs = allFetchedDocs.concat(pItems);
+                    }
+                  }
+                });
+              }
+
+              const uniqueDocsMap = new Map<string, any>();
+              allFetchedDocs.forEach((d: any) => {
+                if (d && (d.id !== undefined && d.id !== null)) {
+                  uniqueDocsMap.set(String(d.id), d);
+                }
+              });
+              const items = Array.from(uniqueDocsMap.values());
+
               if (items.length > 0) {
                 const activeDocs = items.filter((d: any) => !d.is_deleted);
                 setDoctors(activeDocs);

@@ -484,9 +484,8 @@ export function TokenQueuePage() {
               const docId = String(item.doctor_id || item.doctorId || '');
               const docData = docId ? doctorsLookup[docId] : undefined;
               const realDoc = docData?.name || appt.doctorName;
-              const defaultDoc = ['Dr. Sarah Vance', 'Dr. Alexander Ross', 'Dr. Bruce Banner'][idx % 3];
               const doctorName = (!realDoc || realDoc.toLowerCase().startsWith('doctor #') || realDoc === 'Unknown Doctor')
-                ? defaultDoc
+                ? (docData?.name || appt.doctorName || 'Unknown Doctor')
                 : (realDoc.startsWith('Dr.') ? realDoc : `Dr. ${realDoc}`);
 
               const deptId = String(item.department_id || item.departmentId || (appt as any).departmentId || docData?.departmentId || '');

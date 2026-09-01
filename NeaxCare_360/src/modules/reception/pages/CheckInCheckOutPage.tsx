@@ -7,7 +7,6 @@ import {
   Loader2,
   LogIn,
   LogOut,
-  RefreshCw,
   UserCheck,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -448,13 +447,6 @@ export function CheckInCheckOutPage() {
       <PageHeader
         title="Check-In / Check-Out Management"
         subtitle="Manage patient arrivals, doctor assignment, and consultation flow"
-        action={
-          <RefreshButton
-            onRefresh={loadVisits}
-            loading={loading}
-            showText
-          />
-        }
       />
 
       {successMsg && (

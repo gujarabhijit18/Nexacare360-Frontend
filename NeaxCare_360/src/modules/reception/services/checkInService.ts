@@ -295,20 +295,47 @@ export async function searchVisits(query: string): Promise<VisitAppointment[]> {
 
 export async function fetchDoctors(): Promise<DoctorOption[]> {
   try {
+    let allFetched: any[] = [];
     const res = await listDoctorsApi({ page: 1, size: 1000 });
     const raw = res?.data ?? res;
     const dataObj = raw as Record<string, unknown>;
     const items = (dataObj?.items ?? dataObj?.doctors ?? dataObj?.data ?? raw) as Record<string, unknown>[];
     if (Array.isArray(items)) {
-      return items.map((d: any) => {
-        const rawFee = d.consultation_fee ?? d.consultationFee ?? d.fee;
-        return {
-          id: String(d.id),
-          name: `Dr. ${String(d.first_name ?? '')} ${String(d.last_name ?? '')}`.trim(),
-          specialization: String(d.specialization ?? d.specialty ?? 'General Medicine'),
-          consultation_fee: rawFee != null ? Number(rawFee) : undefined,
-        };
+      allFetched = [...items];
+      const totalPages = Number(dataObj?.pages ?? 1);
+      const totalCount = Number(dataObj?.total ?? dataObj?.total_doctors ?? 0);
+      if (totalPages > 1 || (totalCount > allFetched.length && allFetched.length > 0)) {
+        const calcPages = totalPages > 1 ? totalPages : Math.ceil(totalCount / allFetched.length);
+        const pagePromises = [];
+        for (let p = 2; p <= calcPages; p++) {
+          pagePromises.push(listDoctorsApi({ page: p, size: 1000 }));
+        }
+        const results = await Promise.allSettled(pagePromises);
+        results.forEach((r) => {
+          if (r.status === 'fulfilled' && r.value) {
+            const pRaw = r.value?.data ?? r.value;
+            const pObj = pRaw as Record<string, unknown>;
+            const pItems = (pObj?.items ?? pObj?.doctors ?? pObj?.data ?? pRaw) as Record<string, unknown>[];
+            if (Array.isArray(pItems)) {
+              allFetched = allFetched.concat(pItems);
+            }
+          }
+        });
+      }
+
+      const map = new Map<string, DoctorOption>();
+      allFetched.forEach((d: any) => {
+        if (d && d.id) {
+          const rawFee = d.consultation_fee ?? d.consultationFee ?? d.fee;
+          map.set(String(d.id), {
+            id: String(d.id),
+            name: `Dr. ${String(d.first_name ?? '')} ${String(d.last_name ?? '')}`.trim(),
+            specialization: String(d.specialization ?? d.specialty ?? 'General Medicine'),
+            consultation_fee: rawFee != null ? Number(rawFee) : undefined,
+          });
+        }
       });
+      return Array.from(map.values());
     }
   } catch {
     // fallback

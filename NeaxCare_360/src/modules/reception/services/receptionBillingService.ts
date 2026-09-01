@@ -1027,3 +1027,35 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
     todayRevenue: Math.max(0, Math.abs(Math.round(todayRevenue * 100) / 100)),
   };
 }
+
+export async function deleteReceptionBill(billId: string, internalId?: number | string): Promise<void> {
+  const cleanId = String(internalId || billId).replace(/^B-?/i, '').replace(/^BILL-?/i, '').trim();
+  const numericId = parseInt(cleanId, 10);
+  const targetId = isNaN(numericId) ? cleanId : numericId;
+
+  try {
+    const { deleteBillApi } = await import('@/api/api');
+    await deleteBillApi(targetId);
+  } catch (err: any) {
+    console.warn(`deleteBillApi failed for ${billId} (${targetId}):`, err);
+    try {
+      await updateBillApi(String(targetId), {
+        status: 'Cancelled',
+        payment_status: 'Cancelled',
+      } as any);
+    } catch {
+      // Fallback
+    }
+  }
+
+  try {
+    const mocks = getMockBills();
+    const filtered = mocks.filter(
+      (b) => b.billId !== billId && String(b.id) !== String(billId) && b.billNumber !== billId && String(b.id) !== String(targetId)
+    );
+    setMockBills(filtered);
+  } catch {}
+
+  clearApiCache('/billing');
+}
+

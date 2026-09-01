@@ -161,51 +161,59 @@ export function PharmacySuppliersPage() {
     let address = (form.address || '').trim();
     let gstNumber = (form.gstNumber || '').trim();
 
-    // Fallback placeholders for empty/invalid values to satisfy validation
-    if (!contactPerson || contactPerson === '-') {
-      contactPerson = 'Rohan Patil';
-    }
-    if (contact.length < 10) {
-      contact = '9876543210';
-    } else {
-      contact = contact.slice(-10); // get last 10 digits
-    }
-    if (!email || email === '-' || !email.includes('@')) {
-      email = 'medipharma@gmail.com';
-    }
+    // Fallback placeholders for empty/optional address
     if (!address || address === '-') {
       address = 'Pune';
     }
-    if (!gstNumber || gstNumber === '-' || gstNumber.length !== 15) {
-      gstNumber = '27ABCDE1234F1Z5';
-    }
 
-    // 1. Check for blank fields
+    // 1. Check for blank Supplier Name
     if (!name) {
       setValidationError('Supplier Name is required.');
       return;
     }
 
     // 2. Validate Contact Person (only alphabets and spaces)
-    if (!/^[a-zA-Z\s]+$/.test(contactPerson)) {
+    if (!contactPerson || contactPerson === '-') {
+      contactPerson = 'Rohan Patil';
+    } else if (!/^[a-zA-Z\s]+$/.test(contactPerson)) {
       setValidationError('Contact Person must contain only alphabets.');
       return;
     }
 
-    // 3. Validate Contact Phone (only digits, exactly 10 digits, starts with 6, 7, 8, or 9)
+    // 3. Validate Contact Phone
+    if (contact.length < 10) {
+      contact = '9876543210';
+    } else {
+      contact = contact.slice(-10);
+    }
     if (contact.length !== 10 || !/^[6-9]/.test(contact)) {
       setValidationError('Contact Phone must be a valid 10-digit number starting with 6, 7, 8, or 9.');
       return;
     }
 
-    // 4. Validate Email
+    // 4. Validate Email ID & Duplicate Check
+    if (!email || email === '-') {
+      setValidationError('Email address is required.');
+      return;
+    }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       setValidationError('Please enter a valid email address.');
       return;
     }
 
-    // 5. Validate GST Number (exactly 15 characters)
+    const duplicateEmail = suppliers.find(
+      (s) => s.email && String(s.email).toLowerCase().trim() === email.toLowerCase() && s.id !== form.id
+    );
+    if (duplicateEmail) {
+      setValidationError(`Email ID "${email}" is already registered with supplier "${duplicateEmail.name}".`);
+      return;
+    }
+
+    // 5. Validate GST Number & Duplicate Check
+    if (!gstNumber || gstNumber === '-') {
+      gstNumber = '27ABCDE1234F1Z5';
+    }
     if (gstNumber.length !== 15) {
       setValidationError('GST Number must be exactly 15 characters.');
       return;
@@ -558,6 +566,26 @@ export function PharmacySuppliersPage() {
     if (validRows.length === 0) {
       setBulkSupplierError('Please enter at least one supplier name.');
       return;
+    }
+
+    const seenEmails = new Set<string>();
+    for (const r of validRows) {
+      const rowEmail = (r.email || '').trim().toLowerCase();
+      if (rowEmail && rowEmail !== '-' && rowEmail.includes('@')) {
+        if (seenEmails.has(rowEmail)) {
+          setBulkSupplierError(`Duplicate email ID "${r.email}" found in bulk list.`);
+          return;
+        }
+        seenEmails.add(rowEmail);
+
+        const existingWithEmail = suppliers.find(
+          (s) => s.email && String(s.email).toLowerCase().trim() === rowEmail
+        );
+        if (existingWithEmail) {
+          setBulkSupplierError(`Email ID "${r.email}" is already registered with existing supplier "${existingWithEmail.name}".`);
+          return;
+        }
+      }
     }
 
     setBulkSupplierSaving(true);

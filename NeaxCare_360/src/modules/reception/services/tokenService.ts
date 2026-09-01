@@ -49,11 +49,12 @@ const DOCTOR_SPECIALIZATIONS: Record<string, string> = {
   'dr. clinton barton': 'ENT',
 };
 
-function cleanDoctorName(name: string | undefined, fallback: string): string {
+function cleanDoctorName(name: string | undefined, fallback: string = 'Unknown Doctor'): string {
   if (!name || name.trim() === '' || name.toLowerCase().startsWith('doctor #') || name === 'Unknown Doctor') {
     return fallback;
   }
-  return name.startsWith('Dr.') ? name : `Dr. ${name}`;
+  const trimmed = name.trim();
+  return trimmed.startsWith('Dr.') ? trimmed : `Dr. ${trimmed}`;
 }
 
 function resolveDoctorDesignation(doctorName: string, givenSpec?: string, fallbackIdx: number = 0): string {
@@ -235,28 +236,58 @@ export async function fetchDoctorsLookup(deptsById?: Record<string, string>): Pr
   doctorsCachePromise = (async () => {
     const lookup: Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }> = {};
     try {
+      let allFetchedDocs: any[] = [];
       const res = await listDoctorsApi({ page: 1, size: 1000 });
-      const items = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
-      if (Array.isArray(items)) {
-        items.forEach((d: any) => {
-          const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
-          const spec = d.specialization || d.specialty || d.department_name || d.department || '';
-          const deptId = String(d.department_id || d.departmentId || d.dept_id || d.department?.id || '');
-          let deptName = d.department_name || d.departmentName || d.department?.name || (typeof d.department === 'string' ? d.department : '');
-          if (deptId && deptsById && deptsById[deptId]) {
-            deptName = deptsById[deptId];
-          }
-          if (name && !name.toLowerCase().startsWith('doctor #')) {
-            const formattedName = name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
-            lookup[String(d.id)] = {
-              name: formattedName,
-              specialization: spec,
-              departmentId: deptId || undefined,
-              departmentName: deptName || undefined,
-            };
+      const raw = res?.data ?? res;
+      const rawObj = raw as any;
+      const firstPageItems = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+      allFetchedDocs = [...firstPageItems];
+
+      const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
+      const totalCount = Number(rawObj?.total ?? rawObj?.total_doctors ?? 0);
+      if (totalPages > 1 || (totalCount > allFetchedDocs.length && allFetchedDocs.length > 0)) {
+        const calcPages = totalPages > 1 ? totalPages : Math.ceil(totalCount / allFetchedDocs.length);
+        const pagePromises = [];
+        for (let p = 2; p <= calcPages; p++) {
+          pagePromises.push(listDoctorsApi({ page: p, size: 1000 }));
+        }
+        const results = await Promise.allSettled(pagePromises);
+        results.forEach((r) => {
+          if (r.status === 'fulfilled' && r.value) {
+            const pRaw = r.value?.data ?? r.value;
+            const pObj = pRaw as any;
+            const pItems = Array.isArray(pObj?.items) ? pObj.items : (Array.isArray(pRaw) ? pRaw : (Array.isArray(pObj?.data) ? pObj.data : []));
+            if (Array.isArray(pItems)) {
+              allFetchedDocs = allFetchedDocs.concat(pItems);
+            }
           }
         });
       }
+
+      allFetchedDocs.forEach((d: any) => {
+        if (!d) return;
+        const firstName = d.first_name || '';
+        const lastName = d.last_name || '';
+        let name = `${firstName} ${lastName}`.trim() || d.name || d.full_name || '';
+        const spec = d.specialization || d.specialty || d.department_name || d.department || '';
+        const deptId = String(d.department_id || d.departmentId || d.dept_id || d.department?.id || '');
+        let deptName = d.department_name || d.departmentName || d.department?.name || (typeof d.department === 'string' ? d.department : '');
+        if (deptId && deptsById && deptsById[deptId]) {
+          deptName = deptsById[deptId];
+        }
+        if (name && !name.toLowerCase().startsWith('doctor #')) {
+          const formattedName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
+          lookup[String(d.id)] = {
+            name: formattedName,
+            specialization: spec,
+            departmentId: deptId || undefined,
+            departmentName: deptName || undefined,
+          };
+          if (d.id) {
+            lookup[`doc-${d.id}`] = lookup[String(d.id)];
+          }
+        }
+      });
     } catch (err) {
       console.warn('Failed to fetch doctors list for queue lookups:', err);
     }
@@ -415,7 +446,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
   }
 
   storedTokens = storedTokens.map((t, idx) => {
-    const docName = cleanDoctorName(t.doctorName, DEFAULT_DOCTORS[idx % DEFAULT_DOCTORS.length]);
+    const docName = cleanDoctorName(t.doctorName, t.doctorName || 'Unknown Doctor');
     return {
       ...t,
       doctorName: docName,
@@ -514,7 +545,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         const docId = String(item.doctor_id || item.doctorId || appt.doctorId || '');
         const docData = docId ? doctorsLookup[docId] : undefined;
         const realDoc = docData?.name || appt.doctorName;
-        const doctorName = cleanDoctorName(realDoc, DEFAULT_DOCTORS[index % DEFAULT_DOCTORS.length]);
+        const doctorName = cleanDoctorName(realDoc, docData?.name || appt.doctorName || 'Unknown Doctor');
 
         const deptId = String(item.department_id || item.departmentId || (appt as any).departmentId || docData?.departmentId || '');
         let departmentName = '';
@@ -711,7 +742,7 @@ export async function generateToken(appointmentId: string, patientName: string, 
 
   storedTokens = ensureUniqueTokenNumbers(storedTokens);
 
-  const cleanedDocName = cleanDoctorName(doctorName, DEFAULT_DOCTORS[storedTokens.length % DEFAULT_DOCTORS.length]);
+  const cleanedDocName = cleanDoctorName(doctorName, doctorName || 'Unknown Doctor');
   const cleanedDeptName = resolveDoctorDesignation(cleanedDocName, departmentName, storedTokens.length);
   const cleanedApptTime = appointmentTime || DEFAULT_TIMES[storedTokens.length % DEFAULT_TIMES.length];
 
