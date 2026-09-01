@@ -1552,22 +1552,6 @@ export const BillingPage: React.FC = () => {
         ? Number(actualApptId)
         : actualApptId;
 
-      // Ensure appointment status is synchronized to completed
-      if (finalApptId) {
-        try {
-          const { updateAppointmentApi, checkOutAppointmentApi } = await import('@/api/api');
-          await updateAppointmentApi(Number(finalApptId), {
-            appointment_status: 'completed',
-            status: 'completed',
-            visit_status: 'completed',
-            AppointmentStatus: 'Completed',
-            Status: 'Completed',
-          });
-          await checkOutAppointmentApi(Number(finalApptId));
-        } catch (syncErr) {
-          console.warn('Appointment status pre-sync notice:', syncErr);
-        }
-      }
 
       const subtotal = newBillItems.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
       const discountPercent = newBillDiscountType === 'percentage'
@@ -1620,28 +1604,7 @@ export const BillingPage: React.FC = () => {
         const errMsg = getApiErrorMessage(firstErr);
 
         if ((/completed/i.test(errMsg) || /appointment/i.test(errMsg)) && finalApptId) {
-          try {
-            const { updateAppointmentApi, checkOutAppointmentApi } = await import('@/api/api');
-            await updateAppointmentApi(Number(finalApptId), {
-              appointment_status: 'completed',
-              status: 'completed',
-              visit_status: 'completed',
-              AppointmentStatus: 'Completed',
-              Status: 'Completed',
-            });
-            await checkOutAppointmentApi(Number(finalApptId));
-          } catch (e) { }
-
-          try {
-            await createBillApi(payload);
-            triggerToast('Bill generated successfully!', 'success');
-            setShowCreateModal(false);
-            resetAndRefresh();
-            return;
-          } catch (retryErr) {
-            console.warn('Retry with appointment_id failed, executing fallback payload without appointment_id constraint');
-          }
-
+          console.warn('Appointment constraint error during bill generation, retrying without appointment_id:', errMsg);
           const fallbackPayload = { ...payload };
           delete fallbackPayload.appointment_id;
           delete fallbackPayload.appointmentId;

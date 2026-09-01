@@ -7,7 +7,7 @@ import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/compone
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
 import { BillSummaryModal } from '../components';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -23,7 +23,6 @@ import {
   updateReceptionBill,
 } from '../services/receptionBillingService';
 
-import { fetchDoctors } from '../services/checkInService';
 import { getVisitStatusOverride } from '../data/mockVisits';
 import { toast } from '@/hooks/useToast';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -71,7 +70,13 @@ export function ReceptionBillingPage() {
   const [doctors, setDoctors] = useState<any[]>([]);
 
   useEffect(() => {
-    fetchDoctors().then(setDoctors).catch(() => { });
+    listDoctorsApi({ page: 1, size: 1000 }).then((res: any) => {
+      const rawObj = res?.data ?? res;
+      const items = Array.isArray(rawObj)
+        ? rawObj
+        : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+      setDoctors(items);
+    }).catch(() => {});
   }, []);
   const [creatorFilter, setCreatorFilter] = useState('All Bills');
   const [statusFilter, setStatusFilter] = useState('All');

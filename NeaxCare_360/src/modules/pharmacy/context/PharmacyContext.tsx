@@ -49,6 +49,7 @@ import {
   getSalesReportsApi,
   getInventoryOverviewApi,
   getLowStockAlertsApi,
+  getExpiryAlertsApi,
   listPatientsApi,
   listDoctorsApi,
   listAppointmentsApi,

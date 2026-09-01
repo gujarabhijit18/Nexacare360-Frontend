@@ -26,6 +26,8 @@ import { Badge } from '@/components/ui/badge';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useApp } from '@/context/AppContext';
+import { demoPatients } from '@/data/patients';
+import { demoDoctors } from '@/data/doctors';
 import {
   createPrescriptionApi,
   listPrescriptionsApi,

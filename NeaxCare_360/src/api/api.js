@@ -1220,10 +1220,9 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
     const status = err?.status || err?.response?.status;
     console.warn(`checkOutAppointmentApi: PATCH /appointments/${targetId}/check-out returned ${status}, applying fallback steps...`, err);
 
-    // Step 1: Attempt to complete queue token and ensure checked-in state
+    // Step 1: Attempt to complete queue token and retry check-out
     try {
       await api.patch(`/appointments/queue/${targetId}/complete`, {}).catch(() => {});
-      await api.patch(`/appointments/${targetId}/check-in`, {}).catch(() => {});
       return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
     } catch {
       // Step 2: Try PUT /appointments/{id} to update status to completed

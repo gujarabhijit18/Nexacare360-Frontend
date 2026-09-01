@@ -496,22 +496,6 @@ export async function generateBillSummary(payload: {
   const digitsApptId = rawApptId ? rawApptId.replace(/\D/g, '') : null;
   const numericApptId = digitsApptId && !isNaN(Number(digitsApptId)) ? Number(digitsApptId) : null;
 
-  // Pre-sync appointment status to completed if appointment ID exists
-  if (numericApptId) {
-    try {
-      const { updateAppointmentApi, checkOutAppointmentApi } = await import('@/api/api');
-      await updateAppointmentApi(numericApptId, {
-        appointment_status: 'completed',
-        status: 'completed',
-        visit_status: 'completed',
-        AppointmentStatus: 'Completed',
-        Status: 'Completed',
-      });
-      await checkOutAppointmentApi(numericApptId);
-    } catch (e) {
-      // Ignore pre-sync error
-    }
-  }
 
   const apiPayload: Record<string, unknown> = {
     patient_id: finalPatientId,
