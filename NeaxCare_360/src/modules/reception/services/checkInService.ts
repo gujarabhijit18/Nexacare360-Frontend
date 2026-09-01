@@ -265,7 +265,7 @@ export async function searchVisits(query: string): Promise<VisitAppointment[]> {
   let extraVisits: VisitAppointment[] = [];
   try {
     const res = await listAppointmentsApi({ search: query, page: 1, size: 1000 });
-    const raw = res?.data ?? res;
+    const raw: any = res?.data ?? res;
     const items = Array.isArray(raw)
       ? raw
       : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.appointments) ? raw.appointments : []));
