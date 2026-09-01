@@ -1,14 +1,4 @@
 import type { Medicine } from '../types';
 
-export const pharmacyMedicines: Medicine[] = [
-  { id: '1', dbId: 1, name: 'Dolo 650 Tablet', genericName: 'Paracetamol', barcode: '8901234567890', batchNumber: 'DL650-A21', category: 'Analgesic', unit: 'Strips', price: 32, quantity: 420, reorderLevel: 50, expiryDate: '2027-02-10', manufacturer: 'Micro Labs', description: 'Pain reliever and fever reducer' },
-  { id: '2', dbId: 2, name: 'Paracetamol 650mg', genericName: 'Paracetamol', barcode: '8901234567891', batchNumber: 'MED123654', category: 'Tablet', unit: 'Box', price: 60, quantity: 180, reorderLevel: 30, expiryDate: '2028-01-15', manufacturer: 'Cipla', description: 'Used for fever, headache and body pain relief' },
-  { id: '3', dbId: 3, name: 'Pantoprazole 40mg', genericName: 'Pantoprazole', barcode: '8901234567892', batchNumber: 'PNT40-C14', category: 'Gastro', unit: 'Strips', price: 95, quantity: 60, reorderLevel: 20, expiryDate: '2026-07-03', manufacturer: 'Sun Pharma', description: 'Proton pump inhibitor for acidity and ulcers' },
-  { id: '4', dbId: 4, name: 'ORS Sachet', genericName: 'Oral Rehydration Salts', barcode: '8901234567893', batchNumber: 'ORS-22K', category: 'Hydration', unit: 'Pack', price: 20, quantity: 560, reorderLevel: 100, expiryDate: '2026-11-20', manufacturer: 'Cipla', description: 'Oral rehydration salts for dehydration' },
-  { id: '5', dbId: 5, name: 'Insulin Glargine Pen', genericName: 'Insulin Glargine', barcode: '8901234567894', batchNumber: 'INSG-L8', category: 'Diabetes', unit: 'Vial', price: 720, quantity: 38, reorderLevel: 15, expiryDate: '2026-12-30', manufacturer: 'Lupin', description: 'Long-acting insulin injection for diabetes control' },
-  { id: '6', dbId: 6, name: 'Cetirizine 10mg', genericName: 'Cetirizine Hydrochloride', barcode: '8901234567895', batchNumber: 'CTZ10-M3', category: 'Allergy', unit: 'Strips', price: 48, quantity: 240, reorderLevel: 40, expiryDate: '2027-04-18', manufacturer: "Dr. Reddy's", description: 'Antihistamine for allergy and cold symptoms' },
-  { id: '7', dbId: 7, name: 'Amoxicillin 250mg', genericName: 'Amoxicillin', barcode: '8901234567896', batchNumber: 'AMX25-R7', category: 'Antibiotic', unit: 'Box', price: 86, quantity: 0, reorderLevel: 20, expiryDate: '2026-06-08', manufacturer: 'Sun Pharma', description: 'Penicillin antibiotic for bacterial infections' },
-  { id: '8', dbId: 8, name: 'Paracetamol Syrup', genericName: 'Paracetamol', barcode: '8901234567897', batchNumber: 'PAR-S11', category: 'Pediatric', unit: 'Bottle', price: 54, quantity: 28, reorderLevel: 15, expiryDate: '2026-06-28', manufacturer: 'Apollo', description: 'Pediatric analgesic suspension' },
-  { id: '9', dbId: 9, name: 'Levocetirizine Tablet', genericName: 'Levocetirizine', barcode: '8901234567898', batchNumber: 'LVCZ-88', category: 'Allergy', unit: 'Strips', price: 72, quantity: 190, reorderLevel: 30, expiryDate: '2027-01-22', manufacturer: 'Cipla', description: 'Non-drowsy antihistamine' },
-  { id: '10', dbId: 10, name: 'Metformin 500mg', genericName: 'Metformin Hydrochloride', barcode: '8901234567899', batchNumber: 'MTF-1B4', category: 'Diabetes', unit: 'Box', price: 65, quantity: 105, reorderLevel: 25, expiryDate: '2026-08-16', manufacturer: 'Lupin', description: 'Oral antidiabetic medication' },
-];
+export const pharmacyMedicines: Medicine[] = [];
+

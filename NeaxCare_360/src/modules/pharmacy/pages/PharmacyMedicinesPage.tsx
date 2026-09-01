@@ -7,7 +7,6 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken, downloadMedicineBulkTemplateApi, uploadMedicinesBulkApi, exportMedicinesApi } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
-import { pharmacyMedicines } from '../data';
 import type { Medicine, MedicineStatus } from '../types';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';

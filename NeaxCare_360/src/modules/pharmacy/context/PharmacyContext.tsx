@@ -15,9 +15,7 @@ import type {
   SalesReportData,
 } from '../types';
 import {
-  pharmacyMedicines as initialMedicines,
   pharmacyInvoices as initialInvoices,
-  pharmacyPrescriptions as initialPrescriptions,
   pharmacyPurchases as initialPurchases,
   pharmacySuppliers as initialSuppliers,
   inventoryMovements as initialMovements,
@@ -51,8 +49,9 @@ import {
   getSalesReportsApi,
   getInventoryOverviewApi,
   getLowStockAlertsApi,
-  getExpiryAlertsApi,
   listPatientsApi,
+  listDoctorsApi,
+  listAppointmentsApi,
   createStockTransactionApi,
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
@@ -409,6 +408,43 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
   };
 }
 
+
+function extractPatientName(p: any): string {
+  if (!p) return '';
+  if (typeof p === 'string' && p.trim()) return p.trim();
+  const name = p.name || p.full_name || p.patient_name || p.patientName;
+  if (name && typeof name === 'string' && name.trim()) return name.trim();
+  const fName = p.first_name || p.firstName || p.user?.first_name || p.user?.firstName || '';
+  const lName = p.last_name || p.lastName || p.user?.last_name || p.user?.lastName || '';
+  const combined = `${fName} ${lName}`.trim();
+  if (combined) return combined;
+  if (p.user?.name) return String(p.user.name).trim();
+  if (p.user?.full_name) return String(p.user.full_name).trim();
+  return '';
+}
+
+function extractDoctorName(d: any): string {
+  if (!d) return '';
+  if (typeof d === 'string' && d.trim()) {
+    const s = d.trim();
+    return s.startsWith('Dr.') ? s : `Dr. ${s}`;
+  }
+  const name = d.name || d.full_name || d.doctor_name || d.doctorName || d.prescribed_by_name;
+  if (name && typeof name === 'string' && name.trim()) {
+    const s = name.trim();
+    return s.startsWith('Dr.') ? s : `Dr. ${s}`;
+  }
+  const fName = d.first_name || d.firstName || d.user?.first_name || d.user?.firstName || '';
+  const lName = d.last_name || d.lastName || d.user?.last_name || d.user?.lastName || '';
+  const combined = `${fName} ${lName}`.trim();
+  if (combined) return combined.startsWith('Dr.') ? combined : `Dr. ${combined}`;
+  if (d.user?.name) {
+    const s = String(d.user.name).trim();
+    return s.startsWith('Dr.') ? s : `Dr. ${s}`;
+  }
+  return '';
+}
+
 function mapBackendPrescription(
   item: any,
   medicinesList: Medicine[],
@@ -428,73 +464,111 @@ function mapBackendPrescription(
   const medNames = Array.isArray(item.items) && item.items.length > 0
     ? item.items.map((it: any) => {
       if (!it) return '';
-      const med = medicinesList.find(m => m.id === String(it.medicine_id));
-      return med?.name ?? `Medicine #${it.medicine_id}`;
+      const med = medicinesList.find(m => String(m.id) === String(it.medicine_id) || String((m as any).dbId) === String(it.medicine_id));
+      return med?.name ?? it.medicine_name ?? it.name ?? `Medicine #${it.medicine_id}`;
     }).filter(Boolean)
     : Array.isArray(item.medicines)
-      ? item.medicines
+      ? item.medicines.map((m: any) => typeof m === 'string' ? m : (m?.name || m?.medicine_name || 'Medicine'))
       : typeof item.medicines === 'string'
         ? item.medicines.split(',').map((s: string) => s.trim()).filter(Boolean)
         : item.medicine
           ? [item.medicine]
           : [];
 
-  const patientObj = patientsList.find(
-    p => p && String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id)
-  );
-  let patientName = '';
-  if (patientObj) {
-    patientName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
-  }
-  if (!patientName) {
-    if (item.patient_name || item.patientName) {
-      patientName = item.patient_name || item.patientName;
-    } else if (!item.patient_id) {
-      patientName = 'Walk-in Patient';
-    } else {
-      const numericId = parseInt(String(item.patient_id).replace(/\D/g, ''), 10);
-      if (!isNaN(numericId) && demoPatients.length > 0) {
-        const fallbackPatient = demoPatients[(numericId - 1) % demoPatients.length];
-        patientName = fallbackPatient.name;
-      } else {
-        patientName = `Patient #${item.patient_id}`;
-      }
+  // 1. Resolve Patient Name
+  let patientName = extractPatientName(item.patient) ||
+    (typeof item.patient_name === 'string' ? item.patient_name.trim() : '') ||
+    (typeof item.patientName === 'string' ? item.patientName.trim() : '') ||
+    (typeof item.appointment?.patient_name === 'string' ? item.appointment.patient_name.trim() : '');
+
+  const patId = String(item.patient_id ?? item.patientId ?? item.patient?.id ?? '').trim();
+  const patNum = patId ? Number(patId.replace(/\D/g, '')) : NaN;
+
+  if (!patientName && patId) {
+    const matched = patientsList.find(p => {
+      if (!p) return false;
+      const pId = String(p.id ?? p.patient_id ?? p.user_id ?? '').trim();
+      if (pId === patId) return true;
+      if (!isNaN(patNum) && Number(String(p.id ?? '').replace(/\D/g, '')) === patNum) return true;
+      if (!isNaN(patNum) && Number(String(p.patient_id ?? '').replace(/\D/g, '')) === patNum) return true;
+      if (!isNaN(patNum) && Number(String(p.user_id ?? '').replace(/\D/g, '')) === patNum) return true;
+      return false;
+    });
+    if (matched) {
+      patientName = extractPatientName(matched);
     }
   }
 
-  const doctorObj = doctorsList.find(
-    d => d && String(d.id || d.doctor_id || d.user_id || '') === String(item.doctor_id)
-  );
-  let doctorName = '';
-  if (doctorObj) {
-    doctorName = doctorObj.name || `${doctorObj.first_name || ''} ${doctorObj.last_name || ''}`.trim();
-  }
-  if (!doctorName) {
-    if (item.doctor_name || item.doctorName) {
-      doctorName = item.doctor_name || item.doctorName;
-    } else {
-      const numericId = parseInt(String(item.doctor_id).replace(/\D/g, ''), 10);
-      if (!isNaN(numericId) && demoDoctors.length > 0) {
-        const fallbackDoctor = demoDoctors[(numericId - 1) % demoDoctors.length];
-        doctorName = fallbackDoctor.name;
-      } else {
-        doctorName = `Doctor #${item.doctor_id}`;
-      }
+  if (!patientName && !isNaN(patNum) && patNum > 0 && demoPatients.length > 0) {
+    const demoMatch = demoPatients.find(dp => String(dp.id) === String(patNum) || Number(dp.id) === patNum) ||
+      demoPatients[(patNum - 1) % demoPatients.length];
+    if (demoMatch) {
+      patientName = demoMatch.name;
     }
   }
-  if (doctorName && !doctorName.startsWith('Dr. ')) {
+
+  if (!patientName) {
+    patientName = patId ? `Patient #${patId}` : 'Patient';
+  }
+
+  // 2. Resolve Doctor Name
+  let doctorName = extractDoctorName(item.doctor) ||
+    (typeof item.doctor_name === 'string' ? item.doctor_name.trim() : '') ||
+    (typeof item.doctorName === 'string' ? item.doctorName.trim() : '') ||
+    (typeof item.prescribed_by_name === 'string' ? item.prescribed_by_name.trim() : '') ||
+    (typeof item.appointment?.doctor_name === 'string' ? item.appointment.doctor_name.trim() : '');
+
+  const docId = String(item.doctor_id ?? item.doctorId ?? item.doctor?.id ?? item.prescribed_by ?? '').trim();
+  const docNum = docId ? Number(docId.replace(/\D/g, '')) : NaN;
+
+  if (!doctorName && docId) {
+    const matched = doctorsList.find(d => {
+      if (!d) return false;
+      const dId = String(d.id ?? d.doctor_id ?? d.user_id ?? '').trim();
+      if (dId === docId) return true;
+      if (!isNaN(docNum) && Number(String(d.id ?? '').replace(/\D/g, '')) === docNum) return true;
+      if (!isNaN(docNum) && Number(String(d.doctor_id ?? '').replace(/\D/g, '')) === docNum) return true;
+      if (!isNaN(docNum) && Number(String(d.user_id ?? '').replace(/\D/g, '')) === docNum) return true;
+      return false;
+    });
+    if (matched) {
+      doctorName = extractDoctorName(matched);
+    }
+  }
+
+  if (!doctorName && !isNaN(docNum) && docNum > 0 && demoDoctors.length > 0) {
+    const demoDoc = demoDoctors.find(dd => String(dd.id) === String(docNum) || Number(dd.id) === docNum) ||
+      demoDoctors[(docNum - 1) % demoDoctors.length];
+    if (demoDoc) {
+      doctorName = demoDoc.name;
+    }
+  }
+
+  if (!doctorName) {
+    doctorName = docId ? `Dr. Doctor #${docId}` : 'Dr. Attending Physician';
+  }
+
+  if (doctorName && !doctorName.startsWith('Dr.') && !doctorName.startsWith('Doctor #')) {
     doctorName = `Dr. ${doctorName}`;
   }
 
+  const prescriptionNo = String(
+    item.prescription_number ??
+    item.prescriptionNumber ??
+    item.prescription_no ??
+    item.prescriptionNo ??
+    (item.id ? `PRSC-${item.id}` : `PRSC-${Date.now()}`)
+  );
+
   return {
-    id: item.prescription_number || (item.id ? `PRSC-${item.id}` : `PRSC-${Date.now()}`),
+    id: prescriptionNo,
     dbId: item.id ? Number(item.id) : undefined,
     patientName,
     doctorName,
-    date: String(item.created_at || item.date || '').split('T')[0] || new Date().toISOString().split('T')[0],
+    date: String(item.created_at || item.date || item.createdAt || '').split('T')[0] || new Date().toISOString().split('T')[0],
     medicines: medNames,
     notes: item.instructions || item.notes || '',
-    status: statusMap[String(item.status || '').toLowerCase()] ?? 'Approved',
+    status: statusMap[String(item.status || item.prescription_status || '').toLowerCase()] ?? 'Approved',
   };
 }
 
@@ -809,11 +883,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     ? 'pharmacy-dashboard'
     : pathPage;
   const isApi = hasApiAccessToken();
-  const [medicines, setMedicines] = useState<Medicine[]>(() =>
-    applyMedicineOverrides(isApi ? [] : initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) })))
-  );
+  const [medicines, setMedicines] = useState<Medicine[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>(() => applyInvoiceOverrides(isApi ? [] : initialInvoices));
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>(() => isApi ? [] : initialPrescriptions);
+  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [purchases, setPurchases] = useState<PurchaseOrder[]>(() => applyPurchaseOverrides(isApi ? [] : initialPurchases));
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => applySupplierOverrides(isApi ? [] : initialSuppliers));
   const [stockMovements, setStockMovements] = useState<InventoryMovement[]>(() => isApi ? [] : initialMovements);
@@ -921,22 +993,18 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       try {
         clearApiCache("/pharmacy/medicines");
         clearApiCache("/inventory/items");
-        const apiParams: any = { page: 1, size: 100 };
+        const apiParams: any = { page: 1, size: 500 };
         if (filterParams?.category && filterParams.category !== 'All') {
           apiParams.category = filterParams.category;
         }
         const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi(apiParams), 15000);
         mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
-        if (mappedMeds.length === 0) {
-          mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
-        }
         mappedMeds = applyMedicineOverrides(mappedMeds);
         setMedicines(mappedMeds);
       } catch (err) {
         console.error('Failed to load pharmacy medicines from API', err);
         setIsApiOffline(true);
-        mappedMeds = applyMedicineOverrides(initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) })));
-        setMedicines(mappedMeds);
+        setMedicines(applyMedicineOverrides([]));
       }
     };
 
@@ -996,40 +1064,47 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     const fetchDoctors = async () => {
-      setDoctors(demoDoctors);
-      return demoDoctors;
+      try {
+        const docsRes = await listDoctorsApi({ page: 1, size: 1000 });
+        const loadedDocs = unwrapItems(docsRes);
+        if (loadedDocs.length === 0) {
+          setDoctors(demoDoctors);
+          return demoDoctors;
+        }
+        setDoctors(loadedDocs);
+        return loadedDocs;
+      } catch (err) {
+        console.error('Failed to load pharmacy doctors from API', err);
+        setDoctors(demoDoctors);
+        return demoDoctors;
+      }
     };
 
-    const fetchPrescriptions = async (patsList: any[], docsList: any[] = []) => {
+    const fetchPrescriptions = async (patsList: any[] = [], docsList: any[] = []) => {
       try {
+        const [currentPats, currentDocs] = await Promise.all([
+          patsList && patsList.length > 0 ? patsList : getPatsCached(),
+          docsList && docsList.length > 0 ? docsList : getDocsCached(),
+        ]);
         if (mappedMeds.length === 0) {
           const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 15000);
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
-          if (mappedMeds.length === 0) {
-            mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
-          }
         }
-        const prescriptionsRes = await apiCallWithTimeout(listPrescriptionsApi({ page: 1, size: 100 }), 15000);
-        let mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds, patsList, docsList));
-        if (mappedPrescriptions.length === 0) {
-          mappedPrescriptions = initialPrescriptions;
-        }
+        const prescriptionsRes = await apiCallWithTimeout(listPrescriptionsApi({ page: 1, size: 500 }), 15000);
+        const rawItems = unwrapItems(prescriptionsRes);
+        const mappedPrescriptions = rawItems.map(p => mapBackendPrescription(p, mappedMeds, currentPats, currentDocs));
         setPrescriptions(mappedPrescriptions);
       } catch (err) {
-        console.error('Failed to load pharmacy prescriptions from API', err);
-        setIsApiOffline(true);
-        setPrescriptions(initialPrescriptions);
+        console.error('Failed to load pharmacy prescriptions from API:', err);
+        setPrescriptions([]);
       }
     };
 
     const fetchInvoices = async (patsList: any[]) => {
       try {
         if (mappedMeds.length === 0) {
-          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 15000);
+          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 500 }), 15000);
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
-          if (mappedMeds.length === 0) {
-            mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
-          }
         }
         clearApiCache("/pharmacy/invoices");
         const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 500 }), 15000);
@@ -1074,19 +1149,19 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else if (currentPage === 'pharmacy-purchases') {
       await Promise.allSettled([fetchMedicines(), fetchSuppliers(), fetchPurchases()]);
     } else if (currentPage === 'pharmacy-prescriptions' || currentPage === 'pharmacy-billing') {
-      const pats = await getPatsCached();
+      const [pats, docs] = await Promise.all([getPatsCached(), getDocsCached()]);
       await Promise.allSettled([
         fetchMedicines(),
-        fetchPrescriptions(pats, []),
+        fetchPrescriptions(pats, docs),
         fetchInvoices(pats),
       ]);
     } else {
-      const pats = await getPatsCached();
+      const [pats, docs] = await Promise.all([getPatsCached(), getDocsCached()]);
       await Promise.allSettled([
         fetchMedicines(),
         fetchSuppliers(),
         fetchPurchases(),
-        fetchPrescriptions(pats, []),
+        fetchPrescriptions(pats, docs),
         fetchInvoices(pats),
         fetchSalesReport(),
         fetchExpiryAlerts(30),
@@ -2087,8 +2162,7 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
           let medicineId = Number(it.medicineId);
 
           if (isNaN(medicineId) || medicineId <= 0 || !med) {
-            const initialMed = initialMedicines.find(m => m.id === it.medicineId);
-            const searchName = initialMed?.name ?? med?.name ?? '';
+            const searchName = med?.name ?? '';
             const dbMed = liveMeds.find(
               m => m.name.toLowerCase() === searchName.toLowerCase()
             );

@@ -477,7 +477,7 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
   const pendingPO = filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
 
   // Dynamic values bound to GET /api/v1/pharmacy/dashboard backend API response or period-filtered data
-  const totalMedsCount = dashboardSummary?.total_medicines ?? dashboardSummary?.total_medicines_count ?? medicines.length;
+  const totalMedsCount = medicines.length > 0 ? medicines.length : (dashboardSummary?.total_medicines ?? dashboardSummary?.total_medicines_count ?? 0);
   const lowStockCount = dashboardSummary?.stock_alerts ?? dashboardSummary?.inventory_status_mix?.low_stock ?? dashboardSummary?.low_stock_alerts ?? dashboardSummary?.low_stock_count ?? dashboardSummary?.low_stock ?? 16;
   const expiredCount = expiredList.length > 0 ? expiredList.length : (dashboardSummary?.inventory_status_mix?.expiring_soon ?? dashboardSummary?.expired_alerts ?? dashboardSummary?.expired_medicines_alerts ?? dashboardSummary?.expired_count ?? expired);
 
@@ -532,7 +532,6 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
       }
     } else if (timeFilter === 'custom') {
       val = filteredInvoicesTotal > 0 ? filteredInvoicesTotal : (dashboardSummary?.filtered_sales ?? todaySalesVal);
-    } else {
       val = rawOverallSales > 0 ? rawOverallSales : (todaySalesVal + baseHistorySum);
     }
 
@@ -541,19 +540,22 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
   }, [dashboardSummary, timeFilter, filteredInvoicesTotal, rawOverallSales, todaySalesVal]);
 
   const prescriptionsCount = useMemo(() => {
+    if (filteredPrescriptions.length > 0) return filteredPrescriptions.length;
     if (dashboardSummary?.filtered_prescriptions != null) return Number(dashboardSummary.filtered_prescriptions);
     if (dashboardSummary?.prescriptions_count != null) return Number(dashboardSummary.prescriptions_count);
     if (dashboardSummary?.prescriptions != null) return Number(dashboardSummary.prescriptions);
-    return filteredPrescriptions.length;
-  }, [dashboardSummary, filteredPrescriptions]);
+    return prescriptions.length;
+  }, [dashboardSummary, filteredPrescriptions, prescriptions]);
 
   const pendingPOCount = useMemo(() => {
+    const livePending = filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
+    if (livePending > 0 || filteredPurchases.length > 0) return livePending;
     if (dashboardSummary?.filtered_pending_purchases != null) return Number(dashboardSummary.filtered_pending_purchases);
     if (dashboardSummary?.pending_purchases != null) return Number(dashboardSummary.pending_purchases);
-    return filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
-  }, [dashboardSummary, filteredPurchases]);
+    return purchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
+  }, [dashboardSummary, filteredPurchases, purchases]);
 
-  const suppliersCount = dashboardSummary?.total_suppliers ?? suppliers.length;
+  const suppliersCount = suppliers.length > 0 ? suppliers.length : (dashboardSummary?.total_suppliers ?? 0);
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>

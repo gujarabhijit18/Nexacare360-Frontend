@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
@@ -14,6 +14,7 @@ import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { parseApiDate } from '@/components/ui/detail-view';
 import {
+  deleteReceptionBill,
   fetchBillSummary,
   fetchBillingStats,
   fetchReceptionBills,
@@ -178,6 +179,60 @@ export function ReceptionBillingPage() {
   const [editPaymentStatus, setEditPaymentStatus] = useState<ReceptionPaymentStatus>('Pending');
   const [editNotes, setEditNotes] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
+
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [billToDelete, setBillToDelete] = useState<ReceptionBill | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleOpenDelete = (bill: ReceptionBill) => {
+    setBillToDelete(bill);
+    setDeleteModalOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!billToDelete) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteReceptionBill(billToDelete, billToDelete.id);
+      
+      const delId = billToDelete.id != null ? String(billToDelete.id) : '';
+      const delBillId = String(billToDelete.billId || '').trim();
+      const delBillNumber = String(billToDelete.billNumber || '').trim();
+
+      // Immediately filter out the deleted bill from local UI state
+      setBills((prev) => {
+        const nextBills = prev.filter((b) => {
+          const bId = b.id != null ? String(b.id) : '';
+          const bBillId = String(b.billId || '').trim();
+          const bBillNumber = String(b.billNumber || '').trim();
+          if (delId && bId && bId === delId) return false;
+          if (delBillId && bBillId && bBillId === delBillId) return false;
+          if (delBillNumber && bBillNumber && bBillNumber === delBillNumber) return false;
+          return true;
+        });
+        // Immediately refresh KPI statistics on UI
+        fetchBillingStats(nextBills).then(setStats).catch(() => {});
+        return nextBills;
+      });
+
+      showSuccess(`Bill #${billToDelete.billNumber || billToDelete.billId} deleted successfully`);
+      toast.success(`Bill #${billToDelete.billNumber || billToDelete.billId} deleted successfully`);
+      setDeleteModalOpen(false);
+      if (summaryOpen) {
+        setSummaryOpen(false);
+        setSummaryBill(null);
+      }
+      setBillToDelete(null);
+      await loadBills(false);
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Failed to delete bill.';
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleOpenEdit = async (bill: ReceptionBill) => {
     setEditingBill(bill);
@@ -1279,12 +1334,12 @@ export function ReceptionBillingPage() {
               {
                 key: 'actions',
                 header: 'Actions',
-                className: 'whitespace-nowrap min-w-[145px]',
+                className: 'whitespace-nowrap min-w-[175px]',
                 render: (row) => {
                   const isOverdue = String(row.paymentStatus || '').toLowerCase() === 'overdue';
                   const isDownloading = downloadingInvoiceId === (row.billNumber || row.billId);
                   return (
-                    <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[145px]">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[175px]">
                       <ViewActionButton
                         onClick={() => handleViewSummary(row.billId)}
                         title="View Summary"
@@ -1310,6 +1365,14 @@ export function ReceptionBillingPage() {
                       >
                         <Pencil size={13} className="text-indigo-600" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDelete(row)}
+                        title="Delete Bill"
+                        className="p-1.5 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 hover:text-rose-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
+                      >
+                        <Trash2 size={13} className="text-rose-600" />
+                      </button>
                     </div>
                   );
                 },
@@ -1333,6 +1396,7 @@ export function ReceptionBillingPage() {
           setSummaryBill(null);
         }}
         onDownloadInvoice={(billDetail) => handleDownloadInvoice(billDetail)}
+        onDelete={(billDetail) => handleOpenDelete(billDetail)}
       />
 
       {generateOpen && (
@@ -1892,6 +1956,95 @@ export function ReceptionBillingPage() {
                   </span>
                 ) : (
                   'Save Changes'
+                )}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {deleteModalOpen && billToDelete && (
+        <>
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40"
+            onClick={() => {
+              if (!deleting) {
+                setDeleteModalOpen(false);
+                setBillToDelete(null);
+              }
+            }}
+          />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0 mb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-rose-50 border border-rose-100 text-rose-600">
+                  <Trash2 size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Delete Bill</h3>
+                  <p className="text-[11px] text-slate-500 font-medium">Permanently remove billing record</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteModalOpen(false);
+                  setBillToDelete(null);
+                }}
+                className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <XCircle size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-slate-600 py-1">
+              <p>
+                Are you sure you want to delete bill <span className="font-bold text-slate-900">#{billToDelete.billNumber || billToDelete.billId}</span> for patient <span className="font-bold text-slate-900">{billToDelete.patientName}</span>?
+              </p>
+              <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Total Amount:</span>
+                  <span className="font-mono font-bold text-slate-800">Rs. {billToDelete.totalAmount?.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Payment Status:</span>
+                  <span className="font-semibold text-slate-700">{billToDelete.paymentStatus}</span>
+                </div>
+              </div>
+              <p className="text-[11px] text-rose-600 font-medium">
+                This action will delete the billing entry from the database.
+              </p>
+            </div>
+
+            <div className="flex gap-2.5 pt-3 border-t border-slate-100 mt-3 shrink-0">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteModalOpen(false);
+                  setBillToDelete(null);
+                }}
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs py-2.5 px-4 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin text-white" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={13} />
+                    <span>Yes, Delete</span>
+                  </>
                 )}
               </button>
             </div>

@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, Loader2, Send } from 'lucide-react';
+import { CheckCircle2, Download, Loader2, Send, Trash2 } from 'lucide-react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,9 +11,10 @@ interface BillSummaryModalProps {
   onClose: () => void;
   onSendToBilling?: (billId: string) => void;
   onDownloadInvoice?: (bill: BillSummaryDetail) => void;
+  onDelete?: (bill: BillSummaryDetail) => void;
 }
 
-export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling, onDownloadInvoice }: BillSummaryModalProps) {
+export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling, onDownloadInvoice, onDelete }: BillSummaryModalProps) {
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
@@ -82,8 +83,8 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
       <DialogContent className="bg-white border border-slate-200 text-slate-900 sm:max-w-lg p-0 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl rounded-2xl">
         {/* Pinned Fixed Header */}
         <DialogHeader className="px-6 py-4 border-b border-slate-150 bg-white shrink-0 sticky top-0 z-20 flex flex-row items-center justify-between">
-          <DialogTitle className="text-sm font-bold text-slate-900 uppercase tracking-wider pr-8 truncate break-all">
-            Bill Summary {bill && `#${bill.billNumber || bill.billId}`}
+          <DialogTitle className="text-sm font-bold text-slate-900 uppercase tracking-wider pr-8 truncate">
+            Bill Summary
           </DialogTitle>
         </DialogHeader>
 
@@ -175,25 +176,6 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                       <td className="px-4 py-2.5 text-slate-900 uppercase text-xs tracking-wider font-bold">Grand Total</td>
                       <td className="px-4 py-2.5 font-mono text-right text-sm text-slate-900 font-bold">Rs. {rawTotal.toLocaleString()}</td>
                     </tr>
-                    {(() => {
-                      const rawDueDate = bill?.dueDate || (bill as any)?.due_date || (bill as any)?.dueDate || bill?.createdAt || (bill as any)?.created_at;
-                      const formattedDueDate = rawDueDate ? formatDetailDate(rawDueDate) : 'Today';
-                      const isOverdue = String(bill?.paymentStatus || '').toLowerCase() === 'overdue';
-
-                      return (
-                        <tr className="bg-slate-50 font-semibold border-t border-slate-200">
-                          <td className="px-4 py-2.5 text-slate-800 text-xs font-semibold">Payment Due Date</td>
-                          <td className="px-4 py-2.5 font-mono text-right text-xs font-bold text-rose-600">
-                            {formattedDueDate}
-                            {isOverdue && (
-                              <span className="ml-1.5 inline-block px-2 py-0.5 text-xs font-bold bg-rose-100 text-rose-700 rounded border border-rose-200">
-                                Overdue
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })()}
                   </tbody>
                 </table>
 
@@ -232,18 +214,29 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
 
         {/* Pinned Fixed Footer */}
         <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex items-center justify-between shrink-0 sticky bottom-0 z-20">
-          {bill && onDownloadInvoice ? (
-            <button
-              type="button"
-              onClick={() => onDownloadInvoice(bill)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
-            >
-              <Download size={14} />
-              <span>Download Invoice</span>
-            </button>
-          ) : (
-            <div />
-          )}
+          <div className="flex items-center gap-2">
+            {bill && onDownloadInvoice && (
+              <button
+                type="button"
+                onClick={() => onDownloadInvoice(bill)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+              >
+                <Download size={14} />
+                <span>Download Invoice</span>
+              </button>
+            )}
+            {bill && onDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete(bill)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+                title="Delete Bill"
+              >
+                <Trash2 size={14} className="text-rose-600" />
+                <span>Delete</span>
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}

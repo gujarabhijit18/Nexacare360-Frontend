@@ -145,7 +145,8 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
   }
 
   return {
-    billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
+    id: item.id != null && !isNaN(Number(item.id)) ? Number(item.id) : undefined,
+    billId: String(item.id ?? item.bill_id ?? item.billId ?? ''),
     billNumber: billNumber,
     patientId: String(item.patient_id ?? item.patientId ?? (item.patient as any)?.id ?? ''),
     patientName: String(
@@ -328,9 +329,6 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
 }
 
 export async function fetchReceptionBills(params?: Record<string, unknown>): Promise<ReceptionBill[]> {
-  const isApi = hasApiAccessToken();
-  const localBills = getStoredLocalBills();
-
   const [mainResult, pendingBills] = await Promise.all([
     fetchAllMainBills(params),
     fetchAllPendingPayments(),
@@ -344,13 +342,13 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
 
   const map = new Map<string, ReceptionBill>();
 
-  // 1. Add main bills from backend (canonical list)
+  // 1. Add main bills from backend database (canonical list)
   mainResult.bills.forEach((b) => {
     const key = getBillKey(b);
     if (key) map.set(key, b);
   });
 
-  // 2. Merge pending bills
+  // 2. Merge pending bills from backend database
   pendingBills.forEach((b) => {
     const key = getBillKey(b);
     if (key) {
@@ -368,33 +366,8 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
     }
   });
 
-  // 3. Always merge local storage bills so previously generated bills are ALWAYS visible
-  localBills.forEach((b) => {
-    const key = getBillKey(b);
-    if (key) {
-      const existing = map.get(key);
-      if (!existing) {
-        map.set(key, b);
-      } else {
-        map.set(key, {
-          ...b,
-          ...existing,
-          patientName: (existing.patientName && existing.patientName !== 'Unknown Patient') ? existing.patientName : b.patientName,
-          sentToBilling: existing.sentToBilling || b.sentToBilling,
-        });
-      }
-    }
-  });
-
-  // 4. Preserve local sentToBilling flag if stored locally
-  const localSentMap = new Map(localBills.map((b) => [getBillKey(b), b.sentToBilling]));
-  const combined = Array.from(map.values()).map((b) => {
-    const key = getBillKey(b);
-    if (localSentMap.get(key)) {
-      return { ...b, sentToBilling: true };
-    }
-    return b;
-  });
+  // Database-only bills list
+  const combined = Array.from(map.values());
 
   // Sort descending by created date
   combined.sort((a, b) => {
@@ -670,72 +643,11 @@ export async function generateBillSummary(payload: {
 
       return createdBill;
     }
+    throw new Error('Invalid response from billing API');
   } catch (err) {
-    console.warn('createBillApi threw error, saving to local store:', err);
+    console.error('createBillApi failed:', err);
+    throw err;
   }
-
-  const localBill: ReceptionBill = {
-    billId: `B-${Date.now()}`,
-    billNumber: `B-${Date.now()}`,
-    patientId: payload.patientId,
-    patientName: payload.patientName,
-    appointmentId: payload.appointmentId,
-    consultationFee: payload.consultationFee,
-    totalAmount: total,
-    paidAmount: netPaid,
-    balanceAmount: balance,
-    paymentStatus: status,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    sentToBilling: false,
-    tax: gstRate,
-    discount,
-    discountPercent,
-    paymentMode: payload.paymentMode || 'Cash',
-    refundAmount: refund,
-    refundReason: payload.refundReason,
-    refundMode: payload.refundMode,
-    createdBy: 'reception',
-    source: 'reception',
-    department: 'reception',
-  };
-
-  saveStoredLocalBill(localBill);
-
-  if (netPaid > 0 && localBill.billId) {
-    try {
-      await collectPaymentApi(localBill.billId, {
-        amount: netPaid,
-        payment_amount: netPaid,
-        paid_amount: netPaid,
-        payment_mode: payload.paymentMode || 'Cash',
-        payment_method: payload.paymentMode || 'Cash',
-        notes: `Payment collected during bill summary generation`,
-      });
-    } catch (e) {
-      console.warn('collectPaymentApi call during generateBillSummary finished with fallback:', e);
-    }
-  }
-
-  if (refund > 0 && localBill.billId) {
-    try {
-      await processRefundApi(localBill.billId, {
-        amount: refund,
-        refund_amount: refund,
-        refundAmount: refund,
-        reason: payload.refundReason || 'Refund during bill summary generation',
-        refund_reason: payload.refundReason || 'Refund during bill summary generation',
-        refundReason: payload.refundReason || 'Refund during bill summary generation',
-        refund_mode: payload.refundMode || 'Cash',
-        refundMode: payload.refundMode || 'Cash',
-        payment_mode: payload.refundMode || 'Cash',
-      });
-    } catch (e) {
-      console.warn('processRefundApi call during generateBillSummary finished with fallback:', e);
-    }
-  }
-
-  return localBill;
 }
 
 export async function updateReceptionBill(
@@ -1044,28 +956,55 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
   };
 }
 
-export async function deleteReceptionBill(billId: string, internalId?: number | string): Promise<void> {
-  const cleanId = String(internalId || billId).replace(/^B-?/i, '').replace(/^BILL-?/i, '').trim();
-  const numericId = parseInt(cleanId, 10);
-  const targetId = isNaN(numericId) ? cleanId : numericId;
+export async function deleteReceptionBill(bill: ReceptionBill | string | number, internalId?: number | string): Promise<void> {
+  let targetId: number | string | undefined = internalId;
+  let billIdStr = '';
 
-  try {
-    const { deleteBillApi } = await import('@/api/api');
-    await deleteBillApi(targetId);
-  } catch (err: any) {
-    console.warn(`deleteBillApi failed for ${billId} (${targetId}):`, err);
-    try {
-      await updateBillApi(String(targetId), {
-        status: 'Cancelled',
-        payment_status: 'Cancelled',
-      } as any);
-    } catch {
-      // Fallback
+  if (typeof bill === 'object' && bill !== null) {
+    targetId = bill.id ?? targetId ?? bill.billId;
+    billIdStr = bill.billNumber || bill.billId || String(bill.id || '');
+  } else {
+    billIdStr = String(bill);
+    if (targetId === undefined) {
+      targetId = bill;
     }
   }
 
+  let finalNumericId: number | null = null;
+  if (typeof targetId === 'number' && !isNaN(targetId)) {
+    finalNumericId = targetId;
+  } else if (typeof targetId === 'string' && /^\d+$/.test(targetId)) {
+    finalNumericId = parseInt(targetId, 10);
+  } else {
+    // If targetId is an alphanumeric code like "BIL-20260831AC33C0" or "IL-20260831AC33C0", look up its database numeric ID
+    try {
+      const { listBillsApi } = await import('@/api/api');
+      const res: any = await listBillsApi({ size: 1000, page: 1 });
+      const rawData = res?.data?.data ?? res?.data ?? res;
+      const items = Array.isArray(rawData) ? rawData : (rawData?.items ?? rawData?.bills ?? []);
+      const matched = items.find((it: any) => {
+        const itemBillNo = String(it.bill_number ?? it.billNumber ?? it.bill_no ?? it.bill_id ?? '').toLowerCase();
+        const itemId = String(it.id ?? '');
+        return itemBillNo === String(targetId).toLowerCase() ||
+          itemBillNo === billIdStr.toLowerCase() ||
+          itemId === String(targetId) ||
+          itemBillNo.includes(billIdStr.toLowerCase()) ||
+          billIdStr.toLowerCase().includes(itemBillNo);
+      });
+      if (matched && matched.id != null && !isNaN(Number(matched.id))) {
+        finalNumericId = Number(matched.id);
+      }
+    } catch (lookupErr) {
+      console.warn('Failed to resolve numeric bill ID for deletion:', lookupErr);
+    }
+  }
+
+  const { deleteBillApi } = await import('@/api/api');
+  const deleteTarget = finalNumericId != null ? finalNumericId : targetId;
+  await deleteBillApi(deleteTarget as any);
+
   try {
-    removeStoredLocalBill(billId, targetId);
+    removeStoredLocalBill(billIdStr, finalNumericId ?? undefined);
   } catch {}
 
   clearApiCache('/billing');

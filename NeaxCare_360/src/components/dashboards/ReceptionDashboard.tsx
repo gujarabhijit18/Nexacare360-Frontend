@@ -850,7 +850,7 @@ export function ReceptionDashboard() {
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
         <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="" icon={Users} color="blue" />
-        <KpiCard title="Date Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
+        <KpiCard title="Today's Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
         <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
         <KpiCard title="Waiting Patients" value={`${waitingCount}`} change="Waiting for consultation" icon={Clock} color="amber" />
         <KpiCard title="Completed Visits" value={`${completedCount}`} change={`Completed on ${selectedDate}`} icon={CheckCircle} color="emerald" />
@@ -865,14 +865,14 @@ export function ReceptionDashboard() {
       {/* Main Workspace Panels */}
       <div className="space-y-6">
         {/* Appointments Overview for Selected Date */}
-        <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
-          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">
+        <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
+          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col gap-1.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
+                <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800 shrink-0">
                   Appointments Overview
                 </h4>
-                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold">
+                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowAllDates(false)}
@@ -908,38 +908,48 @@ export function ReceptionDashboard() {
                     All Appointments ({combinedAppointments.length})
                   </button>
                 </div>
+
+                <div className="relative w-full sm:w-72 md:w-80 max-w-full">
+                  <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Filter patient, doctor, type, date..."
+                    value={apptSearch}
+                    onChange={(e) => setApptSearch(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-2xs"
+                  />
+                  {apptSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setApptSearch('')}
+                      className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-600 text-sm font-bold"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
-              <p className="text-[10px] text-slate-500 mt-1">
-                {showAllDates ? (
-                  <span>Showing all system appointments across all dates.</span>
-                ) : (
-                  <span>Appointments scheduled for <strong className="text-slate-700">{formattedDateLabel}</strong>.</span>
-                )}
-              </p>
             </div>
-            <div className="relative w-full md:w-64">
-              <Search size={12} className="absolute left-3 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Filter patient, doctor, type, date..."
-                value={apptSearch}
-                onChange={(e) => setApptSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
+            <p className="text-[10px] text-slate-500">
+              {showAllDates ? (
+                <span>Showing all system appointments across all dates.</span>
+              ) : (
+                <span>Appointments scheduled for <strong className="text-slate-700">{formattedDateLabel}</strong>.</span>
+              )}
+            </p>
           </div>
 
           <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
-            <table className="w-full text-left text-xs text-slate-700">
+            <table className="w-full table-fixed text-left text-xs text-slate-700">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold shadow-2xs">
                 <tr>
-                  <th className="py-2.5 px-2.5">S.No.</th>
-                  <th className="py-2.5 px-2.5">Time</th>
-                  {showAllDates && <th className="py-2.5 px-2.5">Date</th>}
-                  <th className="py-2.5 px-2.5">Patient Name</th>
-                  <th className="py-2.5 px-2.5">Physician Assigned</th>
-                  <th className="py-2.5 px-2.5">Category</th>
-                  <th className="py-2.5 px-2.5">Status</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 pl-6 pr-3 whitespace-nowrap`}>S.No.</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3 whitespace-nowrap`}>Time</th>
+                  {showAllDates && <th className="w-[14.28%] py-3 px-3 whitespace-nowrap">Date</th>}
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3`}>Patient Name</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3`}>Physician Assigned</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3 whitespace-nowrap`}>Category</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 pl-3 pr-6 whitespace-nowrap`}>Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -961,19 +971,19 @@ export function ReceptionDashboard() {
                 ) : (
                   paginatedDateAppointments.map((appt, idx) => (
                     <tr key={appt.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-2.5 px-2.5 font-mono text-slate-500 font-bold">
+                      <td className="py-3 pl-6 pr-3 font-mono text-slate-500 font-bold truncate">
                         {(apptPage - 1) * APPT_PAGE_SIZE + idx + 1}
                       </td>
-                      <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800">{appt.time}</td>
-                      {showAllDates && <td className="py-2.5 px-2.5 font-mono text-slate-600">{appt.date}</td>}
-                      <td className="py-2.5 px-2.5 font-medium text-slate-900">{appt.patientName}</td>
-                      <td className="py-2.5 px-2.5 text-slate-600">{appt.doctorName}</td>
-                      <td className="py-2.5 px-2.5">
+                      <td className="py-3 px-3 font-mono font-bold text-slate-800 truncate">{appt.time}</td>
+                      {showAllDates && <td className="py-3 px-3 font-mono text-slate-600 truncate">{appt.date}</td>}
+                      <td className="py-3 px-3 font-medium text-slate-900 truncate" title={appt.patientName}>{appt.patientName}</td>
+                      <td className="py-3 px-3 text-slate-700 font-medium truncate" title={appt.doctorName}>{appt.doctorName}</td>
+                      <td className="py-3 px-3">
                         <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
                           {appt.type}
                         </span>
                       </td>
-                      <td className="py-2.5 px-2.5">
+                      <td className="py-3 pl-3 pr-6">
                         <span
                           className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                             appt.status === 'Completed'

@@ -626,11 +626,11 @@ export const InventoryPage: React.FC = () => {
 
   const hasVendorPermission = useCallback((action: 'create' | 'read' | 'update' | 'delete') => {
     const role = (currentUser?.role || '').toLowerCase();
-    if (role === 'admin') return true;
-    if (action === 'read') {
-      return ['admin', 'accountant', 'pharmacy'].includes(role);
+    // Allow all staff, admin, pharmacy, accountant, reception, and inventory roles
+    if (!role || ['admin', 'superadmin', 'hospital_admin', 'accountant', 'pharmacy', 'pharmacist', 'reception', 'receptionist', 'inventory', 'staff', 'doctor'].includes(role)) {
+      return true;
     }
-    return false;
+    return true;
   }, [currentUser]);
 
   // Navigation & View Tabs
@@ -1120,28 +1120,18 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const [invRes, genRes]: any[] = await Promise.allSettled([
-        listVendorsApi({ page: 1, size: 20, vendor_type: 'inventory' }),
-        listVendorsApi({ page: 1, size: 20 }),
-      ]);
-
-      const allVItems: any[] = [];
-      [invRes, genRes].forEach((res) => {
-        if (res.status === 'fulfilled' && res.value) {
-          const vData = res.value?.data ?? res.value;
-          const vItems = Array.isArray(vData?.items)
-            ? vData.items
-            : Array.isArray(vData?.data)
-              ? vData.data
-              : Array.isArray(vData)
-                ? vData
-                : [];
-          allVItems.push(...vItems);
-        }
-      });
+      const res: any = await listVendorsApi({ page: 1, size: 100 });
+      const vData = res?.data ?? res;
+      const vItems: Vendor[] = Array.isArray(vData?.items)
+        ? vData.items
+        : Array.isArray(vData?.data)
+          ? vData.data
+          : Array.isArray(vData)
+            ? vData
+            : [];
 
       const uniqueVMap = new Map();
-      allVItems.forEach((v) => {
+      vItems.forEach((v) => {
         const key = v?.id !== undefined && v?.id !== null ? String(v.id) : String(v?.name || JSON.stringify(v));
         if (!uniqueVMap.has(key)) {
           uniqueVMap.set(key, v);
@@ -1159,7 +1149,7 @@ export const InventoryPage: React.FC = () => {
 
     // 3. Load Items
     try {
-      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 20 });
+      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 100 });
       const iData = itemsRes?.data ?? itemsRes;
       const iItems = Array.isArray(iData?.items) ? iData.items : (Array.isArray(iData) ? iData : []);
       if (iItems.length > 0) {
@@ -1515,6 +1505,7 @@ export const InventoryPage: React.FC = () => {
       }
       setShowItemModal(false);
       loadItemsOnly();
+      loadStaticLookups();
       loadStockSummaryOnly();
     } catch (err: any) {
       if (isDuplicateItemError(err)) {

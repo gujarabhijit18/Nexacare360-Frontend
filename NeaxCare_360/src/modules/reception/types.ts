@@ -41,6 +41,7 @@ export interface VisitAppointment {
 export type ReceptionPaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Cancelled' | 'Overdue' | 'Refunded';
 
 export interface ReceptionBill {
+  id?: number;
   billId: string;
   billNumber?: string;
   patientId: string;

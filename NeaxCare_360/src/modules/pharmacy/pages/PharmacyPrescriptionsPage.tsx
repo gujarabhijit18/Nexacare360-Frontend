@@ -11,7 +11,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { ExpandableText } from '@/components/ui/expandable-text';
 
 export function PharmacyPrescriptionsPage() {
-  const { medicines, prescriptions, patients, getPrescription } = usePharmacy();
+  const { medicines, prescriptions, patients, getPrescription, loadAllData, loading } = usePharmacy();
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -94,7 +94,7 @@ export function PharmacyPrescriptionsPage() {
       <PageHeader
         title="Prescription Management"
         subtitle="Validate and complete prescriptions with medicine mapping"
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={() => loadAllData()} loading={loading} />}
       />
 
       <SearchFilterBar

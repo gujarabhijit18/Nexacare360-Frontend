@@ -302,29 +302,20 @@ const extractVendorItems = (data: any): any[] => {
   const loadVendors = async () => {
     setLoadingVendors(true);
     try {
-      const [v1, v2, v3, v4, v5]: any[] = await Promise.allSettled([
-        listVendorsApi({ page: 1, size: 20, vendor_type: 'inventory' }),
-        listVendorsApi({ page: 1, size: 100, vendor_type: 'inventory' }),
-        listVendorsApi({ page: 1, size: 20 }),
-        listVendorsApi({ page: 1, size: 100 }),
-        listVendorsApi({ vendor_type: 'inventory' }),
-      ]);
-
+      const res: any = await listVendorsApi({ page: 1, size: 100 });
       const allItems: any[] = [];
 
       if (Array.isArray(suppliers) && suppliers.length > 0) {
         allItems.push(...suppliers);
       }
 
-      [v1, v2, v3, v4, v5].forEach((res) => {
-        if (res.status === 'fulfilled' && res.value) {
-          const data = res.value?.data ?? res.value;
-          const extracted = extractVendorItems(data);
-          if (Array.isArray(extracted)) {
-            allItems.push(...extracted);
-          }
+      if (res) {
+        const data = res?.data ?? res;
+        const extracted = extractVendorItems(data);
+        if (Array.isArray(extracted)) {
+          allItems.push(...extracted);
         }
-      });
+      }
 
       const uniqueMap = new Map();
       allItems.forEach((v) => {
