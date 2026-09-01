@@ -238,6 +238,22 @@ export function updateStoredLocalBill(billId: string, updates: Partial<Reception
   }
 }
 
+export function removeStoredLocalBill(billId: string, targetId?: string | number) {
+  try {
+    const current = getStoredLocalBills();
+    const filtered = current.filter(
+      (b: ReceptionBill) =>
+        b.billId !== billId &&
+        b.billNumber !== billId &&
+        String((b as any).id) !== String(billId) &&
+        (targetId == null || (String(b.billId) !== String(targetId) && String((b as any).id) !== String(targetId)))
+    );
+    localStorage.setItem(LOCAL_BILLS_KEY, JSON.stringify(filtered));
+  } catch (err) {
+    console.warn('Error removing local reception bill:', err);
+  }
+}
+
 async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
   try {
     const res = await getPendingPaymentsApi({ size: 1000, page: 1 });
@@ -1049,11 +1065,7 @@ export async function deleteReceptionBill(billId: string, internalId?: number | 
   }
 
   try {
-    const mocks = getMockBills();
-    const filtered = mocks.filter(
-      (b) => b.billId !== billId && String(b.id) !== String(billId) && b.billNumber !== billId && String(b.id) !== String(targetId)
-    );
-    setMockBills(filtered);
+    removeStoredLocalBill(billId, targetId);
   } catch {}
 
   clearApiCache('/billing');
