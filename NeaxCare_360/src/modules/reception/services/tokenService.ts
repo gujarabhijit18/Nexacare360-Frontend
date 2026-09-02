@@ -370,37 +370,49 @@ export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boole
     const curD = now.getDate();
     const todayYmd = `${curY}-${String(curM).padStart(2, '0')}-${String(curD).padStart(2, '0')}`;
 
-    if (/^\d{4}-\d{2}-\d{2}/.test(clean)) {
-      return clean.substring(0, 10) === todayYmd;
+    // 1. YYYY-MM-DD or ISO
+    const ymdMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (ymdMatch) {
+      return `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}` === todayYmd;
+    }
+
+    // 2. DD-MM-YYYY or DD/MM/YYYY
+    const dmyMatch = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dmyMatch) {
+      const formattedYmd = `${dmyMatch[3]}-${String(dmyMatch[2]).padStart(2, '0')}-${String(dmyMatch[1]).padStart(2, '0')}`;
+      return formattedYmd === todayYmd;
+    }
+
+    // 3. DD MonthName YYYY (e.g. "02 Sept 2026", "2 Sep 2026", "02 September 2026")
+    const textMonthMatch = clean.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+    if (textMonthMatch) {
+      const day = parseInt(textMonthMatch[1], 10);
+      const rawMonth = textMonthMatch[2].toLowerCase().substring(0, 3);
+      const year = parseInt(textMonthMatch[3], 10);
+      const monthsMap: Record<string, number> = {
+        jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+        jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+      };
+      const monthNum = monthsMap[rawMonth];
+      if (monthNum) {
+        const formattedYmd = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        return formattedYmd === todayYmd;
+      }
     }
 
     try {
       const d = new Date(clean);
       if (!isNaN(d.getTime())) {
-        if (
+        return (
           d.getFullYear() === curY &&
           d.getMonth() + 1 === curM &&
           d.getDate() === curD
-        ) {
-          return true;
-        }
+        );
       }
     } catch {
       // fallback
     }
 
-    const dmyMatch = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-    if (dmyMatch) {
-      const n1 = parseInt(dmyMatch[1], 10);
-      const n2 = parseInt(dmyMatch[2], 10);
-      const y = parseInt(dmyMatch[3], 10);
-
-      if (y === curY) {
-        if ((n1 === curD && n2 === curM) || (n1 === curM && n2 === curD)) {
-          return true;
-        }
-      }
-    }
     return false;
   };
 

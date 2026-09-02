@@ -294,9 +294,13 @@ export function PharmacyBillingPage() {
     setEditPatientName(invoice.patientName);
     setEditTotalAmount(invoice.totalAmount);
     setEditDiscount(invoice.discount ?? 0);
-    setEditTaxPercent(invoice.taxPercent ?? 5);
-    setEditPaymentStatus(invoice.paymentStatus || 'Paid');
-    setEditPaymentMethod(invoice.paymentMethod || 'Cash');
+    const rawStatus = String(invoice.paymentStatus || (invoice as any).payment_status || (invoice as any).status || 'Paid').toLowerCase();
+    const normalizedStatus: 'Paid' | 'Pending' | 'Cancelled' = rawStatus === 'paid' ? 'Paid' : rawStatus === 'cancelled' ? 'Cancelled' : 'Pending';
+    setEditPaymentStatus(normalizedStatus);
+
+    const rawMethod = String(invoice.paymentMethod || (invoice as any).payment_method || (invoice as any).payment_mode || 'Cash').toLowerCase();
+    const normalizedMethod: 'Cash' | 'Card' | 'UPI' = rawMethod.includes('card') ? 'Card' : rawMethod.includes('upi') ? 'UPI' : 'Cash';
+    setEditPaymentMethod(normalizedMethod);
 
     const initialEditItems = invoice.items && invoice.items.length > 0 ? invoice.items : (() => {
       const parts = (invoice.medicines || '').split(',').map((m) => m.trim()).filter(Boolean);

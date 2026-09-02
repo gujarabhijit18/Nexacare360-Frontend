@@ -1692,8 +1692,11 @@ export const BillingPage: React.FC = () => {
 
       if (String(selectedBillId).startsWith('PHR-')) {
         const { updatePharmacyInvoiceApi } = await import('@/api/api');
+        const pharmacyStatus = String(editStatus).toLowerCase() === 'paid' ? 'paid' : String(editStatus).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
         const pharmacyPayload = {
           ...payload,
+          status: pharmacyStatus,
+          payment_status: pharmacyStatus,
           items: items.map((item: any) => ({
             medicine_id: item.medicine_id || 0,
             quantity: Number(item.quantity),

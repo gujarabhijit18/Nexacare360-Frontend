@@ -14,7 +14,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage } from '@/api/api';
+import { clearApiCache, getApiErrorMessage } from '@/api/api';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import {
   AssignDoctorModal,
@@ -145,6 +145,7 @@ export function CheckInCheckOutPage() {
   const loadVisits = useCallback(async () => {
     setLoading(true);
     setError(null);
+    clearApiCache('/appointments');
     try {
       const data = search.trim() ? await searchVisits(search) : await fetchTodayVisits();
       setVisits(data);
@@ -271,9 +272,16 @@ export function CheckInCheckOutPage() {
       checkedIn: targetVisits.filter((v) => {
         const s = String(v.visitStatus || '').toLowerCase();
         return (
-          ['checked in', 'in consultation', 'completed', 'checked out', 'checked-in', 'checked_in', 'checked-out', 'checked_out'].includes(s) ||
-          s.includes('check') ||
-          s === 'completed'
+          s === 'checked in' ||
+          s === 'checked-in' ||
+          s === 'checked_in' ||
+          s === 'in consultation' ||
+          s === 'in-progress' ||
+          s === 'in_consultation' ||
+          s === 'completed' ||
+          s === 'checked out' ||
+          s === 'checked-out' ||
+          s === 'checked_out'
         );
       }).length,
       checkedOut: targetVisits.filter((v) => {
@@ -281,11 +289,7 @@ export function CheckInCheckOutPage() {
         return (
           s === 'checked out' ||
           s === 'checked-out' ||
-          s === 'checked_out' ||
-          s === 'completed' ||
-          s.includes('out') ||
-          s === 'done' ||
-          s === 'finished'
+          s === 'checked_out'
         );
       }).length,
     }),
@@ -466,9 +470,15 @@ export function CheckInCheckOutPage() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={Calendar} />
-        <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived and beyond" icon={LogIn} />
-        <StatCard title="Checked Out" value={`${stats.checkedOut}`} hint="Visit completed" icon={LogOut} />
+        <div onClick={() => setStatusFilter('ALL')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all appointments">
+          <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={Calendar} />
+        </div>
+        <div onClick={() => setStatusFilter('Checked In')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Checked In">
+          <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived and beyond" icon={LogIn} />
+        </div>
+        <div onClick={() => setStatusFilter('Checked Out')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Checked Out">
+          <StatCard title="Checked Out" value={`${stats.checkedOut}`} hint="Visit completed" icon={LogOut} />
+        </div>
       </div>
 
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">

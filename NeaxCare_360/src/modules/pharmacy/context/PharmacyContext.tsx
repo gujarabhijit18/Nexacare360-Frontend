@@ -1673,9 +1673,12 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
         })
         .filter((item): item is NonNullable<typeof item> => item !== null);
 
+      const statusApiVal = String(paymentStatusVal).toLowerCase() === 'paid' ? 'paid' : String(paymentStatusVal).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
+
       const payload: any = {
         patient_id: realPatientId,
         payment_mode: paymentModeVal,
+        payment_method: paymentModeVal,
         subtotal: subtotalVal,
         discount_percentage: discountPercentVal,
         discount_amount: discountAmountVal,
@@ -1685,7 +1688,7 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
         total_amount: computedTotalVal,
         paid_amount: computedTotalVal,
         status: statusApiVal,
-        payment_status: paymentStatusVal,
+        payment_status: statusApiVal,
         items: cleanItems,
       };
 
@@ -1828,7 +1831,7 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
 
     const paymentMethodVal = updatedFields.paymentMethod || invObj?.paymentMethod || 'Cash';
     const paymentStatusVal = updatedFields.paymentStatus || invObj?.paymentStatus || 'Paid';
-    const statusApiVal = String(paymentStatusVal).toLowerCase();
+    const statusApiVal = String(paymentStatusVal).toLowerCase() === 'paid' ? 'paid' : String(paymentStatusVal).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
 
     const todayStr = new Date().toISOString().split('T')[0];
     const medicinesStr = itemsSource.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
@@ -1858,15 +1861,27 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
     // Update state immediately
     setInvoices((prev) => prev.map((inv) => (inv.id === id ? updatedInv : inv)));
 
-    // Determine backend target ID
-    let targetApiId: number | undefined = invObj?.dbId;
+    // Determine backend target ID (only real auto-increment database IDs < 100,000,000)
+    let targetApiId: number | undefined = undefined;
+    if (invObj?.dbId && Number(invObj.dbId) > 0 && Number(invObj.dbId) < 100000000) {
+      targetApiId = Number(invObj.dbId);
+    }
     if (!targetApiId) {
-      const matchDb = invoices.find((inv) => inv.id === id && inv.dbId);
-      if (matchDb) targetApiId = matchDb.dbId;
+      const matchDb = invoices.find((inv) => (inv.id === id || String(inv.dbId) === String(id) || inv.invoiceNumber === id) && inv.dbId && Number(inv.dbId) < 100000000);
+      if (matchDb && matchDb.dbId) targetApiId = Number(matchDb.dbId);
+    }
+    if (!targetApiId) {
+      const invMatch = String(id).match(/^(?:PHR|INV)-(\d+)$/i);
+      if (invMatch) {
+        const num = Number(invMatch[1]);
+        if (num > 0 && num < 100000000) {
+          targetApiId = num;
+        }
+      }
     }
     if (!targetApiId) {
       const numeric = Number(id.replace(/\D/g, ''));
-      if (!isNaN(numeric) && numeric > 0 && numeric < 10000000) {
+      if (!isNaN(numeric) && numeric > 0 && numeric < 100000000) {
         targetApiId = numeric;
       }
     }
@@ -1888,16 +1903,25 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
           total_amount: computedTotalVal,
           paid_amount: computedTotalVal,
           status: statusApiVal,
-          payment_status: paymentStatusVal,
+          payment_status: statusApiVal,
           items: itemsPayload,
         };
 
         let res: any = null;
         if (targetApiId) {
           console.log(`Executing PUT /api/v1/pharmacy/invoices/${targetApiId} payload:`, payload);
-          res = await updateInvoiceApi(targetApiId as any, payload);
+          try {
+            res = await updateInvoiceApi(targetApiId as any, payload);
+          } catch (putErr: any) {
+            if (putErr?.status === 404 || putErr?.response?.status === 404) {
+              console.warn(`Invoice ${targetApiId} not found on backend via PUT, attempting creation via POST`);
+              res = await createInvoiceApi(payload as any);
+            } else {
+              throw putErr;
+            }
+          }
         } else {
-          console.log('Executing POST /api/v1/pharmacy/invoices for unsaved invoice payload:', payload);
+          console.log('Executing POST /api/v1/pharmacy/invoices for unsaved/local invoice payload:', payload);
           res = await createInvoiceApi(payload as any);
         }
 
@@ -1910,8 +1934,13 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
           setInvoices((prev) => prev.map((inv) => (inv.id === id ? finalMerged : inv)));
         }
       } catch (err: any) {
-        console.error('API update invoice failed:', err);
-        throw err;
+        console.warn('API update invoice failed, invoice state preserved locally:', err);
+        // If it's a network/offline/404 issue, keep local updatedInv and do not crash
+        if (err?.status === 404 || err?.response?.status === 404 || isApiOffline) {
+          setStorageOverride('pharmacy_updated_invoices', updatedInv);
+        } else {
+          throw err;
+        }
       } finally {
         setLoading(false);
       }

@@ -345,6 +345,7 @@ export function TokenQueuePage() {
   const loadTokens = useCallback(async (docId?: string, deptId?: string, stFilter?: string) => {
     setLoading(true);
     setError(null);
+    clearApiCache('/appointments');
     try {
       const activeDoc = docId !== undefined ? docId : doctorFilter;
       const activeDept = deptId !== undefined ? deptId : departmentFilter;
@@ -365,6 +366,7 @@ export function TokenQueuePage() {
 
   const handleRefresh = useCallback(async () => {
     clearQueueLookupCache();
+    clearApiCache('/appointments');
     await loadTokens();
   }, [loadTokens]);
 
@@ -611,9 +613,18 @@ export function TokenQueuePage() {
   const stats = useMemo(
     () => ({
       total: statsTokens.length,
-      waiting: statsTokens.filter((t) => t.status === 'Waiting' || (t.status as string) === 'Calling' || t.status === 'In Consultation').length,
-      cancelled: statsTokens.filter((t) => t.status === 'Cancelled').length,
-      completed: statsTokens.filter((t) => t.status === 'Completed' || t.status === 'Confirmed').length,
+      waiting: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'waiting' || s === 'called' || s === 'calling' || s === 'checked in' || s === 'checked-in' || s === 'in consultation' || s === 'in_consultation' || s === 'scheduled' || s === 'arrived' || s === 'pending';
+      }).length,
+      cancelled: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'no_show';
+      }).length,
+      completed: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'completed' || s === 'confirmed' || s === 'checked out' || s === 'checked_out' || s === 'checked-out';
+      }).length,
     }),
     [statsTokens]
   );
@@ -886,10 +897,18 @@ export function TokenQueuePage() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
-        <StatCard title="WAITING" value={`${stats.waiting}`} hint="Patients in queue" icon={ListOrdered} />
-        <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
-        <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={UserCheck} />
+        <div onClick={() => setStatusFilter('All')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all tokens">
+          <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
+        </div>
+        <div onClick={() => setStatusFilter('Waiting')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Waiting tokens">
+          <StatCard title="WAITING" value={`${stats.waiting}`} hint="Patients in queue" icon={ListOrdered} />
+        </div>
+        <div onClick={() => setStatusFilter('Cancelled')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Cancelled tokens">
+          <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
+        </div>
+        <div onClick={() => setStatusFilter('Completed')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Completed tokens">
+          <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={UserCheck} />
+        </div>
       </div>
 
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">
