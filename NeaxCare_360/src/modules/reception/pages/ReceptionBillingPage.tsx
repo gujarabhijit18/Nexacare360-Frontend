@@ -82,6 +82,7 @@ export function ReceptionBillingPage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [apiPatients, setApiPatients] = useState<any[]>([]);
+  const [deletedPatientIds, setDeletedPatientIds] = useState<Set<string>>(new Set());
 
   const loadPatients = useCallback(async () => {
     try {
@@ -94,7 +95,26 @@ export function ReceptionBillingPage() {
           : (Array.isArray(rawObj?.data) ? rawObj.data : []));
 
       if (items.length > 0) {
-        setApiPatients(items);
+        const activeList: any[] = [];
+        const deletedIds = new Set<string>();
+
+        items.forEach((p: any) => {
+          const isDeleted = Boolean(p.is_deleted || p.deleted || String(p.status || '').toLowerCase() === 'deleted');
+          const pid = String(p.id || p.dbId || p.patient_id || p.patientId || '').trim();
+          const pCode = String(p.patient_code || p.patientCode || '').trim();
+          const cleanDigits = pid.replace(/\D/g, '');
+
+          if (isDeleted) {
+            if (pid) deletedIds.add(pid.toLowerCase());
+            if (cleanDigits) deletedIds.add(cleanDigits);
+            if (pCode) deletedIds.add(pCode.toLowerCase());
+          } else {
+            activeList.push(p);
+          }
+        });
+
+        setApiPatients(activeList);
+        setDeletedPatientIds(deletedIds);
       }
     } catch (err) {
       console.warn("Failed to load patients for reception billing dropdown:", err);
@@ -184,6 +204,43 @@ export function ReceptionBillingPage() {
   const [editPaymentStatus, setEditPaymentStatus] = useState<ReceptionPaymentStatus>('Pending');
   const [editNotes, setEditNotes] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
+
+  const minGenerateDueDate = useMemo(() => {
+    if (genAppointmentId) {
+      const appt: any = appointments.find((a) => String(a.id) === String(genAppointmentId));
+      if (appt) {
+        const rawDate = appt.createdAt || appt.created_at || appt.date || appt.appointmentDate || appt.appointment_date;
+        if (rawDate) {
+          const d = parseApiDate(rawDate);
+          if (d && !isNaN(d.getTime())) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          }
+          if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
+            return rawDate.substring(0, 10);
+          }
+        }
+      }
+    }
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, [genAppointmentId, appointments]);
+
+  const minEditDueDate = useMemo(() => {
+    if (editingBill) {
+      const rawDate = editingBill.createdAt || (editingBill as any).created_at;
+      if (rawDate) {
+        const d = parseApiDate(rawDate);
+        if (d && !isNaN(d.getTime())) {
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
+          return rawDate.substring(0, 10);
+        }
+      }
+    }
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, [editingBill]);
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [billToDelete, setBillToDelete] = useState<ReceptionBill | null>(null);
@@ -357,6 +414,12 @@ export function ReceptionBillingPage() {
       return;
     }
 
+    if (editDueDate && minEditDueDate && editDueDate < minEditDueDate) {
+      toast.warning(`Due date cannot be earlier than bill creation date (${minEditDueDate}).`);
+      setError(`Due date cannot be earlier than bill creation date (${minEditDueDate}).`);
+      return;
+    }
+
     setActionLoading(true);
     setError(null);
 
@@ -478,6 +541,30 @@ export function ReceptionBillingPage() {
     }
   };
 
+const safeDoctorName = (doc: any, fallbackName?: string): string => {
+  if (!doc) {
+    const fb = String(fallbackName || '').trim();
+    if (!fb || fb === 'Unknown Doctor' || fb.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(fb)) {
+      return 'Doctor';
+    }
+    return fb.toLowerCase().startsWith('dr.') ? fb : `Dr. ${fb}`;
+  }
+  const raw = String(
+    doc.name ||
+    doc.doctor_name ||
+    doc.doctorName ||
+    doc.full_name ||
+    `${doc.first_name || ''} ${doc.last_name || ''}`.trim() ||
+    fallbackName ||
+    ''
+  ).trim();
+
+  if (!raw || raw === 'Unknown Doctor' || raw.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(raw)) {
+    return 'Doctor';
+  }
+  return raw.toLowerCase().startsWith('dr.') ? raw : `Dr. ${raw}`;
+};
+
   const blockInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (['-', 'e', 'E', '+'].includes(e.key)) {
       e.preventDefault();
@@ -488,14 +575,30 @@ export function ReceptionBillingPage() {
     setGenAppointmentId(apptId);
     if (!apptId) return;
 
-    const appt = patientAppointments.find((a) => a.id === apptId) || appointments.find((a) => a.id === apptId);
+    const appt = patientAppointments.find((a) => String(a.id) === String(apptId)) || appointments.find((a) => String(a.id) === String(apptId));
     if (appt) {
+      const rawDate = (appt as any).createdAt || (appt as any).created_at || (appt as any).date || (appt as any).appointmentDate || (appt as any).appointment_date;
+      let apptDateStr = '';
+      if (rawDate) {
+        const d = parseApiDate(rawDate);
+        if (d && !isNaN(d.getTime())) {
+          apptDateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        } else if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
+          apptDateStr = rawDate.substring(0, 10);
+        }
+      }
+      const todayStr = new Date().toISOString().split('T')[0];
+      const validMinDate = apptDateStr || todayStr;
+      if (genDueDate < validMinDate) {
+        setGenDueDate(validMinDate);
+      }
+
       let fee = (appt as any).consultation_fee ?? (appt as any).consultationFee ?? (appt as any).fee;
 
-      const doc = doctors.find((d) => String(d.id) === String(appt.doctorId)) ||
-                  doctors.find((d) => {
-                    const cleanDocName = (appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-                    const cleanDName = (d.name || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+      const doc = doctors.find((d: any) => String(d.id || d.doctorId || '') === String(appt.doctorId || '')) ||
+                  doctors.find((d: any) => {
+                    const cleanDocName = String(appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+                    const cleanDName = String(d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
                     return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
                   });
 
@@ -571,15 +674,127 @@ export function ReceptionBillingPage() {
     });
   }, [appointments, selectedPatientId, genPatientName]);
 
+  const allActivePatients = useMemo(() => {
+    const map = new Map<string, any>();
+    apiPatients.forEach((p: any) => {
+      const isDel = Boolean(p.is_deleted || p.deleted || String(p.status || '').toLowerCase() === 'deleted');
+      if (isDel) return;
+      const pid = String(p.id || p.dbId || p.patient_id || p.patientId || '').trim();
+      if (pid) map.set(pid, p);
+    });
+
+    patients.forEach((p: any) => {
+      const isDel = Boolean(p.is_deleted || p.deleted || String(p.status || '').toLowerCase() === 'deleted');
+      if (isDel) return;
+      const pid = String(p.id || p.dbId || '').trim();
+      if (pid && !map.has(pid)) map.set(pid, p);
+    });
+
+    return Array.from(map.values());
+  }, [apiPatients, patients]);
+
+  const activePatientRegistry = useMemo(() => {
+    const idSet = new Set<string>();
+    const digitSet = new Set<string>();
+    const nameSet = new Set<string>();
+    const codeSet = new Set<string>();
+
+    allActivePatients.forEach((p: any) => {
+      const pid = String(p.id || p.dbId || p.patient_id || p.patientId || '').trim();
+      if (pid) {
+        idSet.add(pid.toLowerCase());
+        const digits = pid.replace(/\D/g, '');
+        if (digits) digitSet.add(digits);
+      }
+      const code = String(p.patient_code || p.patientCode || '').trim();
+      if (code) {
+        codeSet.add(code.toLowerCase());
+        const cDigits = code.replace(/\D/g, '');
+        if (cDigits) digitSet.add(cDigits);
+      }
+      const fName = String(p.first_name || '').trim();
+      const lName = String(p.last_name || '').trim();
+      const name = String(p.name || `${fName} ${lName}`.trim()).trim().toLowerCase();
+      if (name && name !== 'unknown patient') {
+        nameSet.add(name);
+      }
+    });
+
+    appointments.forEach((a: any) => {
+      if (a.is_deleted || a.status === 'Cancelled') return;
+      const aPid = String(a.patientId || a.patient_id || '').trim();
+      const aPidDigits = aPid.replace(/\D/g, '');
+      if (aPid && !deletedPatientIds.has(aPid.toLowerCase()) && !deletedPatientIds.has(aPidDigits)) {
+        idSet.add(aPid.toLowerCase());
+        if (aPidDigits) digitSet.add(aPidDigits);
+      }
+      const aName = String(a.patientName || a.patient_name || '').trim().toLowerCase();
+      if (aName && aName !== 'unknown patient' && !aName.startsWith('patient #')) {
+        nameSet.add(aName);
+      }
+    });
+
+    return { idSet, digitSet, nameSet, codeSet };
+  }, [allActivePatients, appointments, deletedPatientIds]);
+
+  const isBillForExistingPatient = useCallback((b: ReceptionBill): boolean => {
+    // 1. Explicit deletion flags on bill or nested patient/appointment
+    if (b.is_deleted || (b as any).deleted || String((b as any).status || '').toLowerCase() === 'deleted') {
+      return false;
+    }
+    if ((b as any).patient?.is_deleted || (b as any).patient_is_deleted || (b as any).appointment?.is_deleted) {
+      return false;
+    }
+
+    const bPid = String(b.patientId || (b as any).patient_id || '').trim().toLowerCase();
+    const bPidDigits = bPid.replace(/\D/g, '');
+    const bName = String(b.patientName || (b as any).patient_name || '').trim().toLowerCase();
+    const bApptId = String(b.appointmentId || (b as any).appointment_id || '').trim();
+
+    // 2. Exclude if patient ID or digits are in deleted patient IDs
+    if (bPid && deletedPatientIds.has(bPid)) return false;
+    if (bPidDigits && deletedPatientIds.has(bPidDigits)) return false;
+
+    // 3. Match against existing active patient registry
+    if (activePatientRegistry.idSet.size > 0 || activePatientRegistry.nameSet.size > 0) {
+      const matchById = Boolean(bPid && (activePatientRegistry.idSet.has(bPid) || activePatientRegistry.codeSet.has(bPid)));
+      const matchByDigits = Boolean(bPidDigits && activePatientRegistry.digitSet.has(bPidDigits));
+      const matchByName = Boolean(bName && bName !== 'unknown patient' && !bName.startsWith('patient #') && activePatientRegistry.nameSet.has(bName));
+
+      let matchByAppt = false;
+      if (bApptId) {
+        const cleanApptId = bApptId.replace(/\D/g, '');
+        const matchedAppt: any = appointments.find((a: any) => {
+          const aIdStr = String(a.id || a.appointmentId || '').trim();
+          const aClean = aIdStr.replace(/\D/g, '');
+          return aIdStr === bApptId || (cleanApptId && aClean === cleanApptId);
+        });
+
+        if (matchedAppt && !matchedAppt.is_deleted && matchedAppt.status !== 'Cancelled') {
+          const aPid = String(matchedAppt.patientId || matchedAppt.patient_id || '').trim().toLowerCase();
+          const aPidDigits = aPid.replace(/\D/g, '');
+          if (!deletedPatientIds.has(aPid) && !deletedPatientIds.has(aPidDigits)) {
+            matchByAppt = true;
+          }
+        }
+      }
+
+      return matchById || matchByDigits || matchByName || matchByAppt;
+    }
+
+    // Fallback if patient registry is still loading
+    return bName !== 'unknown patient' && !bName.startsWith('patient #');
+  }, [deletedPatientIds, activePatientRegistry, appointments]);
+
   const patientOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string; subLabel?: string; details?: string; badge?: string }>();
 
-    // 1. Add apiPatients directly from listPatientsApi
-    apiPatients.forEach((p: any) => {
-      const pid = String(p.id || p.patient_id || p.patientId || '').trim();
+    // 1. Add active patients from registry
+    allActivePatients.forEach((p: any) => {
+      const pid = String(p.id || p.patient_id || p.patientId || p.dbId || '').trim();
       if (pid) {
         const name = p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${pid}`;
-        const patientCode = p.patient_id || p.patient_code || p.patientCode || (pid.startsWith('P-') ? pid : `P-${pid}`);
+        const patientCode = p.patient_id || p.patient_code || p.patientCode || (String(pid).startsWith('P-') ? pid : `P-${pid}`);
         const phone = p.phone || p.contact_number || p.mobile || '';
         const badge = p.patient_type || p.status || p.admission_status || 'Outpatient';
 
@@ -593,37 +808,8 @@ export function ReceptionBillingPage() {
       }
     });
 
-    // 2. Add patients from useApp() context
-    patients.forEach((p) => {
-      const pid = String(p.id || p.dbId || '').trim();
-      if (pid && !map.has(pid)) {
-        map.set(pid, {
-          value: pid,
-          label: p.name || `Patient #${pid}`,
-          subLabel: pid.startsWith('P-') ? pid : `P-${pid}`,
-          details: p.phone ? `Phone: ${p.phone}` : undefined,
-          badge: p.status || 'Outpatient',
-        });
-      }
-    });
-
-    // 3. Add patients from appointments
-    appointments.forEach((a) => {
-      const pid = String(a.patientId || '').trim();
-      const pName = String(a.patientName || '').trim();
-      if (pid && !map.has(pid)) {
-        map.set(pid, {
-          value: pid,
-          label: pName || `Patient #${pid}`,
-          subLabel: pid.startsWith('P-') ? pid : `P-${pid}`,
-          details: (a as any).patientPhone ? `Phone: ${(a as any).patientPhone}` : undefined,
-          badge: a.status || 'Outpatient',
-        });
-      }
-    });
-
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
-  }, [apiPatients, patients, appointments]);
+  }, [allActivePatients]);
 
   const loadBills = useCallback(async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
@@ -631,31 +817,35 @@ export function ReceptionBillingPage() {
     try {
       const data = await fetchReceptionBills({ page: 1, size: 1000, sort_by: 'created_at', sort_order: 'desc' });
       setBills(data);
-      const billingStats = await fetchBillingStats(data);
+      const validBills = data.filter(isBillForExistingPatient);
+      const billingStats = await fetchBillingStats(validBills);
       setStats(billingStats);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isBillForExistingPatient]);
 
   useEffect(() => {
     loadBills(true);
   }, [loadBills]);
 
-  const resolvePatientName = useCallback((b: Partial<ReceptionBill> & { patientName?: string; patientId?: string; appointmentId?: string }): string => {
-    if (b.patientName && b.patientName !== 'Unknown Patient' && !b.patientName.startsWith('Patient #')) {
-      return b.patientName;
+  // Dynamically recompute KPIs when active patients or bills change
+  useEffect(() => {
+    if (bills.length > 0) {
+      const validBills = bills.filter(isBillForExistingPatient);
+      fetchBillingStats(validBills).then(setStats).catch(() => {});
     }
+  }, [bills, isBillForExistingPatient]);
 
+  const resolvePatientName = useCallback((b: Partial<ReceptionBill> & { patientName?: string; patientId?: string; appointmentId?: string }): string => {
     const bPatientId = String(b.patientId || '').trim();
     const bPatientDigits = bPatientId.replace(/\D/g, '');
     const bApptId = String(b.appointmentId || '').trim();
     const bApptDigits = bApptId.replace(/\D/g, '');
 
-    const allPatientSources = [...(apiPatients || []), ...(patients || [])];
-    const matchedPatient = allPatientSources.find((p: any) => {
+    const matchedPatient = allActivePatients.find((p: any) => {
       const pIdStr = String(p.id || p.dbId || '').trim();
       const pCodeStr = String(p.patient_code || p.patientCode || p.patient_id || '').trim();
       const pIdDigits = pIdStr.replace(/\D/g, '');
@@ -673,7 +863,8 @@ export function ReceptionBillingPage() {
     }
 
     if (bApptId) {
-      const matchedAppt = appointments.find((a: any) => {
+      const matchedAppt: any = (appointments as any[]).find((a: any) => {
+        if (a.is_deleted || a.status === 'Cancelled') return false;
         const aIdStr = String(a.id || a.appointmentId || '').trim();
         const aIdDigits = aIdStr.replace(/\D/g, '');
         return (aIdStr && aIdStr === bApptId) || (aIdDigits && bApptDigits && aIdDigits === bApptDigits);
@@ -684,13 +875,16 @@ export function ReceptionBillingPage() {
       }
     }
 
-    if (b.patientName && b.patientName !== 'Unknown Patient') return b.patientName;
+    if (b.patientName && b.patientName !== 'Unknown Patient' && !String(b.patientName).startsWith('Patient #')) {
+      return b.patientName;
+    }
 
-    return bPatientId ? (bPatientId.startsWith('P-') ? `Patient ${bPatientId}` : `Patient #${bPatientId}`) : 'Unknown Patient';
-  }, [apiPatients, patients, appointments]);
+    return bPatientId ? (String(bPatientId).startsWith('P-') ? `Patient ${bPatientId}` : `Patient #${bPatientId}`) : 'Unknown Patient';
+  }, [allActivePatients, appointments]);
 
   const filtered = useMemo(() => {
     return bills
+      .filter(isBillForExistingPatient)
       .map((b) => {
         const resolvedName = resolvePatientName(b);
         return { ...b, patientName: resolvedName };
@@ -770,7 +964,7 @@ export function ReceptionBillingPage() {
 
         return matchesSearch && matchesStatus && matchesDate && matchesCreator;
       });
-  }, [bills, search, statusFilter, dateFilter, startDate, endDate, creatorFilter, patients]);
+  }, [bills, search, statusFilter, dateFilter, startDate, endDate, creatorFilter, isBillForExistingPatient, resolvePatientName]);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
@@ -783,18 +977,28 @@ export function ReceptionBillingPage() {
     setSummaryBill(null);
     try {
       const detail = await fetchBillSummary(billId);
-      if (detail) {
+      if (detail && isBillForExistingPatient(detail)) {
         detail.patientName = resolvePatientName(detail);
         setSummaryBill(detail);
       } else {
-        const local = bills.find((b) => b.billId === billId);
-        if (local) {
+        const local = bills.find((b) => b.billId === billId || String((b as any).id) === String(billId));
+        if (local && isBillForExistingPatient(local)) {
           const resolvedName = resolvePatientName(local);
           setSummaryBill({ ...local, patientName: resolvedName, additionalCharges: [] });
+        } else {
+          setSummaryOpen(false);
+          toast.error('Billing record not found or patient record has been removed.');
+          setBills((prev) => prev.filter((b) => b.billId !== billId && String((b as any).id) !== String(billId)));
         }
       }
-    } catch (err) {
-      setError(getApiErrorMessage(err));
+    } catch (err: any) {
+      const errMsg = getApiErrorMessage(err) || '';
+      if (errMsg.toLowerCase().includes('not found')) {
+        setBills((prev) => prev.filter((b) => b.billId !== billId && String((b as any).id) !== String(billId)));
+        toast.error('Billing record not found or has been removed.');
+      } else {
+        setError(errMsg);
+      }
       setSummaryOpen(false);
     } finally {
       setSummaryLoading(false);
@@ -1057,6 +1261,13 @@ export function ReceptionBillingPage() {
       setError('Discount must be a non-negative number.');
       return;
     }
+
+    if (genDueDate && minGenerateDueDate && genDueDate < minGenerateDueDate) {
+      toast.warning(`Due date cannot be earlier than appointment date (${minGenerateDueDate}).`);
+      setError(`Due date cannot be earlier than appointment date (${minGenerateDueDate}).`);
+      return;
+    }
+
     setActionLoading(true);
     try {
       const created = await generateBillSummary({
@@ -1351,6 +1562,14 @@ export function ReceptionBillingPage() {
                       />
                       <button
                         type="button"
+                        onClick={() => handleOpenEdit(row)}
+                        title="Edit Billing"
+                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
+                      >
+                        <Pencil size={13} className="text-indigo-600" />
+                      </button>
+                      <button
+                        type="button"
                         disabled={isDownloading}
                         onClick={() => handleDownloadInvoice(row)}
                         title="Download Invoice"
@@ -1361,14 +1580,6 @@ export function ReceptionBillingPage() {
                         ) : (
                           <Download size={13} className="text-emerald-600" />
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEdit(row)}
-                        title="Edit Billing"
-                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
-                      >
-                        <Pencil size={13} className="text-indigo-600" />
                       </button>
                       <button
                         type="button"
@@ -1449,46 +1660,56 @@ export function ReceptionBillingPage() {
                     <>
                       <option value="">-- Select Completed Appointment * --</option>
                       {patientAppointments.map((a) => {
-                        let docName = a.doctorName || '';
+                        let docName = String(a.doctorName || '').trim();
                         const targetIdStr = String(a.doctorId || '').trim();
                         const targetIdDigits = targetIdStr.replace(/\D/g, '');
                         const nameDigits = docName.replace(/\D/g, '');
 
-                        const matchedDoc = doctors.find((d) => {
-                          const dIdStr = String(d.id || '').trim();
+                        const matchedDoc = doctors.find((d: any) => {
+                          const dIdStr = String(d.id || d.doctorId || '').trim();
                           const dIdDigits = dIdStr.replace(/\D/g, '');
                           if (dIdStr && targetIdStr && dIdStr === targetIdStr) return true;
                           if (dIdDigits && targetIdDigits && dIdDigits === targetIdDigits) return true;
                           if (dIdDigits && nameDigits && dIdDigits === nameDigits) return true;
-                          if (d.name && docName && d.name.toLowerCase().includes(docName.toLowerCase())) return true;
+                          const dName = String(d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '');
+                          if (dName && docName && dName.toLowerCase().includes(docName.toLowerCase())) return true;
                           return false;
                         });
 
-                        if (matchedDoc && matchedDoc.name) {
-                          docName = matchedDoc.name.startsWith('Dr.') ? matchedDoc.name : `Dr. ${matchedDoc.name}`;
-                        } else if (!docName || docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName.trim()) || /^(Dr\.\s*)?\d+$/.test(docName.trim())) {
+                        if (matchedDoc) {
+                          docName = safeDoctorName(matchedDoc, docName);
+                        } else if (!docName || docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName) || /^(Dr\.\s*)?\d+$/.test(docName)) {
                           if (nameDigits && doctors.length > 0) {
-                            const fallbackDoc = doctors.find((doc) => String(doc.id).includes(nameDigits)) || doctors[0];
-                            docName = fallbackDoc.name.startsWith('Dr.') ? fallbackDoc.name : `Dr. ${fallbackDoc.name}`;
+                            const fallbackDoc = doctors.find((doc: any) => String(doc.id || '').includes(nameDigits)) || doctors[0];
+                            docName = safeDoctorName(fallbackDoc, 'Doctor');
                           } else if (doctors.length > 0) {
-                            const d = doctors.find((doc) => doc.name && !doc.name.includes('#')) || doctors[0];
-                            docName = d.name.startsWith('Dr.') ? d.name : `Dr. ${d.name}`;
+                            const d = doctors.find((doc: any) => {
+                              const dn = String(doc.name || doc.first_name || '');
+                              return dn && !dn.includes('#');
+                            }) || doctors[0];
+                            docName = safeDoctorName(d, 'Doctor');
                           }
                         }
 
-                        if (docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName.trim())) {
+                        if (docName && (docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName))) {
                           const digits = docName.replace(/\D/g, '');
                           if (doctors.length > 0) {
-                            const found = doctors.find((doc) => String(doc.id).includes(digits)) || doctors[0];
-                            docName = found.name.startsWith('Dr.') ? found.name : `Dr. ${found.name}`;
+                            const found = doctors.find((doc: any) => String(doc.id || '').includes(digits)) || doctors[0];
+                            docName = safeDoctorName(found, 'Doctor');
                           }
                         }
 
-                        const statusText = a.status ? ` [${a.status.replace(/_/g, ' ').toUpperCase()}]` : '';
+                        if (!docName || docName.includes('#') || docName === 'Unknown Doctor') {
+                          docName = 'Doctor';
+                        } else if (!docName.toLowerCase().startsWith('dr.')) {
+                          docName = `Dr. ${docName}`;
+                        }
+
+                        const statusText = a.status ? ` [${String(a.status).replace(/_/g, ' ').toUpperCase()}]` : '';
 
                         return (
                           <option key={a.id} value={a.id}>
-                            {a.date} at {a.time} ({a.type || 'Consultation'} - {docName}){statusText}
+                            {a.date || 'Date'} at {a.time || 'Time'} ({a.type || 'Consultation'} - {docName}){statusText}
                           </option>
                         );
                       })}
@@ -1574,15 +1795,18 @@ export function ReceptionBillingPage() {
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Due Date *</label>
                 <input
                   type="date"
+                  min={minGenerateDueDate}
                   value={genDueDate}
-                  onChange={(e) => setGenDueDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (minGenerateDueDate && val && val < minGenerateDueDate) {
+                      setGenDueDate(minGenerateDueDate);
+                    } else {
+                      setGenDueDate(val);
+                    }
+                  }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
                 />
-                {genDueDate && genDueDate < new Date().toISOString().split('T')[0] && (
-                  <p className="text-[10px] font-semibold text-rose-600 mt-1">
-                    ⚠️ Due date is in the past — this bill will be marked as Overdue.
-                  </p>
-                )}
               </div>
 
               {/* Calculated Payable Amount Breakdown Table */}
@@ -1785,15 +2009,18 @@ export function ReceptionBillingPage() {
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Due Date *</label>
                 <input
                   type="date"
+                  min={minEditDueDate}
                   value={editDueDate}
-                  onChange={(e) => setEditDueDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (minEditDueDate && val && val < minEditDueDate) {
+                      setEditDueDate(minEditDueDate);
+                    } else {
+                      setEditDueDate(val);
+                    }
+                  }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
                 />
-                {editDueDate && editDueDate < new Date().toISOString().split('T')[0] && (
-                  <p className="text-[10px] font-semibold text-rose-600 mt-1">
-                    ⚠️ Due date is in the past — this bill will be marked as Overdue.
-                  </p>
-                )}
               </div>
 
               {/* Payment Collection & Refund Options for Edit Billing */}

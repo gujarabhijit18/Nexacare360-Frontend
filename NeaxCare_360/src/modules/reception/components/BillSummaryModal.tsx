@@ -21,7 +21,39 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
     (c) => c.description.toLowerCase() !== 'tax' && c.description.toLowerCase() !== 'discount'
   );
 
-  const cleanPatientName = bill ? bill.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : '';
+  const cleanPatientName = bill ? (bill.patientName || 'Patient').replace(/\s*\(?#\d+\)?/g, '').trim() : '';
+  const cleanPatientId = bill?.patientId
+    ? String(bill.patientId).startsWith('P-')
+      ? bill.patientId
+      : `P-${bill.patientId}`
+    : '—';
+
+  const cleanAppointmentId = (() => {
+    const rawAppt = bill?.appointmentId ? String(bill.appointmentId).trim() : '';
+    if (rawAppt && rawAppt !== '—' && rawAppt !== 'null' && rawAppt !== 'undefined') {
+      return rawAppt.replace(/^#+/, '').trim();
+    }
+    if (bill?.notes) {
+      const match = String(bill.notes).match(/appointment\s*(?:id)?\s*[:#-]?\s*([a-zA-Z0-9_-]+)/i);
+      if (match && match[1]) {
+        return match[1].replace(/^#+/, '').trim();
+      }
+    }
+    return '—';
+  })();
+
+  const displayNotes = (() => {
+    if (!bill?.notes) return null;
+    const clean = String(bill.notes)
+      .replace(/appointment\s*(?:id)?\s*[:#-]?\s*[a-zA-Z0-9_-]+/gi, '')
+      .replace(/reception bill summary/gi, '')
+      .replace(/\|\s*sent to billing department by reception/gi, '')
+      .replace(/sent to billing department by reception/gi, '')
+      .replace(/^[|;,\s-]+|[|;,\s-]+$/g, '')
+      .trim();
+    return clean || null;
+  })();
+
   const gstRate = bill?.tax ?? 0;
 
   const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
@@ -100,7 +132,10 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 <DetailViewField
                   label="Patient Name"
                   value={<span className="text-slate-900 font-semibold text-sm break-words">{cleanPatientName}</span>}
-                  fullWidth
+                />
+                <DetailViewField
+                  label="Patient ID"
+                  value={<span className="font-mono font-semibold text-slate-800 break-all">{cleanPatientId}</span>}
                 />
                 <DetailViewField
                   label="Bill ID"
@@ -108,7 +143,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 />
                 <DetailViewField
                   label="Appointment ID"
-                  value={<span className="text-slate-800 font-mono font-semibold break-all">{bill.appointmentId}</span>}
+                  value={<span className="text-slate-800 font-mono font-semibold break-all">{cleanAppointmentId}</span>}
                 />
                 <DetailViewField
                   label="Payment Status"
@@ -117,6 +152,8 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                         String(bill.paymentStatus).toLowerCase() === 'paid'
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                          : String(bill.paymentStatus).toLowerCase() === 'partial'
+                          ? 'bg-amber-50 border-amber-200 text-amber-600'
                           : 'bg-rose-50 border-rose-200 text-rose-600'
                       }`}
                     >
@@ -124,25 +161,24 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                     </span>
                   }
                 />
-                {bill.dueDate && (
-                  <DetailViewField
-                    label="Due Date"
-                    value={<span className="text-rose-600 font-mono font-bold text-xs break-words">{formatDetailDate(bill.dueDate)}</span>}
-                  />
-                )}
-                {bill.createdAt && (
-                  <DetailViewField
-                    label="Created At"
-                    value={<span className="text-slate-700 font-mono text-xs break-words">{formatDetailDate(bill.createdAt)}</span>}
-                  />
-                )}
+                <DetailViewField
+                  label="Due Date"
+                  value={<span className="text-rose-600 font-mono font-bold text-xs break-words">{bill.dueDate ? formatDetailDate(bill.dueDate) : '—'}</span>}
+                />
+                <DetailViewField
+                  label="Created At"
+                  value={<span className="text-slate-700 font-mono text-xs break-words">{bill.createdAt ? formatDetailDate(bill.createdAt) : '—'}</span>}
+                />
+                <DetailViewField
+                  label="Payment Mode"
+                  value={<span className="text-slate-800 font-semibold text-xs">{bill.paymentMode || 'Cash'}</span>}
+                />
               </DetailViewGrid>
 
               {/* Bill Details Table */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
-                <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200">
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bill Details</span>
-                  <span className="text-xs font-mono text-slate-700 font-semibold bg-slate-200/60 border border-slate-300 px-2.5 py-0.5 rounded-md">Bill Breakdown</span>
                 </div>
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
@@ -203,8 +239,8 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 </div>
               </div>
 
-              {bill.notes && (
-                <p className="text-slate-500 italic border-t border-slate-200 pt-2 break-words text-xs"><ExpandableText text={bill.notes} maxLength={100} /></p>
+              {displayNotes && (
+                <p className="text-slate-500 italic border-t border-slate-200 pt-2 break-words text-xs"><ExpandableText text={displayNotes} maxLength={100} /></p>
               )}
             </div>
           ) : (

@@ -67,6 +67,7 @@ export interface ReceptionBill {
   department?: string;
   notes?: string;
   dueDate?: string;
+  is_deleted?: boolean;
 }
 
 export interface ReceptionBillItem {

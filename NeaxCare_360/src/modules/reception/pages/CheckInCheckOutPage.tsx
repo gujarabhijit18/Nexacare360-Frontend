@@ -130,7 +130,6 @@ export function CheckInCheckOutPage() {
 
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [checkInVisit, setCheckInVisit] = useState<VisitAppointment | null>(null);
-  const [checkInNotes, setCheckInNotes] = useState('');
 
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignVisit, setAssignVisit] = useState<VisitAppointment | null>(null);
@@ -313,7 +312,6 @@ export function CheckInCheckOutPage() {
 
     if (next === 'Checked In') {
       setCheckInVisit(visit);
-      setCheckInNotes('');
       setCheckInOpen(true);
       return;
     }
@@ -356,7 +354,6 @@ export function CheckInCheckOutPage() {
 
     if (targetStatus === 'Checked In') {
       setCheckInVisit(visit);
-      setCheckInNotes('');
       setCheckInOpen(true);
       return;
     }
@@ -387,7 +384,7 @@ export function CheckInCheckOutPage() {
     if (!checkInVisit) return;
     setActionLoading(true);
     try {
-      const updated = await advanceVisitStatus(checkInVisit, 'Checked In', { notes: checkInNotes });
+      const updated = await advanceVisitStatus(checkInVisit, 'Checked In');
       updateVisitInList(updated);
       showSuccess(`${checkInVisit.patientName} checked in`);
       setCheckInOpen(false);
@@ -597,8 +594,6 @@ export function CheckInCheckOutPage() {
       <CheckInModal
         open={checkInOpen}
         visit={checkInVisit}
-        notes={checkInNotes}
-        onNotesChange={setCheckInNotes}
         onConfirm={handleCheckInConfirm}
         onClose={() => {
           setCheckInOpen(false);

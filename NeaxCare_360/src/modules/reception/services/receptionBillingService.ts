@@ -160,7 +160,17 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
       (item.appointment as any)?.patient?.name ??
       'Unknown Patient'
     ),
-    appointmentId: item.appointment_id != null ? String(item.appointment_id) : undefined,
+    appointmentId: (() => {
+      const direct = item.appointment_id != null && String(item.appointment_id).trim() !== ''
+        ? String(item.appointment_id)
+        : (item.appointmentId != null && String(item.appointmentId).trim() !== ''
+          ? String(item.appointmentId)
+          : ((item.appointment as any)?.id != null ? String((item.appointment as any).id) : undefined));
+      if (direct) return direct;
+      const notes = String(item.notes ?? '');
+      const match = notes.match(/appointment\s*(?:id)?\s*[:#-]?\s*([a-zA-Z0-9_-]+)/i);
+      return match ? match[1] : undefined;
+    })(),
     consultationFee,
     totalAmount,
     paidAmount,
@@ -187,6 +197,15 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ),
     source: String(item.source ?? (billNumber.startsWith('B-') ? 'reception' : 'other')),
     department: String(item.department ?? 'reception'),
+    is_deleted: Boolean(
+      item.is_deleted ||
+      item.deleted ||
+      item.status === 'deleted' ||
+      (item.patient as any)?.is_deleted ||
+      (item.patient as any)?.deleted ||
+      (item.appointment as any)?.is_deleted ||
+      (item.appointment as any)?.deleted
+    ),
   };
 }
 
@@ -344,12 +363,14 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
 
   // 1. Add main bills from backend database (canonical list)
   mainResult.bills.forEach((b) => {
+    if (b.is_deleted || (b as any).deleted || String((b as any).status || '').toLowerCase() === 'deleted') return;
     const key = getBillKey(b);
     if (key) map.set(key, b);
   });
 
   // 2. Merge pending bills from backend database
   pendingBills.forEach((b) => {
+    if (b.is_deleted || (b as any).deleted || String((b as any).status || '').toLowerCase() === 'deleted') return;
     const key = getBillKey(b);
     if (key) {
       const existing = map.get(key);
@@ -367,7 +388,9 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
   });
 
   // Database-only bills list
-  const combined = Array.from(map.values());
+  const combined = Array.from(map.values()).filter(
+    (b) => !b.is_deleted && !(b as any).deleted && String((b as any).status || '').toLowerCase() !== 'deleted'
+  );
 
   // Sort descending by created date
   combined.sort((a, b) => {

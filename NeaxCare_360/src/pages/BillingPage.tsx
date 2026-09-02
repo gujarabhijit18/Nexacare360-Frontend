@@ -661,10 +661,13 @@ export const BillingPage: React.FC = () => {
         listAppointmentsApi({ size: 1000 }),
       ]);
 
-      const patientsData = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
+      const rawPatients = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
+      const patientsData = Array.isArray(rawPatients)
+        ? rawPatients.filter((p: any) => !p.is_deleted && !p.deleted && String(p.status || '').toLowerCase() !== 'deleted')
+        : [];
       const apptsData = apptsRes?.data?.items ?? (apptsRes as any)?.items ?? (Array.isArray(apptsRes?.data) ? apptsRes.data : (Array.isArray(apptsRes) ? apptsRes : []));
 
-      // Save all patients for display lookup in tables and details
+      // Save all active patients for display lookup in tables and details
       setAllPatientsList(patientsData);
 
       const completedAppts = apptsData.filter(isAppointmentCompleted);

@@ -279,7 +279,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : (Array.isArray(rawObj?.data) ? rawObj.data : []));
 
       if (items.length > 0) {
-        const mapped = items.map((item: any) => {
+        const activeItems = items.filter((item: any) => !item.is_deleted && !item.deleted && String(item.status || '').toLowerCase() !== 'deleted');
+        const mapped = activeItems.map((item: any) => {
           const fName = item.first_name || '';
           const lName = item.last_name || '';
           const fullName = `${fName} ${lName}`.trim() || item.name || `Patient #${item.id}`;
