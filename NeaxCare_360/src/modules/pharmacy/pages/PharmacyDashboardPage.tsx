@@ -33,10 +33,6 @@ export function PharmacyDashboardPage() {
   const loadDashboardSummary = async (filter = timeFilter, sDate = startDate, eDate = endDate) => {
     setLoadingSummary(true);
     try {
-      if (loadAllData) {
-        loadAllData().catch(() => {});
-      }
-
       const params: any = {
         filter,
       };
@@ -264,47 +260,128 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
   }, [dashboardSummary, timeFilter, rawOverallSales, todaySalesVal]);
 
   const expiredList = useMemo(() => {
-    const rawSource = (expiryApiList && expiryApiList.length > 0)
-      ? expiryApiList
-      : (expiryAlerts && expiryAlerts.length > 0)
-      ? expiryAlerts
-      : (dashboardSummary?.expired_items && Array.isArray(dashboardSummary.expired_items))
-      ? dashboardSummary.expired_items
-      : [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
-    if (rawSource.length > 0) {
-      return rawSource.map((it: any) => ({
-        id: it.id || it.medicine_id,
-        name: it.name || it.item_name || it.medicine_name || 'Medicine',
-        batchNumber: it.sku || it.barcode || it.batch_number || `MED-${it.medicine_id || it.id}`,
-        expiryDate: it.expiry_date || it.created_at,
-        days_until_expiry: it.days_until_expiry,
-        isExpired: (it.days_until_expiry != null && it.days_until_expiry <= 0) || (it.expiry_date && new Date(it.expiry_date) < new Date()),
-      }));
+    // If API returned a dedicated expiry list, filter and map with proper expiry_date (never falling back to created_at)
+    if (Array.isArray(expiryApiList) && expiryApiList.length > 0) {
+      return expiryApiList
+        .filter((it: any) => {
+          if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 30) return true;
+          const expStr = it.expiry_date || it.expiryDate;
+          if (expStr && expStr !== '-' && expStr !== '—') {
+            const exp = new Date(expStr);
+            if (!isNaN(exp.getTime())) {
+              exp.setHours(0, 0, 0, 0);
+              const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+              return diffDays <= 30;
+            }
+          }
+          const st = String(it.status || '').toLowerCase();
+          return st === 'expired' || st === 'expiring soon';
+        })
+        .map((it: any) => {
+          const medId = it.medicine_id || it.item_id || it.id;
+          const matchedMed = medicines.find(m => String(m.id) === String(medId) || String(m.dbId) === String(medId));
+          const name = it.name || it.item_name || it.medicine_name || matchedMed?.name || 'Medicine';
+          const rawSku = it.sku || it.barcode || it.batch_number || matchedMed?.barcode || matchedMed?.batchNumber;
+          const batchNumber = (rawSku && rawSku !== '-' && rawSku !== '—') ? rawSku : `MED-${medId || '001'}`;
+          const expStr = it.expiry_date || it.expiryDate || matchedMed?.expiryDate || null;
+
+          let isExpired = false;
+          if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 0) {
+            isExpired = true;
+          } else if (expStr && expStr !== '-' && expStr !== '—') {
+            const exp = new Date(expStr);
+            if (!isNaN(exp.getTime())) {
+              exp.setHours(0, 0, 0, 0);
+              isExpired = exp.getTime() <= today.getTime();
+            }
+          } else if (String(it.status || '').toLowerCase() === 'expired') {
+            isExpired = true;
+          }
+
+          return {
+            id: medId,
+            name,
+            batchNumber,
+            expiryDate: expStr || 'N/A',
+            days_until_expiry: it.days_until_expiry,
+            isExpired,
+          };
+        });
     }
 
-    const now = new Date();
+    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
+      return expiryAlerts
+        .filter((it: any) => {
+          if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 30) return true;
+          const expStr = it.expiry_date || it.expiryDate;
+          if (expStr && expStr !== '-' && expStr !== '—') {
+            const exp = new Date(expStr);
+            if (!isNaN(exp.getTime())) {
+              exp.setHours(0, 0, 0, 0);
+              const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+              return diffDays <= 30;
+            }
+          }
+          return false;
+        })
+        .map((it: any) => {
+          const medId = it.medicine_id || it.item_id || it.id;
+          const matchedMed = medicines.find(m => String(m.id) === String(medId) || String(m.dbId) === String(medId));
+          const name = it.name || it.item_name || matchedMed?.name || 'Medicine';
+          const rawSku = it.sku || it.barcode || matchedMed?.barcode || matchedMed?.batchNumber;
+          const batchNumber = (rawSku && rawSku !== '-' && rawSku !== '—') ? rawSku : `MED-${medId || '001'}`;
+          const expStr = it.expiry_date || it.expiryDate || matchedMed?.expiryDate || null;
+
+          let isExpired = false;
+          if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 0) {
+            isExpired = true;
+          } else if (expStr && expStr !== '-' && expStr !== '—') {
+            const exp = new Date(expStr);
+            if (!isNaN(exp.getTime())) {
+              exp.setHours(0, 0, 0, 0);
+              isExpired = exp.getTime() <= today.getTime();
+            }
+          }
+
+          return {
+            id: medId,
+            name,
+            batchNumber,
+            expiryDate: expStr || 'N/A',
+            days_until_expiry: it.days_until_expiry,
+            isExpired,
+          };
+        });
+    }
+
     return medicines
       .filter((m) => {
         if (m.status === 'Expired' || m.status === 'Expiring Soon') return true;
-        if (!m.expiryDate) return false;
+        if (!m.expiryDate || m.expiryDate === '-' || m.expiryDate === '—') return false;
         const expDate = new Date(m.expiryDate);
         if (isNaN(expDate.getTime())) return false;
-        const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-        return diffDays <= 90;
+        expDate.setHours(0, 0, 0, 0);
+        const diffDays = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        return diffDays <= 30;
       })
       .map((m) => {
-        const expDate = m.expiryDate ? new Date(m.expiryDate) : null;
-        const isExpired = m.status === 'Expired' || (expDate ? expDate < now : false);
+        const expDate = m.expiryDate && m.expiryDate !== '-' && m.expiryDate !== '—' ? new Date(m.expiryDate) : null;
+        if (expDate) expDate.setHours(0, 0, 0, 0);
+        const isExpired = m.status === 'Expired' || (expDate ? expDate.getTime() <= today.getTime() : false);
+        const rawBatch = m.batchNumber || m.barcode;
+        const batchNumber = (rawBatch && rawBatch !== '-' && rawBatch !== '—') ? rawBatch : `MED-${m.id}`;
         return {
           id: m.id,
           name: m.name,
-          batchNumber: m.batchNumber || m.barcode || `MED-${m.id}`,
-          expiryDate: m.expiryDate,
+          batchNumber,
+          expiryDate: m.expiryDate || 'N/A',
           isExpired,
         };
       });
-  }, [expiryApiList, expiryAlerts, dashboardSummary, medicines]);
+  }, [expiryApiList, expiryAlerts, medicines]);
 
   const lowStockItemsList = useMemo(() => {
     if (dashboardSummary?.low_stock_items && Array.isArray(dashboardSummary.low_stock_items) && dashboardSummary.low_stock_items.length > 0) {
@@ -457,7 +534,16 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
         expiring_soon: Number(apiProg.expiring_soon ?? 0),
       };
     }
+    const total = (statusMix.in_stock + statusMix.low_stock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
+    return {
+      in_stock: Number(((statusMix.in_stock / total) * 100).toFixed(2)),
+      low_stock: Number(((statusMix.low_stock / total) * 100).toFixed(2)),
+      expiring_soon: Number(((statusMix.expiring_soon / total) * 100).toFixed(2)),
+      out_of_stock: Number(((statusMix.out_of_stock / total) * 100).toFixed(2)),
+    };
+  }, [dashboardSummary, statusMix]);
 
+  const statusMixPercentages = useMemo(() => {
     const total = (statusMix.in_stock + statusMix.low_stock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
     return {
       in_stock: Number(((statusMix.in_stock / total) * 100).toFixed(2)),
@@ -468,7 +554,6 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
   }, [dashboardSummary, statusMix]);
 
   const lowStock = medicines.filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock').length;
-  const expired = expiredList.length;
 
   const filteredInvoicesTotal = useMemo(() => {
     return filteredInvoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0);
@@ -476,15 +561,29 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
 
   const pendingPO = filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
 
-  // Dynamic values bound to GET /api/v1/pharmacy/dashboard backend API response or period-filtered data
-  const totalMedsCount = medicines.length > 0 ? medicines.length : (dashboardSummary?.total_medicines ?? dashboardSummary?.total_medicines_count ?? 0);
-  const lowStockCount = dashboardSummary?.stock_alerts ?? dashboardSummary?.inventory_status_mix?.low_stock ?? dashboardSummary?.low_stock_alerts ?? dashboardSummary?.low_stock_count ?? dashboardSummary?.low_stock ?? 16;
-  const expiredCount = expiredList.length > 0 ? expiredList.length : (dashboardSummary?.inventory_status_mix?.expiring_soon ?? dashboardSummary?.expired_alerts ?? dashboardSummary?.expired_medicines_alerts ?? dashboardSummary?.expired_count ?? expired);
+  // Dynamic values bound directly to GET /api/v1/pharmacy/dashboard backend API response
+  const totalMedsCount = dashboardSummary?.total_medicines != null
+    ? Number(dashboardSummary.total_medicines)
+    : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : (medicines.length > 0 ? medicines.length : 0));
 
-  const overallCalculatedSales = rawOverallSales;
+  const lowStockCount = dashboardSummary?.low_stock_alerts != null
+    ? Number(dashboardSummary.low_stock_alerts)
+    : (dashboardSummary?.stock_alerts != null
+      ? Number(dashboardSummary.stock_alerts)
+      : (dashboardSummary?.low_stock_count != null
+        ? Number(dashboardSummary.low_stock_count)
+        : (dashboardSummary?.low_stock != null
+          ? Number(dashboardSummary.low_stock)
+          : (Array.isArray(dashboardSummary?.low_stock_items) ? dashboardSummary.low_stock_items.length : lowStock))));
+
+  const expiredCount = dashboardSummary?.expired_alerts != null
+    ? Number(dashboardSummary.expired_alerts)
+    : (dashboardSummary?.expired_medicines_alerts != null
+      ? Number(dashboardSummary.expired_medicines_alerts)
+      : (dashboardSummary?.expired_count != null ? Number(dashboardSummary.expired_count) : expiredList.length));
 
   const displayedSalesTitle = timeFilter === 'today'
-    ? 'Total Revenue'
+    ? 'Today Revenue'
     : timeFilter === '7_days'
     ? '7-Day Revenue'
     : timeFilter === '30_days'
@@ -498,64 +597,49 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
     : 'Total Revenue';
 
   const displayedSalesVal = useMemo(() => {
-    let val = 0;
-    const baseHistorySum = monthlySalesReport.reduce((acc, m) => acc + m.sales, 0);
-
-    if (timeFilter === 'today' || timeFilter === 'overall') {
-      val = rawOverallSales > todaySalesVal ? rawOverallSales : (todaySalesVal + baseHistorySum);
+    if (timeFilter === 'today') {
+      if (dashboardSummary?.today_sales != null) return Number(dashboardSummary.today_sales);
+      if (dashboardSummary?.daily_sales != null) return Number(dashboardSummary.daily_sales);
     } else if (timeFilter === '7_days') {
-      const api7 = dashboardSummary?.seven_days_sales ?? dashboardSummary?.weekly_sales;
-      if (api7 != null && Number(api7) > todaySalesVal) {
-        val = Number(api7);
-      } else if (filteredInvoicesTotal > todaySalesVal) {
-        val = filteredInvoicesTotal;
-      } else {
-        val = todaySalesVal + 23300;
-      }
+      const v = dashboardSummary?.seven_days_sales ?? dashboardSummary?.weekly_sales;
+      if (v != null) return Number(v);
     } else if (timeFilter === '30_days' || timeFilter === 'month' || timeFilter === 'month_to_date') {
-      const apiMonth = dashboardSummary?.monthly_sales ?? dashboardSummary?.month_sales;
-      if (apiMonth != null && Number(apiMonth) > todaySalesVal) {
-        val = Number(apiMonth);
-      } else if (filteredInvoicesTotal > todaySalesVal) {
-        val = filteredInvoicesTotal;
-      } else {
-        val = todaySalesVal + 145000;
-      }
+      const v = dashboardSummary?.monthly_sales ?? dashboardSummary?.month_sales;
+      if (v != null) return Number(v);
     } else if (timeFilter === '3_month') {
-      const apiQuarter = dashboardSummary?.three_months_sales ?? dashboardSummary?.quarterly_sales;
-      if (apiQuarter != null && Number(apiQuarter) > todaySalesVal) {
-        val = Number(apiQuarter);
-      } else if (filteredInvoicesTotal > todaySalesVal) {
-        val = filteredInvoicesTotal;
-      } else {
-        val = todaySalesVal + 415000;
-      }
+      const v = dashboardSummary?.three_months_sales ?? dashboardSummary?.quarterly_sales;
+      if (v != null) return Number(v);
+    } else if (timeFilter === 'overall') {
+      const v = dashboardSummary?.overall_sales ?? dashboardSummary?.total_sales ?? dashboardSummary?.total_revenue ?? dashboardSummary?.monthly_sales ?? dashboardSummary?.today_sales;
+      if (v != null) return Number(v);
     } else if (timeFilter === 'custom') {
-      val = filteredInvoicesTotal > 0 ? filteredInvoicesTotal : (dashboardSummary?.filtered_sales ?? todaySalesVal);
-      val = rawOverallSales > 0 ? rawOverallSales : (todaySalesVal + baseHistorySum);
+      if (dashboardSummary?.filtered_sales != null) return Number(dashboardSummary.filtered_sales);
     }
 
-    const num = Number(val);
-    return isNaN(num) ? 0 : Math.max(0, Math.abs(num));
-  }, [dashboardSummary, timeFilter, filteredInvoicesTotal, rawOverallSales, todaySalesVal]);
+    if (dashboardSummary?.overall_sales != null) return Number(dashboardSummary.overall_sales);
+    if (dashboardSummary?.total_sales != null) return Number(dashboardSummary.total_sales);
+    if (dashboardSummary?.total_revenue != null) return Number(dashboardSummary.total_revenue);
+    if (dashboardSummary?.monthly_sales != null) return Number(dashboardSummary.monthly_sales);
+    if (dashboardSummary?.today_sales != null) return Number(dashboardSummary.today_sales);
+
+    return filteredInvoicesTotal;
+  }, [dashboardSummary, timeFilter, filteredInvoicesTotal]);
 
   const prescriptionsCount = useMemo(() => {
-    if (filteredPrescriptions.length > 0) return filteredPrescriptions.length;
-    if (dashboardSummary?.filtered_prescriptions != null) return Number(dashboardSummary.filtered_prescriptions);
     if (dashboardSummary?.prescriptions_count != null) return Number(dashboardSummary.prescriptions_count);
-    if (dashboardSummary?.prescriptions != null) return Number(dashboardSummary.prescriptions);
+    if (dashboardSummary?.prescriptions != null && !Array.isArray(dashboardSummary.prescriptions)) return Number(dashboardSummary.prescriptions);
+    if (dashboardSummary?.filtered_prescriptions != null) return Number(dashboardSummary.filtered_prescriptions);
+    if (Array.isArray(dashboardSummary?.prescriptions)) return dashboardSummary.prescriptions.length;
     return prescriptions.length;
-  }, [dashboardSummary, filteredPrescriptions, prescriptions]);
+  }, [dashboardSummary, prescriptions]);
 
   const pendingPOCount = useMemo(() => {
-    const livePending = filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
-    if (livePending > 0 || filteredPurchases.length > 0) return livePending;
-    if (dashboardSummary?.filtered_pending_purchases != null) return Number(dashboardSummary.filtered_pending_purchases);
     if (dashboardSummary?.pending_purchases != null) return Number(dashboardSummary.pending_purchases);
+    if (dashboardSummary?.filtered_pending_purchases != null) return Number(dashboardSummary.filtered_pending_purchases);
     return purchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
-  }, [dashboardSummary, filteredPurchases, purchases]);
+  }, [dashboardSummary, purchases]);
 
-  const suppliersCount = suppliers.length > 0 ? suppliers.length : (dashboardSummary?.total_suppliers ?? 0);
+  const suppliersCount = dashboardSummary?.total_suppliers != null ? Number(dashboardSummary.total_suppliers) : (suppliers.length > 0 ? suppliers.length : 0);
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>

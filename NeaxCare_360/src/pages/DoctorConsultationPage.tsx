@@ -337,13 +337,19 @@ export function DoctorConsultationPage() {
     }
     setSaving(true);
     try {
+      const patObj = activePatient as any;
+      const userObj = currentUser as any;
+      const patIdNum = Number(String(patObj?.patient_id ?? patObj?.patient?.id ?? patObj?.id ?? '').replace(/\D/g, '')) || 1;
+      const docIdNum = Number(String(userObj?.doctor_id ?? userObj?.id ?? '').replace(/\D/g, '')) || 1;
+      const apptIdNum = Number(String(patObj?.id ?? '').replace(/\D/g, '')) || undefined;
+
       const payload: any = {
-        patient_id: 1,
-        doctor_id: 1,
-        appointment_id: activePatient.id,
-        patient_name: activePatient.patient_name,
-        patient_uhid: activePatient.uhid,
-        doctor_name: currentUser?.name || 'Dr. Ross',
+        patient_id: patIdNum,
+        doctor_id: docIdNum,
+        appointment_id: apptIdNum,
+        patient_name: patObj?.patient_name || patObj?.name || 'Patient',
+        patient_uhid: patObj?.uhid || patObj?.patient_code || '',
+        doctor_name: userObj?.name || userObj?.full_name || 'Dr. Doctor',
         status: 'SENT_TO_PHARMACY',
         items: prescriptions,
         notes: clinicalNotes || diagnosis,

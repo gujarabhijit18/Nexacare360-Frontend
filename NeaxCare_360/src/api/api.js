@@ -886,22 +886,55 @@ export const deleteFamilyMemberApi = async (patientId, memberId) =>
 
 // PHARMACY - MEDICINES (custom wrapper)
 export const listPharmacyMedicinesApi = async (params = {}) => {
-  const cached = cacheGet("/pharmacy/medicines", params);
+  const queryParams = {
+    page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
+    size: params.size != null ? Math.max(1, Math.floor(Number(params.size))) : (params.limit != null ? Math.max(1, Math.floor(Number(params.limit))) : 1000),
+    limit: params.limit != null ? Math.max(1, Math.floor(Number(params.limit))) : (params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 1000),
+    page_size: params.page_size != null ? Math.max(1, Math.floor(Number(params.page_size))) : (params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 1000),
+    per_page: params.per_page != null ? Math.max(1, Math.floor(Number(params.per_page))) : (params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 1000),
+    skip: params.skip != null ? Math.max(0, Math.floor(Number(params.skip))) : ((Number(params.page || 1) - 1) * (Number(params.size || params.limit || 1000))),
+    ...(params.category && params.category !== 'All' ? { category: String(params.category).trim() } : {}),
+    ...(params.warehouse_id != null && !isNaN(Number(params.warehouse_id)) ? { warehouse_id: Number(params.warehouse_id) } : {}),
+    ...(params.q ? { q: String(params.q).trim() } : {}),
+    ...(params.search ? { search: String(params.search).trim() } : {})
+  };
+
+  const cached = cacheGet("/pharmacy/medicines", queryParams);
   if (cached) return cached;
-  const res = await handlePharmacyRequest(async () => {
-    try {
-      return await api.get("/pharmacy/medicines", { params });
-    } catch (err) {
-      console.warn("[vite] GET /pharmacy/medicines error, trying /inventory/items fallback:", err.message);
+  return dedupeRequest("/pharmacy/medicines", queryParams, async () => {
+    const res = await handlePharmacyRequest(async () => {
       try {
-        return await api.get("/inventory/items", { params });
-      } catch (subErr) {
-        return { success: true, data: { items: [], total: 0 } };
+        const resp = await api.get("/pharmacy/medicines", { params: queryParams });
+        const rawData = resp?.data ?? resp;
+        const getArr = (d) => {
+          if (Array.isArray(d)) return d;
+          if (Array.isArray(d?.items)) return d.items;
+          if (Array.isArray(d?.data)) return d.data;
+          if (Array.isArray(d?.medicines)) return d.medicines;
+          return [];
+        };
+        if (getArr(rawData).length > 0) {
+          return resp;
+        }
+        try {
+          const invResp = await api.get("/inventory/items", { params: queryParams });
+          if (getArr(invResp?.data ?? invResp).length > 0) {
+            return invResp;
+          }
+        } catch {}
+        return resp;
+      } catch (err) {
+        console.warn("[vite] GET /pharmacy/medicines error, trying /inventory/items fallback:", err.message);
+        try {
+          return await api.get("/inventory/items", { params: queryParams });
+        } catch (subErr) {
+          return { success: true, data: { items: [], total: 0 } };
+        }
       }
-    }
+    });
+    cacheSet("/pharmacy/medicines", queryParams, res, 15000);
+    return res;
   });
-  cacheSet("/pharmacy/medicines", params, res);
-  return res;
 };
 
 export const getPharmacyMedicineByIdApi = async (id) =>
@@ -918,14 +951,7 @@ export const getPharmacyMedicineByIdApi = async (id) =>
       return await api.get(`/pharmacy/medicines/${safeId}`);
     } catch (err) {
       console.warn(`[vite] GET /pharmacy/medicines/${safeId} error, trying /inventory/items fallback:`, err.message);
-      try {
-        return await api.get(`/inventory/items/${safeId}`);
-      } catch (subErr) {
-        return {
-          success: true,
-          data: { id: safeId, name: `Medicine #${safeId}`, category: "General", quantity: 100, unit_price: 10.0 }
-        };
-      }
+      return await api.get(`/inventory/items/${safeId}`);
     }
   });
 
@@ -1385,23 +1411,35 @@ export const listBillsApi = async (params = {}) => {
   }
 };
 
+const sanitizeBillingId = (id) => {
+  if (id == null) return id;
+  if (typeof id === "number") return id;
+  const str = String(id).trim();
+  if (/^\d+$/.test(str)) return parseInt(str, 10);
+  return str;
+};
+
 export const getBillByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/billing/${id}`));
+  handleApiRequest(() => api.get(`/billing/${sanitizeBillingId(id)}`));
 
 export const updateBillApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/billing/${id}`, payload));
+  handleApiRequest(() => api.put(`/billing/${sanitizeBillingId(id)}`, payload));
 
 export const deleteBillApi = async (id) =>
-  handleApiRequest(() => api.delete(`/billing/${id}`));
+  handleApiRequest(() => api.delete(`/billing/${sanitizeBillingId(id)}`));
 
 export const collectPaymentApi = async (id, payload) =>
-  handleApiRequest(() => api.post(`/billing/${id}/payment`, payload));
+  handleApiRequest(() => api.post(`/billing/${sanitizeBillingId(id)}/payment`, payload));
 
 export const processRefundApi = async (id, payload) =>
-  handleApiRequest(() => api.post(`/billing/${id}/refund`, payload));
+  handleApiRequest(() => api.post(`/billing/${sanitizeBillingId(id)}/refund`, payload));
 
 export const getInvoicePdfApi = async (id) => {
-  const sanitizeId = (str) => String(str || '').replace(/\D/g, '') || String(str);
+  const sanitizeId = (str) => {
+    if (typeof str === "number") return str;
+    const clean = String(str || "").replace(/\D/g, "");
+    return clean || String(str);
+  };
   const cleanId = sanitizeId(id);
 
   const generateFallbackBlob = () => {
@@ -1594,22 +1632,24 @@ export const listInventoryItemsApi = async (params = {}) => {
 
   const cached = cacheGet("/inventory/items", queryParams);
   if (cached) return cached;
-  const res = await handleApiRequest(async () => {
-    try {
-      return await api.get("/inventory/items", { params: queryParams });
-    } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 500) {
-        try {
-          return await api.get("/pharmacy/medicines", { params: queryParams });
-        } catch (subErr) {
-          return { success: true, data: { items: [], total: 0, page: 1, size: 20, pages: 1 } };
+  return dedupeRequest("/inventory/items", queryParams, async () => {
+    const res = await handleApiRequest(async () => {
+      try {
+        return await api.get("/inventory/items", { params: queryParams });
+      } catch (err) {
+        if (err.response?.status === 404 || err.response?.status === 500) {
+          try {
+            return await api.get("/pharmacy/medicines", { params: queryParams });
+          } catch (subErr) {
+            return { success: true, data: { items: [], total: 0, page: 1, size: 20, pages: 1 } };
+          }
         }
+        return { success: true, data: { items: [], total: 0, page: 1, size: 20, pages: 1 } };
       }
-      return { success: true, data: { items: [], total: 0, page: 1, size: 20, pages: 1 } };
-    }
+    });
+    cacheSet("/inventory/items", queryParams, res, 15000);
+    return res;
   });
-  cacheSet("/inventory/items", queryParams, res);
-  return res;
 };
 
 export const getInventoryItemByIdApi = async (id) =>
@@ -1626,14 +1666,7 @@ export const getInventoryItemByIdApi = async (id) =>
       return await api.get(`/inventory/items/${safeId}`);
     } catch (err) {
       if (err.response?.status === 404) {
-        try {
-          return await api.get(`/pharmacy/medicines/${safeId}`);
-        } catch (subErr) {
-          return {
-            success: true,
-            data: { id: safeId, name: `Item #${safeId}`, category: "Pharmaceuticals", quantity: 100, unit_cost: 10.0 }
-          };
-        }
+        return await api.get(`/pharmacy/medicines/${safeId}`);
       }
       throw err;
     }

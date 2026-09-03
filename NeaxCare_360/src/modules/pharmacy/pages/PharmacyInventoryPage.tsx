@@ -1387,64 +1387,50 @@ const extractVendorItems = (data: any): any[] => {
   };
 
   // Active overview data dynamically computed from live medicines state & GET /api/v1/inventory/stock-summary API response
-  const activeOverview: InventoryOverview = useMemo(() => {
-    const liveInStock = medicines.filter((m) => m.status === 'In Stock').length;
-    const liveLowStock = medicines.filter((m) => m.status === 'Low Stock').length;
-    const liveOutOfStock = medicines.filter((m) => m.status === 'Out of Stock').length;
-    const liveExpiring = medicines.filter((m) => m.status === 'Expiring Soon' || m.status === 'Expired').length;
-
-    const dashInStock = (dashboardStats as any).in_stock_medicines ?? (dashboardStats as any).in_stock;
-    const dashLowStock = (dashboardStats as any).low_stock_medicines ?? (dashboardStats as any).low_stock;
-    const dashOutOfStock = (dashboardStats as any).out_of_stock_medicines ?? (dashboardStats as any).out_of_stock;
-    const dashExpiring = (dashboardStats as any).expiring_medicines ?? (dashboardStats as any).expiring_soon;
-
-    return {
-      in_stock_medicines: apiStockSummary?.total_items ?? apiStockSummary?.total_registered_items ?? dashInStock ?? (medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock ?? 18)),
-      low_stock_medicines: apiStockSummary?.low_stock_count ?? dashLowStock ?? (apiReorderAlerts.length > 0 ? apiReorderAlerts.length : (medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock ?? 3))),
-      out_of_stock_medicines: dashOutOfStock ?? (medicines.length > 0 ? liveOutOfStock : (inventoryOverview?.out_of_stock_medicines ?? liveOutOfStock ?? 1)),
-      expiring_medicines: apiStockSummary?.expired_count ?? dashExpiring ?? (medicines.length > 0 ? liveExpiring : (inventoryOverview?.expiring_medicines ?? liveExpiring ?? 8)),
-      daily_stock_deductions: inventoryOverview?.daily_stock_deductions || [],
-      most_selling_medicines: inventoryOverview?.most_selling_medicines || [],
-      date_wise_medicines: inventoryOverview?.date_wise_medicines || [],
-    };
-  }, [apiStockSummary, apiReorderAlerts, inventoryOverview, medicines, dashboardStats]);
-
-
   // Active expiry alerts dynamically computed from API response or live medicines state
   const activeExpiryAlerts: ExpiryAlertItem[] = useMemo(() => {
     if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
-      return expiryAlerts.map((it: any) => ({
-        id: it.id || it.medicine_id,
-        medicine_id: Number(it.item_id ?? it.medicine_id ?? it.id ?? 0),
-        name: String(it.name || it.item_name || 'Medicine'),
-        sku: String(it.sku || it.barcode || ''),
-        expiry_date: String(it.expiry_date || it.created_at || ''),
-        stock_quantity: Number(it.stock_quantity ?? it.current_quantity ?? it.quantity ?? 0),
-        days_until_expiry: it.days_until_expiry != null ? Number(it.days_until_expiry) : 0,
-      }));
+      return expiryAlerts.map((it: any) => {
+        const medId = Number(it.item_id ?? it.medicine_id ?? it.id ?? 0);
+        const rawSku = it.sku || it.barcode;
+        const skuClean = (rawSku && rawSku !== '-' && rawSku !== '—') ? String(rawSku) : (medId ? `MED-${medId}` : '');
+        return {
+          id: it.id || it.medicine_id,
+          medicine_id: medId,
+          name: String(it.name || it.item_name || 'Medicine'),
+          sku: skuClean,
+          expiry_date: String(it.expiry_date || it.expiryDate || ''),
+          stock_quantity: Number(it.stock_quantity ?? it.current_quantity ?? it.quantity ?? 0),
+          days_until_expiry: it.days_until_expiry != null ? Number(it.days_until_expiry) : 0,
+        };
+      });
     }
 
     if (medicines && medicines.length > 0) {
-      const now = new Date();
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
       return medicines
         .filter((m) => {
           if (m.status === 'Expired' || m.status === 'Expiring Soon') return true;
-          if (!m.expiryDate) return false;
+          if (!m.expiryDate || m.expiryDate === '-' || m.expiryDate === '—') return false;
           const expDate = new Date(m.expiryDate);
           if (isNaN(expDate.getTime())) return false;
-          const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-          return diffDays <= 90;
+          expDate.setHours(0, 0, 0, 0);
+          const diffDays = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          return diffDays <= 30;
         })
         .map((m) => {
           let diffDays = 0;
           if (m.expiryDate) {
             const expDate = new Date(m.expiryDate);
             if (!isNaN(expDate.getTime())) {
-              diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+              expDate.setHours(0, 0, 0, 0);
+              diffDays = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
             }
           }
           if (m.status === 'Expired' && diffDays > 0) {
-            diffDays = -1; // Force negative days if status is explicitly Expired
+            diffDays = -1;
           }
           return {
             medicine_id: !isNaN(Number(m.id)) ? Number(m.id) : (m.dbId ?? 0),
@@ -1457,8 +1443,31 @@ const extractVendorItems = (data: any): any[] => {
         });
     }
 
-    return expiryAlerts || [];
+    return [];
   }, [expiryAlerts, medicines]);
+
+  // Active overview data dynamically computed from live medicines state & GET /api/v1/inventory/stock-summary API response
+  const activeOverview: InventoryOverview = useMemo(() => {
+    const liveInStock = medicines.filter((m) => m.status === 'In Stock').length;
+    const liveLowStock = medicines.filter((m) => m.status === 'Low Stock').length;
+    const liveOutOfStock = medicines.filter((m) => m.status === 'Out of Stock').length;
+    const liveExpiring = activeExpiryAlerts.length;
+
+    const dashInStock = (dashboardStats as any).in_stock_medicines ?? (dashboardStats as any).in_stock;
+    const dashLowStock = (dashboardStats as any).low_stock_medicines ?? (dashboardStats as any).low_stock;
+    const dashOutOfStock = (dashboardStats as any).out_of_stock_medicines ?? (dashboardStats as any).out_of_stock;
+    const dashExpiring = (dashboardStats as any).expiring_medicines ?? (dashboardStats as any).expiring_soon;
+
+    return {
+      in_stock_medicines: apiStockSummary?.total_items ?? apiStockSummary?.total_registered_items ?? dashInStock ?? (medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock ?? 18)),
+      low_stock_medicines: apiStockSummary?.low_stock_count ?? dashLowStock ?? (apiReorderAlerts.length > 0 ? apiReorderAlerts.length : (medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock ?? 3))),
+      out_of_stock_medicines: dashOutOfStock ?? (medicines.length > 0 ? liveOutOfStock : (inventoryOverview?.out_of_stock_medicines ?? liveOutOfStock ?? 1)),
+      expiring_medicines: activeExpiryAlerts.length > 0 ? activeExpiryAlerts.length : (apiStockSummary?.expired_count ?? (medicines.length > 0 ? liveExpiring : (dashExpiring ?? 0))),
+      daily_stock_deductions: inventoryOverview?.daily_stock_deductions || [],
+      most_selling_medicines: inventoryOverview?.most_selling_medicines || [],
+      date_wise_medicines: inventoryOverview?.date_wise_medicines || [],
+    };
+  }, [apiStockSummary, apiReorderAlerts, inventoryOverview, medicines, dashboardStats, activeExpiryAlerts]);
 
   // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {

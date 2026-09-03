@@ -200,14 +200,59 @@ export function TokenQueuePage() {
 
   const loadDoctors = useCallback(async () => {
     try {
-      const docLookup = await fetchDoctorsLookup();
-      const docs = Object.entries(docLookup).map(([id, d]) => ({
-        id,
-        name: d.name,
-        specialization: d.specialization,
-        departmentId: d.departmentId,
-      }));
-      setDoctorsList(docs);
+      const [docLookup, rawDocsRes] = await Promise.allSettled([
+        fetchDoctorsLookup(),
+        listDoctorsApi({ page: 1, size: 1000 }),
+      ]);
+
+      const lookupData = docLookup.status === 'fulfilled' ? docLookup.value : {};
+      const apiDocsRaw = rawDocsRes.status === 'fulfilled' ? ((rawDocsRes.value as any)?.data ?? rawDocsRes.value) : [];
+      const apiDocs = Array.isArray(apiDocsRaw) ? apiDocsRaw : (Array.isArray(apiDocsRaw?.items) ? apiDocsRaw.items : []);
+
+      const docsMap = new Map<string, { id: string; name: string; specialization?: string; departmentId?: string; departmentName?: string }>();
+
+      // Populate from API doctors first
+      apiDocs.forEach((d: any) => {
+        if (!d) return;
+        const id = String(d.id || d.doctor_id || '');
+        if (!id || id.startsWith('doc-')) return;
+        const firstName = d.first_name || '';
+        const lastName = d.last_name || '';
+        let name = `${firstName} ${lastName}`.trim() || d.name || d.full_name || '';
+        if (name && !name.startsWith('Dr.')) name = `Dr. ${name}`;
+        const deptId = String(d.department_id || d.departmentId || d.dept_id || d.department?.id || '');
+        const deptName = d.department_name || d.departmentName || d.department?.name || (typeof d.department === 'string' ? d.department : '');
+        const spec = d.specialization || d.specialty || deptName || '';
+
+        docsMap.set(id, {
+          id,
+          name: name || `Dr. Doctor #${id}`,
+          specialization: spec,
+          departmentId: deptId || undefined,
+          departmentName: deptName || undefined,
+        });
+      });
+
+      // Supplement from lookupData
+      Object.entries(lookupData).forEach(([id, d]) => {
+        if (id.startsWith('doc-')) return;
+        if (!docsMap.has(id)) {
+          docsMap.set(id, {
+            id,
+            name: d.name,
+            specialization: d.specialization,
+            departmentId: d.departmentId,
+            departmentName: (d as any).departmentName,
+          });
+        } else {
+          const existing = docsMap.get(id)!;
+          if (!existing.departmentId && d.departmentId) existing.departmentId = d.departmentId;
+          if (!existing.specialization && d.specialization) existing.specialization = d.specialization;
+          if (!existing.departmentName && (d as any).departmentName) existing.departmentName = (d as any).departmentName;
+        }
+      });
+
+      setDoctorsList(Array.from(docsMap.values()));
     } catch (e) {
       console.warn('Failed to fetch doctors list for filter dropdown:', e);
     }
@@ -313,14 +358,58 @@ export function TokenQueuePage() {
       { value: 'All Doctors', label: 'All Doctors' }
     ];
 
-    if (doctorsList.length > 0) {
-      doctorsList.forEach((d) => {
+    let filteredDocs = doctorsList.filter(d => !d.id.startsWith('doc-'));
+
+    // When a department filter is selected, filter doctors belonging to that department
+    if (departmentFilter && departmentFilter !== 'All Departments' && departmentFilter !== 'All') {
+      const selectedDeptObj = departmentsList.find(
+        (dept) => String(dept.id) === String(departmentFilter) || dept.name.toLowerCase().trim() === departmentFilter.toLowerCase().trim()
+      );
+      const targetDeptId = selectedDeptObj ? String(selectedDeptObj.id) : String(departmentFilter);
+      const targetDeptName = selectedDeptObj ? selectedDeptObj.name.toLowerCase().trim() : departmentFilter.toLowerCase().trim();
+
+      filteredDocs = filteredDocs.filter((d) => {
+        // 1. Direct departmentId match (numeric or exact)
+        if (d.departmentId) {
+          const docDeptIdClean = String(d.departmentId).replace(/\D/g, '');
+          const targetDeptIdClean = targetDeptId.replace(/\D/g, '');
+          if (String(d.departmentId) === targetDeptId || (docDeptIdClean && docDeptIdClean === targetDeptIdClean)) {
+            return true;
+          }
+        }
+
+        // 2. Department name or specialization match
+        const specLower = (d.specialization || '').toLowerCase().trim();
+        const deptNameLower = ((d as any).departmentName || '').toLowerCase().trim();
+        if (specLower && (specLower.includes(targetDeptName) || targetDeptName.includes(specLower))) {
+          return true;
+        }
+        if (deptNameLower && (deptNameLower.includes(targetDeptName) || targetDeptName.includes(deptNameLower))) {
+          return true;
+        }
+
+        // 3. Match from active tokens if doctor and department appear together
+        const hasMatchingToken = (tokens || []).some((t) => {
+          const isSameDoc = (t.doctorId && String(t.doctorId) === String(d.id)) ||
+            (t.doctorName && (t.doctorName.toLowerCase().includes(d.name.toLowerCase()) || d.name.toLowerCase().includes(t.doctorName.toLowerCase())));
+          if (!isSameDoc) return false;
+          const isSameDept = (t.departmentId && (String(t.departmentId) === targetDeptId || String(t.departmentId).replace(/\D/g, '') === targetDeptId.replace(/\D/g, ''))) ||
+            (t.departmentName && (t.departmentName.toLowerCase().includes(targetDeptName) || targetDeptName.includes(t.departmentName.toLowerCase())));
+          return isSameDept;
+        });
+
+        return hasMatchingToken;
+      });
+    }
+
+    if (filteredDocs.length > 0) {
+      filteredDocs.forEach((d) => {
         options.push({
           value: String(d.id),
           label: `${d.name} (ID: ${d.id})`,
         });
       });
-    } else {
+    } else if (departmentFilter === 'All Departments' || departmentFilter === 'All') {
       const set = new Map<string, { id: string; name: string }>();
       (tokens || []).forEach((t) => {
         let doc = (t.doctorName || '').trim();
@@ -340,7 +429,7 @@ export function TokenQueuePage() {
     }
 
     return options;
-  }, [doctorsList, tokens]);
+  }, [doctorsList, departmentFilter, departmentsList, tokens]);
 
   const loadTokens = useCallback(async (docId?: string, deptId?: string, stFilter?: string) => {
     setLoading(true);
@@ -628,6 +717,30 @@ export function TokenQueuePage() {
     }),
     [statsTokens]
   );
+
+  const handleDepartmentChange = (newDept: string) => {
+    setDepartmentFilter(newDept);
+    // If a doctor is currently selected, check if they belong to the newly selected department
+    if (newDept && newDept !== 'All Departments' && newDept !== 'All' && doctorFilter && doctorFilter !== 'All Doctors' && doctorFilter !== 'All') {
+      const selectedDoc = doctorsList.find((d) => String(d.id) === String(doctorFilter));
+      if (selectedDoc) {
+        const selectedDeptObj = departmentsList.find(
+          (dept) => String(dept.id) === String(newDept) || dept.name.toLowerCase().trim() === newDept.toLowerCase().trim()
+        );
+        const targetDeptId = selectedDeptObj ? String(selectedDeptObj.id) : String(newDept);
+        const targetDeptName = selectedDeptObj ? selectedDeptObj.name.toLowerCase().trim() : newDept.toLowerCase().trim();
+
+        const isDocInDept =
+          (selectedDoc.departmentId && (String(selectedDoc.departmentId) === targetDeptId || String(selectedDoc.departmentId).replace(/\D/g, '') === targetDeptId.replace(/\D/g, ''))) ||
+          (selectedDoc.specialization && selectedDoc.specialization.toLowerCase().trim().includes(targetDeptName)) ||
+          ((selectedDoc as any).departmentName && (selectedDoc as any).departmentName.toLowerCase().trim().includes(targetDeptName));
+
+        if (!isDocInDept) {
+          setDoctorFilter('All Doctors');
+        }
+      }
+    }
+  };
 
   const handleResetFilters = () => {
     setSearch('');
@@ -924,7 +1037,7 @@ export function TokenQueuePage() {
             secondaryFilterLabel="Department"
             secondaryFilterValue={departmentFilter}
             secondaryFilterOptions={departmentOptions}
-            onSecondaryFilterChange={setDepartmentFilter}
+            onSecondaryFilterChange={handleDepartmentChange}
             filters={[
               {
                 label: 'Status',
@@ -936,7 +1049,7 @@ export function TokenQueuePage() {
                 label: 'Department',
                 value: departmentFilter,
                 options: departmentOptions,
-                onChange: setDepartmentFilter,
+                onChange: handleDepartmentChange,
               },
               {
                 label: 'Doctor',

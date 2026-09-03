@@ -2669,7 +2669,9 @@ export function PatientsPage() {
                   </select>
                 </div>
                 <div className="md:col-span-2">
-                  <label className="font-semibold text-slate-500 block mb-1">Address</label>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Address <span className="text-rose-600">*</span>
+                  </label>
                   <Input
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}

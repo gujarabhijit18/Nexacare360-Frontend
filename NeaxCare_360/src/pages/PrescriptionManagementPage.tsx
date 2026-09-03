@@ -440,9 +440,12 @@ export function PrescriptionManagementPage() {
     const map: Record<string, string> = {};
     patientsList.forEach((p: any) => {
       const pName = p.name || p.full_name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || (p.user ? p.user.name || `${p.user.first_name || ''} ${p.user.last_name || ''}`.trim() : '') || `Patient #${p.id}`;
-      if (p.id) map[String(p.id)] = pName;
-      if (p.patient_id) map[String(p.patient_id)] = pName;
-      if (p.user_id) map[String(p.user_id)] = pName;
+      if (p.id != null) map[String(p.id)] = pName;
+      if (p.patient_id != null) map[String(p.patient_id)] = pName;
+      if (p.user_id != null) map[String(p.user_id)] = pName;
+      if (p.patient_code) map[String(p.patient_code)] = pName;
+      const numId = Number(String(p.id ?? '').replace(/\D/g, ''));
+      if (!isNaN(numId)) map[String(numId)] = pName;
     });
     return map;
   }, [patientsList]);
@@ -451,10 +454,12 @@ export function PrescriptionManagementPage() {
     const map: Record<string, string> = {};
     doctorsList.forEach((d: any) => {
       let dName = d.name || d.full_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || (d.user ? d.user.name || `${d.user.first_name || ''} ${d.user.last_name || ''}`.trim() : '') || `Doctor #${d.id}`;
-      if (dName && !dName.startsWith('Dr. ') && !dName.startsWith('Doctor #')) dName = `Dr. ${dName}`;
-      if (d.id) map[String(d.id)] = dName;
-      if (d.doctor_id) map[String(d.doctor_id)] = dName;
-      if (d.user_id) map[String(d.user_id)] = dName;
+      if (dName && !dName.startsWith('Dr.') && !dName.startsWith('Doctor #')) dName = `Dr. ${dName}`;
+      if (d.id != null) map[String(d.id)] = dName;
+      if (d.doctor_id != null) map[String(d.doctor_id)] = dName;
+      if (d.user_id != null) map[String(d.user_id)] = dName;
+      const numId = Number(String(d.id ?? '').replace(/\D/g, ''));
+      if (!isNaN(numId)) map[String(numId)] = dName;
     });
     return map;
   }, [doctorsList]);
@@ -491,27 +496,32 @@ export function PrescriptionManagementPage() {
         listMedicinesApi({ page: 1, size: 1000 })
       ]);
 
-      if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        const data = patientsRes.value.data as any;
-        setPatientsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
+      if (patientsRes.status === 'fulfilled') {
+        const raw: any = patientsRes.value;
+        const data = raw?.data ?? raw;
+        const items = Array.isArray(data) ? data : (data?.items || data?.data || data?.patients || []);
+        setPatientsList(items);
       }
-      if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        const data = doctorsRes.value.data as any;
-        setDoctorsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
+      if (doctorsRes.status === 'fulfilled') {
+        const raw: any = doctorsRes.value;
+        const data = raw?.data ?? raw;
+        const items = Array.isArray(data) ? data : (data?.items || data?.data || data?.doctors || []);
+        setDoctorsList(items);
       }
 
       let apptItems: any[] = [];
-      if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
-        const data = appointmentsRes.value.data as any;
-        apptItems = Array.isArray(data) ? data : (data?.items || data?.data || []);
+      if (appointmentsRes.status === 'fulfilled') {
+        const raw: any = appointmentsRes.value;
+        const data = raw?.data ?? raw;
+        apptItems = Array.isArray(data) ? data : (data?.items || data?.data || data?.appointments || []);
       }
 
       // Merge all appointments to ensure completed appointments are available
       try {
         const fallbackApptRes = await listAppointmentsApi({ page: 1, size: 1000 });
-        if (fallbackApptRes?.success && fallbackApptRes?.data) {
-          const data = fallbackApptRes.data as any;
-          const fallbackItems = Array.isArray(data) ? data : (data?.items || data?.data || []);
+        const raw: any = fallbackApptRes?.data ?? fallbackApptRes;
+        const fallbackItems = Array.isArray(raw) ? raw : (raw?.items || raw?.data || raw?.appointments || []);
+        if (fallbackItems.length > 0) {
           const existingIds = new Set(apptItems.map((a: any) => String(a.id)));
           fallbackItems.forEach((item: any) => {
             if (!existingIds.has(String(item.id))) {
@@ -548,21 +558,19 @@ export function PrescriptionManagementPage() {
         page: pagination.page,
         size: pagination.size,
       });
-      if (res?.success && res?.data) {
-        const data = res.data;
-        const items = Array.isArray(data) ? data : (data.items || (data as any).data || []);
-        setRawPrescriptions(items);
-        const totalItemsCount = Array.isArray(data) ? data.length : (data.total ?? (data as any).count ?? items.length);
-        const pageSize = data.size || pagination.size || 10;
-        const calculatedPages = data.pages || Math.ceil(totalItemsCount / pageSize) || 1;
-        setPagination((prev) => ({
-          ...prev,
-          page: data.page || prev.page,
-          size: pageSize,
-          total: totalItemsCount,
-          pages: calculatedPages,
-        }));
-      }
+      const raw: any = res?.data ?? res;
+      const items = Array.isArray(raw) ? raw : (raw?.items || raw?.data || raw?.prescriptions || []);
+      setRawPrescriptions(items);
+      const totalItemsCount = Array.isArray(raw) ? raw.length : (raw?.total ?? raw?.count ?? items.length);
+      const pageSize = raw?.size || pagination.size || 10;
+      const calculatedPages = raw?.pages || Math.ceil(totalItemsCount / pageSize) || 1;
+      setPagination((prev) => ({
+        ...prev,
+        page: raw?.page || prev.page,
+        size: pageSize,
+        total: totalItemsCount,
+        pages: calculatedPages,
+      }));
     } catch (err) {
       console.error('Failed to load prescriptions:', err);
     } finally {
@@ -571,17 +579,15 @@ export function PrescriptionManagementPage() {
   }, [pagination.page, pagination.size]);
 
   useEffect(() => {
-    loadSelectorOptions();
-  }, []);
-
-  useEffect(() => {
     fetchPrescriptions();
   }, [fetchPrescriptions]);
 
-  const prescriptions = useMemo<Prescription[]>(() => {
+  const prescriptions: Prescription[] = useMemo(() => {
     return rawPrescriptions.map((p: any) => {
-      const firstItem = p.items?.[0] || {};
-      const medicineNames = p.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || '—';
+      const firstItem = Array.isArray(p.items) && p.items.length > 0 ? p.items[0] : {};
+      const medicineNames = Array.isArray(p.items) && p.items.length > 0
+        ? p.items.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ')
+        : (p.medicines ? (Array.isArray(p.medicines) ? p.medicines.join(', ') : String(p.medicines)) : (p.medicine || '—'));
       const dosages = p.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || firstItem.dosage || '—';
       const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
       const rawStatus = p.status ?? p.prescription_status ?? p.state;
@@ -600,23 +606,58 @@ export function PrescriptionManagementPage() {
             frequency: '',
           }));
 
-      const patIdStr = String(p.patient_id ?? p.patientId ?? '').trim();
+      const patIdStr = String(p.patient_id ?? p.patientId ?? p.patient?.id ?? '').trim();
       const patNum = patIdStr ? Number(patIdStr.replace(/\D/g, '')) : NaN;
-      let resolvedPatName = p.patient_name || p.patientName || p.patient?.name || p.patient?.full_name || (p.patient?.first_name ? `${p.patient.first_name} ${p.patient.last_name || ''}`.trim() : '') || (patIdStr ? patientsMap[patIdStr] : '');
-      if (!resolvedPatName && !isNaN(patNum) && patNum > 0 && demoPatients.length > 0) {
-        const demoMatch = demoPatients.find(dp => String(dp.id) === String(patNum) || Number(dp.id) === patNum) || demoPatients[(patNum - 1) % demoPatients.length];
-        if (demoMatch) resolvedPatName = demoMatch.name;
-      }
-      if (!resolvedPatName) resolvedPatName = patIdStr ? `Patient #${patIdStr}` : 'Patient';
+      const cleanPatId = patIdStr.replace(/^PAT-?/i, '').trim();
 
-      const docIdStr = String(p.doctor_id ?? p.doctorId ?? p.prescribed_by ?? '').trim();
+      const docIdStr = String(p.doctor_id ?? p.doctorId ?? p.doctor?.id ?? p.prescribed_by ?? '').trim();
       const docNum = docIdStr ? Number(docIdStr.replace(/\D/g, '')) : NaN;
-      let resolvedDocName = p.doctor_name || p.doctorName || p.doctor?.name || p.doctor?.full_name || (p.doctor?.first_name ? `Dr. ${p.doctor.first_name} ${p.doctor.last_name || ''}`.trim() : '') || (docIdStr ? doctorsMap[docIdStr] : '');
-      if (!resolvedDocName && !isNaN(docNum) && docNum > 0 && demoDoctors.length > 0) {
-        const demoDoc = demoDoctors.find(dd => String(dd.id) === String(docNum) || Number(dd.id) === docNum) || demoDoctors[(docNum - 1) % demoDoctors.length];
-        if (demoDoc) resolvedDocName = demoDoc.name;
+      const cleanDocId = docIdStr.replace(/^DOC-?/i, '').trim();
+
+      // Appointment lookup
+      const apptIdStr = String(p.appointment_id ?? p.appointmentId ?? '').trim();
+      const linkedAppt = appointmentsList.find((a: any) =>
+        (apptIdStr && (String(a.id) === apptIdStr || String(a.appointment_id) === apptIdStr)) ||
+        (!isNaN(patNum) && (String(a.patient_id) === String(patNum) || String(a.patient?.id) === String(patNum)))
+      );
+
+      let resolvedPatName =
+        p.patient_name ||
+        p.patientName ||
+        p.patient_full_name ||
+        p.patient?.name ||
+        p.patient?.full_name ||
+        (p.patient?.first_name ? `${p.patient.first_name} ${p.patient.last_name || ''}`.trim() : '') ||
+        (p.patient_info?.name || (p.patient_info?.first_name ? `${p.patient_info.first_name} ${p.patient_info.last_name || ''}`.trim() : '')) ||
+        (p.appointment?.patient_name || p.appointment?.patient?.name) ||
+        (linkedAppt ? (linkedAppt.patient_name || linkedAppt.patientName || linkedAppt.patient?.name || `${linkedAppt.patient?.first_name || ''} ${linkedAppt.patient?.last_name || ''}`.trim()) : '') ||
+        (patIdStr ? patientsMap[patIdStr] : '') ||
+        (cleanPatId ? patientsMap[cleanPatId] : '') ||
+        (!isNaN(patNum) ? patientsMap[String(patNum)] : '');
+
+      if (!resolvedPatName) {
+        resolvedPatName = patIdStr ? (patIdStr.startsWith('PAT-') ? patIdStr : `PAT-${patIdStr}`) : 'Patient';
       }
-      if (!resolvedDocName) resolvedDocName = docIdStr ? `Dr. Doctor #${docIdStr}` : 'Dr. Attending Physician';
+
+      let resolvedDocName =
+        p.doctor_name ||
+        p.doctorName ||
+        p.doctor_full_name ||
+        p.prescribed_by_name ||
+        p.prescribed_by_doctor ||
+        p.doctor?.name ||
+        p.doctor?.full_name ||
+        (p.doctor?.first_name ? `Dr. ${p.doctor.first_name} ${p.doctor.last_name || ''}`.trim() : '') ||
+        (p.doctor_info?.name || (p.doctor_info?.first_name ? `Dr. ${p.doctor_info.first_name} ${p.doctor_info.last_name || ''}`.trim() : '')) ||
+        (p.appointment?.doctor_name || p.appointment?.doctor?.name) ||
+        (linkedAppt ? (linkedAppt.doctor_name || linkedAppt.doctorName || linkedAppt.doctor?.name || `${linkedAppt.doctor?.first_name || ''} ${linkedAppt.doctor?.last_name || ''}`.trim()) : '') ||
+        (docIdStr ? doctorsMap[docIdStr] : '') ||
+        (cleanDocId ? doctorsMap[cleanDocId] : '') ||
+        (!isNaN(docNum) ? doctorsMap[String(docNum)] : '');
+
+      if (!resolvedDocName) {
+        resolvedDocName = docIdStr ? (docIdStr.startsWith('DOC-') ? `Dr. ${docIdStr}` : `Dr. Doctor #${docIdStr}`) : 'Dr. Attending Physician';
+      }
       if (resolvedDocName && !resolvedDocName.startsWith('Dr.') && !resolvedDocName.startsWith('Doctor #')) {
         resolvedDocName = `Dr. ${resolvedDocName}`;
       }
@@ -643,7 +684,7 @@ export function PrescriptionManagementPage() {
       return (
         p.patientName.toLowerCase().includes(q) ||
         p.medicine.toLowerCase().includes(q) ||
-        (p.itemsList && p.itemsList.some(item => item.name.toLowerCase().includes(q)))
+        (p.itemsList && p.itemsList.some((item: any) => item.name.toLowerCase().includes(q)))
       );
     });
   }, [prescriptions, searchQuery]);
