@@ -139,8 +139,14 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 />
                 <DetailViewField
                   label="Bill ID"
-                  value={<span className="font-mono font-bold text-slate-800 break-all">{bill.billNumber || bill.billId}</span>}
+                  value={<span className="font-mono font-bold text-slate-800 break-all">{bill.id != null ? `#${bill.id}` : (bill.billId || bill.billNumber)}</span>}
                 />
+                {bill.billNumber && bill.id != null && bill.billNumber !== String(bill.id) && (
+                  <DetailViewField
+                    label="Bill Number"
+                    value={<span className="font-mono font-semibold text-slate-800 break-all">{bill.billNumber}</span>}
+                  />
+                )}
                 <DetailViewField
                   label="Appointment ID"
                   value={<span className="text-slate-800 font-mono font-semibold break-all">{cleanAppointmentId}</span>}

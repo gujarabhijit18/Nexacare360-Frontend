@@ -60,6 +60,11 @@ function getMedicineAlertStatus(row: Medicine) {
 }
 
 function mapMedicine(item: any): Medicine {
+  const mfg = item.manufacturer ?? item.supplier ?? item.supplier_name ?? item.vendor_name ?? item.vendor ?? null;
+  const supplierStr = mfg != null && String(mfg).trim() !== '' && String(mfg).trim() !== 'null' && String(mfg).trim() !== 'undefined'
+    ? String(mfg).trim()
+    : '-';
+
   return {
     id: String(item.id),
     name: item.name ?? item.medicine_name ?? 'Unnamed medicine',
@@ -72,7 +77,8 @@ function mapMedicine(item: any): Medicine {
     price: toNumber(item.unit_price ?? item.price),
     quantity: toNumber(item.stock_quantity ?? item.quantity),
     reorderLevel: toNumber(item.reorder_level ?? item.reorderLevel, 20),
-    supplier: item.manufacturer ?? item.supplier ?? item.supplier_name ?? 'Cipla',
+    supplier: supplierStr,
+    manufacturer: supplierStr !== '-' ? supplierStr : undefined,
     status: normalizeStatus(item.status),
     description: item.description ?? '',
     isActive: item.is_active !== false,
@@ -80,6 +86,12 @@ function mapMedicine(item: any): Medicine {
 }
 
 function toMedicinePayload(medicine: Medicine): Partial<any> {
+  const mfg = (medicine.supplier && medicine.supplier !== '-' && medicine.supplier !== 'null')
+    ? medicine.supplier.trim()
+    : (medicine.manufacturer && medicine.manufacturer !== '-' && medicine.manufacturer !== 'null')
+    ? medicine.manufacturer.trim()
+    : null;
+
   return {
     name: medicine.name,
     generic_name: medicine.genericName || medicine.name,
@@ -92,8 +104,9 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
     expiry_date: medicine.expiryDate,
     batch_number: medicine.batchNumber,
     batchNumber: medicine.batchNumber,
-    manufacturer: medicine.supplier || 'Cipla',
-    description: medicine.description || 'Used for fever and pain relief',
+    manufacturer: mfg,
+    supplier: mfg,
+    description: medicine.description || '',
   };
 }
 
@@ -168,9 +181,17 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const handleOpenBulkMedicineModal = () => {
     setBulkMedicineError(null);
     setBulkMedicineRows([
-      { id: '1', name: 'Paracetamol 500mg', genericName: 'Acetaminophen', batchNumber: 'PCM-78909', category: 'Analgesics', quantity: '100', price: '50', expiryDate: '2027-11-30', supplier: 'Cipla' },
-      { id: '2', name: 'Amoxicillin 250mg', genericName: 'Amoxicillin', batchNumber: 'AMX-56789', category: 'Antibiotics', quantity: '180', price: '85.5', expiryDate: '2027-11-20', supplier: 'Sun Pharma' },
-      { id: '3', name: 'Azithromycin 500mg', genericName: 'Azithromycin', batchNumber: 'AZI-12345', category: 'Antibiotics', quantity: '50', price: '120', expiryDate: '2028-05-15', supplier: 'Abbott' },
+      {
+        id: `bm-${Date.now()}-1`,
+        name: '',
+        genericName: '',
+        batchNumber: '',
+        category: 'General',
+        quantity: '1',
+        price: '0',
+        expiryDate: '',
+        supplier: '',
+      },
     ]);
     setShowBulkMedicineModal(true);
   };
@@ -182,27 +203,18 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         id: `bm-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
         name: '',
         genericName: '',
-        batchNumber: `BATCH-${Math.floor(1000 + Math.random() * 9000)}`,
+        batchNumber: '',
         category: 'General',
-        quantity: '50',
-        price: '25',
-        expiryDate: '2027-12-31',
-        supplier: 'Cipla',
+        quantity: '1',
+        price: '0',
+        expiryDate: '',
+        supplier: '',
       },
     ]);
   };
 
   const handleRemoveBulkMedicineRow = (id: string) => {
     setBulkMedicineRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : prev));
-  };
-
-  const handleFillSampleBulkMedicines = () => {
-    setBulkMedicineRows([
-      { id: 's1', name: 'Dolo 650mg Paracetamol', genericName: 'Paracetamol', batchNumber: 'DL-6501', category: 'Analgesics', quantity: '200', price: '30', expiryDate: '2027-10-15', supplier: 'Micro Labs' },
-      { id: 's2', name: 'Pantocid 40mg', genericName: 'Pantoprazole', batchNumber: 'PAN-4012', category: 'Gastroenterology', quantity: '120', price: '95', expiryDate: '2028-02-28', supplier: 'Sun Pharma' },
-      { id: 's3', name: 'Cetirizine 10mg', genericName: 'Cetirizine', batchNumber: 'CET-1099', category: 'Antihistamines', quantity: '300', price: '18', expiryDate: '2027-08-30', supplier: 'Cipla' },
-      { id: 's4', name: 'Metformin 500mg', genericName: 'Metformin', batchNumber: 'MET-5001', category: 'Antidiabetic', quantity: '250', price: '45', expiryDate: '2028-06-20', supplier: 'Zydus' },
-    ]);
   };
 
   const handleDownloadMedicineTemplate = async () => {
@@ -341,7 +353,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               const quantity = (qtyIdx >= 0 ? cols[qtyIdx] : cols[4]) || '100';
               const price = (priceIdx >= 0 ? cols[priceIdx] : cols[5]) || '50';
               const expiryDate = (expIdx >= 0 ? cols[expIdx] : cols[6]) || '2027-12-31';
-              const supplier = (mfgIdx >= 0 ? cols[mfgIdx] : cols[7]) || 'Cipla';
+              const supplier = (mfgIdx >= 0 ? cols[mfgIdx] : cols[7]) || '';
 
               newRows.push({
                 id: `csv-med-${Date.now()}-${i}`,
@@ -376,7 +388,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             price: Number(row.price) || 50,
             quantity: Number(row.quantity) || 100,
             reorderLevel: 20,
-            supplier: row.supplier || 'Cipla',
+            supplier: row.supplier ? row.supplier.trim() : '',
+            manufacturer: row.supplier ? row.supplier.trim() : undefined,
             status: 'In Stock',
             description: 'Added via bulk medicine upload',
             isActive: true,
@@ -422,7 +435,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           price: Number(row.price) || 50,
           quantity: Number(row.quantity) || 100,
           reorderLevel: 20,
-          supplier: row.supplier || 'Cipla',
+          supplier: row.supplier ? row.supplier.trim() : '',
+          manufacturer: row.supplier ? row.supplier.trim() : undefined,
           status: 'In Stock',
           description: 'Added via bulk medicine upload',
           isActive: true,
@@ -824,14 +838,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         filterLabel="Category"
         filterValue={categoryFilter}
         filterOptions={categoryOptions}
-        onFilterChange={(val) => {
-          setCategoryFilter(val);
-          if (val !== 'All') {
-            loadAllData({ category: val });
-          } else {
-            loadAllData();
-          }
-        }}
+        onFilterChange={setCategoryFilter}
       />
 
       {/* Quick Alert Filter Toggles */}

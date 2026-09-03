@@ -971,30 +971,32 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
     setTimeout(() => setSuccessMsg(null), 3000);
   };
 
-  const handleViewSummary = async (billId: string) => {
+  const handleViewSummary = async (billOrId: ReceptionBill | string | number) => {
     setSummaryOpen(true);
     setSummaryLoading(true);
     setSummaryBill(null);
     try {
-      const detail = await fetchBillSummary(billId);
+      const billObj = typeof billOrId === 'object'
+        ? billOrId
+        : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
+      const targetParam = billObj || billOrId;
+      const detail = await fetchBillSummary(targetParam);
       if (detail && isBillForExistingPatient(detail)) {
         detail.patientName = resolvePatientName(detail);
         setSummaryBill(detail);
       } else {
-        const local = bills.find((b) => b.billId === billId || String((b as any).id) === String(billId));
+        const local = billObj || bills.find((b) => b.billId === String(billOrId) || String((b as any).id) === String(billOrId));
         if (local && isBillForExistingPatient(local)) {
           const resolvedName = resolvePatientName(local);
           setSummaryBill({ ...local, patientName: resolvedName, additionalCharges: [] });
         } else {
           setSummaryOpen(false);
           toast.error('Billing record not found or patient record has been removed.');
-          setBills((prev) => prev.filter((b) => b.billId !== billId && String((b as any).id) !== String(billId)));
         }
       }
     } catch (err: any) {
       const errMsg = getApiErrorMessage(err) || '';
       if (errMsg.toLowerCase().includes('not found')) {
-        setBills((prev) => prev.filter((b) => b.billId !== billId && String((b as any).id) !== String(billId)));
         toast.error('Billing record not found or has been removed.');
       } else {
         setError(errMsg);
@@ -1008,13 +1010,14 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
   const handleDownloadInvoice = async (bill: ReceptionBill | BillSummaryDetail) => {
-    const billId = bill.billNumber || bill.billId;
-    setDownloadingInvoiceId(billId);
+    const downloadKey = bill.billNumber || bill.billId || String(bill.id || '');
+    setDownloadingInvoiceId(downloadKey);
     try {
       let isRealPdfBlob = false;
       let pdfBlob: Blob | null = null;
       try {
-        const res = await getInvoicePdfApi(bill.billId);
+        const targetId = bill.id != null ? bill.id : (bill.billId || bill.billNumber || downloadKey);
+        const res = await getInvoicePdfApi(targetId);
         if (res && (res.data || res instanceof Blob)) {
           const rawData = res.data ?? res;
           if (rawData instanceof Blob && rawData.size > 10) {
@@ -1032,16 +1035,15 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
         const url = window.URL.createObjectURL(pdfBlob);
         const link = document.createElement('a');
         link.href = url;
-        link.setAttribute('download', `Invoice_${billId}.${ext}`);
+        link.setAttribute('download', `Invoice_${downloadKey}.${ext}`);
         document.body.appendChild(link);
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);
-        showSuccess(`Invoice #${billId} downloaded successfully.`);
+        showSuccess(`Invoice #${downloadKey} downloaded successfully.`);
         return;
       }
 
-      // Generate HTML PDF Invoice document
       const fee = bill.consultationFee || 0;
       const taxRate = bill.tax || 0;
       const gstAmt = (fee * taxRate) / 100;
@@ -1055,7 +1057,7 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Invoice_${billId}</title>
+  <title>Invoice_${downloadKey}</title>
   <style>
     body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #1e293b; max-width: 800px; margin: 0 auto; background-color: #fff; }
     .invoice-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
@@ -1096,7 +1098,7 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
       </div>
       <div>
         <div class="inv-title">CONSULTATION INVOICE</div>
-        <div class="inv-no">#${billId}</div>
+        <div class="inv-no">#${downloadKey}</div>
       </div>
     </div>
 
@@ -1173,7 +1175,7 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
       const downloadUrl = window.URL.createObjectURL(htmlBlob);
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.setAttribute('download', `Invoice_${billId}.pdf`);
+      link.setAttribute('download', `Invoice_${downloadKey}.pdf`);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1193,7 +1195,7 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
         }, 300);
       }
 
-      showSuccess(`Invoice #${billId} downloaded in PDF format.`);
+      showSuccess(`Invoice #${downloadKey} downloaded in PDF format.`);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -1295,14 +1297,19 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
     }
   };
 
-  const handleSendToBilling = async (billId: string) => {
+  const handleSendToBilling = async (billOrId: ReceptionBill | string | number) => {
     setActionLoading(true);
     setError(null);
     try {
-      const success = await sendBillToBillingDepartment(billId);
+      const billObj = typeof billOrId === 'object'
+        ? billOrId
+        : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
+      const targetParam = billObj || billOrId;
+      const success = await sendBillToBillingDepartment(targetParam);
       if (success) {
+        const billIdKey = typeof billOrId === 'object' ? billOrId.billId : String(billOrId);
         setBills((prev) =>
-          prev.map((b) => (b.billId === billId ? { ...b, sentToBilling: true } : b))
+          prev.map((b) => (b.billId === billIdKey || String(b.id) === billIdKey || b.billNumber === billIdKey ? { ...b, sentToBilling: true } : b))
         );
         showSuccess('Bill sent to Billing Department');
       } else {
@@ -1557,7 +1564,7 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
                   return (
                     <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[175px]">
                       <ViewActionButton
-                        onClick={() => handleViewSummary(row.billId)}
+                        onClick={() => handleViewSummary(row)}
                         title="View Summary"
                       />
                       <button
