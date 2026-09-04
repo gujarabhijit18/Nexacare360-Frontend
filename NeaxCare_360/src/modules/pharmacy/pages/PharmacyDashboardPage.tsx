@@ -621,20 +621,20 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
     ? Number(dashboardSummary.total_medicines)
     : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : (medicines.length > 0 ? medicines.length : 0));
 
-  const lowStockCount = dashboardSummary?.low_stock_alerts != null
-    ? Number(dashboardSummary.low_stock_alerts)
-    : (dashboardSummary?.stock_alerts != null
-      ? Number(dashboardSummary.stock_alerts)
-      : (dashboardSummary?.low_stock_count != null
-        ? Number(dashboardSummary.low_stock_count)
-        : (dashboardSummary?.low_stock != null
-          ? Number(dashboardSummary.low_stock)
-          : (lowStockItemsList.length > 0
-            ? lowStockItemsList.length
-            : (lowStockApiList.length > 0
-              ? lowStockApiList.length
-              : (lowStockAlerts && lowStockAlerts.length > 0
-                ? lowStockAlerts.length
+  const lowStockCount = lowStockItemsList.length > 0
+    ? lowStockItemsList.length
+    : (lowStockApiList.length > 0
+      ? lowStockApiList.length
+      : (lowStockAlerts && lowStockAlerts.length > 0
+        ? lowStockAlerts.length
+        : (dashboardSummary?.low_stock_alerts != null
+          ? Number(dashboardSummary.low_stock_alerts)
+          : (dashboardSummary?.stock_alerts != null
+            ? Number(dashboardSummary.stock_alerts)
+            : (dashboardSummary?.low_stock_count != null
+              ? Number(dashboardSummary.low_stock_count)
+              : (dashboardSummary?.low_stock != null
+                ? Number(dashboardSummary.low_stock)
                 : (Array.isArray(dashboardSummary?.low_stock_items) ? dashboardSummary.low_stock_items.length : lowStock)))))));
 
   const expiredCount = dashboardSummary?.expired_alerts != null

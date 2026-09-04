@@ -1414,13 +1414,17 @@ export function IpdAdmissionsPage() {
               </select>
             </div>
 
-            <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Expected Stay (Days)</label>
-              <input
-                type="number"
-                value={expectedLos}
-                onChange={(e) => setExpectedLos(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900"
+            {/* Triage Notes */}
+            <div className="md:col-span-3">
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">
+                Triage Notes & Clinical Observations
+              </label>
+              <textarea
+                value={triageNotes}
+                onChange={(e) => setTriageNotes(e.target.value)}
+                rows={2}
+                placeholder="Enter nursing triage assessment, presenting symptoms, vital alerts or admission instructions..."
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 resize-none font-medium"
               />
             </div>
 

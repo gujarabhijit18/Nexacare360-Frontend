@@ -2605,12 +2605,21 @@ export const getSalesReportsApi = async (params = {}) =>
 
 export const getInventoryOverviewApi = async () =>
   handleApiRequest(async () => {
-    try {
-      const res = await api.get("/inventory/stock-summary");
-      if (res && res.data) return res;
-    } catch (err) {
-      if (err.response?.status !== 404) {
-        console.warn('[API] GET /inventory/stock-summary error:', err.message);
+    const endpoints = [
+      "/inventory/stock-summary",
+      "/inventory/dashboard",
+      "/inventory/dashboard/stats",
+      "/pharmacy/inventory/overview",
+      "/pharmacy/dashboard/summary",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
       }
     }
     return { data: {} };
@@ -2620,12 +2629,21 @@ export const getStockSummaryApi = getInventoryOverviewApi;
 
 export const getInventoryDashboardApi = async () =>
   handleApiRequest(async () => {
-    try {
-      const res = await api.get("/inventory/stock-summary");
-      if (res && res.data) return res;
-    } catch (err) {
-      if (err.response?.status !== 404) {
-        console.warn('[API] GET /inventory/stock-summary error:', err.message);
+    const endpoints = [
+      "/inventory/dashboard",
+      "/inventory/dashboard/stats",
+      "/inventory/stock-summary",
+      "/pharmacy/dashboard/summary",
+      "/pharmacy/inventory/overview",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
       }
     }
     return { data: {} };
@@ -2633,12 +2651,20 @@ export const getInventoryDashboardApi = async () =>
 
 export const getInventoryDashboardStatsApi = async () =>
   handleApiRequest(async () => {
-    try {
-      const res = await api.get("/inventory/stock-summary");
-      if (res && res.data) return res;
-    } catch (err) {
-      if (err.response?.status !== 404) {
-        console.warn('[API] GET /inventory/stock-summary error:', err.message);
+    const endpoints = [
+      "/inventory/dashboard/stats",
+      "/inventory/dashboard",
+      "/inventory/stock-summary",
+      "/pharmacy/dashboard/summary",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
       }
     }
     return { data: {} };
@@ -3249,25 +3275,16 @@ export const getReorderAlertsApi = async (params = {}) =>
       page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
       size: params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 100,
     };
-    let res = null;
+    let res;
     let usedUrl = "/inventory/reorder-alerts";
     try {
       res = await api.get(usedUrl, { params: queryParams });
     } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 500 || err.response?.status === 422) {
-        try {
-          usedUrl = "/pharmacy/low-stock";
-          res = await api.get(usedUrl, { params: queryParams });
-        } catch {
-          try {
-            usedUrl = "/inventory/stock-summary";
-            res = await api.get(usedUrl);
-          } catch {
-            return { success: true, data: { items: [], total: 0, page: 1, size: queryParams.size, pages: 1 } };
-          }
-        }
+      if (err.response?.status === 404) {
+        usedUrl = "/pharmacy/low-stock";
+        res = await api.get(usedUrl, { params: queryParams });
       } else {
-        return { success: true, data: { items: [], total: 0, page: 1, size: queryParams.size, pages: 1 } };
+        throw err;
       }
     }
 
@@ -3334,6 +3351,26 @@ export const getReorderAlertsApi = async (params = {}) =>
     return res;
   });
 
+export const getStockSummaryApi = async () =>
+  handleApiRequest(async () => {
+    const endpoints = [
+      "/inventory/stock-summary",
+      "/inventory/dashboard",
+      "/inventory/dashboard/stats",
+      "/pharmacy/inventory/overview",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
+      }
+    }
+    return { data: {} };
+  });
 
 export const getConsumptionReportsApi = async (params = {}) =>
   handleApiRequest(async () => {
