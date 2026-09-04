@@ -973,7 +973,7 @@ export async function deleteReceptionBill(bill: ReceptionBill | string | number,
   } else {
     billIdStr = String(bill);
     if (targetId === undefined) {
-      targetId = bill;
+      targetId = bill as string | number;
     }
   }
 
