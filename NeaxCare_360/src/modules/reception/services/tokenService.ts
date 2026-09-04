@@ -455,10 +455,7 @@ function mapQueueStatus(rawStatus?: string): TokenStatus {
   if (s === 'COMPLETED' || s === 'CHECKED_OUT' || s === 'CHECKED OUT' || s === 'CHECKED-OUT' || s === 'SUCCESS' || s === 'PAID') return 'Completed';
   if (s === 'CANCELLED' || s === 'CANCELED') return 'Cancelled';
   if (s === 'NO_SHOW' || s === 'NO SHOW') return 'No Show';
-  if (s === 'WAITING') return 'Waiting';
-  if (s === 'SCHEDULED' || s === 'BOOKED') return 'Pending';
-  if (s === 'ARRIVED') return 'Waiting';
-  if (s === 'PENDING') return 'Pending';
+  if (s === 'SCHEDULED' || s === 'PENDING' || s === 'ARRIVED' || s === 'BOOKED' || s === 'WAITING') return 'Pending';
   return 'Pending';
 }
 
@@ -681,7 +678,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             existing.status = 'Waiting';
           } else if (apiQueueStatus) {
             const mapped = mapQueueStatus(apiQueueStatus);
-            if ((existing.status === 'Completed' || existing.status === 'Confirmed' || existing.status === 'Checked In' || existing.status === 'In Consultation') && mapped === 'Pending') {
+            if ((existing.status === 'Completed' || existing.status === 'Confirmed') && mapped === 'Pending') {
               // Preserve active confirmed or completed status
             } else {
               existing.status = mapped;
@@ -987,7 +984,7 @@ export function markAppointmentConfirmed(appointmentId?: string | number): void 
     if (!set.includes(idStr)) set.push(idStr);
     if (cleanId && !set.includes(cleanId)) set.push(cleanId);
     localStorage.setItem('reception_confirmed_appts_v1', JSON.stringify(set));
-  } catch { }
+  } catch {}
 }
 
 export function isAppointmentConfirmed(appointmentId?: string | number, currentStatus?: string): boolean {
@@ -1019,7 +1016,7 @@ export function isAppointmentConfirmed(appointmentId?: string | number, currentS
         return true;
       }
     }
-  } catch { }
+  } catch {}
 
   const tokens = getStoredTokensSync();
   const matched = tokens.find(
@@ -1063,7 +1060,7 @@ export function markAppointmentCheckedOut(appointmentId?: string | number): void
     if (!set.includes(idStr)) set.push(idStr);
     if (cleanId && !set.includes(cleanId)) set.push(cleanId);
     localStorage.setItem('reception_checked_out_appts_v1', JSON.stringify(set));
-  } catch { }
+  } catch {}
 }
 
 export function isAppointmentCheckedOut(appointmentId?: string | number): boolean {
@@ -1079,7 +1076,7 @@ export function isAppointmentCheckedOut(appointmentId?: string | number): boolea
         return true;
       }
     }
-  } catch { }
+  } catch {}
 
   const override = getVisitStatusOverride(apptIdStr) || (cleanId ? getVisitStatusOverride(cleanId) : null);
   if (override) {

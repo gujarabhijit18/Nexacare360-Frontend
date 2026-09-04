@@ -3540,11 +3540,7 @@ export const getReorderAlertsApi = async (params = {}) =>
         ? raw.items
         : Array.isArray(raw?.data)
           ? raw.data
-          : Array.isArray(raw?.results)
-            ? raw.results
-            : Array.isArray(raw?.alerts)
-              ? raw.alerts
-              : [];
+          : [];
 
     const total = Number(
       raw?.total ??
@@ -3595,11 +3591,7 @@ export const getReorderAlertsApi = async (params = {}) =>
                   ? rData.items
                   : Array.isArray(rData?.data)
                     ? rData.data
-                    : Array.isArray(rData?.results)
-                      ? rData.results
-                      : Array.isArray(rData?.alerts)
-                        ? rData.alerts
-                        : [];
+                    : [];
             })
             .catch(() => [])
         );

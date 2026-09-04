@@ -331,8 +331,8 @@ export function ReceptionBillingPage() {
 
     try {
       const detail = await fetchBillSummary(bill);
-      if (detail?.notes !== undefined && detail.notes !== null) {
-        setEditNotes(cleanInitialNotes(detail.notes));
+      if (detail?.notes) {
+        setEditNotes(detail.notes);
       }
     } catch {
       // Keep defaults
@@ -1570,8 +1570,9 @@ export function ReceptionBillingPage() {
                     row.consultationFee > 0
                   );
                   return (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
-                      }`}>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}>
                       {isReception ? 'Reception' : (isPharmacy ? 'Pharmacy' : (row.createdBy || 'Billing'))}
                     </span>
                   );

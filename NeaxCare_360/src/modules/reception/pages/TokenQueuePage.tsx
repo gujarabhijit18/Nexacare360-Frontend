@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, Calendar, CheckCircle2, Clock, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
@@ -11,10 +11,10 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, getLatestTodaySummary } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
-const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
+const STATUS_FILTERS = ['All', 'Pending', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -657,14 +657,8 @@ export function TokenQueuePage() {
       const matchesStatus =
         statusFilter === 'All' ||
         t.status === statusFilter ||
-        (statusFilter === 'Waiting' && (tokStatusLower !== 'completed' && tokStatusLower !== 'checked out' && tokStatusLower !== 'checked_out' && tokStatusLower !== 'checked-out' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'canceled' && tokStatusLower !== 'no show' && tokStatusLower !== 'no_show')) ||
-        (statusFilter === 'Pending' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
-        (statusFilter === 'Scheduled' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
-        (statusFilter === 'Checked In' && (tokStatusLower === 'checked in' || tokStatusLower === 'checked_in' || tokStatusLower === 'checked-in')) ||
-        (statusFilter === 'In Consultation' && (tokStatusLower === 'in consultation' || tokStatusLower === 'in_consultation' || tokStatusLower === 'in-progress')) ||
-        (statusFilter === 'Confirmed' && (tokStatusLower === 'confirmed' || tokStatusLower === 'confirm')) ||
-        (statusFilter === 'Completed' && (tokStatusLower === 'completed' || tokStatusLower === 'checked out' || tokStatusLower === 'checked_out' || tokStatusLower === 'checked-out')) ||
-        (statusFilter === 'Cancelled' && (tokStatusLower === 'cancelled' || tokStatusLower === 'canceled' || tokStatusLower === 'no show' || tokStatusLower === 'no_show'));
+        (statusFilter === 'Pending' && (tokStatusLower === 'pending' || tokStatusLower === 'waiting' || tokStatusLower === 'scheduled' || tokStatusLower === 'arrived' || tokStatusLower === 'booked')) ||
+        (statusFilter === 'Scheduled' && (tokStatusLower === 'pending' || tokStatusLower === 'waiting' || tokStatusLower === 'scheduled' || tokStatusLower === 'arrived' || tokStatusLower === 'booked'));
 
       const matchesDepartment =
         departmentFilter === 'All Departments' ||
@@ -705,48 +699,28 @@ export function TokenQueuePage() {
   }, [currentToken, allTokens, tokens]);
 
   const statsTokens = allTokens.length > 0 ? allTokens : tokens;
-  const isAllFilter =
-    (doctorFilter === 'All Doctors' || doctorFilter === 'All' || !doctorFilter) &&
-    (departmentFilter === 'All Departments' || departmentFilter === 'All' || !departmentFilter);
-
-  const stats = useMemo(() => {
-    const summary = getLatestTodaySummary();
-    const computedScheduled = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return s === 'pending' || s === 'scheduled' || s === 'booked';
-    }).length;
-    const computedWaiting = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return (
-        s !== 'completed' &&
-        s !== 'checked out' &&
-        s !== 'checked_out' &&
-        s !== 'checked-out' &&
-        s !== 'cancelled' &&
-        s !== 'canceled' &&
-        s !== 'no show' &&
-        s !== 'no_show'
-      );
-    }).length;
-    const computedCancelled = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'no_show';
-    }).length;
-    const computedCompleted = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return s === 'completed' || s === 'checked out' || s === 'checked_out' || s === 'checked-out';
-    }).length;
-
-    return {
-      total: isAllFilter && typeof summary?.total === 'number' && summary.total > 0 ? summary.total : statsTokens.length,
-      scheduled: isAllFilter && typeof summary?.pending === 'number'
-        ? summary.pending
-        : (isAllFilter && typeof summary?.scheduled === 'number' ? summary.scheduled : computedScheduled),
-      waiting: isAllFilter && typeof summary?.waiting === 'number' ? summary.waiting : computedWaiting,
-      cancelled: isAllFilter && typeof summary?.cancelled === 'number' ? summary.cancelled : computedCancelled,
-      completed: isAllFilter && typeof summary?.completed === 'number' ? summary.completed : computedCompleted,
-    };
-  }, [statsTokens, isAllFilter]);
+  const stats = useMemo(
+    () => ({
+      total: statsTokens.length,
+      scheduled: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'pending' || s === 'waiting' || s === 'scheduled' || s === 'arrived' || s === 'called' || s === 'in consultation' || s === 'checked in';
+      }).length,
+      waiting: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'pending' || s === 'waiting' || s === 'scheduled' || s === 'arrived' || s === 'called' || s === 'in consultation' || s === 'checked in';
+      }).length,
+      cancelled: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'no_show';
+      }).length,
+      completed: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'completed' || s === 'confirmed' || s === 'checked out' || s === 'checked_out' || s === 'checked-out';
+      }).length,
+    }),
+    [statsTokens]
+  );
 
   const handleDepartmentChange = (newDept: string) => {
     setDepartmentFilter(newDept);
@@ -1050,8 +1024,8 @@ export function TokenQueuePage() {
         <div onClick={() => setStatusFilter('All')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all tokens">
           <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
         </div>
-        <div onClick={() => setStatusFilter(statusFilter === 'Waiting' ? 'All' : 'Waiting')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Waiting tokens">
-          <StatCard title="WAITING" value={`${stats.waiting}`} hint="Waiting in queue" icon={Clock} />
+        <div onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Scheduled appointments">
+          <StatCard title="SCHEDULED" value={`${stats.scheduled}`} hint="Scheduled appointments" icon={Calendar} />
         </div>
         <div onClick={() => setStatusFilter('Cancelled')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Cancelled tokens">
           <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
