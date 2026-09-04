@@ -1412,42 +1412,72 @@ export const listBillsApi = async (params = {}) => {
 };
 
 const sanitizeBillingId = (id) => {
-  if (id == null) return id;
-  if (typeof id === "number") return id;
+  if (id == null) return null;
+  if (typeof id === "number" && !isNaN(id)) return id;
+  if (typeof id === "object" && id !== null) {
+    const objId = id.id ?? id.billing_id ?? id.billingId ?? id.db_id ?? id.dbId ?? id.bill_id;
+    if (objId != null && !isNaN(Number(objId))) return Number(objId);
+    if (id.billId && /^\d+$/.test(String(id.billId).trim())) return parseInt(String(id.billId).trim(), 10);
+  }
   const str = String(id).trim();
   if (/^\d+$/.test(str)) return parseInt(str, 10);
-  return str;
+  const cleanDigits = str.replace(/\D/g, "");
+  if (cleanDigits && cleanDigits.length <= 6 && !isNaN(Number(cleanDigits))) {
+    return parseInt(cleanDigits, 10);
+  }
+  return null;
 };
 
-export const getBillByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/billing/${sanitizeBillingId(id)}`));
+export const getBillByIdApi = async (id) => {
+  const cleanId = sanitizeBillingId(id);
+  if (cleanId == null) {
+    return { success: false, message: "Invalid billing ID", data: null };
+  }
+  return handleApiRequest(() => api.get(`/billing/${cleanId}`));
+};
 
-export const updateBillApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/billing/${sanitizeBillingId(id)}`, payload));
+export const updateBillApi = async (id, payload) => {
+  const cleanId = sanitizeBillingId(id);
+  if (cleanId == null) {
+    return { success: false, message: "Invalid billing ID", data: null };
+  }
+  return handleApiRequest(() => api.put(`/billing/${cleanId}`, payload));
+};
 
-export const deleteBillApi = async (id) =>
-  handleApiRequest(() => api.delete(`/billing/${sanitizeBillingId(id)}`));
+export const deleteBillApi = async (id) => {
+  const cleanId = sanitizeBillingId(id);
+  if (cleanId == null) {
+    return { success: false, message: "Invalid billing ID", data: null };
+  }
+  return handleApiRequest(() => api.delete(`/billing/${cleanId}`));
+};
 
-export const collectPaymentApi = async (id, payload) =>
-  handleApiRequest(() => api.post(`/billing/${sanitizeBillingId(id)}/payment`, payload));
+export const collectPaymentApi = async (id, payload) => {
+  const cleanId = sanitizeBillingId(id);
+  if (cleanId == null) {
+    return { success: false, message: "Invalid billing ID", data: null };
+  }
+  return handleApiRequest(() => api.post(`/billing/${cleanId}/payment`, payload));
+};
 
-export const processRefundApi = async (id, payload) =>
-  handleApiRequest(() => api.post(`/billing/${sanitizeBillingId(id)}/refund`, payload));
+export const processRefundApi = async (id, payload) => {
+  const cleanId = sanitizeBillingId(id);
+  if (cleanId == null) {
+    return { success: false, message: "Invalid billing ID", data: null };
+  }
+  return handleApiRequest(() => api.post(`/billing/${cleanId}/refund`, payload));
+};
 
 export const getInvoicePdfApi = async (id) => {
-  const sanitizeId = (str) => {
-    if (typeof str === "number") return str;
-    const clean = String(str || "").replace(/\D/g, "");
-    return clean || String(str);
-  };
-  const cleanId = sanitizeId(id);
+  const cleanId = sanitizeBillingId(id);
 
   const generateFallbackBlob = () => {
+    const fallbackId = cleanId != null ? cleanId : (typeof id === 'object' ? (id.id || id.billNumber || id.billId || 'Invoice') : id);
     const fallbackHtml = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Invoice #${id}</title>
+  <title>Invoice #${fallbackId}</title>
   <style>
     body { font-family: system-ui, sans-serif; padding: 40px; color: #1e293b; line-height: 1.5; }
     .header { border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 20px; display: flex; justify-content: space-between; }
@@ -1469,12 +1499,12 @@ export const getInvoicePdfApi = async (id) => {
     </div>
     <div style="text-align: right;">
       <div class="title">INVOICE</div>
-      <div class="bill-no">#${id}</div>
+      <div class="bill-no">#${fallbackId}</div>
     </div>
   </div>
   <div class="meta">
     <p><strong>Date:</strong> ${new Date().toLocaleDateString('en-IN')}</p>
-    <p><strong>Invoice Reference:</strong> ${id}</p>
+    <p><strong>Invoice Reference:</strong> #${fallbackId}</p>
     <p><strong>Status:</strong> Paid / Confirmed</p>
   </div>
   <table>
@@ -1508,17 +1538,13 @@ export const getInvoicePdfApi = async (id) => {
     return resObj;
   };
 
-  if (cleanId && Number(cleanId) > 1000000000000) {
+  if (cleanId == null) {
     return generateFallbackBlob();
   }
 
   const endpoints = [
-    `/billing/${id}/invoice`,
-    `/billing/invoices/${id}/download`,
-    ...(cleanId && cleanId !== id ? [
-      `/billing/${cleanId}/invoice`,
-      `/billing/invoices/${cleanId}/download`,
-    ] : [])
+    `/billing/${cleanId}/invoice`,
+    `/billing/invoices/${cleanId}/download`,
   ];
 
   for (const endpoint of endpoints) {
@@ -2566,16 +2592,7 @@ export const downloadPharmacyInvoiceApi = async (id) => {
 
 // PHARMACY & INVENTORY - ALERTS & REPORTS
 export const getLowStockAlertsApi = async (params = {}) =>
-  handleApiRequest(async () => {
-    try {
-      return await api.get("/inventory/reorder-alerts", { params });
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.get("/pharmacy/low-stock", { params });
-      }
-      throw err;
-    }
-  });
+  getReorderAlertsApi(params);
 
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -2594,46 +2611,67 @@ export const getSalesReportsApi = async (params = {}) =>
 
 export const getInventoryOverviewApi = async () =>
   handleApiRequest(async () => {
-    try {
-      return await api.get("/inventory/stock-summary");
-    } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 422) {
-        return await api.get("/pharmacy/inventory/overview");
+    const endpoints = [
+      "/inventory/stock-summary",
+      "/inventory/dashboard",
+      "/inventory/dashboard/stats",
+      "/pharmacy/inventory/overview",
+      "/pharmacy/dashboard/summary",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
       }
-      throw err;
     }
+    return { data: {} };
   });
 
 export const getInventoryDashboardApi = async () =>
   handleApiRequest(async () => {
-    try {
-      return await api.get("/inventory/dashboard");
-    } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 422) {
-        try {
-          return await api.get("/inventory/stock-summary");
-        } catch (e) {
-          return { data: {} };
+    const endpoints = [
+      "/inventory/dashboard",
+      "/inventory/dashboard/stats",
+      "/inventory/stock-summary",
+      "/pharmacy/dashboard/summary",
+      "/pharmacy/inventory/overview",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
         }
       }
-      throw err;
     }
+    return { data: {} };
   });
 
 export const getInventoryDashboardStatsApi = async () =>
   handleApiRequest(async () => {
-    try {
-      return await api.get("/inventory/dashboard/stats");
-    } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 422) {
-        try {
-          return await api.get("/inventory/stock-summary");
-        } catch (e) {
-          return { data: {} };
+    const endpoints = [
+      "/inventory/dashboard/stats",
+      "/inventory/dashboard",
+      "/inventory/stock-summary",
+      "/pharmacy/dashboard/summary",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
         }
       }
-      throw err;
     }
+    return { data: {} };
   });
 
 // INVENTORY - TRANSACTIONS
@@ -3320,28 +3358,103 @@ export const getReorderAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const queryParams = {
       page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
-      size: params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 50,
+      size: params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 100,
     };
+    let res;
+    let usedUrl = "/inventory/reorder-alerts";
     try {
-      return await api.get("/inventory/reorder-alerts", { params: queryParams });
+      res = await api.get(usedUrl, { params: queryParams });
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.get("/pharmacy/low-stock", { params: queryParams });
+        usedUrl = "/pharmacy/low-stock";
+        res = await api.get(usedUrl, { params: queryParams });
+      } else {
+        throw err;
       }
-      throw err;
     }
+
+    const raw = res?.data ?? res;
+    const items = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.items)
+      ? raw.items
+      : Array.isArray(raw?.data)
+      ? raw.data
+      : [];
+
+    const total = Number(
+      raw?.total ??
+      raw?.total_items ??
+      raw?.count ??
+      res?.total ??
+      res?.total_items ??
+      res?.count ??
+      items.length
+    );
+
+    const pageSize = Number(raw?.size ?? raw?.limit ?? raw?.page_size ?? items.length) || (items.length || 10);
+
+    // If there are more items across subsequent pages, fetch all remaining pages to assemble the full dataset (e.g. 33 items)
+    if (total > items.length && pageSize > 0 && (!params.page || Number(params.page) === 1)) {
+      const totalPages = Math.ceil(total / pageSize);
+      const pagePromises = [];
+      for (let p = 2; p <= Math.min(totalPages, 20); p++) {
+        pagePromises.push(
+          api
+            .get(usedUrl, { params: { ...queryParams, page: p, size: pageSize } })
+            .then((r) => {
+              const rData = r?.data ?? r;
+              return Array.isArray(rData)
+                ? rData
+                : Array.isArray(rData?.items)
+                ? rData.items
+                : Array.isArray(rData?.data)
+                ? rData.data
+                : [];
+            })
+            .catch(() => [])
+        );
+      }
+      const otherPages = await Promise.all(pagePromises);
+      const allItems = [...items];
+      for (const pageItems of otherPages) {
+        allItems.push(...pageItems);
+      }
+      return {
+        success: true,
+        data: {
+          items: allItems,
+          total,
+          count: total,
+          page: 1,
+          size: allItems.length,
+          pages: totalPages,
+        },
+      };
+    }
+
+    return res;
   });
 
 export const getStockSummaryApi = async () =>
   handleApiRequest(async () => {
-    try {
-      return await api.get("/inventory/stock-summary");
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.get("/pharmacy/inventory/overview");
+    const endpoints = [
+      "/inventory/stock-summary",
+      "/inventory/dashboard",
+      "/inventory/dashboard/stats",
+      "/pharmacy/inventory/overview",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
       }
-      throw err;
     }
+    return { data: {} };
   });
 
 export const getConsumptionReportsApi = async (params = {}) =>

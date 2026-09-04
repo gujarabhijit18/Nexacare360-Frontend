@@ -998,23 +998,32 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const fetchLowStockAlerts = async (): Promise<LowStockAlertItem[]> => {
     if (!hasApiAccessToken()) return [];
     try {
-      const res: any = await (getLowStockAlertsApi as any)({ page: 1, size: 50 });
+      const res: any = await (getLowStockAlertsApi as any)({ page: 1, size: 100 });
       const raw = res?.data ?? res;
-      const items = Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : (Array.isArray(raw?.items) ? raw.items : []));
+      const items = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.items)
+        ? raw.items
+        : Array.isArray(raw?.data)
+        ? raw.data
+        : [];
       if (Array.isArray(items)) {
-        const mapped: LowStockAlertItem[] = items.map((it: any) => ({
-          id: it.id,
-          medicine_id: Number(it.item_id ?? it.medicine_id ?? it.id ?? 0),
-          item_id: Number(it.item_id ?? it.medicine_id ?? it.id ?? 0),
-          name: String(it.item_name ?? it.name ?? 'Medicine'),
-          item_name: String(it.item_name ?? it.name ?? 'Medicine'),
-          sku: String(it.sku ?? ''),
-          stock_quantity: Number(it.current_quantity ?? it.stock_quantity ?? it.current_stock ?? 0),
-          current_quantity: Number(it.current_quantity ?? it.stock_quantity ?? it.current_stock ?? 0),
-          reorder_level: Number(it.reorder_level ?? it.min_stock ?? 10),
-          status: String(it.status ?? 'active'),
-          created_at: it.created_at,
-        }));
+        const mapped: LowStockAlertItem[] = items.map((it: any, idx: number) => {
+          const mId = Number(it.item_id ?? it.medicine_id ?? it.id ?? idx + 1);
+          return {
+            id: it.id || idx + 1,
+            medicine_id: mId,
+            item_id: mId,
+            name: String(it.item_name ?? it.medicine_name ?? it.name ?? 'Medicine'),
+            item_name: String(it.item_name ?? it.medicine_name ?? it.name ?? 'Medicine'),
+            sku: String(it.sku ?? it.barcode ?? ''),
+            stock_quantity: Number(it.current_quantity ?? it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0),
+            current_quantity: Number(it.current_quantity ?? it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0),
+            reorder_level: Number(it.reorder_level ?? it.min_stock ?? it.reorderLevel ?? 10),
+            status: String(it.status ?? 'active'),
+            created_at: it.created_at,
+          };
+        });
         setLowStockAlerts(mapped);
         return mapped;
       }
@@ -1273,12 +1282,20 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   useEffect(() => {
+    const pathname = location.pathname.toLowerCase();
     const isPharmacyPage =
-      location.pathname.includes('/pharmacy') ||
-      location.pathname.includes('prescription') ||
-      location.pathname.includes('billing') ||
-      location.pathname.includes('medicine') ||
-      location.pathname.includes('inventory');
+      !pathname.includes('reception') &&
+      !pathname.endsWith('/billing') &&
+      (
+        currentUser?.role === 'pharmacy' ||
+        pathname.includes('/pharmacy') ||
+        pathname.includes('pharmacy-') ||
+        pathname.includes('prescription-management') ||
+        pathname.endsWith('/medicines') ||
+        pathname.endsWith('/pharmacy-inventory') ||
+        pathname.endsWith('/pharmacy-billing') ||
+        pathname.endsWith('/pharmacy-prescriptions')
+      );
     if (currentUser && isPharmacyPage) {
       loadAllData();
     }

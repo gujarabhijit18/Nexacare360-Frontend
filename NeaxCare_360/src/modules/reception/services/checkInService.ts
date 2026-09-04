@@ -2,7 +2,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, lis
 import { mapApiAppointmentToFrontend, demoAppointments } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
-import { updateTokenStatus } from './tokenService';
+import { updateTokenStatus, markAppointmentConfirmed, markAppointmentCheckedOut } from './tokenService';
 
 const VISIT_PREFIX = '[VISIT_STATUS:';
 
@@ -88,6 +88,87 @@ function deriveVisitStatusFromAppointment(
   return 'Arrived';
 }
 
+export function isTodayDate(dateStr?: string, createdAtStr?: string): boolean {
+  const isSameDayAsToday = (s?: string): boolean => {
+    if (!s || !s.trim()) return false;
+    const clean = s.trim();
+    const now = new Date();
+    const curY = now.getFullYear();
+    const curM = now.getMonth() + 1;
+    const curD = now.getDate();
+    const todayYmd = `${curY}-${String(curM).padStart(2, '0')}-${String(curD).padStart(2, '0')}`;
+
+    // 1. YYYY-MM-DD or ISO
+    const ymdMatch = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (ymdMatch) {
+      const m = String(ymdMatch[2]).padStart(2, '0');
+      const d = String(ymdMatch[3]).padStart(2, '0');
+      return `${ymdMatch[1]}-${m}-${d}` === todayYmd;
+    }
+
+    // 2. DD-MM-YYYY or DD/MM/YYYY
+    const dmyMatch = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dmyMatch) {
+      const m = String(dmyMatch[2]).padStart(2, '0');
+      const d = String(dmyMatch[1]).padStart(2, '0');
+      return `${dmyMatch[3]}-${m}-${d}` === todayYmd;
+    }
+
+    // 3. DD MonthName YYYY (e.g., "04 Sept 2026", "2 Sep 2026", "02 September 2026")
+    const textMonthMatch = clean.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+    if (textMonthMatch) {
+      const day = parseInt(textMonthMatch[1], 10);
+      const rawMonth = textMonthMatch[2].toLowerCase().substring(0, 3);
+      const year = parseInt(textMonthMatch[3], 10);
+      const monthsMap: Record<string, number> = {
+        jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+        jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+      };
+      const monthNum = monthsMap[rawMonth];
+      if (monthNum) {
+        const formattedYmd = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        return formattedYmd === todayYmd;
+      }
+    }
+
+    // 4. MonthName DD, YYYY (e.g., "Sep 04, 2026", "September 04, 2026")
+    const textMonthFirstMatch = clean.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
+    if (textMonthFirstMatch) {
+      const rawMonth = textMonthFirstMatch[1].toLowerCase().substring(0, 3);
+      const day = parseInt(textMonthFirstMatch[2], 10);
+      const year = parseInt(textMonthFirstMatch[3], 10);
+      const monthsMap: Record<string, number> = {
+        jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+        jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+      };
+      const monthNum = monthsMap[rawMonth];
+      if (monthNum) {
+        const formattedYmd = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        return formattedYmd === todayYmd;
+      }
+    }
+
+    try {
+      const d = new Date(clean);
+      if (!isNaN(d.getTime())) {
+        return (
+          d.getFullYear() === curY &&
+          d.getMonth() + 1 === curM &&
+          d.getDate() === curD
+        );
+      }
+    } catch {
+      // fallback
+    }
+
+    return false;
+  };
+
+  if (dateStr && isSameDayAsToday(dateStr)) return true;
+  if (createdAtStr && isSameDayAsToday(createdAtStr)) return true;
+  return false;
+}
+
 function unwrapAppointmentList(raw: unknown): VisitAppointment[] {
   const data = raw as Record<string, unknown>;
   const items = (data?.items ?? data?.appointments ?? data?.data ?? raw) as Record<string, unknown>[];
@@ -107,18 +188,21 @@ function unwrapAppointmentList(raw: unknown): VisitAppointment[] {
       notes,
       dId,
       isCancelledStorage,
-      String(appt.id)
+      String(appt.id || item.id)
     );
 
+    const rawDate = item.appointment_date || item.appointmentDate || item.date || item.scheduled_date || (item as any).created_at || (item as any).createdAt || appt.date || '';
+    const rawTime = item.appointment_time || item.appointmentTime || item.time || item.scheduled_time || appt.time || '09:30 AM';
+
     return {
-      appointmentId: appt.id,
-      appointmentNumber: (appt as any).appointmentNumber || `APT-${appt.id}`,
+      appointmentId: String(appt.id || item.id || `APT-${idx + 1}`),
+      appointmentNumber: (appt as any).appointmentNumber || item.appointment_number || item.appointmentNumber || `APT-${appt.id || item.id || idx + 1}`,
       patientId: pId,
-      patientName: appt.patientName || `Patient #${pId}`,
+      patientName: appt.patientName || item.patient_name || item.patientName || `Patient #${pId}`,
       doctorId: dId || undefined,
-      doctorName: appt.doctorName || 'Unknown Doctor',
-      appointmentTime: appt.time || '09:30 AM',
-      appointmentDate: appt.date || (item as any).appointment_date || (item as any).date || '',
+      doctorName: appt.doctorName || item.doctor_name || item.doctorName || 'Unknown Doctor',
+      appointmentTime: rawTime,
+      appointmentDate: rawDate,
       visitStatus,
     };
   });
@@ -132,61 +216,6 @@ async function withVisitMockFallback<T>(apiFn: () => Promise<T>, fallback: () =>
   } catch {
     return fallback();
   }
-}
-
-export function isTodayDate(dateStr?: string): boolean {
-  if (!dateStr || !dateStr.trim()) return false;
-  const clean = dateStr.trim();
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  const dd = String(now.getDate()).padStart(2, '0');
-  const todayYmd = `${yyyy}-${mm}-${dd}`;
-
-  // 1. YYYY-MM-DD or ISO
-  const ymdMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (ymdMatch) {
-    return `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}` === todayYmd;
-  }
-
-  // 2. DD-MM-YYYY or DD/MM/YYYY
-  const dmyMatch = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
-  if (dmyMatch) {
-    const formattedYmd = `${dmyMatch[3]}-${String(dmyMatch[2]).padStart(2, '0')}-${String(dmyMatch[1]).padStart(2, '0')}`;
-    return formattedYmd === todayYmd;
-  }
-
-  // 3. DD MonthName YYYY (e.g., "02 Sept 2026", "2 Sep 2026", "02 September 2026")
-  const textMonthMatch = clean.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
-  if (textMonthMatch) {
-    const day = parseInt(textMonthMatch[1], 10);
-    const rawMonth = textMonthMatch[2].toLowerCase().substring(0, 3);
-    const year = parseInt(textMonthMatch[3], 10);
-    const monthsMap: Record<string, number> = {
-      jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
-      jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
-    };
-    const monthNum = monthsMap[rawMonth];
-    if (monthNum) {
-      const formattedYmd = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-      return formattedYmd === todayYmd;
-    }
-  }
-
-  try {
-    const d = new Date(clean);
-    if (!isNaN(d.getTime())) {
-      return (
-        d.getFullYear() === now.getFullYear() &&
-        d.getMonth() === now.getMonth() &&
-        d.getDate() === now.getDate()
-      );
-    }
-  } catch {
-    // fallback
-  }
-
-  return false;
 }
 
 function getDemoVisitsForToday(): VisitAppointment[] {
@@ -219,12 +248,11 @@ function getDemoVisitsForToday(): VisitAppointment[] {
 
 export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
   try {
-    let res: any;
     let rawItems: any[] = [];
     let isFromTodayApi = false;
 
     try {
-      res = await getTodayAppointmentsApi();
+      const res: any = await getTodayAppointmentsApi();
       const raw = res?.data ?? res;
       const rawObj = raw as any;
       if (Array.isArray(raw)) {
@@ -236,43 +264,69 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
       } else if (Array.isArray(rawObj?.appointments)) {
         rawItems = rawObj.appointments;
         isFromTodayApi = true;
+      } else if (Array.isArray(rawObj?.data)) {
+        rawItems = rawObj.data;
+        isFromTodayApi = true;
       }
     } catch (err) {
       console.warn("getTodayAppointmentsApi error:", err);
     }
 
-    if (rawItems.length === 0) {
+    if (!isFromTodayApi || rawItems.length === 0) {
       try {
-        res = await listAppointmentsApi({ page: 1, size: 1000 });
+        const res: any = await listAppointmentsApi({ page: 1, size: 1000 });
         const raw = res?.data ?? res;
         const rawObj = raw as any;
+        let allItems: any[] = [];
         if (Array.isArray(raw)) {
-          rawItems = raw;
+          allItems = raw;
         } else if (Array.isArray(rawObj?.items)) {
-          rawItems = rawObj.items;
+          allItems = rawObj.items;
         } else if (Array.isArray(rawObj?.appointments)) {
-          rawItems = rawObj.appointments;
+          allItems = rawObj.appointments;
+        } else if (Array.isArray(rawObj?.data)) {
+          allItems = rawObj.data;
+        }
+
+        if (allItems.length > 0) {
+          const todayFiltered = allItems.filter((it: any) => {
+            const rawDate = it.appointment_date || it.appointmentDate || it.date || it.scheduled_date || it.scheduled_time || '';
+            const createdDate = it.created_at || it.createdAt || '';
+            return isTodayDate(rawDate, createdDate);
+          });
+          rawItems = todayFiltered;
         }
       } catch (err) {
-        console.warn("listAppointmentsApi error:", err);
+        console.warn("listAppointmentsApi fallback error:", err);
       }
     }
+
+    // Include local appointments for today if present
+    try {
+      const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
+      if (rawLocal) {
+        const localAppts = JSON.parse(rawLocal);
+        if (Array.isArray(localAppts)) {
+          const seenIds = new Set(rawItems.map((it: any) => String(it.id || it.appointment_id || it.appointmentId)));
+          for (const loc of localAppts) {
+            const locDate = loc.appointment_date || loc.appointmentDate || loc.date || loc.scheduled_date || '';
+            const locCreated = loc.created_at || loc.createdAt || '';
+            const locId = String(loc.id || loc.appointment_id || loc.appointmentId || '');
+            if (!seenIds.has(locId) && isTodayDate(locDate, locCreated)) {
+              rawItems.push(loc);
+              seenIds.add(locId);
+            }
+          }
+        }
+      }
+    } catch {}
 
     if (rawItems.length > 0) {
       const visits = unwrapAppointmentList(rawItems);
       const activeVisits = visits.filter(
         (v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'
       );
-      if (isFromTodayApi && activeVisits.length > 0) {
-        return activeVisits;
-      }
-      const todayOnly = activeVisits.filter((v) => isTodayDate(v.appointmentDate));
-      if (todayOnly.length > 0) {
-        return todayOnly;
-      }
-      if (activeVisits.length > 0) {
-        return activeVisits;
-      }
+      return activeVisits;
     }
   } catch (err) {
     console.warn("Failed to fetch today's visits from API:", err);
@@ -396,6 +450,8 @@ export async function advanceVisitStatus(
 
   try {
     if (newStatus === 'Checked In') {
+      markAppointmentConfirmed(visit.appointmentId);
+      markAppointmentConfirmed(targetId);
       const payload: Record<string, unknown> = {};
       if (extra?.notes) payload.notes = appendVisitStatusToNotes(extra.notes, newStatus);
       if (extra?.doctorId) payload.doctor_id = extra.doctorId;
@@ -412,8 +468,9 @@ export async function advanceVisitStatus(
           // Fallback gracefully on backend error
         }
       }
-      updateTokenStatus(visit.appointmentId || targetId, 'Checked In').catch(() => { });
     } else if (newStatus === 'Checked Out' || newStatus === 'Completed') {
+      markAppointmentCheckedOut(visit.appointmentId);
+      markAppointmentCheckedOut(targetId);
       const payload: Record<string, unknown> = {};
       if (extra?.notes) payload.notes = appendVisitStatusToNotes(extra.notes, 'Checked Out');
       try {
@@ -429,7 +486,6 @@ export async function advanceVisitStatus(
           // Fallback
         }
       }
-      updateTokenStatus(visit.appointmentId || targetId, 'Completed').catch(() => { });
     } else {
       try {
         const payload: Record<string, unknown> = {

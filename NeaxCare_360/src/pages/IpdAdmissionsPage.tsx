@@ -37,6 +37,8 @@ import {
 
 interface AdmissionRecord {
   admissionId: string;
+  admissionNumber?: string;
+  bloodGroup?: string;
   patientName: string;
   uhid: string;
   age: number;
@@ -49,16 +51,22 @@ interface AdmissionRecord {
   ward: string;
   room: string;
   bed: string;
-  status: 'Admitted' | 'Discharged';
+  status: 'Admitted' | 'Pending' | 'Planned' | 'Under Observation' | 'Discharged';
+  admissionStatus?: string;
   condition: 'Stable' | 'Guarded' | 'Critical';
   billingStatus: 'Pending' | 'Cleared';
   attendantName?: string;
   attendantPhone?: string;
+  recommendedWard?: string;
+  triageNotes?: string;
+  disposition?: string;
 }
 
 const INITIAL_ADMISSIONS: AdmissionRecord[] = [
   {
     admissionId: 'ADM-101',
+    admissionNumber: 'ADM-101',
+    bloodGroup: 'O+',
     patientName: 'Sarah Jenkins',
     uhid: 'UHID-89201',
     age: 38,
@@ -72,13 +80,19 @@ const INITIAL_ADMISSIONS: AdmissionRecord[] = [
     room: '302',
     bed: 'Bed-A',
     status: 'Admitted',
+    admissionStatus: 'Admitted',
     condition: 'Guarded',
     billingStatus: 'Pending',
     attendantName: 'Mark Jenkins',
     attendantPhone: '+1 (555) 234-9988',
+    recommendedWard: 'Cardiology Ward 3',
+    disposition: 'Admit to Step-Down Unit (HDU)',
+    triageNotes: 'Acute chest pain on exertion. Elevated ST segments on triage ECG. Continuous telemetry monitoring initiated.',
   },
   {
     admissionId: 'ADM-102',
+    admissionNumber: 'ADM-102',
+    bloodGroup: 'A+',
     patientName: 'Robert Vance',
     uhid: 'UHID-77341',
     age: 54,
@@ -92,13 +106,19 @@ const INITIAL_ADMISSIONS: AdmissionRecord[] = [
     room: '201',
     bed: 'Bed-B',
     status: 'Admitted',
+    admissionStatus: 'Admitted',
     condition: 'Stable',
     billingStatus: 'Pending',
     attendantName: 'Clara Vance',
     attendantPhone: '+1 (555) 776-1122',
+    recommendedWard: 'Ortho Floor 2',
+    disposition: 'Admit to General Ward',
+    triageNotes: 'Post open reduction internal fixation right femur. Pain managed with analgesia. Wound dressing dry and intact.',
   },
   {
     admissionId: 'ADM-103',
+    admissionNumber: 'ADM-103',
+    bloodGroup: 'B+',
     patientName: 'Michael Chang',
     uhid: 'UHID-99210',
     age: 46,
@@ -112,13 +132,19 @@ const INITIAL_ADMISSIONS: AdmissionRecord[] = [
     room: 'ICU-04',
     bed: 'Bed-01',
     status: 'Admitted',
+    admissionStatus: 'Admitted',
     condition: 'Critical',
     billingStatus: 'Pending',
     attendantName: 'Linda Chang',
     attendantPhone: '+1 (555) 881-3344',
+    recommendedWard: 'ICU Critical Care Ward 1',
+    disposition: 'Admit to ICU / Critical Care',
+    triageNotes: 'Severe bilateral crepitations, SpO2 88% on room air. High-flow oxygen initiated. ABG sent.',
   },
   {
     admissionId: 'ADM-104',
+    admissionNumber: 'ADM-104',
+    bloodGroup: 'AB+',
     patientName: 'Amanda Torres',
     uhid: 'UHID-44120',
     age: 29,
@@ -132,10 +158,14 @@ const INITIAL_ADMISSIONS: AdmissionRecord[] = [
     room: '205',
     bed: 'Bed-C',
     status: 'Discharged',
+    admissionStatus: 'Discharged',
     condition: 'Stable',
     billingStatus: 'Cleared',
     attendantName: 'Carlos Torres',
     attendantPhone: '+1 (555) 441-2299',
+    recommendedWard: 'General Ward 1',
+    disposition: 'Day Care Admission',
+    triageNotes: 'Post-op recovery uneventful. Tolerating oral fluids and ambulating. Discharged with medications.',
   },
 ];
 
@@ -189,6 +219,8 @@ export function IpdAdmissionsPage() {
   const [loading, setLoading] = useState(false);
 
   // New Admission Form state
+  const [admissionNumber, setAdmissionNumber] = useState('ADM-105');
+  const [bloodGroup, setBloodGroup] = useState('O+');
   const [patientSearch, setPatientSearch] = useState(searchParams.get('patient') || '');
   const [showPatientSuggestions, setShowPatientSuggestions] = useState(false);
   const [uhid, setUhid] = useState('UHID-89201');
@@ -204,6 +236,10 @@ export function IpdAdmissionsPage() {
   const [condition, setCondition] = useState<'Stable' | 'Guarded' | 'Critical'>('Stable');
   const [attendantName, setAttendantName] = useState('');
   const [attendantPhone, setAttendantPhone] = useState('');
+  const [recommendedWard, setRecommendedWard] = useState('Cardiology Ward 3');
+  const [triageNotes, setTriageNotes] = useState('');
+  const [disposition, setDisposition] = useState('Admit to Step-Down Unit (HDU)');
+  const [admissionStatus, setAdmissionStatus] = useState<'Admitted' | 'Pending' | 'Planned' | 'Under Observation' | 'Discharged'>('Admitted');
 
   // Modals state
   const [showBedPickerModal, setShowBedPickerModal] = useState(false);
@@ -226,12 +262,13 @@ export function IpdAdmissionsPage() {
     fetchBeds();
   }, []);
 
-  const handlePatientSelect = (pName: string, pUhid?: string, pAge?: number, pGender?: string) => {
+  const handlePatientSelect = (pName: string, pUhid?: string, pAge?: number, pGender?: string, pBloodGroup?: string) => {
     setPatientSearch(pName);
     setShowPatientSuggestions(false);
     if (pUhid) setUhid(pUhid);
     if (pAge) setPatientAge(String(pAge));
     if (pGender) setPatientGender(pGender);
+    if (pBloodGroup) setBloodGroup(pBloodGroup);
   };
 
   const handleAdmit = async (e: React.FormEvent) => {
@@ -242,9 +279,11 @@ export function IpdAdmissionsPage() {
     }
 
     setLoading(true);
-    const newAdmId = `ADM-${105 + admissions.length}`;
+    const newAdmId = admissionNumber.trim() || `ADM-${105 + admissions.length}`;
     const newRecord: AdmissionRecord = {
       admissionId: newAdmId,
+      admissionNumber: newAdmId,
+      bloodGroup,
       patientName: patientSearch,
       uhid: uhid || `UHID-${Math.floor(10000 + Math.random() * 90000)}`,
       age: Number(patientAge) || 35,
@@ -257,11 +296,15 @@ export function IpdAdmissionsPage() {
       ward,
       room,
       bed,
-      status: 'Admitted',
+      status: admissionStatus,
+      admissionStatus,
       condition,
       billingStatus: 'Pending',
       attendantName,
       attendantPhone,
+      recommendedWard,
+      triageNotes,
+      disposition,
     };
 
     try {
@@ -271,6 +314,12 @@ export function IpdAdmissionsPage() {
         patient_name: patientSearch,
         uhid,
         admission_id: newAdmId,
+        admission_number: newAdmId,
+        blood_group: bloodGroup,
+        recommended_ward: recommendedWard,
+        triage_notes: triageNotes,
+        disposition,
+        admission_status: admissionStatus,
       } as any).catch(() => { });
 
       setAdmissions([newRecord, ...admissions]);
@@ -349,11 +398,17 @@ export function IpdAdmissionsPage() {
       a.patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       a.uhid.toLowerCase().includes(searchTerm.toLowerCase()) ||
       a.admissionId.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (a.admissionNumber && a.admissionNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (a.bloodGroup && a.bloodGroup.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (a.recommendedWard && a.recommendedWard.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (a.disposition && a.disposition.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (a.triageNotes && a.triageNotes.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (a.admissionStatus && a.admissionStatus.toLowerCase().includes(searchTerm.toLowerCase())) ||
       a.doctorName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       a.diagnosis.toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesDept = departmentFilter === 'All' || a.department === departmentFilter;
-    const matchesStatus = statusFilter === 'All' || a.status === statusFilter;
+    const matchesStatus = statusFilter === 'All' || a.status === statusFilter || a.admissionStatus === statusFilter;
     const matchesCondition = conditionFilter === 'All' || a.condition === conditionFilter;
 
     return matchesSearch && matchesDept && matchesStatus && matchesCondition;
@@ -519,6 +574,9 @@ export function IpdAdmissionsPage() {
               >
                 <option value="All">All Statuses</option>
                 <option value="Admitted">Admitted (Active)</option>
+                <option value="Pending">Pending / Awaiting Bed</option>
+                <option value="Planned">Planned / Scheduled</option>
+                <option value="Under Observation">Under Observation</option>
                 <option value="Discharged">Discharged</option>
               </select>
             </div>
@@ -545,11 +603,11 @@ export function IpdAdmissionsPage() {
                   <tr>
                     <th className="p-3.5 pl-5">Admission #</th>
                     <th className="p-3.5">Patient Details</th>
-                    <th className="p-3.5">Condition</th>
+                    <th className="p-3.5">Status & Triage</th>
                     <th className="p-3.5">Admitting Doctor</th>
                     <th className="p-3.5">Department</th>
-                    <th className="p-3.5">Diagnosis</th>
-                    <th className="p-3.5">Bed Allocation</th>
+                    <th className="p-3.5">Diagnosis & Disposition</th>
+                    <th className="p-3.5">Ward & Bed</th>
                     <th className="p-3.5">Adm. Date</th>
                     <th className="p-3.5 text-right pr-5">Actions</th>
                   </tr>
@@ -557,42 +615,87 @@ export function IpdAdmissionsPage() {
                 <tbody className="divide-y divide-slate-100">
                   {filteredAdmissions.map((adm) => (
                     <tr key={adm.admissionId} className="hover:bg-slate-50/80 transition">
-                      <td className="p-3.5 pl-5 font-bold text-cyan-600 font-mono">{adm.admissionId}</td>
+                      <td className="p-3.5 pl-5 font-bold text-cyan-600 font-mono">
+                        {adm.admissionNumber || adm.admissionId}
+                        {adm.status && (
+                          <div className="mt-1">
+                            <span className={`inline-flex px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase border ${
+                              adm.status === 'Admitted'
+                                ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                                : adm.status === 'Pending'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : adm.status === 'Planned'
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : adm.status === 'Under Observation'
+                                ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}>
+                              {adm.status}
+                            </span>
+                          </div>
+                        )}
+                      </td>
                       <td className="p-3.5">
-                        <div className="font-bold text-slate-900">{adm.patientName}</div>
+                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                          {adm.patientName}
+                          {adm.bloodGroup && (
+                            <span className="px-1.5 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[10px] font-bold font-mono">
+                              {adm.bloodGroup}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[10px] text-slate-500 font-mono mt-0.5">{adm.uhid} · {adm.age}y / {adm.gender}</div>
                       </td>
                       <td className="p-3.5">
-                        <button
-                          type="button"
-                          title="Click to toggle condition status"
-                          onClick={() => handleToggleCondition(adm.admissionId)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold border cursor-pointer hover:opacity-80 transition ${adm.condition === 'Critical'
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : adm.condition === 'Guarded'
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            }`}
-                        >
-                          <span
-                            className={`h-1.5 w-1.5 rounded-full ${adm.condition === 'Critical'
-                                ? 'bg-rose-500'
+                        <div className="space-y-1">
+                          <button
+                            type="button"
+                            title="Click to toggle condition status"
+                            onClick={() => handleToggleCondition(adm.admissionId)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold border cursor-pointer hover:opacity-80 transition ${adm.condition === 'Critical'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
                                 : adm.condition === 'Guarded'
-                                  ? 'bg-amber-500'
-                                  : 'bg-emerald-500'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               }`}
-                          />
-                          {adm.condition}
-                        </button>
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${adm.condition === 'Critical'
+                                  ? 'bg-rose-500'
+                                  : adm.condition === 'Guarded'
+                                    ? 'bg-amber-500'
+                                    : 'bg-emerald-500'
+                                }`}
+                            />
+                            {adm.condition}
+                          </button>
+                          {adm.triageNotes && (
+                            <div className="text-[10px] text-slate-500 max-w-[170px] truncate" title={adm.triageNotes}>
+                              Notes: {adm.triageNotes}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3.5 font-semibold text-slate-800">{adm.doctorName}</td>
                       <td className="p-3.5 text-slate-600">{adm.department}</td>
-                      <td className="p-3.5 font-medium text-slate-800 max-w-xs truncate">{adm.diagnosis}</td>
+                      <td className="p-3.5">
+                        <div className="font-medium text-slate-800 max-w-xs truncate" title={adm.diagnosis}>{adm.diagnosis}</div>
+                        {adm.disposition && (
+                          <div className="text-[10px] font-semibold text-cyan-700 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-100 inline-block mt-0.5">
+                            {adm.disposition}
+                          </div>
+                        )}
+                      </td>
                       <td className="p-3.5">
                         <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
                           <Bed className="h-3.5 w-3.5 text-cyan-600" />
                           {adm.ward} ({adm.bed})
                         </span>
+                        {adm.recommendedWard && adm.recommendedWard !== adm.ward && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Rec: {adm.recommendedWard}
+                          </div>
+                        )}
                       </td>
                       <td className="p-3.5 text-slate-500 font-mono text-[11px]">{adm.admissionDate}</td>
                       <td className="p-3.5 text-right pr-5 space-x-1.5 whitespace-nowrap">
@@ -659,6 +762,19 @@ export function IpdAdmissionsPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* Admission Number */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Admission Number</label>
+              <input
+                type="text"
+                value={admissionNumber}
+                onChange={(e) => setAdmissionNumber(e.target.value)}
+                placeholder="e.g. ADM-105"
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500"
+                required
+              />
+            </div>
+
             {/* Patient Search Auto-complete */}
             <div className="relative">
               <label className="text-xs font-semibold text-slate-600 block mb-1.5">Patient Name</label>
@@ -680,10 +796,17 @@ export function IpdAdmissionsPage() {
                   {matchingPatients.map((p) => (
                     <div
                       key={p.id}
-                      onClick={() => handlePatientSelect(p.name, p.id, p.age, p.gender)}
+                      onClick={() => handlePatientSelect(p.name, p.id, p.age, p.gender, (p as any).bloodType || (p as any).bloodGroup || (p as any).blood_group)}
                       className="p-3 hover:bg-cyan-50 cursor-pointer text-xs flex justify-between items-center transition"
                     >
-                      <span className="font-bold text-slate-900">{p.name}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900">{p.name}</span>
+                        {(p as any).bloodType && (
+                          <span className="px-1.5 py-0.2 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[10px] font-bold font-mono">
+                            {(p as any).bloodType}
+                          </span>
+                        )}
+                      </div>
                       <span className="text-slate-400 font-mono text-[10px]">{p.id} ({p.gender})</span>
                     </div>
                   ))}
@@ -720,8 +843,29 @@ export function IpdAdmissionsPage() {
                 >
                   <option value="Female">Female</option>
                   <option value="Male">Male</option>
+                  <option value="Other">Other</option>
                 </select>
               </div>
+            </div>
+
+            {/* Blood Group */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Blood Group</label>
+              <select
+                value={bloodGroup}
+                onChange={(e) => setBloodGroup(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+              >
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+                <option value="Unknown">Unknown</option>
+              </select>
             </div>
 
             <div>
@@ -750,6 +894,23 @@ export function IpdAdmissionsPage() {
               </select>
             </div>
 
+            {/* Admission Status */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Admission Status</label>
+              <select
+                value={admissionStatus}
+                onChange={(e) => setAdmissionStatus(e.target.value as any)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+              >
+                <option value="Admitted">Admitted (Active)</option>
+                <option value="Pending">Pending / Awaiting Bed</option>
+                <option value="Planned">Planned / Scheduled</option>
+                <option value="Under Observation">Under Observation</option>
+                <option value="Discharged">Discharged</option>
+              </select>
+            </div>
+
+            {/* Initial Triage Condition */}
             <div>
               <label className="text-xs font-semibold text-slate-600 block mb-1.5">Initial Triage Condition</label>
               <select
@@ -763,7 +924,55 @@ export function IpdAdmissionsPage() {
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            {/* Recommended Ward */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Recommended Ward</label>
+              <select
+                value={recommendedWard}
+                onChange={(e) => {
+                  setRecommendedWard(e.target.value);
+                  setWard(e.target.value);
+                }}
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 cursor-pointer"
+              >
+                <option value="General Ward 1">General Ward 1</option>
+                <option value="Cardiology Ward 3">Cardiology Ward 3</option>
+                <option value="Ortho Floor 2">Ortho Floor 2</option>
+                <option value="ICU Critical Care Ward 1">ICU Critical Care Ward 1</option>
+                <option value="Pediatrics Ward 2">Pediatrics Ward 2</option>
+                <option value="Emergency Observation Bay">Emergency Observation Bay</option>
+                <option value="Day Care Ward">Day Care Ward</option>
+              </select>
+            </div>
+
+            {/* Disposition */}
+            <div>
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Disposition</label>
+              <select
+                value={disposition}
+                onChange={(e) => setDisposition(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+              >
+                <option value="Admit to General Ward">Admit to General Ward</option>
+                <option value="Admit to ICU / Critical Care">Admit to ICU / Critical Care</option>
+                <option value="Admit to Step-Down Unit (HDU)">Admit to Step-Down Unit (HDU)</option>
+                <option value="Emergency Observation (24h)">Emergency Observation (24h)</option>
+                <option value="Direct to Operation Theatre (OT)">Direct to Operation Theatre (OT)</option>
+                <option value="Day Care Admission">Day Care Admission</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Expected Stay (Days)</label>
+              <input
+                type="number"
+                value={expectedLos}
+                onChange={(e) => setExpectedLos(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900"
+              />
+            </div>
+
+            <div className="md:col-span-3">
               <label className="text-xs font-semibold text-slate-600 block mb-1.5">Primary Diagnosis & Admission Reason</label>
               <input
                 type="text"
@@ -775,13 +984,17 @@ export function IpdAdmissionsPage() {
               />
             </div>
 
-            <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Expected Stay (Days)</label>
-              <input
-                type="number"
-                value={expectedLos}
-                onChange={(e) => setExpectedLos(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900"
+            {/* Triage Notes */}
+            <div className="md:col-span-3">
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">
+                Triage Notes & Clinical Observations
+              </label>
+              <textarea
+                value={triageNotes}
+                onChange={(e) => setTriageNotes(e.target.value)}
+                rows={2}
+                placeholder="Enter nursing triage assessment, presenting symptoms, vital alerts or admission instructions..."
+                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 resize-none font-medium"
               />
             </div>
 
@@ -826,14 +1039,14 @@ export function IpdAdmissionsPage() {
               />
             </div>
 
-            <div>
+            <div className="md:col-span-3">
               <label className="text-xs font-semibold text-slate-600 block mb-1.5">Attendant Phone Number</label>
               <input
                 type="text"
                 value={attendantPhone}
                 onChange={(e) => setAttendantPhone(e.target.value)}
                 placeholder="+1 (555) 234-9988"
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900"
+                className="w-full md:w-1/3 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900"
               />
             </div>
           </div>
@@ -1009,14 +1222,28 @@ export function IpdAdmissionsPage() {
             </div>
 
             <div className="p-4 border border-slate-200 rounded-xl space-y-3.5 text-xs bg-slate-50">
-              <div className="flex justify-between font-bold">
-                <span className="text-cyan-600 font-mono">{slipModalAdmission.admissionId}</span>
+              <div className="flex justify-between items-center font-bold">
+                <div className="flex items-center gap-2">
+                  <span className="text-cyan-600 font-mono">Adm #: {slipModalAdmission.admissionNumber || slipModalAdmission.admissionId}</span>
+                  {slipModalAdmission.status && (
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-cyan-50 text-cyan-700 border border-cyan-200">
+                      {slipModalAdmission.status}
+                    </span>
+                  )}
+                </div>
                 <span className="text-slate-400 font-mono">{slipModalAdmission.admissionDate}</span>
               </div>
 
               <div>
                 <span className="text-slate-400 text-[10px] uppercase font-bold block">Patient Name</span>
-                <span className="text-base font-extrabold text-slate-900">{slipModalAdmission.patientName}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-base font-extrabold text-slate-900">{slipModalAdmission.patientName}</span>
+                  {slipModalAdmission.bloodGroup && (
+                    <span className="px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-bold font-mono">
+                      Blood: {slipModalAdmission.bloodGroup}
+                    </span>
+                  )}
+                </div>
                 <span className="text-[10px] text-slate-500 font-mono block">UHID: {slipModalAdmission.uhid}</span>
               </div>
 
@@ -1032,12 +1259,25 @@ export function IpdAdmissionsPage() {
                 <div>
                   <span className="text-slate-400 text-[10px] uppercase font-bold block">Ward / Bed</span>
                   <span className="font-extrabold text-cyan-600">{slipModalAdmission.ward} ({slipModalAdmission.bed})</span>
+                  {slipModalAdmission.recommendedWard && (
+                    <span className="text-[10px] text-slate-400 block mt-0.5">Rec: {slipModalAdmission.recommendedWard}</span>
+                  )}
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Condition</span>
-                  <span className="font-bold">{slipModalAdmission.condition}</span>
+                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Condition & Disposition</span>
+                  <span className="font-bold text-slate-800 block">{slipModalAdmission.condition}</span>
+                  {slipModalAdmission.disposition && (
+                    <span className="text-[10px] text-cyan-600 font-medium block">{slipModalAdmission.disposition}</span>
+                  )}
                 </div>
               </div>
+
+              {slipModalAdmission.triageNotes && (
+                <div className="p-2.5 bg-white rounded-lg border border-slate-200">
+                  <span className="text-slate-400 text-[10px] uppercase font-bold block mb-0.5">Triage Notes</span>
+                  <p className="text-slate-700 text-xs italic">{slipModalAdmission.triageNotes}</p>
+                </div>
+              )}
 
               <div>
                 <span className="text-slate-400 text-[10px] uppercase font-bold block">Attendant Details</span>

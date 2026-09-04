@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
@@ -11,10 +11,10 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
-const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Checked In', 'Confirmed', 'Completed', 'Cancelled'];
+const STATUS_FILTERS = ['All', 'Pending', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -657,8 +657,8 @@ export function TokenQueuePage() {
       const matchesStatus =
         statusFilter === 'All' ||
         t.status === statusFilter ||
-        (statusFilter === 'Waiting' && (tokStatusLower === 'scheduled' || tokStatusLower === 'pending' || tokStatusLower === 'arrived' || tokStatusLower === 'booked')) ||
-        (statusFilter === 'Scheduled' && (tokStatusLower === 'waiting' || tokStatusLower === 'pending' || tokStatusLower === 'arrived' || tokStatusLower === 'booked'));
+        (statusFilter === 'Pending' && (tokStatusLower === 'pending' || tokStatusLower === 'waiting' || tokStatusLower === 'scheduled' || tokStatusLower === 'arrived' || tokStatusLower === 'booked')) ||
+        (statusFilter === 'Scheduled' && (tokStatusLower === 'pending' || tokStatusLower === 'waiting' || tokStatusLower === 'scheduled' || tokStatusLower === 'arrived' || tokStatusLower === 'booked'));
 
       const matchesDepartment =
         departmentFilter === 'All Departments' ||
@@ -702,9 +702,13 @@ export function TokenQueuePage() {
   const stats = useMemo(
     () => ({
       total: statsTokens.length,
+      scheduled: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'pending' || s === 'waiting' || s === 'scheduled' || s === 'arrived' || s === 'called' || s === 'in consultation' || s === 'checked in';
+      }).length,
       waiting: statsTokens.filter((t) => {
         const s = (t.status || '').toLowerCase().trim();
-        return s === 'waiting' || s === 'called' || s === 'calling' || s === 'checked in' || s === 'checked-in' || s === 'in consultation' || s === 'in_consultation' || s === 'scheduled' || s === 'arrived' || s === 'pending';
+        return s === 'pending' || s === 'waiting' || s === 'scheduled' || s === 'arrived' || s === 'called' || s === 'in consultation' || s === 'checked in';
       }).length,
       cancelled: statsTokens.filter((t) => {
         const s = (t.status || '').toLowerCase().trim();
@@ -869,6 +873,9 @@ export function TokenQueuePage() {
       const cleanApptId = String(token.appointmentId || '').replace(/\D/g, '');
       const numId = cleanApptId ? parseInt(cleanApptId, 10) : (Number(token.appointmentId) || 1);
 
+      markAppointmentConfirmed(token.appointmentId);
+      if (cleanApptId) markAppointmentConfirmed(cleanApptId);
+
       let resMessage = 'Appointment confirmed successfully';
       try {
         const res = await confirmAppointmentApi({ appointment_id: numId });
@@ -890,6 +897,10 @@ export function TokenQueuePage() {
   };
 
   const handleCompleteQueueToken = async (token: QueueToken) => {
+    if (!isAppointmentCheckedOut(token.appointmentId)) {
+      setError('Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete.');
+      return;
+    }
     setActionLoading(true);
     try {
       const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
@@ -1013,8 +1024,8 @@ export function TokenQueuePage() {
         <div onClick={() => setStatusFilter('All')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all tokens">
           <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
         </div>
-        <div onClick={() => setStatusFilter('Waiting')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Waiting tokens">
-          <StatCard title="WAITING" value={`${stats.waiting}`} hint="Patients in queue" icon={ListOrdered} />
+        <div onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Scheduled appointments">
+          <StatCard title="SCHEDULED" value={`${stats.scheduled}`} hint="Scheduled appointments" icon={Calendar} />
         </div>
         <div onClick={() => setStatusFilter('Cancelled')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Cancelled tokens">
           <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
@@ -1167,8 +1178,8 @@ export function TokenQueuePage() {
                     {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
-                        disabled={actionLoading || !isPatientCheckedInForAppt(row.appointmentId)}
-                        title={!isPatientCheckedInForAppt(row.appointmentId) ? 'Patient must be checked-in on Check-In / Check-Out page first before confirming token' : 'Confirm Token'}
+                        disabled={actionLoading}
+                        title="Confirm Appointment Token"
                         onClick={() => handleConfirmAppointment(row)}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
                       >
@@ -1179,9 +1190,10 @@ export function TokenQueuePage() {
                     {row.status === 'Confirmed' && (
                       <button
                         type="button"
-                        disabled={actionLoading}
+                        disabled={actionLoading || !isAppointmentCheckedOut(row.appointmentId)}
+                        title={!isAppointmentCheckedOut(row.appointmentId) ? 'Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete' : 'Complete Token Flow'}
                         onClick={() => handleCompleteQueueToken(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
                         Complete
