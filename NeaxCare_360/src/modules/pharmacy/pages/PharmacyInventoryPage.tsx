@@ -2249,6 +2249,19 @@ export function PharmacyInventoryPage() {
           <button
             type="button"
             onClick={() => setActiveTab('sales-report')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+              activeTab === 'stock-transactions'
+                ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Receipt size={16} />
+            Stock Transactions ({transactions.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('sales-report')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'sales-report'
                 ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
