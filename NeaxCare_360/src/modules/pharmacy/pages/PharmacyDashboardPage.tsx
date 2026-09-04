@@ -868,8 +868,8 @@ return (
                   <div className="flex items-center gap-2">
                     <span
                       className={`text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border ${m.isExpired
-                          ? 'bg-rose-100 text-rose-800 border-rose-300'
-                          : 'bg-amber-100 text-amber-800 border-amber-300'
+                        ? 'bg-rose-100 text-rose-800 border-rose-300'
+                        : 'bg-amber-100 text-amber-800 border-amber-300'
                         }`}
                     >
                       {m.isExpired ? `EXPIRED (${m.expiryDate || 'N/A'})` : `Exp: ${m.expiryDate || 'N/A'}`}
@@ -904,8 +904,8 @@ return (
                   </div>
                   <span
                     className={`text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border ${m.isOutOfStock
-                        ? 'bg-rose-100 text-rose-800 border-rose-300'
-                        : 'bg-amber-100 text-amber-800 border-amber-300'
+                      ? 'bg-rose-100 text-rose-800 border-rose-300'
+                      : 'bg-amber-100 text-amber-800 border-amber-300'
                       }`}
                   >
                     {m.statusLabel}

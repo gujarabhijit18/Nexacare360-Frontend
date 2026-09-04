@@ -1392,7 +1392,16 @@ export function PharmacyInventoryPage() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
+    if (activeTab === 'dashboard') {
+      loadStockSummary();
+      loadDashboardStats();
+      loadInventoryItems();
+      loadWarehouses();
+      loadVendors();
+      loadReorderAlerts();
+      fetchLowStockAlerts();
+      fetchExpiryAlerts();
+    } else if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
       setActiveTab('inventory-items');
       if (activeTab === 'low-stock') {
         setShowLowStockOnly(true);
@@ -1978,6 +1987,16 @@ export function PharmacyInventoryPage() {
               isRefreshing={isRefreshing || loading}
               title="Refetch Inventory API Data"
             />
+            <button
+              type="button"
+              onClick={handleRefreshOverview}
+              disabled={isRefreshing || loading}
+              title="Refetch Inventory Dashboard API"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 font-semibold text-xs shadow-xs cursor-pointer transition-all disabled:opacity-50"
+            >
+              <RefreshCw size={13} className={isRefreshing || loading ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
+              <span>{isRefreshing ? 'Refetching...' : 'Refetch API'}</span>
+            </button>
           </div>
         }
       />
@@ -2014,6 +2033,19 @@ export function PharmacyInventoryPage() {
 
           <button
             type="button"
+            onClick={() => setActiveTab('stock-transactions')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+              activeTab === 'stock-transactions'
+                ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Receipt size={16} />
+            Stock Transactions ({transactions.length})
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('sales-report')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'sales-report'
                 ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
@@ -2041,6 +2073,29 @@ export function PharmacyInventoryPage() {
       {/* TAB 1: DASHBOARD */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
+          {/* Dashboard Control & Status Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+                <LayoutDashboard size={16} />
+              </div>
+              <div>
+                <h3 className="text-xs font-bold text-slate-900">Inventory Dashboard Overview</h3>
+                <p className="text-[11px] text-slate-500">Live synchronized with warehouse ledger & reorder alerts</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRefreshOverview}
+                disabled={isRefreshing || loading}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-600 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm cursor-pointer transition-all disabled:opacity-50"
+              >
+                <RefreshCw size={12} className={isRefreshing || loading ? 'animate-spin' : ''} />
+                <span>{isRefreshing ? 'Refetching Dashboard...' : 'Refetch Dashboard API'}</span>
+              </button>
+            </div>
+          </div>
 
           {/* Overview Metric Cards (Bound directly to GET /api/v1/inventory/stock-summary API with live calculated fallbacks) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
