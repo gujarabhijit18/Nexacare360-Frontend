@@ -291,21 +291,21 @@ export function PharmacyInventoryPage() {
     }
   };
 
-const extractVendorItems = (data: any): any[] => {
-  if (!data) return [];
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data.items)) return data.items;
-  if (Array.isArray(data.vendors)) return data.vendors;
-  if (Array.isArray(data.suppliers)) return data.suppliers;
-  if (Array.isArray(data.data)) return data.data;
-  if (data.data && typeof data.data === 'object') {
-    if (Array.isArray(data.data.items)) return data.data.items;
-    if (Array.isArray(data.data.vendors)) return data.data.vendors;
-    if (Array.isArray(data.data.suppliers)) return data.data.suppliers;
-    if (Array.isArray(data.data.data)) return data.data.data;
-  }
-  return [];
-};
+  const extractVendorItems = (data: any): any[] => {
+    if (!data) return [];
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data.items)) return data.items;
+    if (Array.isArray(data.vendors)) return data.vendors;
+    if (Array.isArray(data.suppliers)) return data.suppliers;
+    if (Array.isArray(data.data)) return data.data;
+    if (data.data && typeof data.data === 'object') {
+      if (Array.isArray(data.data.items)) return data.data.items;
+      if (Array.isArray(data.data.vendors)) return data.data.vendors;
+      if (Array.isArray(data.data.suppliers)) return data.data.suppliers;
+      if (Array.isArray(data.data.data)) return data.data.data;
+    }
+    return [];
+  };
 
   const loadVendors = async () => {
     setLoadingVendors(true);
@@ -460,13 +460,13 @@ const extractVendorItems = (data: any): any[] => {
           prev.map((item) =>
             String(item.id) === String(selectedItemId)
               ? {
-                  ...item,
-                  ...payload,
-                  vendor_id: payload.vendor_id,
-                  vendor_name: vName,
-                  vendor: selVendor || { id: payload.vendor_id, name: vName },
-                  supplier: vName,
-                }
+                ...item,
+                ...payload,
+                vendor_id: payload.vendor_id,
+                vendor_name: vName,
+                vendor: selVendor || { id: payload.vendor_id, name: vName },
+                supplier: vName,
+              }
               : item
           )
         );
@@ -1120,12 +1120,12 @@ const extractVendorItems = (data: any): any[] => {
       let items = Array.isArray(data?.items)
         ? data.items
         : Array.isArray(data?.warehouses)
-        ? data.warehouses
-        : Array.isArray(data?.data)
-        ? data.data
-        : Array.isArray(data)
-        ? data
-        : [];
+          ? data.warehouses
+          : Array.isArray(data?.data)
+            ? data.data
+            : Array.isArray(data)
+              ? data
+              : [];
 
       if (items.length === 0) {
         res = await listWarehousesApi({ page: 1, limit: 1000 });
@@ -1133,12 +1133,12 @@ const extractVendorItems = (data: any): any[] => {
         items = Array.isArray(data?.items)
           ? data.items
           : Array.isArray(data?.warehouses)
-          ? data.warehouses
-          : Array.isArray(data?.data)
-          ? data.data
-          : Array.isArray(data)
-          ? data
-          : [];
+            ? data.warehouses
+            : Array.isArray(data?.data)
+              ? data.data
+              : Array.isArray(data)
+                ? data
+                : [];
       }
 
       if (items.length > 0) {
@@ -1988,11 +1988,10 @@ const extractVendorItems = (data: any): any[] => {
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-              activeTab === 'dashboard'
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'dashboard'
                 ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-600/30'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+              }`}
           >
             <LayoutDashboard size={16} />
             Dashboard
@@ -2004,11 +2003,10 @@ const extractVendorItems = (data: any): any[] => {
               setActiveTab('inventory-items');
               setInventorySubView('items');
             }}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-              activeTab === 'inventory-items' || activeTab === 'stock-transactions'
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'inventory-items' || activeTab === 'stock-transactions'
                 ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+              }`}
           >
             <Package size={16} />
             Inventory & Stock Movements ({inventoryItems.length})
@@ -2017,11 +2015,10 @@ const extractVendorItems = (data: any): any[] => {
           <button
             type="button"
             onClick={() => setActiveTab('sales-report')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-              activeTab === 'sales-report'
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'sales-report'
                 ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+              }`}
           >
             <TrendingUp size={16} />
             Sales Report
@@ -2030,11 +2027,10 @@ const extractVendorItems = (data: any): any[] => {
           <button
             type="button"
             onClick={() => setActiveTab('warehouses')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-              activeTab === 'warehouses'
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'warehouses'
                 ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-600/30'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+              }`}
           >
             <Building size={16} />
             Warehouses ({warehouses.length})
@@ -2243,13 +2239,12 @@ const extractVendorItems = (data: any): any[] => {
                         <tr key={item.medicine_id || idx} className="hover:bg-slate-50/80 transition-colors">
                           <td className="py-3 px-3">
                             <span
-                              className={`inline-flex items-center justify-center w-6 h-6 rounded-lg text-[11px] font-bold ${
-                                idx === 0
+                              className={`inline-flex items-center justify-center w-6 h-6 rounded-lg text-[11px] font-bold ${idx === 0
                                   ? 'bg-amber-100 text-amber-700 font-mono'
                                   : idx === 1
-                                  ? 'bg-slate-200 text-slate-700 font-mono'
-                                  : 'bg-indigo-50 text-indigo-700 font-mono'
-                              }`}
+                                    ? 'bg-slate-200 text-slate-700 font-mono'
+                                    : 'bg-indigo-50 text-indigo-700 font-mono'
+                                }`}
                             >
                               #{idx + 1}
                             </span>
@@ -2374,9 +2369,8 @@ const extractVendorItems = (data: any): any[] => {
                 setInventorySubView('items');
                 setShowLowStockOnly((prev) => !prev);
               }}
-              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${
-                showLowStockOnly ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/50' : 'border-amber-100 bg-amber-50/20'
-              }`}
+              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${showLowStockOnly ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/50' : 'border-amber-100 bg-amber-50/20'
+                }`}
               title="Click to toggle low stock filter"
             >
               <div>
@@ -2538,11 +2532,10 @@ const extractVendorItems = (data: any): any[] => {
                   setInventorySubView('items');
                   setShowLowStockOnly(false);
                 }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  inventorySubView === 'items' && !showLowStockOnly
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && !showLowStockOnly
                     ? 'bg-teal-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
+                  }`}
               >
                 <Package size={14} />
                 Items Catalog & Restock ({inventoryItems.length})
@@ -2551,11 +2544,10 @@ const extractVendorItems = (data: any): any[] => {
               <button
                 type="button"
                 onClick={() => setInventorySubView('transactions')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  inventorySubView === 'transactions'
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'transactions'
                     ? 'bg-purple-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
+                  }`}
               >
                 <Receipt size={14} />
                 Stock Movement Ledger ({transactions.length})
@@ -2567,11 +2559,10 @@ const extractVendorItems = (data: any): any[] => {
                   setInventorySubView('items');
                   setShowLowStockOnly(true);
                 }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  inventorySubView === 'items' && showLowStockOnly
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && showLowStockOnly
                     ? 'bg-amber-500 text-white shadow-xs'
                     : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
-                }`}
+                  }`}
               >
                 <AlertTriangle size={14} />
                 Low Stock Alerts ({dashboardStats.stock_alerts || activeLowStockAlerts.length || 16})
@@ -3365,9 +3356,8 @@ const extractVendorItems = (data: any): any[] => {
                 render: (row) => {
                   const active = row.is_active !== false;
                   return (
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
-                      active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
-                    }`}>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}>
                       {active ? 'Active' : 'Inactive'}
                     </span>
                   );
@@ -3989,13 +3979,12 @@ const extractVendorItems = (data: any): any[] => {
                       setItemBarcode(digitsOnly);
                     }}
                     placeholder="e.g. 8901234567890"
-                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none shadow-xs font-mono transition-all ${
-                      itemBarcode.length > 0 && itemBarcode.length !== 13
+                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none shadow-xs font-mono transition-all ${itemBarcode.length > 0 && itemBarcode.length !== 13
                         ? 'border-amber-400 focus:border-amber-500'
                         : itemBarcode.length === 13
-                        ? 'border-emerald-400 focus:border-emerald-500'
-                        : 'border-slate-200 focus:border-teal-500'
-                    }`}
+                          ? 'border-emerald-400 focus:border-emerald-500'
+                          : 'border-slate-200 focus:border-teal-500'
+                      }`}
                   />
                   {itemBarcode.length > 0 && itemBarcode.length !== 13 && (
                     <span className="text-[9px] text-amber-600 font-semibold block">Must be exactly 13 digits</span>

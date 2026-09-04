@@ -38,12 +38,12 @@ const isAppointmentCompleted = (appt: any): boolean => {
   const rawStatus = String(
     override ||
     (appt.appointment_status ??
-    appt.status ??
-    appt.visit_status ??
-    appt.visitStatus ??
-    appt.appointmentStatus ??
-    appt.state ??
-    '')
+      appt.status ??
+      appt.visit_status ??
+      appt.visitStatus ??
+      appt.appointmentStatus ??
+      appt.state ??
+      '')
   ).trim().toLowerCase();
 
   return (
@@ -77,7 +77,7 @@ export function ReceptionBillingPage() {
         ? rawObj
         : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
       setDoctors(items);
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
   const [creatorFilter, setCreatorFilter] = useState('All Bills');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -259,7 +259,7 @@ export function ReceptionBillingPage() {
     setError(null);
     try {
       await deleteReceptionBill(billToDelete, billToDelete.id);
-      
+
       const delId = billToDelete.id != null ? String(billToDelete.id) : '';
       const delBillId = String(billToDelete.billId || '').trim();
       const delBillNumber = String(billToDelete.billNumber || '').trim();
@@ -561,29 +561,29 @@ export function ReceptionBillingPage() {
     }
   };
 
-const safeDoctorName = (doc: any, fallbackName?: string): string => {
-  if (!doc) {
-    const fb = String(fallbackName || '').trim();
-    if (!fb || fb === 'Unknown Doctor' || fb.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(fb)) {
+  const safeDoctorName = (doc: any, fallbackName?: string): string => {
+    if (!doc) {
+      const fb = String(fallbackName || '').trim();
+      if (!fb || fb === 'Unknown Doctor' || fb.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(fb)) {
+        return 'Doctor';
+      }
+      return fb.toLowerCase().startsWith('dr.') ? fb : `Dr. ${fb}`;
+    }
+    const raw = String(
+      doc.name ||
+      doc.doctor_name ||
+      doc.doctorName ||
+      doc.full_name ||
+      `${doc.first_name || ''} ${doc.last_name || ''}`.trim() ||
+      fallbackName ||
+      ''
+    ).trim();
+
+    if (!raw || raw === 'Unknown Doctor' || raw.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(raw)) {
       return 'Doctor';
     }
-    return fb.toLowerCase().startsWith('dr.') ? fb : `Dr. ${fb}`;
-  }
-  const raw = String(
-    doc.name ||
-    doc.doctor_name ||
-    doc.doctorName ||
-    doc.full_name ||
-    `${doc.first_name || ''} ${doc.last_name || ''}`.trim() ||
-    fallbackName ||
-    ''
-  ).trim();
-
-  if (!raw || raw === 'Unknown Doctor' || raw.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(raw)) {
-    return 'Doctor';
-  }
-  return raw.toLowerCase().startsWith('dr.') ? raw : `Dr. ${raw}`;
-};
+    return raw.toLowerCase().startsWith('dr.') ? raw : `Dr. ${raw}`;
+  };
 
   const blockInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (['-', 'e', 'E', '+'].includes(e.key)) {
@@ -616,11 +616,11 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
       let fee = (appt as any).consultation_fee ?? (appt as any).consultationFee ?? (appt as any).fee;
 
       const doc = doctors.find((d: any) => String(d.id || d.doctorId || '') === String(appt.doctorId || '')) ||
-                  doctors.find((d: any) => {
-                    const cleanDocName = String(appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-                    const cleanDName = String(d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-                    return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
-                  });
+        doctors.find((d: any) => {
+          const cleanDocName = String(appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+          const cleanDName = String(d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+          return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
+        });
 
       if (doc) {
         const docFee = doc.consultation_fee ?? (doc as any).consultationFee ?? (doc as any).fee;
@@ -1180,9 +1180,9 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
     </div>
 
     ${(() => {
-      const n = cleanInitialNotes(bill.notes);
-      return n ? `<div style="margin-bottom: 24px; padding: 12px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 12px; color: #334155;"><div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 2px;">Notes</div><div>${n}</div></div>` : '';
-    })()}
+          const n = cleanInitialNotes(bill.notes);
+          return n ? `<div style="margin-bottom: 24px; padding: 12px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 12px; color: #334155;"><div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 2px;">Notes</div><div>${n}</div></div>` : '';
+        })()}
 
     <div class="footer">
       <p>Thank you for choosing NexaCare 360 Healthcare!</p>
@@ -1570,9 +1570,8 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
                     row.consultationFee > 0
                   );
                   return (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
-                    }`}>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                      }`}>
                       {isReception ? 'Reception' : (isPharmacy ? 'Pharmacy' : (row.createdBy || 'Billing'))}
                     </span>
                   );
@@ -1897,13 +1896,12 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection & Refund</span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                       : (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0
-                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                      : 'bg-slate-200 text-slate-700'
-                  }`}>
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                        : 'bg-slate-200 text-slate-700'
+                    }`}>
                     Status: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? 'Paid' : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? 'Partial' : 'Pending')}
                   </span>
                 </div>

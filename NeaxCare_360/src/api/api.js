@@ -921,7 +921,7 @@ export const listPharmacyMedicinesApi = async (params = {}) => {
           if (getArr(invResp?.data ?? invResp).length > 0) {
             return invResp;
           }
-        } catch {}
+        } catch { }
         return resp;
       } catch (err) {
         console.warn("[vite] GET /pharmacy/medicines error, trying /inventory/items fallback:", err.message);
@@ -1248,7 +1248,7 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
 
     // Step 1: Attempt to complete queue token and retry check-out
     try {
-      await api.patch(`/appointments/queue/${targetId}/complete`, {}).catch(() => {});
+      await api.patch(`/appointments/queue/${targetId}/complete`, {}).catch(() => { });
       return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
     } catch {
       // Step 2: Try PUT /appointments/{id} to update status to completed
@@ -1961,7 +1961,7 @@ export const downloadMedicineBulkTemplateApi = async () => {
               try {
                 const json = JSON.parse(text);
                 if (json.detail || json.message) continue;
-              } catch {}
+              } catch { }
             }
             if (blobData.size > 0) {
               return blobData;
@@ -2106,7 +2106,7 @@ export const downloadSupplierBulkTemplateApi = async () => {
               try {
                 const json = JSON.parse(text);
                 if (json.detail || json.message) continue;
-              } catch {}
+              } catch { }
             }
             if (blobData.size > 0) {
               return blobData;
@@ -2652,14 +2652,14 @@ const getLocalTransactions = () => {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
     }
-  } catch {}
+  } catch { }
   return [];
 };
 
 const saveLocalTransactions = (txs) => {
   try {
     localStorage.setItem("nexacare_stock_transactions", JSON.stringify(txs));
-  } catch {}
+  } catch { }
 };
 
 export const listStockTransactionsApi = async (params = {}) =>
@@ -2679,10 +2679,10 @@ export const listStockTransactionsApi = async (params = {}) =>
       const items = Array.isArray(rawData?.items)
         ? rawData.items
         : Array.isArray(rawData?.data)
-        ? rawData.data
-        : Array.isArray(rawData)
-        ? rawData
-        : [];
+          ? rawData.data
+          : Array.isArray(rawData)
+            ? rawData
+            : [];
 
       if (items.length > 0) {
         return {
@@ -3275,10 +3275,10 @@ export const getReorderAlertsApi = async (params = {}) =>
     const items = Array.isArray(raw)
       ? raw
       : Array.isArray(raw?.items)
-      ? raw.items
-      : Array.isArray(raw?.data)
-      ? raw.data
-      : [];
+        ? raw.items
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : [];
 
     const total = Number(
       raw?.total ??
@@ -3305,10 +3305,10 @@ export const getReorderAlertsApi = async (params = {}) =>
               return Array.isArray(rData)
                 ? rData
                 : Array.isArray(rData?.items)
-                ? rData.items
-                : Array.isArray(rData?.data)
-                ? rData.data
-                : [];
+                  ? rData.items
+                  : Array.isArray(rData?.data)
+                    ? rData.data
+                    : [];
             })
             .catch(() => [])
         );
@@ -3333,6 +3333,7 @@ export const getReorderAlertsApi = async (params = {}) =>
 
     return res;
   });
+
 
 
 export const getConsumptionReportsApi = async (params = {}) =>
