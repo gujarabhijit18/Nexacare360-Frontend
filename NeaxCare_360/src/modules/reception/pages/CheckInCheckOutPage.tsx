@@ -30,7 +30,7 @@ import {
   isTodayDate,
   searchVisits,
 } from '../services/checkInService';
-import { isTokenCompletedForAppt } from '../services/tokenService';
+import { isAppointmentConfirmed } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
@@ -121,6 +121,7 @@ function isFutureDate(dateStr?: string): boolean {
 export function CheckInCheckOutPage() {
   const { role } = useRoleNav();
   const { patients } = useApp();
+  const [todayVisits, setTodayVisits] = useState<VisitAppointment[]>([]);
   const [visits, setVisits] = useState<VisitAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -147,8 +148,14 @@ export function CheckInCheckOutPage() {
     setError(null);
     clearApiCache('/appointments');
     try {
-      const data = search.trim() ? await searchVisits(search) : await fetchTodayVisits();
-      setVisits(data);
+      const todayData = await fetchTodayVisits();
+      setTodayVisits(todayData);
+      if (search.trim()) {
+        const searchData = await searchVisits(search);
+        setVisits(searchData);
+      } else {
+        setVisits(todayData);
+      }
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -165,49 +172,83 @@ export function CheckInCheckOutPage() {
     fetchDoctors().then(setDoctors).catch(() => {});
   }, []);
 
-  const enrichedVisits = useMemo(() => {
-    return visits
+  const enrichVisitList = useCallback((list: VisitAppointment[]) => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+
+    return list
       .filter((v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled')
       .map((v) => {
         let pName = v.patientName;
-      const p = patients.find(
-        (pat) =>
-          String(pat.id).toLowerCase() === String(v.patientId).toLowerCase() ||
-          (pat.dbId && String(pat.dbId) === String(v.patientId)) ||
-          String(pat.id).toLowerCase() === String(v.patientName).toLowerCase()
+        const p = patients.find(
+          (pat) =>
+            String(pat.id).toLowerCase() === String(v.patientId).toLowerCase() ||
+            (pat.dbId && String(pat.dbId) === String(v.patientId)) ||
+            String(pat.id).toLowerCase() === String(v.patientName).toLowerCase()
+        );
+        if (p) {
+          pName = p.name;
+        } else if (!pName || pName === 'Unknown Patient' || pName.includes('#') || /^\d+$/.test(pName.trim())) {
+          pName = `Patient #${v.patientId || v.appointmentId}`;
+        }
+
+        let dName = v.doctorName;
+        const d = doctors.find(
+          (doc) =>
+            String(doc.id).toLowerCase() === String(v.doctorId).toLowerCase() ||
+            String(doc.id).toLowerCase() === String(v.doctorName).toLowerCase()
+        );
+        if (d) {
+          dName = d.name;
+        } else if (!dName || dName === 'Unknown Doctor' || dName === 'Dr. ' || dName.includes('#') || /^(Dr\.\s*)?\d+$/.test(dName.trim())) {
+          dName = 'Unknown Doctor';
+        }
+
+        return {
+          ...v,
+          patientName: pName || 'Unknown Patient',
+          doctorName: dName || 'Unknown Doctor',
+          appointmentDate: v.appointmentDate || todayStr,
+        };
+      });
+  }, [patients, doctors]);
+
+  const enrichedTodayVisits = useMemo(() => enrichVisitList(todayVisits), [todayVisits, enrichVisitList]);
+  const enrichedVisits = useMemo(() => enrichVisitList(visits), [visits, enrichVisitList]);
+
+  const stats = useMemo(() => {
+    const isCheckedInStatus = (status?: string) => {
+      const s = String(status || '').toLowerCase().trim();
+      return (
+        s === 'checked in' ||
+        s === 'checked-in' ||
+        s === 'checked_in' ||
+        s === 'in consultation' ||
+        s === 'in-progress' ||
+        s === 'in_consultation' ||
+        s === 'completed' ||
+        s === 'arrived'
       );
-      if (p) {
-        pName = p.name;
-      } else if (!pName || pName === 'Unknown Patient' || pName.includes('#') || /^\d+$/.test(pName.trim())) {
-        pName = `Patient #${v.patientId || v.appointmentId}`;
-      }
+    };
 
-      let dName = v.doctorName;
-      const d = doctors.find(
-        (doc) =>
-          String(doc.id).toLowerCase() === String(v.doctorId).toLowerCase() ||
-          String(doc.id).toLowerCase() === String(v.doctorName).toLowerCase()
+    const isCheckedOutStatus = (status?: string) => {
+      const s = String(status || '').toLowerCase().trim();
+      return (
+        s === 'checked out' ||
+        s === 'checked-out' ||
+        s === 'checked_out'
       );
-      if (d) {
-        dName = d.name;
-      } else if (!dName || dName === 'Unknown Doctor' || dName === 'Dr. ' || dName.includes('#') || /^(Dr\.\s*)?\d+$/.test(dName.trim())) {
-        dName = 'Unknown Doctor';
-      }
+    };
 
-      const now = new Date();
-      const yyyy = now.getFullYear();
-      const mm = String(now.getMonth() + 1).padStart(2, '0');
-      const dd = String(now.getDate()).padStart(2, '0');
-      const todayStr = `${yyyy}-${mm}-${dd}`;
-
-      return {
-        ...v,
-        patientName: pName || 'Unknown Patient',
-        doctorName: dName || 'Unknown Doctor',
-        appointmentDate: v.appointmentDate || todayStr,
-      };
-    });
-  }, [visits, patients, doctors]);
+    return {
+      today: enrichedTodayVisits.length,
+      checkedIn: enrichedTodayVisits.filter((v) => isCheckedInStatus(v.visitStatus)).length,
+      checkedOut: enrichedTodayVisits.filter((v) => isCheckedOutStatus(v.visitStatus)).length,
+    };
+  }, [enrichedTodayVisits]);
 
   const filteredVisits = useMemo(() => {
     return enrichedVisits.filter((v) => {
@@ -215,8 +256,33 @@ export function CheckInCheckOutPage() {
         return false;
       }
 
-      if (statusFilter !== 'ALL' && v.visitStatus !== statusFilter) {
-        return false;
+      if (statusFilter !== 'ALL') {
+        const s = String(v.visitStatus || '').toLowerCase().trim();
+        if (statusFilter === 'Checked In') {
+          const isCheckedIn = (
+            s === 'checked in' ||
+            s === 'checked-in' ||
+            s === 'checked_in' ||
+            s === 'in consultation' ||
+            s === 'in-progress' ||
+            s === 'in_consultation' ||
+            s === 'completed' ||
+            s === 'arrived'
+          );
+          if (!isCheckedIn) {
+            return false;
+          }
+        } else if (statusFilter === 'Checked Out') {
+          if (s !== 'checked out' && s !== 'checked-out' && s !== 'checked_out') {
+            return false;
+          }
+        } else if (statusFilter === 'Scheduled') {
+          if (s !== 'scheduled' && s !== 'confirmed' && s !== 'pending') {
+            return false;
+          }
+        } else if (v.visitStatus !== statusFilter) {
+          return false;
+        }
       }
 
       const q = search.trim().toLowerCase();
@@ -251,57 +317,13 @@ export function CheckInCheckOutPage() {
     });
   }, [enrichedVisits, patients, search, statusFilter]);
 
-  const activeVisits = useMemo(
-    () => enrichedVisits.filter((v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'),
-    [enrichedVisits]
-  );
-
-  const todayVisitsOnly = useMemo(
-    () => activeVisits.filter((v) => isTodayDate(v.appointmentDate)),
-    [activeVisits]
-  );
-
-  const targetVisits = useMemo(() => {
-    if (todayVisitsOnly.length > 0) return todayVisitsOnly;
-    return activeVisits;
-  }, [todayVisitsOnly, activeVisits]);
-
-  const stats = useMemo(
-    () => ({
-      today: targetVisits.length,
-      checkedIn: targetVisits.filter((v) => {
-        const s = String(v.visitStatus || '').toLowerCase();
-        return (
-          s === 'checked in' ||
-          s === 'checked-in' ||
-          s === 'checked_in' ||
-          s === 'in consultation' ||
-          s === 'in-progress' ||
-          s === 'in_consultation' ||
-          s === 'completed' ||
-          s === 'checked out' ||
-          s === 'checked-out' ||
-          s === 'checked_out'
-        );
-      }).length,
-      checkedOut: targetVisits.filter((v) => {
-        const s = String(v.visitStatus || '').toLowerCase();
-        return (
-          s === 'checked out' ||
-          s === 'checked-out' ||
-          s === 'checked_out'
-        );
-      }).length,
-    }),
-    [targetVisits]
-  );
-
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
     setTimeout(() => setSuccessMsg(null), 3000);
   };
 
   const updateVisitInList = (updated: VisitAppointment) => {
+    setTodayVisits((prev) => prev.map((v) => (v.appointmentId === updated.appointmentId ? updated : v)));
     setVisits((prev) => prev.map((v) => (v.appointmentId === updated.appointmentId ? updated : v)));
   };
 
@@ -315,15 +337,15 @@ export function CheckInCheckOutPage() {
     }
 
     if (next === 'Checked In') {
+      if (!isAppointmentConfirmed(visit.appointmentId, visit.visitStatus)) {
+        setError('Check-In is disabled until the appointment is confirmed on the Token Management page.');
+        return;
+      }
       setCheckInVisit(visit);
       setCheckInOpen(true);
       return;
     }
     if (next === 'Checked Out') {
-      if (!isTokenCompletedForAppt(visit.appointmentId)) {
-        setError('Check-Out is disabled until the token process is completed on the Token Management page.');
-        return;
-      }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -357,15 +379,15 @@ export function CheckInCheckOutPage() {
     }
 
     if (targetStatus === 'Checked In') {
+      if (!isAppointmentConfirmed(visit.appointmentId, visit.visitStatus)) {
+        setError('Check-In is disabled until the appointment is confirmed on the Token Management page.');
+        return;
+      }
       setCheckInVisit(visit);
       setCheckInOpen(true);
       return;
     }
     if (targetStatus === 'Checked Out') {
-      if (!isTokenCompletedForAppt(visit.appointmentId)) {
-        setError('Check-Out is disabled until the token process is completed on the Token Management page.');
-        return;
-      }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -474,7 +496,7 @@ export function CheckInCheckOutPage() {
           <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={Calendar} />
         </div>
         <div onClick={() => setStatusFilter('Checked In')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Checked In">
-          <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived and beyond" icon={LogIn} />
+          <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived & in clinic" icon={LogIn} />
         </div>
         <div onClick={() => setStatusFilter('Checked Out')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Checked Out">
           <StatCard title="Checked Out" value={`${stats.checkedOut}`} hint="Visit completed" icon={LogOut} />
@@ -571,16 +593,16 @@ export function CheckInCheckOutPage() {
                   const isCheckedInOrCompleted = s === 'Checked In' || s === 'In Consultation' || s === 'Completed';
                   const buttonText = isCheckedInOrCompleted ? 'Check-Out' : 'Check-In';
                   const isCheckOut = isCheckedInOrCompleted;
-                  const isTokenCompleted = isTokenCompletedForAppt(row.appointmentId);
-                  const isButtonDisabled = actionLoading || (isCheckOut && !isTokenCompleted);
+                  const isConfirmed = isAppointmentConfirmed(row.appointmentId, row.visitStatus);
+                  const isButtonDisabled = actionLoading || (!isCheckOut && !isConfirmed);
 
                   return (
                     <button
                       type="button"
                       disabled={isButtonDisabled}
                       title={
-                        isCheckOut && !isTokenCompleted
-                          ? 'Check-Out is disabled until the token process is confirmed and completed on the Token Management page'
+                        !isCheckOut && !isConfirmed
+                          ? 'Check-In is disabled until the appointment is confirmed on the Token Management page'
                           : `${buttonText} Patient`
                       }
                       onClick={() => handleSimpleAdvance(row)}

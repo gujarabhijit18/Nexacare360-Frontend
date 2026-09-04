@@ -44,7 +44,7 @@ import {
 import type { SalesReportData } from '../types';
 
 export function PharmacyReportsPage() {
-  const { medicines, invoices, salesReport, fetchSalesReport, loading: contextLoading } = usePharmacy();
+  const { medicines, invoices, salesReport, fetchSalesReport, lowStockAlerts, fetchLowStockAlerts, loading: contextLoading } = usePharmacy();
   const [selectedPeriod, setSelectedPeriod] = useState<'all' | 'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [selectedReportType, setSelectedReportType] = useState<'all' | 'sales' | 'inventory' | 'expiry' | 'profit_loss'>('sales');
   const [startDate, setStartDate] = useState<string>('');
@@ -285,13 +285,13 @@ export function PharmacyReportsPage() {
       totalMedicines: Number(inventoryApiData?.total_medicines ?? inventoryApiData?.totalMedicines ?? inventoryApiData?.total_items_count ?? totalItems),
       activeMedicines: Number(inventoryApiData?.active_medicines ?? inventoryApiData?.activeMedicines ?? inventoryApiData?.in_stock_count ?? inStock),
       inactiveMedicines: Number(inventoryApiData?.inactive_medicines ?? inventoryApiData?.inactiveMedicines ?? 0),
-      lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_count ?? lowStock),
+      lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_count ?? (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : lowStock)),
       outOfStockMedicines: Number(inventoryApiData?.out_of_stock_medicines ?? inventoryApiData?.outOfStockMedicines ?? inventoryApiData?.out_of_stock_count ?? outOfStock),
       totalStockQuantity: Number(inventoryApiData?.total_stock_quantity ?? inventoryApiData?.totalStockQuantity ?? totalQty),
       expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? expiringSoon),
       expired: Number(inventoryApiData?.expired_count ?? expired),
     };
-  }, [inventoryApiData, medicines]);
+  }, [inventoryApiData, medicines, lowStockAlerts]);
 
   // Expiry Pipeline & Expiration Risk (API > Medicines)
   const liveExpiryRows = useMemo(() => {

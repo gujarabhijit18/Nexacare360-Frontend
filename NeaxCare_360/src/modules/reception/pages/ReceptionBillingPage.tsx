@@ -14,11 +14,12 @@ import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { parseApiDate } from '@/components/ui/detail-view';
 import {
+  computeBillingStatsFromBills,
   deleteReceptionBill,
   fetchBillSummary,
-  fetchBillingStats,
   fetchReceptionBills,
   generateBillSummary,
+  isPharmacyBill,
   sendBillToBillingDepartment,
   updateReceptionBill,
 } from '../services/receptionBillingService';
@@ -29,7 +30,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Custom'];
-const CREATOR_FILTERS = ['Reception Only', 'All Bills', 'Other Departments'];
+const CREATOR_FILTERS = ['Reception Only', 'All Bills'];
 
 const isAppointmentCompleted = (appt: any): boolean => {
   if (!appt) return false;
@@ -142,7 +143,6 @@ export function ReceptionBillingPage() {
   const [endDate, setEndDate] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-  const [stats, setStats] = useState({ totalBills: 0, pendingPayments: 0, paidBills: 0, todayRevenue: 0 });
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryBill, setSummaryBill] = useState<BillSummaryDetail | null>(null);
@@ -273,8 +273,6 @@ export function ReceptionBillingPage() {
           if (delBillNumber && bBillNumber && bBillNumber === delBillNumber) return false;
           return true;
         });
-        // Immediately refresh KPI statistics on UI
-        fetchBillingStats(nextBills).then(setStats).catch(() => {});
         return nextBills;
       });
 
@@ -317,7 +315,7 @@ export function ReceptionBillingPage() {
     setEditModalOpen(true);
 
     try {
-      const detail = await fetchBillSummary(bill.billId);
+      const detail = await fetchBillSummary(bill);
       if (detail?.notes) {
         setEditNotes(detail.notes);
       }
@@ -815,28 +813,24 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
     if (showSpinner) setLoading(true);
     setError(null);
     try {
-      const data = await fetchReceptionBills({ page: 1, size: 1000, sort_by: 'created_at', sort_order: 'desc' });
+      const data = await fetchReceptionBills({ page: 1, size: 100, sort_by: 'created_at', sort_order: 'desc' });
       setBills(data);
-      const validBills = data.filter(isBillForExistingPatient);
-      const billingStats = await fetchBillingStats(validBills);
-      setStats(billingStats);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [isBillForExistingPatient]);
+  }, []);
 
   useEffect(() => {
     loadBills(true);
   }, [loadBills]);
 
-  // Dynamically recompute KPIs when active patients or bills change
-  useEffect(() => {
-    if (bills.length > 0) {
-      const validBills = bills.filter(isBillForExistingPatient);
-      fetchBillingStats(validBills).then(setStats).catch(() => {});
-    }
+  const stats = useMemo(() => {
+    const validBills = bills
+      .filter((b) => !isPharmacyBill(b) && !b.is_pharmacy)
+      .filter(isBillForExistingPatient);
+    return computeBillingStatsFromBills(validBills);
   }, [bills, isBillForExistingPatient]);
 
   const resolvePatientName = useCallback((b: Partial<ReceptionBill> & { patientName?: string; patientId?: string; appointmentId?: string }): string => {
@@ -884,6 +878,7 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
 
   const filtered = useMemo(() => {
     return bills
+      .filter((b) => !isPharmacyBill(b) && !b.is_pharmacy)
       .filter(isBillForExistingPatient)
       .map((b) => {
         const resolvedName = resolvePatientName(b);
@@ -945,7 +940,8 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
           }
         }
 
-        const isReception =
+        const isPharmacy = isPharmacyBill(b) || b.is_pharmacy;
+        const isReception = !isPharmacy && (
           (b.createdBy ?? '').toLowerCase() === 'reception' ||
           (b.source ?? '').toLowerCase() === 'reception' ||
           (b.department ?? '').toLowerCase() === 'reception' ||
@@ -953,13 +949,12 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
           (b.billNumber ?? '').startsWith('B-') ||
           (b.notes ?? '').toLowerCase().includes('reception') ||
           (b.notes ?? '').toLowerCase().includes('appointment') ||
-          b.consultationFee > 0;
+          b.consultationFee > 0
+        );
 
         let matchesCreator = true;
         if (creatorFilter === 'Reception Only') {
           matchesCreator = isReception;
-        } else if (creatorFilter === 'Other Departments') {
-          matchesCreator = !isReception;
         }
 
         return matchesSearch && matchesStatus && matchesDate && matchesCreator;
@@ -1016,7 +1011,7 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
       let isRealPdfBlob = false;
       let pdfBlob: Blob | null = null;
       try {
-        const targetId = bill.id != null ? bill.id : (bill.billId || bill.billNumber || downloadKey);
+        const targetId: string | number = bill.id != null ? bill.id : (bill.billId && /^\d+$/.test(bill.billId) ? Number(bill.billId) : (bill.billNumber || bill.billId || downloadKey));
         const res = await getInvoicePdfApi(targetId);
         if (res && (res.data || res instanceof Blob)) {
           const rawData = res.data ?? res;
@@ -1423,12 +1418,12 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
               </div>
             )}
 
-            {(search || creatorFilter !== 'Reception Only' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
+            {(search || creatorFilter !== 'All Bills' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch('');
-                  setCreatorFilter('Reception Only');
+                  setCreatorFilter('All Bills');
                   setStatusFilter('All');
                   setDateFilter('All');
                   setStartDate('');
@@ -1535,7 +1530,8 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
                 key: 'createdBy',
                 header: 'Created By',
                 render: (row) => {
-                  const isReception =
+                  const isPharmacy = isPharmacyBill(row) || row.is_pharmacy;
+                  const isReception = !isPharmacy && (
                     (row.createdBy ?? '').toLowerCase() === 'reception' ||
                     (row.source ?? '').toLowerCase() === 'reception' ||
                     (row.department ?? '').toLowerCase() === 'reception' ||
@@ -1543,12 +1539,13 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
                     (row.billNumber ?? '').startsWith('B-') ||
                     (row.notes ?? '').toLowerCase().includes('reception') ||
                     (row.notes ?? '').toLowerCase().includes('appointment') ||
-                    row.consultationFee > 0;
+                    row.consultationFee > 0
+                  );
                   return (
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                       isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
                     }`}>
-                      {isReception ? 'Reception' : 'Pharmacy / Billing'}
+                      {isReception ? 'Reception' : (isPharmacy ? 'Pharmacy' : (row.createdBy || 'Billing'))}
                     </span>
                   );
                 },
@@ -1619,7 +1616,6 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
           setSummaryBill(null);
         }}
         onDownloadInvoice={(billDetail) => handleDownloadInvoice(billDetail)}
-        onDelete={(billDetail) => handleOpenDelete(billDetail)}
       />
 
       {generateOpen && (

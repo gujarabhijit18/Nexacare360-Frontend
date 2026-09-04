@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, Loader2, Send, Trash2 } from 'lucide-react';
+import { Download, Loader2 } from 'lucide-react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,10 +11,9 @@ interface BillSummaryModalProps {
   onClose: () => void;
   onSendToBilling?: (billId: string) => void;
   onDownloadInvoice?: (bill: BillSummaryDetail) => void;
-  onDelete?: (bill: BillSummaryDetail) => void;
 }
 
-export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling, onDownloadInvoice, onDelete }: BillSummaryModalProps) {
+export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoice }: BillSummaryModalProps) {
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
@@ -139,9 +138,9 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 />
                 <DetailViewField
                   label="Bill ID"
-                  value={<span className="font-mono font-bold text-slate-800 break-all">{bill.id != null ? `#${bill.id}` : (bill.billId || bill.billNumber)}</span>}
+                  value={<span className="font-mono font-bold text-slate-800 break-all">{bill.id != null ? `#${bill.id}` : (bill.billId && /^\d+$/.test(bill.billId) ? `#${bill.billId}` : (bill.billNumber || bill.billId))}</span>}
                 />
-                {bill.billNumber && bill.id != null && bill.billNumber !== String(bill.id) && (
+                {bill.billNumber && (bill.id == null || bill.billNumber !== String(bill.id)) && (
                   <DetailViewField
                     label="Bill Number"
                     value={<span className="font-mono font-semibold text-slate-800 break-all">{bill.billNumber}</span>}
@@ -246,7 +245,14 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
               </div>
 
               {displayNotes && (
-                <p className="text-slate-500 italic border-t border-slate-200 pt-2 break-words text-xs"><ExpandableText text={displayNotes} maxLength={100} /></p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 space-y-1 shadow-2xs">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                    Notes
+                  </span>
+                  <div className="text-slate-700 text-xs break-words">
+                    <ExpandableText text={displayNotes} maxLength={150} />
+                  </div>
+                </div>
               )}
             </div>
           ) : (
@@ -265,17 +271,6 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
               >
                 <Download size={14} />
                 <span>Download Invoice</span>
-              </button>
-            )}
-            {bill && onDelete && (
-              <button
-                type="button"
-                onClick={() => onDelete(bill)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
-                title="Delete Bill"
-              >
-                <Trash2 size={14} className="text-rose-600" />
-                <span>Delete</span>
               </button>
             )}
           </div>
