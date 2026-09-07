@@ -1114,20 +1114,55 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
 }
 
 export async function deleteReceptionBill(bill: ReceptionBill | string | number, internalId?: number | string): Promise<void> {
-  const finalNumericId = (internalId != null && !isNaN(Number(internalId)))
-    ? Number(internalId)
-    : await resolveNumericBillId(bill);
+  let targetId: number | string | undefined = internalId;
+  let billIdStr = '';
 
-  const billIdStr = typeof bill === 'object' && bill !== null ? (bill.billNumber || bill.billId || String(bill.id || '')) : String(bill);
-
-  if (finalNumericId != null) {
-    const { deleteBillApi } = await import('@/api/api');
-    await deleteBillApi(finalNumericId);
+  if (typeof bill === 'object' && bill !== null) {
+    targetId = bill.id ?? targetId ?? bill.billId;
+    billIdStr = bill.billNumber || bill.billId || String(bill.id || '');
+  } else {
+    billIdStr = String(bill);
+    if (targetId === undefined) {
+      targetId = bill as string | number;
+    }
   }
+
+  let finalNumericId: number | null = null;
+  if (typeof targetId === 'number' && !isNaN(targetId)) {
+    finalNumericId = targetId;
+  } else if (typeof targetId === 'string' && /^\d+$/.test(targetId)) {
+    finalNumericId = parseInt(targetId, 10);
+  } else {
+    // If targetId is an alphanumeric code like "BIL-20260831AC33C0" or "IL-20260831AC33C0", look up its database numeric ID
+    try {
+      const { listBillsApi } = await import('@/api/api');
+      const res: any = await listBillsApi({ size: 1000, page: 1 });
+      const rawData = res?.data?.data ?? res?.data ?? res;
+      const items = Array.isArray(rawData) ? rawData : (rawData?.items ?? rawData?.bills ?? []);
+      const matched = items.find((it: any) => {
+        const itemBillNo = String(it.bill_number ?? it.billNumber ?? it.bill_no ?? it.bill_id ?? '').toLowerCase();
+        const itemId = String(it.id ?? '');
+        return itemBillNo === String(targetId).toLowerCase() ||
+          itemBillNo === billIdStr.toLowerCase() ||
+          itemId === String(targetId) ||
+          itemBillNo.includes(billIdStr.toLowerCase()) ||
+          billIdStr.toLowerCase().includes(itemBillNo);
+      });
+      if (matched && matched.id != null && !isNaN(Number(matched.id))) {
+        finalNumericId = Number(matched.id);
+      }
+    } catch (lookupErr) {
+      console.warn('Failed to resolve numeric bill ID for deletion:', lookupErr);
+    }
+  }
+
+  const { deleteBillApi } = await import('@/api/api');
+  const deleteTarget = finalNumericId != null ? finalNumericId : targetId;
+  await deleteBillApi(deleteTarget as any);
 
   try {
     removeStoredLocalBill(billIdStr, finalNumericId ?? undefined);
-  } catch {}
+  } catch { }
 
   clearApiCache('/billing');
 }
