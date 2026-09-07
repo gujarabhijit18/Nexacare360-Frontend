@@ -492,7 +492,7 @@ export function IpdAdmissionsPage() {
       setFloorFetchError(err?.message || 'Unable to load live floor and bed records');
       setApiFloors([]);
     } finally {
-      setLoadingFloors(false);
+      setLoading(false);
     }
   };
 
@@ -1962,197 +1962,202 @@ export function IpdAdmissionsPage() {
                 Close
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </div >
+        </div >
+      )
+      }
 
       {/* Bed Transfer Modal */}
-      {transferModalAdmission && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
-                <ArrowLeftRight className="h-5 w-5 text-cyan-600" />
-                Transfer Patient Ward Bed
-              </h3>
-              <button type="button" onClick={() => setTransferModalAdmission(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              <div className="p-3.5 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-800 font-semibold">
-                Transferring <strong>{transferModalAdmission.patientName}</strong> ({transferModalAdmission.uhid})
-                <div className="text-[10px] text-cyan-600 mt-0.5">Current: {transferModalAdmission.ward} ({transferModalAdmission.bed})</div>
-              </div>
-
-              <div>
-                <label className="font-semibold text-slate-600 block mb-1.5">Destination Ward</label>
-                <select
-                  value={transferNewWard}
-                  onChange={(e) => setTransferNewWard(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 cursor-pointer"
-                >
-                  <option value="General Ward 1">General Ward 1</option>
-                  <option value="Cardiology Ward 3">Cardiology Ward 3</option>
-                  <option value="Ortho Floor 2">Ortho Floor 2</option>
-                  <option value="ICU Critical Care Ward 1">ICU Critical Care Ward 1</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="font-semibold text-slate-600 block mb-1.5">Destination Bed #</label>
-                <input
-                  type="text"
-                  value={transferNewBed}
-                  onChange={(e) => setTransferNewBed(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-cyan-600"
-                />
-              </div>
-
-              <div>
-                <label className="font-semibold text-slate-600 block mb-1.5">Reason for Transfer</label>
-                <input
-                  type="text"
-                  value={transferReason}
-                  onChange={(e) => setTransferReason(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2.5 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setTransferModalAdmission(null)}
-                  className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-                >
-                  Cancel
+      {
+        transferModalAdmission && (
+          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                  <ArrowLeftRight className="h-5 w-5 text-cyan-600" />
+                  Transfer Patient Ward Bed
+                </h3>
+                <button type="button" onClick={() => setTransferModalAdmission(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                  <X className="h-5 w-5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={handleConfirmTransfer}
-                  disabled={loading}
-                  className="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold shadow-md transition cursor-pointer"
-                >
-                  Confirm Transfer
-                </button>
+              </div>
+
+              <div className="space-y-4 text-xs">
+                <div className="p-3.5 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-800 font-semibold">
+                  Transferring <strong>{transferModalAdmission.patientName}</strong> ({transferModalAdmission.uhid})
+                  <div className="text-[10px] text-cyan-600 mt-0.5">Current: {transferModalAdmission.ward} ({transferModalAdmission.bed})</div>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1.5">Destination Ward</label>
+                  <select
+                    value={transferNewWard}
+                    onChange={(e) => setTransferNewWard(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 cursor-pointer"
+                  >
+                    <option value="General Ward 1">General Ward 1</option>
+                    <option value="Cardiology Ward 3">Cardiology Ward 3</option>
+                    <option value="Ortho Floor 2">Ortho Floor 2</option>
+                    <option value="ICU Critical Care Ward 1">ICU Critical Care Ward 1</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1.5">Destination Bed #</label>
+                  <input
+                    type="text"
+                    value={transferNewBed}
+                    onChange={(e) => setTransferNewBed(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-cyan-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-slate-600 block mb-1.5">Reason for Transfer</label>
+                  <input
+                    type="text"
+                    value={transferReason}
+                    onChange={(e) => setTransferReason(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setTransferModalAdmission(null)}
+                    className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmTransfer}
+                    disabled={loading}
+                    className="px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold shadow-md transition cursor-pointer"
+                  >
+                    Confirm Transfer
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      }
 
       {/* Inpatient Admission Slip Modal */}
-      {slipModalAdmission && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
-                <Printer className="h-5 w-5 text-cyan-600" />
-                Inpatient Admission Slip
-              </h3>
-              <button type="button" onClick={() => setSlipModalAdmission(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="p-4 border border-slate-200 rounded-xl space-y-3.5 text-xs bg-slate-50">
-              <div className="flex justify-between items-center font-bold">
-                <div className="flex items-center gap-2">
-                  <span className="text-cyan-600 font-mono">Adm #: {slipModalAdmission.admissionNumber || slipModalAdmission.admissionId}</span>
-                  {slipModalAdmission.status && (
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-cyan-50 text-cyan-700 border border-cyan-200">
-                      {slipModalAdmission.status}
-                    </span>
-                  )}
-                </div>
-                <span className="text-slate-400 font-mono">{slipModalAdmission.admissionDate}</span>
+      {
+        slipModalAdmission && (
+          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                  <Printer className="h-5 w-5 text-cyan-600" />
+                  Inpatient Admission Slip
+                </h3>
+                <button type="button" onClick={() => setSlipModalAdmission(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                  <X className="h-5 w-5" />
+                </button>
               </div>
 
-              <div>
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">Patient Name</span>
-                <div className="flex items-center gap-2">
-                  <span className="text-base font-extrabold text-slate-900">{slipModalAdmission.patientName}</span>
-                  {slipModalAdmission.bloodGroup && (
-                    <span className="px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-bold font-mono">
-                      Blood: {slipModalAdmission.bloodGroup}
-                    </span>
-                  )}
+              <div className="p-4 border border-slate-200 rounded-xl space-y-3.5 text-xs bg-slate-50">
+                <div className="flex justify-between items-center font-bold">
+                  <div className="flex items-center gap-2">
+                    <span className="text-cyan-600 font-mono">Adm #: {slipModalAdmission.admissionNumber || slipModalAdmission.admissionId}</span>
+                    {slipModalAdmission.status && (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-cyan-50 text-cyan-700 border border-cyan-200">
+                        {slipModalAdmission.status}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-slate-400 font-mono">{slipModalAdmission.admissionDate}</span>
                 </div>
-                <span className="text-[10px] text-slate-500 font-mono block">UHID: {slipModalAdmission.uhid}</span>
+
+                <div>
+                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Patient Name</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-base font-extrabold text-slate-900">{slipModalAdmission.patientName}</span>
+                    {slipModalAdmission.bloodGroup && (
+                      <span className="px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-bold font-mono">
+                        Blood: {slipModalAdmission.bloodGroup}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-slate-500 font-mono block">UHID: {slipModalAdmission.uhid}</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 border-t border-b border-slate-200 py-3">
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Admitting Doctor</span>
+                    <span className="font-bold text-slate-800">{slipModalAdmission.doctorName}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Department</span>
+                    <span className="font-semibold text-slate-700">{slipModalAdmission.department}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Ward / Bed</span>
+                    <span className="font-extrabold text-cyan-600">{slipModalAdmission.ward} ({slipModalAdmission.bed})</span>
+                    {slipModalAdmission.recommendedWard && (
+                      <span className="text-[10px] text-slate-400 block mt-0.5">Rec: {slipModalAdmission.recommendedWard}</span>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Triage Level & Condition</span>
+                    {(() => {
+                      const triage = normalizeTriageLevel(slipModalAdmission.triageLevel || slipModalAdmission.condition);
+                      return (
+                        <div className="mt-1 space-y-0.5">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${triage.badgeClass}`}>
+                            <span className={`h-1.5 w-1.5 rounded-full ${triage.dotClass}`} />
+                            Level {triage.level} · {triage.label}
+                          </span>
+                          <span className="text-[10px] text-slate-500 block leading-tight">{triage.meaning}</span>
+                        </div>
+                      );
+                    })()}
+                    {slipModalAdmission.disposition && (
+                      <span className="text-[10px] text-cyan-600 font-semibold block mt-1.5">{slipModalAdmission.disposition}</span>
+                    )}
+                  </div>
+                </div>
+
+                {slipModalAdmission.triageNotes && (
+                  <div className="p-2.5 bg-white rounded-lg border border-slate-200">
+                    <span className="text-slate-400 text-[10px] uppercase font-bold block mb-0.5">Triage Notes</span>
+                    <p className="text-slate-700 text-xs italic">{slipModalAdmission.triageNotes}</p>
+                  </div>
+                )}
+
+                {Boolean(slipModalAdmission.attendantName || slipModalAdmission.attendantPhone) && (
+                  <div>
+                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Attendant Details</span>
+                    <span className="font-bold text-slate-800">{slipModalAdmission.attendantName || 'Not specified'}</span>
+                    {slipModalAdmission.attendantPhone && <span className="text-slate-500 font-mono block">{slipModalAdmission.attendantPhone}</span>}
+                  </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-2 gap-3 border-t border-b border-slate-200 py-3">
-                <div>
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Admitting Doctor</span>
-                  <span className="font-bold text-slate-800">{slipModalAdmission.doctorName}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Department</span>
-                  <span className="font-semibold text-slate-700">{slipModalAdmission.department}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Ward / Bed</span>
-                  <span className="font-extrabold text-cyan-600">{slipModalAdmission.ward} ({slipModalAdmission.bed})</span>
-                  {slipModalAdmission.recommendedWard && (
-                    <span className="text-[10px] text-slate-400 block mt-0.5">Rec: {slipModalAdmission.recommendedWard}</span>
-                  )}
-                </div>
-                <div>
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Triage Level & Condition</span>
-                  {(() => {
-                    const triage = normalizeTriageLevel(slipModalAdmission.triageLevel || slipModalAdmission.condition);
-                    return (
-                      <div className="mt-1 space-y-0.5">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${triage.badgeClass}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${triage.dotClass}`} />
-                          Level {triage.level} · {triage.label}
-                        </span>
-                        <span className="text-[10px] text-slate-500 block leading-tight">{triage.meaning}</span>
-                      </div>
-                    );
-                  })()}
-                  {slipModalAdmission.disposition && (
-                    <span className="text-[10px] text-cyan-600 font-semibold block mt-1.5">{slipModalAdmission.disposition}</span>
-                  )}
-                </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSlipModalAdmission(null)}
+                  className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                >
+                  <Printer className="h-4 w-4" /> Print Slip
+                </button>
               </div>
-
-              {slipModalAdmission.triageNotes && (
-                <div className="p-2.5 bg-white rounded-lg border border-slate-200">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block mb-0.5">Triage Notes</span>
-                  <p className="text-slate-700 text-xs italic">{slipModalAdmission.triageNotes}</p>
-                </div>
-              )}
-
-              {Boolean(slipModalAdmission.attendantName || slipModalAdmission.attendantPhone) && (
-                <div>
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Attendant Details</span>
-                  <span className="font-bold text-slate-800">{slipModalAdmission.attendantName || 'Not specified'}</span>
-                  {slipModalAdmission.attendantPhone && <span className="text-slate-500 font-mono block">{slipModalAdmission.attendantPhone}</span>}
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSlipModalAdmission(null)}
-                className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-              >
-                <Printer className="h-4 w-4" /> Print Slip
-              </button>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )
+      }
+    </div >
   );
 }
