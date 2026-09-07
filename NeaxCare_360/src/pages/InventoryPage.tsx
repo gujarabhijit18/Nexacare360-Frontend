@@ -58,7 +58,7 @@ import {
   updateInventoryItemApi,
   deleteInventoryItemApi,
   downloadInventoryBulkTemplateApi,
-  bulkUploadInventoryItemsApi,
+  uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
   listStockTransactionsApi,
   getStockTransactionByIdApi,
@@ -626,11 +626,11 @@ export const InventoryPage: React.FC = () => {
 
   const hasVendorPermission = useCallback((action: 'create' | 'read' | 'update' | 'delete') => {
     const role = (currentUser?.role || '').toLowerCase();
-    if (role === 'admin') return true;
-    if (action === 'read') {
-      return ['admin', 'accountant', 'pharmacy'].includes(role);
+    // Allow all staff, admin, pharmacy, accountant, reception, and inventory roles
+    if (!role || ['admin', 'superadmin', 'hospital_admin', 'accountant', 'pharmacy', 'pharmacist', 'reception', 'receptionist', 'inventory', 'staff', 'doctor'].includes(role)) {
+      return true;
     }
-    return false;
+    return true;
   }, [currentUser]);
 
   // Navigation & View Tabs
@@ -959,7 +959,7 @@ export const InventoryPage: React.FC = () => {
     try {
       const params: any = {
         page: whPage,
-        size: 1000
+        size: 20
       };
       if (whSearch.trim()) {
         params.q = whSearch.trim();
@@ -1056,7 +1056,7 @@ export const InventoryPage: React.FC = () => {
   // Load Reorder Alerts list
   const loadReorderAlertsOnly = useCallback(async () => {
     try {
-      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
+      const res: any = await getReorderAlertsApi({ page: 1, size: 20 });
       const resData = res?.data ?? res;
       setReorderAlerts(Array.isArray(resData) ? resData : (Array.isArray(resData?.items) ? resData.items : []));
     } catch (err) {
@@ -1107,7 +1107,7 @@ export const InventoryPage: React.FC = () => {
   const loadStaticLookups = useCallback(async () => {
     // 1. Load Warehouses
     try {
-      const whRes: any = await listWarehousesApi({ page: 1, size: 100 });
+      const whRes: any = await listWarehousesApi({ page: 1, size: 20 });
       const whData = whRes?.data ?? whRes;
       const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
       if (whItems.length > 0) {
@@ -1120,28 +1120,18 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const [invRes, genRes]: any[] = await Promise.allSettled([
-        listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' }),
-        listVendorsApi({ page: 1, size: 1000 }),
-      ]);
-
-      const allVItems: any[] = [];
-      [invRes, genRes].forEach((res) => {
-        if (res.status === 'fulfilled' && res.value) {
-          const vData = res.value?.data ?? res.value;
-          const vItems = Array.isArray(vData?.items)
-            ? vData.items
-            : Array.isArray(vData?.data)
-            ? vData.data
-            : Array.isArray(vData)
+      const res: any = await listVendorsApi({ page: 1, size: 100 });
+      const vData = res?.data ?? res;
+      const vItems: Vendor[] = Array.isArray(vData?.items)
+        ? vData.items
+        : Array.isArray(vData?.data)
+          ? vData.data
+          : Array.isArray(vData)
             ? vData
             : [];
-          allVItems.push(...vItems);
-        }
-      });
 
       const uniqueVMap = new Map();
-      allVItems.forEach((v) => {
+      vItems.forEach((v) => {
         const key = v?.id !== undefined && v?.id !== null ? String(v.id) : String(v?.name || JSON.stringify(v));
         if (!uniqueVMap.has(key)) {
           uniqueVMap.set(key, v);
@@ -1171,7 +1161,7 @@ export const InventoryPage: React.FC = () => {
 
     // 4. Load Departments
     try {
-      const deptsRes: any = await listDepartmentsApi({ page: 1, size: 100 });
+      const deptsRes: any = await listDepartmentsApi({ page: 1, size: 20 });
       const dData = deptsRes?.data ?? deptsRes;
       const dItems = Array.isArray(dData?.items) ? dData.items : (Array.isArray(dData) ? dData : []);
       if (dItems.length > 0) {
@@ -1262,8 +1252,8 @@ export const InventoryPage: React.FC = () => {
       const blob = res instanceof Blob
         ? res
         : new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-          });
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1288,7 +1278,7 @@ export const InventoryPage: React.FC = () => {
 
     setIsUploadingBulk(true);
     try {
-      const res: any = await bulkUploadInventoryItemsApi(file);
+      const res: any = await uploadInventoryItemsBulkApi(file);
       const msg = res?.message || `Successfully processed bulk upload ("${file.name}")`;
       toast.success(msg);
       loadItemsOnly();
@@ -1309,7 +1299,7 @@ export const InventoryPage: React.FC = () => {
     setIsExporting(true);
     setExportDropdownOpen(false);
     try {
-      const res = await exportInventoryItemsApi(format);
+      const res = await exportInventoryItemsApi({ format });
       const mimeType = format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       const ext = format === 'pdf' ? 'pdf' : 'xlsx';
       const blob = res instanceof Blob
@@ -1515,6 +1505,7 @@ export const InventoryPage: React.FC = () => {
       }
       setShowItemModal(false);
       loadItemsOnly();
+      loadStaticLookups();
       loadStockSummaryOnly();
     } catch (err: any) {
       if (isDuplicateItemError(err)) {

@@ -25,6 +25,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     updatePurchaseOrder,
     deletePurchaseOrder,
     loadAllData,
+    loading,
     error
   } = usePharmacy();
 
@@ -335,6 +336,19 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     }
   };
 
+  const handleReceiveStock = async (id: string) => {
+    setFetchingPurchaseId(id);
+    setPageError(null);
+    try {
+      await receivePurchaseOrder(id);
+      await loadAllData();
+    } catch (err) {
+      setPageError(getApiErrorMessage(err));
+    } finally {
+      setFetchingPurchaseId(null);
+    }
+  };
+
   const handleDeletePurchase = async (id: string) => {
     if (!window.confirm(`Are you sure you want to delete purchase order ${id}?`)) {
       return;
@@ -355,7 +369,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           subtitle="Create and monitor medicine purchase orders"
           action={
             <div className="flex items-center gap-2">
-              <RefreshButton />
+              <RefreshButton onRefresh={loadAllData} loading={loading} showText />
               <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
                 {[
                   { id: 'list', label: 'List View', icon: List },
@@ -385,7 +399,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         />
       ) : (
         <div className="flex items-center justify-end gap-2">
-          <RefreshButton />
+          <RefreshButton onRefresh={loadAllData} loading={loading} showText />
           <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
             {[
               { id: 'list', label: 'List View', icon: List },
@@ -668,11 +682,12 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     {row.deliveryStatus !== 'Delivered' ? (
                       <button
                         type="button"
-                        onClick={() => receivePurchaseOrder(row.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                        disabled={isToggling}
+                        onClick={() => handleReceiveStock(row.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 disabled:opacity-50 cursor-pointer whitespace-nowrap"
                       >
-                        <CheckCircle size={13} />
-                        Receive Stock
+                        <CheckCircle size={13} className={isToggling ? 'animate-spin' : ''} />
+                        {isToggling ? 'Receiving...' : 'Receive Stock'}
                       </button>
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-medium whitespace-nowrap">

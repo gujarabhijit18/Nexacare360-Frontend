@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
-import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import * as XLSX from 'xlsx';
+import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { getApiErrorMessage, getPharmacySupplierByIdApi } from '@/api/api';
+import { getApiErrorMessage, getPharmacySupplierByIdApi, downloadSupplierBulkTemplateApi, uploadSuppliersBulkApi, exportSuppliersApi } from '@/api/api';
 import { DataTable, SearchFilterBar, SupplierCard } from '../components';
 import { pharmacySuppliers } from '../data';
 import type { Supplier, SupplierStatus } from '../types';
@@ -67,11 +68,31 @@ export function PharmacySuppliersPage() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [viewType, setViewType] = useState<'list' | 'grid'>('list');
   const [viewingSupplier, setViewingSupplier] = useState<Supplier | null>(null);
   const [fetchingSupplierId, setFetchingSupplierId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  // Bulk Supplier management states & ref
+  const bulkSupplierFileInputRef = useRef<HTMLInputElement>(null);
+  const [showBulkSupplierModal, setShowBulkSupplierModal] = useState(false);
+  const [bulkSupplierSaving, setBulkSupplierSaving] = useState(false);
+  const [bulkSupplierError, setBulkSupplierError] = useState<string | null>(null);
+  const [downloadingSupplierTemplate, setDownloadingSupplierTemplate] = useState(false);
+  const [uploadingSupplierFile, setUploadingSupplierFile] = useState(false);
+  const [showExportSupplierDropdown, setShowExportSupplierDropdown] = useState(false);
+  const [exportingSuppliers, setExportingSuppliers] = useState(false);
+  const [bulkSupplierRows, setBulkSupplierRows] = useState<Array<{
+    id: string;
+    name: string;
+    contactPerson: string;
+    contact: string;
+    email: string;
+    address: string;
+    gstNumber: string;
+  }>>([]);
 
   useEffect(() => {
     loadAllData();
@@ -140,51 +161,59 @@ export function PharmacySuppliersPage() {
     let address = (form.address || '').trim();
     let gstNumber = (form.gstNumber || '').trim();
 
-    // Fallback placeholders for empty/invalid values to satisfy validation
-    if (!contactPerson || contactPerson === '-') {
-      contactPerson = 'Rohan Patil';
-    }
-    if (contact.length < 10) {
-      contact = '9876543210';
-    } else {
-      contact = contact.slice(-10); // get last 10 digits
-    }
-    if (!email || email === '-' || !email.includes('@')) {
-      email = 'medipharma@gmail.com';
-    }
+    // Fallback placeholders for empty/optional address
     if (!address || address === '-') {
       address = 'Pune';
     }
-    if (!gstNumber || gstNumber === '-' || gstNumber.length !== 15) {
-      gstNumber = '27ABCDE1234F1Z5';
-    }
 
-    // 1. Check for blank fields
+    // 1. Check for blank Supplier Name
     if (!name) {
       setValidationError('Supplier Name is required.');
       return;
     }
 
     // 2. Validate Contact Person (only alphabets and spaces)
-    if (!/^[a-zA-Z\s]+$/.test(contactPerson)) {
+    if (!contactPerson || contactPerson === '-') {
+      contactPerson = 'Rohan Patil';
+    } else if (!/^[a-zA-Z\s]+$/.test(contactPerson)) {
       setValidationError('Contact Person must contain only alphabets.');
       return;
     }
 
-    // 3. Validate Contact Phone (only digits, exactly 10 digits, starts with 6, 7, 8, or 9)
+    // 3. Validate Contact Phone
+    if (contact.length < 10) {
+      contact = '9876543210';
+    } else {
+      contact = contact.slice(-10);
+    }
     if (contact.length !== 10 || !/^[6-9]/.test(contact)) {
       setValidationError('Contact Phone must be a valid 10-digit number starting with 6, 7, 8, or 9.');
       return;
     }
 
-    // 4. Validate Email
+    // 4. Validate Email ID & Duplicate Check
+    if (!email || email === '-') {
+      setValidationError('Email address is required.');
+      return;
+    }
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       setValidationError('Please enter a valid email address.');
       return;
     }
 
-    // 5. Validate GST Number (exactly 15 characters)
+    const duplicateEmail = suppliers.find(
+      (s) => s.email && String(s.email).toLowerCase().trim() === email.toLowerCase() && s.id !== form.id
+    );
+    if (duplicateEmail) {
+      setValidationError(`Email ID "${email}" is already registered with supplier "${duplicateEmail.name}".`);
+      return;
+    }
+
+    // 5. Validate GST Number & Duplicate Check
+    if (!gstNumber || gstNumber === '-') {
+      gstNumber = '27ABCDE1234F1Z5';
+    }
     if (gstNumber.length !== 15) {
       setValidationError('GST Number must be exactly 15 characters.');
       return;
@@ -203,15 +232,15 @@ export function PharmacySuppliersPage() {
       return;
     }
 
-    const next = { 
-      ...form, 
+    const next = {
+      ...form,
       name,
       contactPerson,
       contact,
       email,
       address,
       gstNumber: gstNumber.toUpperCase(),
-      id: form.id || `SUP-${Date.now()}` 
+      id: form.id || `SUP-${Date.now()}`
     };
     setSaving(true);
     setPageError(null);
@@ -243,6 +272,349 @@ export function PharmacySuppliersPage() {
     }
   };
 
+  const createEmptySupplierRow = () => ({
+    id: `row-${Date.now()}-${Math.random()}`,
+    name: '',
+    contactPerson: '',
+    contact: '',
+    email: '',
+    address: '',
+    gstNumber: '',
+  });
+
+  const handleOpenBulkSupplierModal = () => {
+    setBulkSupplierRows([
+      createEmptySupplierRow(),
+      createEmptySupplierRow(),
+      createEmptySupplierRow(),
+    ]);
+    setBulkSupplierError(null);
+    setShowBulkSupplierModal(true);
+  };
+
+  const handleAddBulkSupplierRow = () => {
+    setBulkSupplierRows((prev) => [...prev, createEmptySupplierRow()]);
+  };
+
+  const handleRemoveBulkSupplierRow = (id: string) => {
+    setBulkSupplierRows((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const handleFillSampleBulkSuppliers = () => {
+    setBulkSupplierRows([
+      {
+        id: `row-1`,
+        name: 'Sun Pharma Logistics',
+        contactPerson: 'Rahul Sharma',
+        contact: '9876543210',
+        email: 'rahul@sunpharma.com',
+        address: '123 MG Road, Pune, Maharashtra',
+        gstNumber: '27ABCDE1234F1Z5',
+      },
+      {
+        id: `row-2`,
+        name: 'Abbott Healthcare Distributors',
+        contactPerson: 'Farah Khan',
+        contact: '9808056232',
+        email: 'farah@abbotthealth.com',
+        address: '456 Medical Park, Sector 4, Mumbai',
+        gstNumber: '27AAAAA1111A1Z6',
+      },
+      {
+        id: `row-3`,
+        name: 'Cipla Supply Chain',
+        contactPerson: 'Akash Patel',
+        contact: '9898765432',
+        email: 'akash@ciplasupply.com',
+        address: '78 Industrial Area, Thane',
+        gstNumber: '27YUIOE1234F1Z5',
+      },
+    ]);
+  };
+
+  const handleUpdateBulkSupplierRow = (id: string, field: string, val: string) => {
+    setBulkSupplierRows((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, [field]: val } : r))
+    );
+  };
+
+  const handleDownloadSupplierTemplate = async () => {
+    setDownloadingSupplierTemplate(true);
+    try {
+      const result = await downloadSupplierBulkTemplateApi();
+      if (result) {
+        let fileBlob: Blob;
+        let isExcel = false;
+
+        if (result instanceof Blob) {
+          fileBlob = result;
+          if (
+            fileBlob.type.includes('spreadsheet') ||
+            fileBlob.type.includes('excel') ||
+            fileBlob.type.includes('openxmlformats') ||
+            fileBlob.type.includes('zip')
+          ) {
+            isExcel = true;
+          } else {
+            try {
+              const arrayBuffer = await fileBlob.slice(0, 4).arrayBuffer();
+              const bytes = new Uint8Array(arrayBuffer);
+              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+                isExcel = true;
+              }
+            } catch { }
+          }
+        } else if (typeof result === 'string') {
+          const bom = "\uFEFF";
+          const content = result.startsWith(bom) ? result : bom + result;
+          fileBlob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+        } else {
+          fileBlob = result as Blob;
+        }
+
+        if (!isExcel && fileBlob.type.includes('csv')) {
+          try {
+            const text = await fileBlob.text();
+            const bom = "\uFEFF";
+            if (!text.startsWith(bom)) {
+              fileBlob = new Blob([bom + text], { type: 'text/csv;charset=utf-8;' });
+            }
+          } catch { }
+        }
+
+        const fileName = isExcel ? 'suppliers_bulk_template.xlsx' : 'suppliers_bulk_template.csv';
+        const url = window.URL.createObjectURL(fileBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      console.error('Failed to download supplier bulk template:', err);
+    } finally {
+      setDownloadingSupplierTemplate(false);
+    }
+  };
+
+  const handleTriggerSupplierFileUpload = () => {
+    if (bulkSupplierFileInputRef.current) {
+      bulkSupplierFileInputRef.current.value = '';
+      bulkSupplierFileInputRef.current.click();
+    }
+  };
+
+  const handleSupplierBulkFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingSupplierFile(true);
+    setBulkSupplierError(null);
+    setPageError(null);
+    setSuccessMsg(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('bulk_file', file);
+      formData.append('suppliers_file', file);
+
+      const res = await uploadSuppliersBulkApi(formData);
+      if (res && res.detail) {
+        setBulkSupplierError(typeof res.detail === 'string' ? res.detail : 'Missing required headers in the upload template. Required headers: name, contact_person, phone, email, address, gst_number.');
+      }
+
+      // Read and parse uploaded XLSX / XLS / CSV sheet file using SheetJS (XLSX)
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+
+      const newRows: any[] = [];
+      if (rawData && rawData.length > 0) {
+        let headerIdx = 0;
+        while (
+          headerIdx < rawData.length &&
+          (!rawData[headerIdx] || !Array.isArray(rawData[headerIdx]) || rawData[headerIdx].every((cell: any) => String(cell ?? '').trim() === ''))
+        ) {
+          headerIdx++;
+        }
+
+        if (headerIdx < rawData.length) {
+          const headerRow = rawData[headerIdx].map((h: any) => String(h ?? '').trim().toLowerCase());
+          const findColIdx = (possibleNames: string[]) => {
+            return headerRow.findIndex((h: string) => possibleNames.some((p) => h.includes(p)));
+          };
+
+          const nameIdx = findColIdx(['name', 'supplier', 'vendor', 'company']);
+          const personIdx = findColIdx(['contact_person', 'person', 'contact person', 'contact_name', 'owner']);
+          const phoneIdx = findColIdx(['phone', 'contact', 'mobile', 'tel', 'cell']);
+          const emailIdx = findColIdx(['email', 'mail']);
+          const addrIdx = findColIdx(['address', 'location', 'city']);
+          const gstIdx = findColIdx(['gst', 'gstin', 'tax']);
+
+          const startRow = (nameIdx >= 0 || personIdx >= 0 || phoneIdx >= 0 || gstIdx >= 0) ? headerIdx + 1 : headerIdx;
+
+          for (let i = startRow; i < rawData.length; i++) {
+            const row = rawData[i];
+            if (!row || !Array.isArray(row) || row.every((c: any) => String(c ?? '').trim() === '')) continue;
+
+            const cols = row.map((c: any) => String(c ?? '').trim());
+            const name = (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || '';
+            if (name && name.toLowerCase() !== 'name' && name.toLowerCase() !== 'supplier name' && name.toLowerCase() !== 'supplier') {
+              const contactPerson = (personIdx >= 0 ? cols[personIdx] : cols[1]) || 'Rohan Patil';
+              const contact = (phoneIdx >= 0 ? cols[phoneIdx] : cols[2]) || '9876543210';
+              const email = (emailIdx >= 0 ? cols[emailIdx] : cols[3]) || 'medipharma@gmail.com';
+              const address = (addrIdx >= 0 ? cols[addrIdx] : cols[4]) || 'Pune';
+              const gstNumber = (gstIdx >= 0 ? cols[gstIdx] : cols[5]) || '27ABCDE1234F1Z5';
+
+              newRows.push({
+                id: `SUP-${Date.now()}-${i}-${Math.floor(Math.random() * 1000)}`,
+                name: name.trim(),
+                contactPerson: contactPerson.trim() || 'Rohan Patil',
+                contact: contact.trim() || '9876543210',
+                email: email.trim() || 'medipharma@gmail.com',
+                address: address.trim() || 'Pune',
+                gstNumber: gstNumber.trim().toUpperCase() || '27ABCDE1234F1Z5',
+              });
+            }
+          }
+        }
+      }
+
+      if (newRows.length > 0) {
+        setBulkSupplierRows(newRows);
+
+        // Add all uploaded suppliers into PharmacyContext store to immediately render them in the suppliers table below
+        for (const r of newRows) {
+          const payload: Supplier = {
+            id: r.id,
+            name: r.name,
+            contactPerson: r.contactPerson,
+            contact: r.contact,
+            email: r.email,
+            address: r.address,
+            gstNumber: r.gstNumber,
+            totalOrders: 0,
+            status: 'Active',
+          };
+          await addSupplier(payload);
+        }
+        await loadAllData();
+        setSuccessMsg(`File uploaded successfully! Added ${newRows.length} supplier(s) to the table below.`);
+      } else if (res && (res.success || res.message)) {
+        await loadAllData();
+        setSuccessMsg('Bulk file uploaded successfully! Supplier list updated in table below.');
+      } else {
+        setBulkSupplierError('No valid supplier rows found in the uploaded file.');
+      }
+    } catch (err: any) {
+      console.error('Failed to parse supplier bulk upload file:', err);
+      const errMsg = err?.detail || err?.response?.data?.detail || 'Failed to parse uploaded sheet file. Required headers: name, contact_person, phone, email, address, gst_number.';
+      setBulkSupplierError(errMsg);
+    } finally {
+      setUploadingSupplierFile(false);
+    }
+  };
+
+  const handleExportSuppliers = async (format: 'excel' | 'pdf') => {
+    setShowExportSupplierDropdown(false);
+    setExportingSuppliers(true);
+    try {
+      const result = await exportSuppliersApi({ format });
+      if (result && result instanceof Blob && result.size > 0) {
+        const url = window.URL.createObjectURL(result);
+        const a = document.createElement('a');
+        a.href = url;
+        const ext = format === 'excel' ? 'xlsx' : 'pdf';
+        a.download = `suppliers_export_${new Date().toISOString().split('T')[0]}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        return;
+      }
+
+      // Fallback CSV download if backend doesn't return blob
+      const headers = "Supplier Name,Contact Person,Contact Phone,Email,Address,GST Number\n";
+      const rows = suppliers.map((s) => {
+        return `"${(s.name || '').replace(/"/g, '""')}","${(s.contactPerson || '').replace(/"/g, '""')}","${s.contact || ''}","${s.email || ''}","${(s.address || '').replace(/"/g, '""')}","${s.gstNumber || ''}"`;
+      }).join('\n');
+
+      const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `suppliers_export_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Failed to export suppliers:', err);
+    } finally {
+      setExportingSuppliers(false);
+    }
+  };
+
+  const handleSaveBulkSuppliers = async () => {
+    setBulkSupplierError(null);
+    const validRows = bulkSupplierRows.filter((r) => r.name.trim().length > 0);
+
+    if (validRows.length === 0) {
+      setBulkSupplierError('Please enter at least one supplier name.');
+      return;
+    }
+
+    const seenEmails = new Set<string>();
+    for (const r of validRows) {
+      const rowEmail = (r.email || '').trim().toLowerCase();
+      if (rowEmail && rowEmail !== '-' && rowEmail.includes('@')) {
+        if (seenEmails.has(rowEmail)) {
+          setBulkSupplierError(`Duplicate email ID "${r.email}" found in bulk list.`);
+          return;
+        }
+        seenEmails.add(rowEmail);
+
+        const existingWithEmail = suppliers.find(
+          (s) => s.email && String(s.email).toLowerCase().trim() === rowEmail
+        );
+        if (existingWithEmail) {
+          setBulkSupplierError(`Email ID "${r.email}" is already registered with existing supplier "${existingWithEmail.name}".`);
+          return;
+        }
+      }
+    }
+
+    setBulkSupplierSaving(true);
+    try {
+      for (const r of validRows) {
+        const payload: Supplier = {
+          id: `SUP-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          name: r.name.trim(),
+          contactPerson: r.contactPerson.trim() || 'Rohan Patil',
+          contact: r.contact.trim() || '9876543210',
+          email: r.email.trim() || 'medipharma@gmail.com',
+          address: r.address.trim() || 'Pune',
+          gstNumber: r.gstNumber.trim().toUpperCase() || '27ABCDE1234F1Z5',
+          totalOrders: 0,
+          status: 'Active',
+        };
+        await addSupplier(payload);
+      }
+
+      setShowBulkSupplierModal(false);
+      setBulkSupplierRows([]);
+      loadAllData();
+    } catch (err) {
+      setBulkSupplierError('An error occurred while saving bulk suppliers. Please try again.');
+    } finally {
+      setBulkSupplierSaving(false);
+    }
+  };
+
   const filtered = suppliers.filter(
     (supplier) =>
       (supplier?.name || '').toLowerCase().includes(search.toLowerCase()) ||
@@ -269,11 +641,10 @@ export function PharmacySuppliersPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setViewType(tab.id as 'list' | 'grid')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      active
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
                         ? 'bg-indigo-600 text-white shadow-sm'
                         : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                    }`}
+                      }`}
                   >
                     <Icon size={14} />
                     {tab.label}
@@ -289,6 +660,14 @@ export function PharmacySuppliersPage() {
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               Sync
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenBulkSupplierModal}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-bold text-indigo-200 cursor-pointer transition-all"
+            >
+              <Layers size={14} className="text-indigo-400" />
+              Bulk Add Suppliers
             </button>
             <button
               type="button"
@@ -326,7 +705,7 @@ export function PharmacySuppliersPage() {
               <button
                 type="button"
                 onClick={() => setPageError(null)}
-                className="p-1 hover:bg-white/5 rounded text-amber-300 shrink-0 cursor-pointer"
+                className="p-1 hover:bg-white/10 rounded cursor-pointer"
               >
                 <X size={14} />
               </button>
@@ -334,6 +713,123 @@ export function PharmacySuppliersPage() {
           </div>
         </div>
       )}
+
+      {successMsg && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-700">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={14} className="shrink-0 text-emerald-600 rotate-180" />
+            <span>{successMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMsg(null)}
+            className="p-1 hover:bg-emerald-500/20 rounded text-emerald-700 shrink-0 cursor-pointer"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Bulk Actions Card (Matching provided screenshot design and pharmacy supplier endpoints) */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <h3 className="text-sm font-bold text-slate-900">Bulk Actions</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          {/* 1. Download Template Card */}
+          <button
+            type="button"
+            onClick={handleDownloadSupplierTemplate}
+            disabled={downloadingSupplierTemplate}
+            className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+          >
+            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
+              {downloadingSupplierTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                Download Template
+              </h4>
+              <p className="text-[11px] text-slate-500 font-medium">Get the bulk upload template</p>
+            </div>
+          </button>
+
+          {/* 2. Upload Suppliers Card (Primary Blue Button) */}
+          <div className="relative">
+            <input
+              type="file"
+              ref={bulkSupplierFileInputRef}
+              accept=".csv, .xlsx, .xls"
+              onChange={handleSupplierBulkFileUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={handleTriggerSupplierFileUpload}
+              disabled={uploadingSupplierFile}
+              className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer text-left shadow-xs group"
+            >
+              <div className="p-2.5 rounded-xl bg-white/20 text-white shrink-0">
+                {uploadingSupplierFile ? <RefreshCw size={18} className="animate-spin" /> : <Upload size={18} />}
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-white">Upload Suppliers</h4>
+                <p className="text-[11px] text-blue-100 font-medium">Upload filled template file</p>
+              </div>
+            </button>
+          </div>
+
+          {/* 3. Export Suppliers Card (With Dropdown) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowExportSupplierDropdown((prev) => !prev)}
+              disabled={exportingSuppliers}
+              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
+                  {exportingSuppliers ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-1">
+                    <h4 className="text-xs font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                      Export Suppliers
+                    </h4>
+                    <ChevronDown size={14} className="text-slate-400" />
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-medium">Export supplier list</p>
+                </div>
+              </div>
+            </button>
+
+            {showExportSupplierDropdown && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setShowExportSupplierDropdown(false)}
+                />
+                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => handleExportSuppliers('excel')}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Export as Excel (.xlsx)</span>
+                    <FileSpreadsheet size={14} className="text-emerald-600" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportSuppliers('pdf')}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Export as PDF (.pdf)</span>
+                    <Receipt size={14} className="text-rose-600" />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
 
       <SearchFilterBar
         searchValue={search}
@@ -493,7 +989,7 @@ export function PharmacySuppliersPage() {
                 <X size={18} />
               </button>
             </div>
-            
+
             <DetailViewBody onClose={() => setViewingSupplier(null)}>
               <DetailViewGrid>
                 <DetailViewField label="Supplier Name" value={viewingSupplier.name} fullWidth />
@@ -510,6 +1006,172 @@ export function PharmacySuppliersPage() {
                 />
               </DetailViewGrid>
             </DetailViewBody>
+          </div>
+        </>
+      )}
+
+      {showBulkSupplierModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40" onClick={() => setShowBulkSupplierModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[90%] lg:w-[1050px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+                  <Layers size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900">
+                    Bulk Add Suppliers
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Add multiple supplier partners and distributors simultaneously
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddBulkSupplierRow}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition-all cursor-pointer"
+                >
+                  <Plus size={13} />
+                  Add Row
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkSupplierModal(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {bulkSupplierError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <AlertCircle size={14} className="text-rose-600 shrink-0" />
+                  <span>{bulkSupplierError}</span>
+                </div>
+                <button type="button" onClick={() => setBulkSupplierError(null)} className="p-1 hover:bg-rose-100 rounded text-rose-600">
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            <div className="overflow-x-auto border border-slate-200 bg-slate-50/50 rounded-xl mb-4">
+              <table className="w-full text-left text-xs text-slate-800">
+                <thead className="bg-slate-100 text-[11px] uppercase font-bold text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3 w-10 text-center">#</th>
+                    <th className="py-2.5 px-3">Supplier Name *</th>
+                    <th className="py-2.5 px-3">Contact Person</th>
+                    <th className="py-2.5 px-3">Phone</th>
+                    <th className="py-2.5 px-3">Email</th>
+                    <th className="py-2.5 px-3">Address</th>
+                    <th className="py-2.5 px-3">GST Number</th>
+                    <th className="py-2.5 px-3 w-12 text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 bg-white">
+                  {bulkSupplierRows.map((row, idx) => (
+                    <tr key={row.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px]">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2.5 px-2">
+                        <input
+                          type="text"
+                          placeholder="e.g. Abbott Healthcare"
+                          value={row.name}
+                          onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'name', e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium placeholder:text-slate-400"
+                        />
+                      </td>
+                      <td className="py-2.5 px-2">
+                        <input
+                          type="text"
+                          placeholder="e.g. Akash Patel"
+                          value={row.contactPerson}
+                          onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'contactPerson', e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-slate-400"
+                        />
+                      </td>
+                      <td className="py-2.5 px-2">
+                        <input
+                          type="text"
+                          placeholder="10-digit phone"
+                          value={row.contact}
+                          onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'contact', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono placeholder:text-slate-400"
+                        />
+                      </td>
+                      <td className="py-2.5 px-2">
+                        <input
+                          type="email"
+                          placeholder="email@domain.com"
+                          value={row.email}
+                          onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'email', e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-slate-400"
+                        />
+                      </td>
+                      <td className="py-2.5 px-2">
+                        <input
+                          type="text"
+                          placeholder="City / Address"
+                          value={row.address}
+                          onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'address', e.target.value)}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-slate-400"
+                        />
+                      </td>
+                      <td className="py-2.5 px-2">
+                        <input
+                          type="text"
+                          placeholder="15-digit GST"
+                          value={row.gstNumber}
+                          onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'gstNumber', e.target.value.toUpperCase().slice(0, 15))}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono uppercase placeholder:text-slate-400"
+                        />
+                      </td>
+                      <td className="py-2.5 px-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveBulkSupplierRow(row.id)}
+                          className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Remove row"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="text-xs text-slate-500 font-medium">
+                Showing <span className="font-bold text-slate-900">{bulkSupplierRows.length}</span> supplier rows in batch grid
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkSupplierModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkSupplierSaving}
+                  onClick={handleSaveBulkSuppliers}
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-xs font-bold text-white shadow-lg cursor-pointer transition-all disabled:opacity-60"
+                >
+                  {bulkSupplierSaving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                  {bulkSupplierSaving ? 'Saving Suppliers...' : 'Save All Suppliers'}
+                </button>
+              </div>
+            </div>
           </div>
         </>
       )}

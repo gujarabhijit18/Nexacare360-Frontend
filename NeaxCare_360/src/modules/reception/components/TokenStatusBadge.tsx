@@ -1,7 +1,9 @@
 import type { TokenStatus } from '../types';
 
 const STATUS_CLASSES: Record<TokenStatus, string> = {
-  Waiting: 'bg-amber-500/10 border-amber-500/20 text-amber-400',
+  Pending: 'bg-amber-500/10 border-amber-500/20 text-amber-500',
+  Waiting: 'bg-amber-500/10 border-amber-500/20 text-amber-500',
+  Scheduled: 'bg-amber-500/10 border-amber-500/20 text-amber-500',
   Called: 'bg-sky-500/10 border-sky-500/20 text-sky-400',
   'Checked In': 'bg-blue-500/10 border-blue-500/20 text-blue-400',
   'In Consultation': 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400',

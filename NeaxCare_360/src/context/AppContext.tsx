@@ -246,7 +246,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshAppointments = useCallback(async () => {
     if (!hasApiAccessToken()) {
-      setAppointments(demoAppointments);
+      setAppointments([]);
       return;
     }
     const allowedRoles = ['admin', 'doctor', 'reception'];
@@ -257,7 +257,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     try {
-      const res = await listAppointmentsApi({ page: 1, size: 100 });
+      const res = await listAppointmentsApi({ page: 1, size: 1000 });
       if (res?.success && res?.data?.items) {
         const mapped = res.data.items.map((item: any) => mapApiAppointmentToFrontend(item));
         setAppointments(mapped);
@@ -279,7 +279,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : (Array.isArray(rawObj?.data) ? rawObj.data : []));
 
       if (items.length > 0) {
-        const mapped = items.map((item: any) => {
+        const activeItems = items.filter((item: any) => !item.is_deleted && !item.deleted && String(item.status || '').toLowerCase() !== 'deleted');
+        const mapped = activeItems.map((item: any) => {
           const fName = item.first_name || '';
           const lName = item.last_name || '';
           const fullName = `${fName} ${lName}`.trim() || item.name || `Patient #${item.id}`;

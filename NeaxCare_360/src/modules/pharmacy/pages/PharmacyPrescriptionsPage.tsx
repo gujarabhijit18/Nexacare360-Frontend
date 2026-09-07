@@ -11,12 +11,49 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { ExpandableText } from '@/components/ui/expandable-text';
 
 export function PharmacyPrescriptionsPage() {
-  const { medicines, prescriptions, patients, getPrescription } = usePharmacy();
+  const { medicines, prescriptions, patients, doctors, getPrescription, loadAllData, loading } = usePharmacy();
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
+
+  const getPatientDisplayName = (row: { patientId?: string; patientName: string }) => {
+    const matched = patients.find((p: any) =>
+      (row.patientId && (String(p.id) === String(row.patientId) || String(p.patient_id) === String(row.patientId) || String(p.user_id) === String(row.patientId))) ||
+      (p.patient_code && (p.patient_code.toLowerCase() === row.patientName.toLowerCase() || p.patient_code.replace(/^PAT-?/i, '').toLowerCase() === row.patientName.replace(/^PAT-?/i, '').toLowerCase())) ||
+      (row.patientName.startsWith('PAT-') && String(p.id) === row.patientName.replace(/^PAT-?/i, '')) ||
+      (row.patientName.startsWith('Patient #') && String(p.id) === row.patientName.replace(/\D/g, ''))
+    );
+    return matched
+      ? (matched.name || `${matched.first_name || ''} ${matched.last_name || ''}`.trim() || matched.user?.name || row.patientName)
+      : row.patientName;
+  };
+
+  const getDoctorDisplayName = (row: { doctorId?: string; doctorName: string }) => {
+    const matched = doctors.find((d: any) =>
+      (row.doctorId && (String(d.id) === String(row.doctorId) || String(d.doctor_id) === String(row.doctorId) || String(d.user_id) === String(row.doctorId) || String(d.user?.id) === String(row.doctorId))) ||
+      (row.doctorName.includes('#') && (
+        String(d.id) === row.doctorName.replace(/\D/g, '') ||
+        String(d.doctor_id) === row.doctorName.replace(/\D/g, '') ||
+        String(d.user_id) === row.doctorName.replace(/\D/g, '') ||
+        String(d.user?.id) === row.doctorName.replace(/\D/g, '')
+      )) ||
+      (row.doctorName.startsWith('DOC-') && (
+        String(d.id) === row.doctorName.replace(/^DOC-?/i, '') ||
+        String(d.doctor_id) === row.doctorName.replace(/^DOC-?/i, '') ||
+        String(d.user_id) === row.doctorName.replace(/^DOC-?/i, '') ||
+        String(d.user?.id) === row.doctorName.replace(/^DOC-?/i, '')
+      ))
+    );
+    let displayName = matched
+      ? (matched.name || `${matched.first_name || ''} ${matched.last_name || ''}`.trim() || matched.user?.name || row.doctorName)
+      : row.doctorName;
+    if (displayName && !displayName.startsWith('Dr.') && !displayName.startsWith('Doctor #')) {
+      displayName = `Dr. ${displayName}`;
+    }
+    return displayName;
+  };
 
   const handleViewDetails = async (row: Prescription) => {
     setSelected(row);
@@ -36,10 +73,14 @@ export function PharmacyPrescriptionsPage() {
   const rows = prescriptions
     .filter((item) => statusFilter === 'All' || item.status === statusFilter)
     .filter((item) => {
+      const pName = getPatientDisplayName(item);
+      const dName = getDoctorDisplayName(item);
       const matchesSearch =
         item.id.toLowerCase().includes(search.toLowerCase()) ||
         item.patientName.toLowerCase().includes(search.toLowerCase()) ||
-        item.doctorName.toLowerCase().includes(search.toLowerCase());
+        pName.toLowerCase().includes(search.toLowerCase()) ||
+        item.doctorName.toLowerCase().includes(search.toLowerCase()) ||
+        dName.toLowerCase().includes(search.toLowerCase());
       return matchesSearch;
     });
 
@@ -71,12 +112,13 @@ export function PharmacyPrescriptionsPage() {
       };
     });
 
+    const patDisplayName = getPatientDisplayName(prescription);
     const patientObj = patients.find(
-      (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === prescription.patientName.toLowerCase()
+      (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === patDisplayName.toLowerCase()
     );
     const prefilledPatientName = patientObj
       ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
-      : prescription.patientName;
+      : patDisplayName;
 
     navigate(`/${role}/pharmacy-billing`, {
       state: {
@@ -94,7 +136,7 @@ export function PharmacyPrescriptionsPage() {
       <PageHeader
         title="Prescription Management"
         subtitle="Validate and complete prescriptions with medicine mapping"
-        action={<RefreshButton />}
+        action={<RefreshButton onRefresh={() => loadAllData()} loading={loading} />}
       />
 
       <SearchFilterBar
@@ -119,8 +161,16 @@ export function PharmacyPrescriptionsPage() {
               </span>
             ),
           },
-          { key: 'patient', header: 'Patient', render: (row) => <span className="font-medium text-slate-200">{row.patientName}</span> },
-          { key: 'doctor', header: 'Doctor', render: (row) => row.doctorName },
+          {
+            key: 'patient',
+            header: 'Patient',
+            render: (row) => <span className="font-medium text-slate-200">{getPatientDisplayName(row)}</span>,
+          },
+          {
+            key: 'doctor',
+            header: 'Doctor',
+            render: (row) => getDoctorDisplayName(row),
+          },
           { key: 'date', header: 'Date', render: (row) => row.date },
           { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
           {
@@ -151,8 +201,8 @@ export function PharmacyPrescriptionsPage() {
               <div className="grid grid-cols-2 gap-3 text-slate-300 bg-white/5 p-3 rounded-xl border border-white/5">
                 <p>Prescription Number: <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold text-indigo-400 bg-indigo-500/20 border border-indigo-500/30">{selected.id}</span></p>
                 <p>Date: <span className="text-white">{selected.date}</span></p>
-                <p>Patient: <span className="text-white font-semibold">{selected.patientName}</span></p>
-                <p>Doctor: <span className="text-white">{selected.doctorName}</span></p>
+                <p>Patient: <span className="text-white font-semibold">{getPatientDisplayName(selected)}</span></p>
+                <p>Doctor: <span className="text-white">{getDoctorDisplayName(selected)}</span></p>
               </div>
 
               <div className="space-y-2">

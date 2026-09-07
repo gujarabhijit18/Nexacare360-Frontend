@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi, clearApiCache } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
-const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Checked In', 'Confirmed', 'Completed', 'Cancelled'];
+const STATUS_FILTERS = ['All', 'Pending', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -200,23 +200,59 @@ export function TokenQueuePage() {
 
   const loadDoctors = useCallback(async () => {
     try {
-      const res = await listDoctorsApi({ page: 1, size: 1000 });
-      const items = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
-      if (Array.isArray(items)) {
-        const docs = items
-          .map((d: any) => {
-            const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
-            const formattedName = name ? (name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`) : `Doctor #${d.id}`;
-            return {
-              id: String(d.id),
-              name: formattedName,
-              specialization: d.specialization || d.specialty || d.department || '',
-              departmentId: String(d.department_id || d.departmentId || ''),
-            };
-          })
-          .filter((d: any) => d.id && d.name);
-        setDoctorsList(docs);
-      }
+      const [docLookup, rawDocsRes] = await Promise.allSettled([
+        fetchDoctorsLookup(),
+        listDoctorsApi({ page: 1, size: 1000 }),
+      ]);
+
+      const lookupData = docLookup.status === 'fulfilled' ? docLookup.value : {};
+      const apiDocsRaw = rawDocsRes.status === 'fulfilled' ? ((rawDocsRes.value as any)?.data ?? rawDocsRes.value) : [];
+      const apiDocs = Array.isArray(apiDocsRaw) ? apiDocsRaw : (Array.isArray(apiDocsRaw?.items) ? apiDocsRaw.items : []);
+
+      const docsMap = new Map<string, { id: string; name: string; specialization?: string; departmentId?: string; departmentName?: string }>();
+
+      // Populate from API doctors first
+      apiDocs.forEach((d: any) => {
+        if (!d) return;
+        const id = String(d.id || d.doctor_id || '');
+        if (!id || id.startsWith('doc-')) return;
+        const firstName = d.first_name || '';
+        const lastName = d.last_name || '';
+        let name = `${firstName} ${lastName}`.trim() || d.name || d.full_name || '';
+        if (name && !name.startsWith('Dr.')) name = `Dr. ${name}`;
+        const deptId = String(d.department_id || d.departmentId || d.dept_id || d.department?.id || '');
+        const deptName = d.department_name || d.departmentName || d.department?.name || (typeof d.department === 'string' ? d.department : '');
+        const spec = d.specialization || d.specialty || deptName || '';
+
+        docsMap.set(id, {
+          id,
+          name: name || `Dr. Doctor #${id}`,
+          specialization: spec,
+          departmentId: deptId || undefined,
+          departmentName: deptName || undefined,
+        });
+      });
+
+      // Supplement from lookupData
+      Object.entries(lookupData).forEach(([id, d]) => {
+        if (id.startsWith('doc-')) return;
+        if (!docsMap.has(id)) {
+          docsMap.set(id, {
+            id,
+            name: d.name,
+            specialization: d.specialization,
+            departmentId: d.departmentId,
+            departmentName: (d as any).departmentName,
+          });
+        } else {
+          const existing = docsMap.get(id)!;
+          if (!existing.departmentId && d.departmentId) existing.departmentId = d.departmentId;
+          if (!existing.specialization && d.specialization) existing.specialization = d.specialization;
+          if (!existing.departmentName && (d as any).departmentName) existing.departmentName = (d as any).departmentName;
+        }
+      });
+
+      setDoctorsList(Array.from(docsMap.values()));
     } catch (e) {
       console.warn('Failed to fetch doctors list for filter dropdown:', e);
     }
@@ -224,19 +260,12 @@ export function TokenQueuePage() {
 
   const loadDepartments = useCallback(async () => {
     try {
-      const res = await listDepartmentsApi({ size: 1000 });
-      const items = Array.isArray(res?.data)
-        ? res.data
-        : ((res?.data as any)?.items ?? (res?.data as any)?.departments ?? []);
-      if (Array.isArray(items)) {
-        const depts = items
-          .map((d: any) => ({
-            id: String(d.id || d.department_id || ''),
-            name: d.name || d.department_name || '',
-          }))
-          .filter((d) => d.id && d.name);
-        setDepartmentsList(depts);
-      }
+      const deptsLookup = await fetchDepartmentsLookup();
+      const depts = Object.entries(deptsLookup.byId).map(([id, name]) => ({
+        id,
+        name,
+      }));
+      setDepartmentsList(depts);
     } catch (e) {
       console.warn('Failed to fetch departments list for filter dropdown:', e);
     }
@@ -329,14 +358,58 @@ export function TokenQueuePage() {
       { value: 'All Doctors', label: 'All Doctors' }
     ];
 
-    if (doctorsList.length > 0) {
-      doctorsList.forEach((d) => {
+    let filteredDocs = doctorsList.filter(d => !d.id.startsWith('doc-'));
+
+    // When a department filter is selected, filter doctors belonging to that department
+    if (departmentFilter && departmentFilter !== 'All Departments' && departmentFilter !== 'All') {
+      const selectedDeptObj = departmentsList.find(
+        (dept) => String(dept.id) === String(departmentFilter) || dept.name.toLowerCase().trim() === departmentFilter.toLowerCase().trim()
+      );
+      const targetDeptId = selectedDeptObj ? String(selectedDeptObj.id) : String(departmentFilter);
+      const targetDeptName = selectedDeptObj ? selectedDeptObj.name.toLowerCase().trim() : departmentFilter.toLowerCase().trim();
+
+      filteredDocs = filteredDocs.filter((d) => {
+        // 1. Direct departmentId match (numeric or exact)
+        if (d.departmentId) {
+          const docDeptIdClean = String(d.departmentId).replace(/\D/g, '');
+          const targetDeptIdClean = targetDeptId.replace(/\D/g, '');
+          if (String(d.departmentId) === targetDeptId || (docDeptIdClean && docDeptIdClean === targetDeptIdClean)) {
+            return true;
+          }
+        }
+
+        // 2. Department name or specialization match
+        const specLower = (d.specialization || '').toLowerCase().trim();
+        const deptNameLower = ((d as any).departmentName || '').toLowerCase().trim();
+        if (specLower && (specLower.includes(targetDeptName) || targetDeptName.includes(specLower))) {
+          return true;
+        }
+        if (deptNameLower && (deptNameLower.includes(targetDeptName) || targetDeptName.includes(deptNameLower))) {
+          return true;
+        }
+
+        // 3. Match from active tokens if doctor and department appear together
+        const hasMatchingToken = (tokens || []).some((t) => {
+          const isSameDoc = (t.doctorId && String(t.doctorId) === String(d.id)) ||
+            (t.doctorName && (t.doctorName.toLowerCase().includes(d.name.toLowerCase()) || d.name.toLowerCase().includes(t.doctorName.toLowerCase())));
+          if (!isSameDoc) return false;
+          const isSameDept = (t.departmentId && (String(t.departmentId) === targetDeptId || String(t.departmentId).replace(/\D/g, '') === targetDeptId.replace(/\D/g, ''))) ||
+            (t.departmentName && (t.departmentName.toLowerCase().includes(targetDeptName) || targetDeptName.includes(t.departmentName.toLowerCase())));
+          return isSameDept;
+        });
+
+        return hasMatchingToken;
+      });
+    }
+
+    if (filteredDocs.length > 0) {
+      filteredDocs.forEach((d) => {
         options.push({
           value: String(d.id),
           label: `${d.name} (ID: ${d.id})`,
         });
       });
-    } else {
+    } else if (departmentFilter === 'All Departments' || departmentFilter === 'All') {
       const set = new Map<string, { id: string; name: string }>();
       (tokens || []).forEach((t) => {
         let doc = (t.doctorName || '').trim();
@@ -356,11 +429,12 @@ export function TokenQueuePage() {
     }
 
     return options;
-  }, [doctorsList, tokens]);
+  }, [doctorsList, departmentFilter, departmentsList, tokens]);
 
   const loadTokens = useCallback(async (docId?: string, deptId?: string, stFilter?: string) => {
     setLoading(true);
     setError(null);
+    clearApiCache('/appointments');
     try {
       const activeDoc = docId !== undefined ? docId : doctorFilter;
       const activeDept = deptId !== undefined ? deptId : departmentFilter;
@@ -381,6 +455,7 @@ export function TokenQueuePage() {
 
   const handleRefresh = useCallback(async () => {
     clearQueueLookupCache();
+    clearApiCache('/appointments');
     await loadTokens();
   }, [loadTokens]);
 
@@ -397,7 +472,8 @@ export function TokenQueuePage() {
       let isFromTodayApi = false;
       try {
         res = await getTodayAppointmentsApi();
-        if (res?.success && (Array.isArray(res?.data) || Array.isArray((res?.data as any)?.items))) {
+        const raw = res?.data ?? res;
+        if (Array.isArray(raw) || Array.isArray((raw as any)?.items)) {
           isFromTodayApi = true;
         }
       } catch {}
@@ -406,10 +482,11 @@ export function TokenQueuePage() {
         res = await listAppointmentsApi(params);
       }
 
-      if (res?.success && res?.data) {
-        const items = Array.isArray(res.data)
-          ? res.data
-          : ((res.data as Record<string, unknown>).items ?? []);
+      const rawData = res?.data ?? res;
+      if (rawData) {
+        const items = Array.isArray(rawData)
+          ? rawData
+          : ((rawData as Record<string, unknown>).items ?? (rawData as Record<string, unknown>).appointments ?? []);
         
         if (Array.isArray(items)) {
           const patientsLookup: Record<string, string> = {};
@@ -498,9 +575,8 @@ export function TokenQueuePage() {
               const docId = String(item.doctor_id || item.doctorId || '');
               const docData = docId ? doctorsLookup[docId] : undefined;
               const realDoc = docData?.name || appt.doctorName;
-              const defaultDoc = ['Dr. Sarah Vance', 'Dr. Alexander Ross', 'Dr. Bruce Banner'][idx % 3];
               const doctorName = (!realDoc || realDoc.toLowerCase().startsWith('doctor #') || realDoc === 'Unknown Doctor')
-                ? defaultDoc
+                ? (docData?.name || appt.doctorName || 'Unknown Doctor')
                 : (realDoc.startsWith('Dr.') ? realDoc : `Dr. ${realDoc}`);
 
               const deptId = String(item.department_id || item.departmentId || (appt as any).departmentId || docData?.departmentId || '');
@@ -555,7 +631,18 @@ export function TokenQueuePage() {
       ? departmentsList.find((d) => String(d.id) === String(departmentFilter))
       : undefined;
 
+    const isFiltered = Boolean(
+      search.trim() ||
+      statusFilter !== 'All' ||
+      departmentFilter !== 'All Departments' ||
+      doctorFilter !== 'All Doctors'
+    );
+
     return tokens.filter((t) => {
+      if (!isFiltered && !isTodayTokenDate(t.appointmentDate, t.createdAt)) {
+        return false;
+      }
+
       const matchesSearch =
         !search.trim() ||
         t.tokenNumber.toLowerCase().includes(search.toLowerCase()) ||
@@ -570,8 +657,8 @@ export function TokenQueuePage() {
       const matchesStatus =
         statusFilter === 'All' ||
         t.status === statusFilter ||
-        (statusFilter === 'Waiting' && (tokStatusLower === 'scheduled' || tokStatusLower === 'pending' || tokStatusLower === 'arrived' || tokStatusLower === 'booked')) ||
-        (statusFilter === 'Scheduled' && (tokStatusLower === 'waiting' || tokStatusLower === 'pending' || tokStatusLower === 'arrived' || tokStatusLower === 'booked'));
+        (statusFilter === 'Pending' && (tokStatusLower === 'pending' || tokStatusLower === 'waiting' || tokStatusLower === 'scheduled' || tokStatusLower === 'arrived' || tokStatusLower === 'booked')) ||
+        (statusFilter === 'Scheduled' && (tokStatusLower === 'pending' || tokStatusLower === 'waiting' || tokStatusLower === 'scheduled' || tokStatusLower === 'arrived' || tokStatusLower === 'booked'));
 
       const matchesDepartment =
         departmentFilter === 'All Departments' ||
@@ -602,20 +689,6 @@ export function TokenQueuePage() {
         (t.doctorName && t.doctorName.toLowerCase().includes(doctorFilter.toLowerCase())) ||
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
 
-      const isActiveToken =
-        (t.status as string) === 'Waiting' ||
-        (t.status as string) === 'Scheduled' ||
-        (t.status as string) === 'Pending' ||
-        (t.status as string) === 'Arrived' ||
-        (t.status as string) === 'Booked' ||
-        t.status === 'Called' ||
-        t.status === 'Checked In' ||
-        t.status === 'In Consultation' ||
-        t.status === 'Confirmed';
-      if (!isTodayTokenDate(t.appointmentDate, t.createdAt)) {
-        return false;
-      }
-
       return matchesSearch && matchesStatus && matchesDepartment && matchesDoctor;
     });
   }, [tokens, search, statusFilter, departmentFilter, doctorFilter, doctorsList, departmentsList]);
@@ -629,12 +702,49 @@ export function TokenQueuePage() {
   const stats = useMemo(
     () => ({
       total: statsTokens.length,
-      waiting: statsTokens.filter((t) => t.status === 'Waiting' || (t.status as string) === 'Calling' || t.status === 'In Consultation').length,
-      cancelled: statsTokens.filter((t) => t.status === 'Cancelled').length,
-      completed: statsTokens.filter((t) => t.status === 'Completed' || t.status === 'Confirmed').length,
+      scheduled: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'pending' || s === 'waiting' || s === 'scheduled' || s === 'arrived' || s === 'called' || s === 'in consultation' || s === 'checked in';
+      }).length,
+      waiting: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'pending' || s === 'waiting' || s === 'scheduled' || s === 'arrived' || s === 'called' || s === 'in consultation' || s === 'checked in';
+      }).length,
+      cancelled: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'no_show';
+      }).length,
+      completed: statsTokens.filter((t) => {
+        const s = (t.status || '').toLowerCase().trim();
+        return s === 'completed' || s === 'confirmed' || s === 'checked out' || s === 'checked_out' || s === 'checked-out';
+      }).length,
     }),
     [statsTokens]
   );
+
+  const handleDepartmentChange = (newDept: string) => {
+    setDepartmentFilter(newDept);
+    // If a doctor is currently selected, check if they belong to the newly selected department
+    if (newDept && newDept !== 'All Departments' && newDept !== 'All' && doctorFilter && doctorFilter !== 'All Doctors' && doctorFilter !== 'All') {
+      const selectedDoc = doctorsList.find((d) => String(d.id) === String(doctorFilter));
+      if (selectedDoc) {
+        const selectedDeptObj = departmentsList.find(
+          (dept) => String(dept.id) === String(newDept) || dept.name.toLowerCase().trim() === newDept.toLowerCase().trim()
+        );
+        const targetDeptId = selectedDeptObj ? String(selectedDeptObj.id) : String(newDept);
+        const targetDeptName = selectedDeptObj ? selectedDeptObj.name.toLowerCase().trim() : newDept.toLowerCase().trim();
+
+        const isDocInDept =
+          (selectedDoc.departmentId && (String(selectedDoc.departmentId) === targetDeptId || String(selectedDoc.departmentId).replace(/\D/g, '') === targetDeptId.replace(/\D/g, ''))) ||
+          (selectedDoc.specialization && selectedDoc.specialization.toLowerCase().trim().includes(targetDeptName)) ||
+          ((selectedDoc as any).departmentName && (selectedDoc as any).departmentName.toLowerCase().trim().includes(targetDeptName));
+
+        if (!isDocInDept) {
+          setDoctorFilter('All Doctors');
+        }
+      }
+    }
+  };
 
   const handleResetFilters = () => {
     setSearch('');
@@ -763,6 +873,9 @@ export function TokenQueuePage() {
       const cleanApptId = String(token.appointmentId || '').replace(/\D/g, '');
       const numId = cleanApptId ? parseInt(cleanApptId, 10) : (Number(token.appointmentId) || 1);
 
+      markAppointmentConfirmed(token.appointmentId);
+      if (cleanApptId) markAppointmentConfirmed(cleanApptId);
+
       let resMessage = 'Appointment confirmed successfully';
       try {
         const res = await confirmAppointmentApi({ appointment_id: numId });
@@ -784,6 +897,10 @@ export function TokenQueuePage() {
   };
 
   const handleCompleteQueueToken = async (token: QueueToken) => {
+    if (!isAppointmentCheckedOut(token.appointmentId)) {
+      setError('Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete.');
+      return;
+    }
     setActionLoading(true);
     try {
       const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
@@ -904,10 +1021,18 @@ export function TokenQueuePage() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
-        <StatCard title="WAITING" value={`${stats.waiting}`} hint="Patients in queue" icon={ListOrdered} />
-        <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
-        <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={UserCheck} />
+        <div onClick={() => setStatusFilter('All')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all tokens">
+          <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
+        </div>
+        <div onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Scheduled appointments">
+          <StatCard title="SCHEDULED" value={`${stats.scheduled}`} hint="Scheduled appointments" icon={Calendar} />
+        </div>
+        <div onClick={() => setStatusFilter('Cancelled')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Cancelled tokens">
+          <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
+        </div>
+        <div onClick={() => setStatusFilter('Completed')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Completed tokens">
+          <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={UserCheck} />
+        </div>
       </div>
 
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">
@@ -923,7 +1048,7 @@ export function TokenQueuePage() {
             secondaryFilterLabel="Department"
             secondaryFilterValue={departmentFilter}
             secondaryFilterOptions={departmentOptions}
-            onSecondaryFilterChange={setDepartmentFilter}
+            onSecondaryFilterChange={handleDepartmentChange}
             filters={[
               {
                 label: 'Status',
@@ -935,7 +1060,7 @@ export function TokenQueuePage() {
                 label: 'Department',
                 value: departmentFilter,
                 options: departmentOptions,
-                onChange: setDepartmentFilter,
+                onChange: handleDepartmentChange,
               },
               {
                 label: 'Doctor',
@@ -1053,8 +1178,8 @@ export function TokenQueuePage() {
                     {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
-                        disabled={actionLoading || !isPatientCheckedInForAppt(row.appointmentId)}
-                        title={!isPatientCheckedInForAppt(row.appointmentId) ? 'Patient must be checked-in on Check-In / Check-Out page first before confirming token' : 'Confirm Token'}
+                        disabled={actionLoading}
+                        title="Confirm Appointment Token"
                         onClick={() => handleConfirmAppointment(row)}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
                       >
@@ -1065,9 +1190,10 @@ export function TokenQueuePage() {
                     {row.status === 'Confirmed' && (
                       <button
                         type="button"
-                        disabled={actionLoading}
+                        disabled={actionLoading || !isAppointmentCheckedOut(row.appointmentId)}
+                        title={!isAppointmentCheckedOut(row.appointmentId) ? 'Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete' : 'Complete Token Flow'}
                         onClick={() => handleCompleteQueueToken(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
                         Complete
@@ -1107,22 +1233,22 @@ export function TokenQueuePage() {
 
       {selectedCancelledToken && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setSelectedCancelledToken(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-rose-500/30 bg-[#0b0f19] p-5 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
+          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setSelectedCancelledToken(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                <div className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200">
                   <AlertCircle size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">Cancellation Details</h3>
-                  <p className="text-[11px] text-slate-400">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
+                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Cancellation Details</h3>
+                  <p className="text-[11px] text-slate-500">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedCancelledToken(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
               >
                 <XCircle size={18} />
               </button>
@@ -1131,7 +1257,7 @@ export function TokenQueuePage() {
             <div className="space-y-4 text-xs">
               <div>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Patient Name</label>
-                <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 font-semibold text-slate-200">
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-800">
                   {selectedCancelledToken.patientName}
                 </div>
               </div>
@@ -1147,22 +1273,22 @@ export function TokenQueuePage() {
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Cancellation Reason</label>
                   {loadingReason && (
-                    <span className="flex items-center gap-1 text-[10px] text-rose-400 font-semibold">
+                    <span className="flex items-center gap-1 text-[10px] text-rose-500 font-semibold">
                       <Loader2 size={10} className="animate-spin" /> Fetching live API...
                     </span>
                   )}
                 </div>
-                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-200 font-medium leading-relaxed">
+                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium leading-relaxed">
                   {selectedCancelledToken.cancelReason || (loadingReason ? 'Fetching reason from server...' : 'Cancelled by patient or reception')}
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end pt-4 mt-4 border-t border-white/10">
+            <div className="flex justify-end pt-4 mt-4 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setSelectedCancelledToken(null)}
-                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 hover:text-white border border-white/15 hover:border-white/30 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-md"
+                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 border border-slate-300 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-xs"
               >
                 Close
               </button>
@@ -1173,16 +1299,16 @@ export function TokenQueuePage() {
 
       {cancellingToken && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setCancellingToken(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-rose-500/30 bg-[#0b0f19] p-5 shadow-2xl">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-2">Cancel Token</h3>
-            <p className="text-xs text-slate-400 mb-4">
-              Provide reason for cancelling token <strong className="text-rose-400">{cancellingToken.tokenNumber}</strong> ({cancellingToken.patientName}):
+          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCancellingToken(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800">
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">Cancel Token</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Provide reason for cancelling token <strong className="text-rose-600">{cancellingToken.tokenNumber}</strong> ({cancellingToken.patientName}):
             </p>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-400 flex items-center mb-1">
+                <label className="text-[10px] uppercase font-bold text-slate-600 flex items-center mb-1">
                   Reason for Cancellation <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">*</span>
                 </label>
                 <textarea
@@ -1194,7 +1320,7 @@ export function TokenQueuePage() {
                     setCancelReasonInput(e.target.value);
                     setError(null);
                   }}
-                  className="w-full bg-black/30 border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-rose-500"
+                  className="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs text-slate-800 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
                 />
               </div>
 
@@ -1202,7 +1328,7 @@ export function TokenQueuePage() {
                 <button
                   type="button"
                   onClick={() => setCancellingToken(null)}
-                  className="flex-1 rounded-xl border border-white/15 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-100 hover:text-white cursor-pointer transition-all active:scale-95"
+                  className="flex-1 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-700 hover:text-slate-900 cursor-pointer transition-all active:scale-95"
                 >
                   Close
                 </button>
@@ -1210,7 +1336,7 @@ export function TokenQueuePage() {
                   type="button"
                   disabled={actionLoading || !cancelReasonInput.trim()}
                   onClick={handleConfirmCancel}
-                  className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer shadow-lg shadow-rose-600/30"
+                  className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer shadow-md"
                 >
                   {actionLoading ? 'Cancelling...' : 'Confirm Cancel'}
                 </button>
@@ -1222,22 +1348,22 @@ export function TokenQueuePage() {
 
       {callModalOpen && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setCallModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-sky-500/30 bg-[#0b0f19] p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-4">
+          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCallModalOpen(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600 border border-sky-200">
                   <PhoneCall size={20} className="stroke-[2.5]" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-white tracking-tight uppercase">Call Patient</h3>
-                  <p className="text-xs text-slate-400">Select patient and announce consultation call</p>
+                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight uppercase">Call Patient</h3>
+                  <p className="text-xs text-slate-500">Select patient and announce consultation call</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCallModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
               >
                 <XCircle size={18} />
               </button>
@@ -1245,8 +1371,8 @@ export function TokenQueuePage() {
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                  Select Patient <span className="text-sky-400">*</span>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                  Select Patient <span className="text-sky-500">*</span>
                 </label>
                 <SearchableSelect
                   options={patientSelectOptions}
@@ -1258,62 +1384,62 @@ export function TokenQueuePage() {
                 />
               </div>
 
-              <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
-                <div className="text-[11px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5 pb-2 border-b border-white/10">
+              <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-100 space-y-3">
+                <div className="text-[11px] font-bold text-sky-600 uppercase tracking-wider flex items-center gap-1.5 pb-2 border-b border-sky-200/60">
                   <Info size={13} />
                   Required Patient & Token Fields
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-400 block">
-                      Patient Name <span className="text-rose-400 font-bold">* (Required)</span>
+                    <label className="text-[10px] font-semibold text-slate-600 block">
+                      Patient Name <span className="text-rose-500 font-bold">* (Required)</span>
                     </label>
                     <input
                       type="text"
                       required
                       value={callPatientName}
                       onChange={(e) => setCallPatientName(e.target.value)}
-                      className="w-full mt-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-bold focus:outline-none focus:border-sky-500"
+                      className="w-full mt-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
                       placeholder="Patient Full Name"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-400 block">
-                      Phone Number <span className="text-rose-400 font-bold">* (Required)</span>
+                    <label className="text-[10px] font-semibold text-slate-600 block">
+                      Phone Number <span className="text-rose-500 font-bold">* (Required)</span>
                     </label>
                     <input
                       type="text"
                       required
                       value={callPatientPhone}
                       onChange={(e) => setCallPatientPhone(e.target.value)}
-                      className="w-full mt-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-emerald-400 font-mono font-bold focus:outline-none focus:border-sky-500"
+                      className="w-full mt-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-emerald-600 font-mono font-bold focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
                       placeholder="+917866554433"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-400 block">Token Number</label>
-                    <div className="mt-1 px-3 py-2 rounded-lg bg-black/40 border border-white/10 font-mono font-bold text-sky-400 text-xs">
+                    <label className="text-[10px] font-semibold text-slate-600 block">Token Number</label>
+                    <div className="mt-1 px-3 py-2 rounded-lg bg-sky-50 border border-sky-200 font-mono font-extrabold text-sky-700 text-xs">
                       {callTokenNumber || 'A-01'}
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-400 block">Assigned Doctor</label>
-                    <div className="mt-1 px-3 py-2 rounded-lg bg-black/40 border border-white/10 font-bold text-indigo-300 text-xs truncate">
+                    <label className="text-[10px] font-semibold text-slate-600 block">Assigned Doctor</label>
+                    <div className="mt-1 px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 font-extrabold text-indigo-700 text-xs truncate">
                       {callDoctorName || 'Dr. Sarah Vance'}
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-white/10">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setCallModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-white/15 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-all active:scale-95"
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all active:scale-95 shadow-xs"
                 >
                   Close
                 </button>
@@ -1321,7 +1447,7 @@ export function TokenQueuePage() {
                   type="button"
                   disabled={actionLoading || !callPatientName.trim() || !callPatientPhone.trim()}
                   onClick={handleConfirmCallPatient}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/30 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs shadow-md cursor-pointer transition-all active:scale-95 disabled:opacity-50"
                 >
                   <PhoneCall size={14} className="stroke-[2.5]" />
                   Call Patient

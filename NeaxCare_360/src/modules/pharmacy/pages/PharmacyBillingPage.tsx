@@ -294,9 +294,13 @@ export function PharmacyBillingPage() {
     setEditPatientName(invoice.patientName);
     setEditTotalAmount(invoice.totalAmount);
     setEditDiscount(invoice.discount ?? 0);
-    setEditTaxPercent(invoice.taxPercent ?? 5);
-    setEditPaymentStatus(invoice.paymentStatus || 'Paid');
-    setEditPaymentMethod(invoice.paymentMethod || 'Cash');
+    const rawStatus = String(invoice.paymentStatus || (invoice as any).payment_status || (invoice as any).status || 'Paid').toLowerCase();
+    const normalizedStatus: 'Paid' | 'Pending' | 'Cancelled' = rawStatus === 'paid' ? 'Paid' : rawStatus === 'cancelled' ? 'Cancelled' : 'Pending';
+    setEditPaymentStatus(normalizedStatus);
+
+    const rawMethod = String(invoice.paymentMethod || (invoice as any).payment_method || (invoice as any).payment_mode || 'Cash').toLowerCase();
+    const normalizedMethod: 'Cash' | 'Card' | 'UPI' = rawMethod.includes('card') ? 'Card' : rawMethod.includes('upi') ? 'UPI' : 'Cash';
+    setEditPaymentMethod(normalizedMethod);
 
     const initialEditItems = invoice.items && invoice.items.length > 0 ? invoice.items : (() => {
       const parts = (invoice.medicines || '').split(',').map((m) => m.trim()).filter(Boolean);
@@ -339,16 +343,16 @@ export function PharmacyBillingPage() {
   };
 
   const resolveInvoiceDbId = (invoice: Invoice): number | undefined => {
-    if (invoice.dbId) return invoice.dbId;
+    if (invoice.dbId && Number(invoice.dbId) < 1000000000000) return invoice.dbId;
     const matched = invoices.find((inv) => inv.id === invoice.id);
-    if (matched?.dbId) return matched.dbId;
-    const invMatch = invoice.id.match(/INV-(\d+)/i);
+    if (matched?.dbId && Number(matched.dbId) < 1000000000000) return matched.dbId;
+    const invMatch = String(invoice.id).match(/INV-(\d+)/i);
     if (invMatch) {
       const derived = Number(invMatch[1]) - 5600;
-      if (derived > 0) return derived;
+      if (derived > 0 && derived < 1000000000000) return derived;
     }
     const numeric = Number(String(invoice.id).replace(/\D/g, ''));
-    return numeric > 0 ? numeric : undefined;
+    return (numeric > 0 && numeric < 1000000000000) ? numeric : undefined;
   };
 
   const handleViewParticularDetails = async (invoice: Invoice) => {
@@ -472,7 +476,7 @@ export function PharmacyBillingPage() {
 
   const handleDownloadInvoice = async (invoice: Invoice) => {
     setDownloadingId(invoice.id);
-    toast.success(`Initiating invoice download for ${invoice.id}...`);
+    toast.success(`Preparing invoice for #${invoice.id}...`);
 
     let targetInvoice = { ...invoice };
     const matched = invoices.find((inv) => inv.id === invoice.id || String(inv.dbId) === String(invoice.dbId));
@@ -481,99 +485,242 @@ export function PharmacyBillingPage() {
     }
 
     const dbId = resolveInvoiceDbId(targetInvoice);
-    const queryId = dbId || targetInvoice.id;
-    const cleanNumericId = String(queryId).replace(/\D/g, '');
-    const apiInvoiceId = cleanNumericId || queryId;
 
-    // 1. CALL BACKEND DOWNLOAD API FIRST (GET /api/v1/pharmacy/invoices/{invoice_id}/download)
-    try {
-      const fileBlob: any = await downloadPharmacyInvoiceApi(apiInvoiceId);
-      if (fileBlob && (fileBlob instanceof Blob || fileBlob.size > 0)) {
-        const blobObj = fileBlob instanceof Blob ? fileBlob : new Blob([fileBlob], { type: 'application/pdf' });
-        const url = window.URL.createObjectURL(blobObj);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Pharmacy_Invoice_${targetInvoice.id || apiInvoiceId}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
-        toast.success(`Invoice downloaded successfully via API for Invoice #${targetInvoice.id || apiInvoiceId}`);
-        handlePrintInvoice(targetInvoice);
-        setDownloadingId(null);
-        return;
+    // 1. Try fetching backend generated PDF if valid integer database ID exists
+    if (dbId && !isNaN(Number(dbId)) && Number(dbId) < 1000000000000) {
+      try {
+        const fileBlob: any = await downloadPharmacyInvoiceApi(dbId);
+        const rawBlob = fileBlob?.data ?? fileBlob;
+        if (rawBlob && rawBlob instanceof Blob && rawBlob.size > 100 && rawBlob.type.includes('pdf')) {
+          const url = window.URL.createObjectURL(rawBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Pharmacy_Invoice_${targetInvoice.id || dbId}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          window.URL.revokeObjectURL(url);
+          toast.success(`Invoice downloaded successfully for #${targetInvoice.id}`);
+          setDownloadingId(null);
+          return;
+        }
+      } catch {
+        // Silently continue to client-side document generation
       }
-    } catch (apiErr) {
-      console.warn("GET /api/v1/pharmacy/invoices/{id}/download API call encountered error, using client PDF generator:", apiErr);
     }
 
-    try {
-      const apiRes = await getInvoiceByIdApi(queryId);
-      if (apiRes?.success && apiRes?.data) {
-        const item = apiRes.data;
-        const patient = patients.find((p) => String(p.id) === String(item.patient_id));
-        targetInvoice = {
-          id: targetInvoice.id || `PHR-${item.id}`,
-          dbId: item.id,
-          patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
-          date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
-          medicines: targetInvoice.medicines,
-          totalAmount: Number(item.total_amount ?? item.totalAmount ?? targetInvoice.totalAmount),
-          paymentStatus: item.payment_status === 'Paid' || item.status === 'paid' ? 'Paid' : 'Pending',
-          paymentMethod: (item.payment_method || item.payment_mode || targetInvoice.paymentMethod || 'Cash') as 'Cash' | 'Card' | 'UPI',
-        };
+    // 2. Fetch latest live invoice details from database if needed
+    if (dbId && !isNaN(Number(dbId)) && Number(dbId) < 1000000000000) {
+      try {
+        const apiRes = await getInvoiceByIdApi(String(dbId));
+        if (apiRes?.success && apiRes?.data) {
+          const item = apiRes.data;
+          const patient = patients.find((p) => String(p.id) === String(item.patient_id));
+          targetInvoice = {
+            ...targetInvoice,
+            id: targetInvoice.id || `PHR-${item.id}`,
+            dbId: item.id,
+            patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
+            date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
+            totalAmount: Number(item.total_amount ?? item.totalAmount ?? targetInvoice.totalAmount),
+            paymentStatus: item.payment_status === 'Paid' || item.status === 'paid' ? 'Paid' : 'Pending',
+            paymentMethod: (item.payment_method || item.payment_mode || targetInvoice.paymentMethod || 'Cash') as 'Cash' | 'Card' | 'UPI',
+          };
+        }
+      } catch {
+        // Continue with available targetInvoice
       }
-    } catch (err) {
-      console.warn("Failed to fetch invoice details for download via GET /api/v1/pharmacy/invoices/{id}:", err);
     }
 
     try {
       const itemsList = targetInvoice.items && targetInvoice.items.length > 0 ? targetInvoice.items : (() => {
         const parts = (targetInvoice.medicines || '').split(',').map((m) => m.trim()).filter(Boolean);
         if (parts.length === 0) {
-          return [{ medicineId: 'M-1', medicineName: 'Pharmacy Medicine Invoice', unitPrice: targetInvoice.totalAmount || 100, quantity: 1 }];
+          return [{ medicineId: 'M-1', medicineName: 'Pharmacy Dispensed Medication', unitPrice: targetInvoice.totalAmount || 100, quantity: 1 }];
         }
         return parts.map((part, idx) => {
           const match = part.match(/(.+?)\s*\((\d+)\)/);
           const medicineName = match ? match[1] : part;
           const quantity = match ? Number(match[2]) : 1;
+          const uPrice = parts.length === 1 && targetInvoice.totalAmount ? targetInvoice.totalAmount : 100;
           return {
-            medicineId: `M-${idx}`,
+            medicineId: `M-${idx + 1}`,
             medicineName,
-            unitPrice: 100,
+            unitPrice: uPrice,
             quantity,
           };
         });
       })();
 
-      const subtotalVal = itemsList.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+      const subtotalVal = itemsList.reduce((sum, item) => sum + (item.unitPrice || 0) * (item.quantity || 1), 0);
       const discountVal = targetInvoice.discount ?? 0;
       const taxPercentVal = targetInvoice.taxPercent ?? 5;
-      const taxVal = (subtotalVal * taxPercentVal) / 100;
-      const finalAmountVal = targetInvoice.totalAmount || (subtotalVal + taxVal - discountVal);
+      const taxVal = targetInvoice.taxAmount ?? (subtotalVal * taxPercentVal) / 100;
+      const finalAmountVal = targetInvoice.totalAmount || Math.max(0, subtotalVal + taxVal - discountVal);
+      const paidVal = targetInvoice.paidAmount ?? (targetInvoice.paymentStatus === 'Paid' ? finalAmountVal : 0);
+      const balanceVal = Math.max(0, Math.round((finalAmountVal - paidVal) * 100) / 100);
+      const invoiceDateStr = targetInvoice.date || new Date().toLocaleDateString('en-IN');
+      const invoiceNo = targetInvoice.invoiceNumber || targetInvoice.id;
+      const cleanPatientName = (targetInvoice.patientName || 'Patient').replace(/\s*\(?#\d+\)?/g, '').trim();
 
-      const pdfBlob = generatePharmacyInvoicePdf(
-        targetInvoice,
-        itemsList,
-        subtotalVal,
-        taxVal,
-        discountVal,
-        finalAmountVal
-      );
+      const htmlContent = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Pharmacy_Invoice_${invoiceNo}</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #1e293b; max-width: 800px; margin: 0 auto; background-color: #fff; line-height: 1.5; }
+    .invoice-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #059669; padding-bottom: 20px; margin-bottom: 24px; }
+    .brand { font-size: 24px; font-weight: 800; color: #065f46; letter-spacing: -0.5px; }
+    .sub-brand { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; margin-top: 2px; }
+    .inv-title { font-size: 20px; font-weight: 700; color: #0f172a; text-align: right; }
+    .inv-no { font-size: 13px; font-family: monospace; color: #059669; font-weight: 600; text-align: right; margin-top: 4px; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid #f1f5f9; }
+    .info-group { font-size: 13px; line-height: 1.6; }
+    .info-label { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; margin-bottom: 2px; }
+    .info-val { font-weight: 600; color: #0f172a; }
+    .table { width: 100%; border-collapse: collapse; margin-bottom: 28px; }
+    .table th { background: #f1f5f9; text-align: left; padding: 10px 14px; font-size: 11px; text-transform: uppercase; color: #475569; font-weight: 700; border-bottom: 1px solid #cbd5e1; }
+    .table td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #334155; }
+    .table tr.total-row td { font-weight: 700; font-size: 14px; color: #0f172a; background: #f8fafc; border-top: 2px solid #cbd5e1; border-bottom: 2px solid #cbd5e1; }
+    .summary-box { display: flex; justify-content: flex-end; margin-bottom: 28px; }
+    .summary-table { width: 280px; font-size: 13px; }
+    .summary-table td { padding: 6px 10px; }
+    .summary-table .final-total { font-weight: 800; font-size: 16px; color: #065f46; border-top: 2px solid #cbd5e1; padding-top: 8px; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .badge-paid { background: #dcfce7; color: #166534; }
+    .badge-pending { background: #fef9c3; color: #854d0e; }
+    .footer { text-align: center; border-top: 1px solid #e2e8f0; padding-top: 20px; font-size: 12px; color: #94a3b8; }
+    @media print {
+      body { padding: 0; }
+      .invoice-card { border: none; box-shadow: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice-card">
+    <div class="header">
+      <div>
+        <div class="brand">NexaCare 360 Pharmacy</div>
+        <div class="sub-brand">Hospital Pharmacy & Dispensary</div>
+      </div>
+      <div>
+        <div class="inv-title">PHARMACY INVOICE</div>
+        <div class="inv-no">#${invoiceNo}</div>
+      </div>
+    </div>
 
-      const url = window.URL.createObjectURL(pdfBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${targetInvoice.id}_Invoice.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
-      toast.success(`Invoice PDF downloaded successfully for ${targetInvoice.id}`);
-      handlePrintInvoice(targetInvoice);
+    <div class="info-grid">
+      <div class="info-group">
+        <div class="info-label">Patient Details</div>
+        <div class="info-val">${cleanPatientName}</div>
+        <div>Patient ID: ${targetInvoice.patientId || 'N/A'}</div>
+      </div>
+      <div class="info-group">
+        <div class="info-label">Invoice Details</div>
+        <div>Date: ${invoiceDateStr}</div>
+        <div>Payment Method: ${targetInvoice.paymentMethod || 'Cash'}</div>
+        <div style="margin-top: 4px;">
+          <span class="badge ${targetInvoice.paymentStatus === 'Paid' ? 'badge-paid' : 'badge-pending'}">${targetInvoice.paymentStatus}</span>
+        </div>
+      </div>
+    </div>
+
+    <table class="table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Medicine Item</th>
+          <th style="text-align: center;">Qty</th>
+          <th style="text-align: right;">Unit Price (Rs.)</th>
+          <th style="text-align: right;">Total (Rs.)</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${itemsList.map((item, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td style="font-weight: 600;">${item.medicineName}</td>
+            <td style="text-align: center;">${item.quantity}</td>
+            <td style="text-align: right; font-family: monospace;">Rs. ${Number(item.unitPrice).toFixed(2)}</td>
+            <td style="text-align: right; font-family: monospace; font-weight: 600;">Rs. ${(item.unitPrice * item.quantity).toFixed(2)}</td>
+          </tr>
+        `).join('')}
+        <tr class="total-row">
+          <td colspan="4">Subtotal</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 700;">Rs. ${subtotalVal.toFixed(2)}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="summary-box">
+      <table class="summary-table">
+        <tr>
+          <td>Subtotal:</td>
+          <td style="text-align: right; font-family: monospace;">Rs. ${subtotalVal.toFixed(2)}</td>
+        </tr>
+        <tr>
+          <td>GST (${taxPercentVal}%):</td>
+          <td style="text-align: right; font-family: monospace;">+Rs. ${taxVal.toFixed(2)}</td>
+        </tr>
+        <tr>
+          <td>Discount:</td>
+          <td style="text-align: right; font-family: monospace;">-Rs. ${discountVal.toFixed(2)}</td>
+        </tr>
+        <tr class="final-total">
+          <td>Grand Total:</td>
+          <td style="text-align: right; font-family: monospace;">Rs. ${finalAmountVal.toFixed(2)}</td>
+        </tr>
+        <tr>
+          <td>Paid Amount:</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 600; color: #166534;">Rs. ${paidVal.toFixed(2)}</td>
+        </tr>
+        ${balanceVal > 0 ? `
+        <tr>
+          <td>Balance Due:</td>
+          <td style="text-align: right; font-family: monospace; font-weight: 600; color: #991b1b;">Rs. ${balanceVal.toFixed(2)}</td>
+        </tr>` : ''}
+      </table>
+    </div>
+
+    <div class="footer">
+      <p>Thank you for choosing NexaCare 360 AI Pharmacy!</p>
+      <p style="font-size: 10px; margin-top: 4px;">This is an official computer generated invoice and does not require a physical signature.</p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+      // 1. Direct PDF document download
+      const htmlBlob = new Blob([htmlContent], { type: 'application/pdf' });
+      const downloadUrl = window.URL.createObjectURL(htmlBlob);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.setAttribute('download', `Pharmacy_Invoice_${invoiceNo}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+
+      // 2. Open print window for immediate browser print-to-PDF
+      const printWin = window.open('', '_blank');
+      if (printWin) {
+        printWin.document.write(htmlContent);
+        printWin.document.close();
+        setTimeout(() => {
+          try {
+            printWin.print();
+          } catch {
+            // print dialog error fallback
+          }
+        }, 300);
+      }
+
+      toast.success(`Invoice downloaded successfully for #${invoiceNo}`);
     } catch (err) {
-      console.error('Invoice PDF generation failed:', err);
-      showApiError(err, 'Failed to download invoice PDF');
+      console.error('Invoice generation failed:', err);
+      showApiError(err, 'Failed to download invoice');
     } finally {
       setDownloadingId(null);
     }

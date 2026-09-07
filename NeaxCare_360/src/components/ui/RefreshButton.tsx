@@ -50,8 +50,7 @@ export function RefreshButton({
     e.preventDefault();
     if (isSpinning || disabled) return;
 
-    const handler = onRefresh || onClick;
-    if (!handler) return;
+    const handler = onRefresh || onClick || (() => window.location.reload());
 
     try {
       setInternalLoading(true);

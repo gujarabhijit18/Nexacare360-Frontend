@@ -660,10 +660,13 @@ export const BillingPage: React.FC = () => {
         listAppointmentsApi({ size: 1000 }),
       ]);
 
-      const patientsData = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
+      const rawPatients = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
+      const patientsData = Array.isArray(rawPatients)
+        ? rawPatients.filter((p: any) => !p.is_deleted && !p.deleted && String(p.status || '').toLowerCase() !== 'deleted')
+        : [];
       const apptsData = apptsRes?.data?.items ?? (apptsRes as any)?.items ?? (Array.isArray(apptsRes?.data) ? apptsRes.data : (Array.isArray(apptsRes) ? apptsRes : []));
 
-      // Save all patients for display lookup in tables and details
+      // Save all active patients for display lookup in tables and details
       setAllPatientsList(patientsData);
 
       const completedAppts = apptsData.filter(isAppointmentCompleted);
@@ -1551,22 +1554,6 @@ export const BillingPage: React.FC = () => {
         ? Number(actualApptId)
         : actualApptId;
 
-      // Ensure appointment status is synchronized to completed
-      if (finalApptId) {
-        try {
-          const { updateAppointmentApi, checkOutAppointmentApi } = await import('@/api/api');
-          await updateAppointmentApi(Number(finalApptId), {
-            appointment_status: 'completed',
-            status: 'completed',
-            visit_status: 'completed',
-            AppointmentStatus: 'Completed',
-            Status: 'Completed',
-          });
-          await checkOutAppointmentApi(Number(finalApptId));
-        } catch (syncErr) {
-          console.warn('Appointment status pre-sync notice:', syncErr);
-        }
-      }
 
       const subtotal = newBillItems.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
       const discountPercent = newBillDiscountType === 'percentage'
@@ -1619,28 +1606,7 @@ export const BillingPage: React.FC = () => {
         const errMsg = getApiErrorMessage(firstErr);
 
         if ((/completed/i.test(errMsg) || /appointment/i.test(errMsg)) && finalApptId) {
-          try {
-            const { updateAppointmentApi, checkOutAppointmentApi } = await import('@/api/api');
-            await updateAppointmentApi(Number(finalApptId), {
-              appointment_status: 'completed',
-              status: 'completed',
-              visit_status: 'completed',
-              AppointmentStatus: 'Completed',
-              Status: 'Completed',
-            });
-            await checkOutAppointmentApi(Number(finalApptId));
-          } catch (e) { }
-
-          try {
-            await createBillApi(payload);
-            triggerToast('Bill generated successfully!', 'success');
-            setShowCreateModal(false);
-            resetAndRefresh();
-            return;
-          } catch (retryErr) {
-            console.warn('Retry with appointment_id failed, executing fallback payload without appointment_id constraint');
-          }
-
+          console.warn('Appointment constraint error during bill generation, retrying without appointment_id:', errMsg);
           const fallbackPayload = { ...payload };
           delete fallbackPayload.appointment_id;
           delete fallbackPayload.appointmentId;
@@ -1725,8 +1691,11 @@ export const BillingPage: React.FC = () => {
 
       if (String(selectedBillId).startsWith('PHR-')) {
         const { updatePharmacyInvoiceApi } = await import('@/api/api');
+        const pharmacyStatus = String(editStatus).toLowerCase() === 'paid' ? 'paid' : String(editStatus).toLowerCase() === 'cancelled' ? 'cancelled' : 'pending';
         const pharmacyPayload = {
           ...payload,
+          status: pharmacyStatus,
+          payment_status: pharmacyStatus,
           items: items.map((item: any) => ({
             medicine_id: item.medicine_id || 0,
             quantity: Number(item.quantity),
@@ -1966,27 +1935,34 @@ export const BillingPage: React.FC = () => {
         const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
         return String(bNum) === String(billId);
       });
-      const internalId = localBill ? localBill.id : billId;
+      const internalId = localBill?.dbId ? String(localBill.dbId) : (localBill ? localBill.id : billId);
 
-      let blob;
+      let rawBlob: any;
       if (String(billId).startsWith('PHR-')) {
         const { downloadPharmacyInvoiceApi } = await import('@/api/api');
-        const res = await downloadPharmacyInvoiceApi(internalId);
-        blob = new Blob([res], { type: 'application/pdf' });
+        const res: any = await downloadPharmacyInvoiceApi(internalId);
+        rawBlob = res?.data ?? res;
       } else {
-        const res = await getInvoicePdfApi(internalId);
-        blob = new Blob([res.data], { type: 'application/pdf' });
+        const res: any = await getInvoicePdfApi(internalId);
+        rawBlob = res?.data ?? res;
       }
 
-      const url = window.URL.createObjectURL(blob);
+      const finalBlob = rawBlob instanceof Blob
+        ? rawBlob
+        : new Blob([typeof rawBlob === 'string' ? rawBlob : JSON.stringify(rawBlob)], { type: 'text/html' });
+
+      const isPdf = finalBlob.type.includes('pdf');
+      const fileExt = isPdf ? 'pdf' : 'html';
+
+      const url = window.URL.createObjectURL(finalBlob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `Invoice_${billId}.pdf`);
+      link.setAttribute('download', `Invoice_${billId}.${fileExt}`);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      triggerToast('Invoice PDF downloaded', 'success');
+      triggerToast(`Invoice #${billId} downloaded successfully`, 'success');
     } catch (err) {
       triggerToast('Invoice PDF unavailable or failed to download', 'error');
       console.error(err);
@@ -3645,9 +3621,9 @@ export const BillingPage: React.FC = () => {
                               <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
                             </div>
                             {(Number(discountRate) > 0 || estDiscount > 0) && (
-                              <div className="flex justify-between text-rose-600">
+                              <div className="flex justify-between text-emerald-600 font-semibold">
                                 <span>Discount ({discountRate}%)</span>
-                                <span className="font-mono">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
+                                <span className="font-mono font-bold">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
                               </div>
                             )}
                             <div className="flex justify-between text-slate-600">
@@ -3656,13 +3632,13 @@ export const BillingPage: React.FC = () => {
                             </div>
                             <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
                               <span>Grand Total</span>
-                              <span className="font-mono text-indigo-600">{formatCurrency(total)}</span>
+                              <span className="font-mono text-slate-900 font-bold">{formatCurrency(total)}</span>
                             </div>
                             <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
                               <span>Paid Amount</span>
                               <span className="font-mono">{formatCurrency(paid)}</span>
                             </div>
-                            <div className="flex justify-between text-amber-600 font-bold">
+                            <div className="flex justify-between text-rose-600 font-bold">
                               <span>Balance Amount</span>
                               <span className="font-mono">{formatCurrency(balance)}</span>
                             </div>

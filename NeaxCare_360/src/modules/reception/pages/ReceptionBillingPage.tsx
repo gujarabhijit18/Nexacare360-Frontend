@@ -1,34 +1,64 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
 import { BillSummaryModal } from '../components';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { parseApiDate } from '@/components/ui/detail-view';
 import {
+  computeBillingStatsFromBills,
+  deleteReceptionBill,
   fetchBillSummary,
-  fetchBillingStats,
   fetchReceptionBills,
   generateBillSummary,
+  isPharmacyBill,
   sendBillToBillingDepartment,
   updateReceptionBill,
 } from '../services/receptionBillingService';
 
-import { fetchDoctors } from '../services/checkInService';
 import { getVisitStatusOverride } from '../data/mockVisits';
 import { toast } from '@/hooks/useToast';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Custom'];
-const CREATOR_FILTERS = ['Reception Only', 'All Bills', 'Other Departments'];
+const CREATOR_FILTERS = ['Reception Only', 'All Bills'];
+
+const isAppointmentCompleted = (appt: any): boolean => {
+  if (!appt) return false;
+  const override = appt.id ? getVisitStatusOverride(String(appt.id)) : null;
+  const rawStatus = String(
+    override ||
+    (appt.appointment_status ??
+    appt.status ??
+    appt.visit_status ??
+    appt.visitStatus ??
+    appt.appointmentStatus ??
+    appt.state ??
+    '')
+  ).trim().toLowerCase();
+
+  return (
+    rawStatus === 'completed' ||
+    rawStatus === 'checked_out' ||
+    rawStatus === 'checked out' ||
+    rawStatus === 'checked-out' ||
+    rawStatus === 'done' ||
+    rawStatus === 'finished' ||
+    rawStatus === 'fulfilled' ||
+    rawStatus === 'served' ||
+    rawStatus === 'attended' ||
+    rawStatus === 'visited'
+  );
+};
 
 export function ReceptionBillingPage() {
   const { role } = useRoleNav();
@@ -41,12 +71,19 @@ export function ReceptionBillingPage() {
   const [doctors, setDoctors] = useState<any[]>([]);
 
   useEffect(() => {
-    fetchDoctors().then(setDoctors).catch(() => { });
+    listDoctorsApi({ page: 1, size: 1000 }).then((res: any) => {
+      const rawObj = res?.data ?? res;
+      const items = Array.isArray(rawObj)
+        ? rawObj
+        : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+      setDoctors(items);
+    }).catch(() => {});
   }, []);
   const [creatorFilter, setCreatorFilter] = useState('All Bills');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [apiPatients, setApiPatients] = useState<any[]>([]);
+  const [deletedPatientIds, setDeletedPatientIds] = useState<Set<string>>(new Set());
 
   const loadPatients = useCallback(async () => {
     try {
@@ -59,7 +96,26 @@ export function ReceptionBillingPage() {
           : (Array.isArray(rawObj?.data) ? rawObj.data : []));
 
       if (items.length > 0) {
-        setApiPatients(items);
+        const activeList: any[] = [];
+        const deletedIds = new Set<string>();
+
+        items.forEach((p: any) => {
+          const isDeleted = Boolean(p.is_deleted || p.deleted || String(p.status || '').toLowerCase() === 'deleted');
+          const pid = String(p.id || p.dbId || p.patient_id || p.patientId || '').trim();
+          const pCode = String(p.patient_code || p.patientCode || '').trim();
+          const cleanDigits = pid.replace(/\D/g, '');
+
+          if (isDeleted) {
+            if (pid) deletedIds.add(pid.toLowerCase());
+            if (cleanDigits) deletedIds.add(cleanDigits);
+            if (pCode) deletedIds.add(pCode.toLowerCase());
+          } else {
+            activeList.push(p);
+          }
+        });
+
+        setApiPatients(activeList);
+        setDeletedPatientIds(deletedIds);
       }
     } catch (err) {
       console.warn("Failed to load patients for reception billing dropdown:", err);
@@ -87,7 +143,6 @@ export function ReceptionBillingPage() {
   const [endDate, setEndDate] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-  const [stats, setStats] = useState({ totalBills: 0, pendingPayments: 0, paidBills: 0, todayRevenue: 0 });
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryBill, setSummaryBill] = useState<BillSummaryDetail | null>(null);
@@ -150,6 +205,95 @@ export function ReceptionBillingPage() {
   const [editNotes, setEditNotes] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
 
+  const minGenerateDueDate = useMemo(() => {
+    if (genAppointmentId) {
+      const appt: any = appointments.find((a) => String(a.id) === String(genAppointmentId));
+      if (appt) {
+        const rawDate = appt.createdAt || appt.created_at || appt.date || appt.appointmentDate || appt.appointment_date;
+        if (rawDate) {
+          const d = parseApiDate(rawDate);
+          if (d && !isNaN(d.getTime())) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          }
+          if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
+            return rawDate.substring(0, 10);
+          }
+        }
+      }
+    }
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, [genAppointmentId, appointments]);
+
+  const minEditDueDate = useMemo(() => {
+    if (editingBill) {
+      const rawDate = editingBill.createdAt || (editingBill as any).created_at;
+      if (rawDate) {
+        const d = parseApiDate(rawDate);
+        if (d && !isNaN(d.getTime())) {
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
+          return rawDate.substring(0, 10);
+        }
+      }
+    }
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, [editingBill]);
+
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [billToDelete, setBillToDelete] = useState<ReceptionBill | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleOpenDelete = (bill: ReceptionBill) => {
+    setBillToDelete(bill);
+    setDeleteModalOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!billToDelete) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteReceptionBill(billToDelete, billToDelete.id);
+      
+      const delId = billToDelete.id != null ? String(billToDelete.id) : '';
+      const delBillId = String(billToDelete.billId || '').trim();
+      const delBillNumber = String(billToDelete.billNumber || '').trim();
+
+      // Immediately filter out the deleted bill from local UI state
+      setBills((prev) => {
+        const nextBills = prev.filter((b) => {
+          const bId = b.id != null ? String(b.id) : '';
+          const bBillId = String(b.billId || '').trim();
+          const bBillNumber = String(b.billNumber || '').trim();
+          if (delId && bId && bId === delId) return false;
+          if (delBillId && bBillId && bBillId === delBillId) return false;
+          if (delBillNumber && bBillNumber && bBillNumber === delBillNumber) return false;
+          return true;
+        });
+        return nextBills;
+      });
+
+      showSuccess(`Bill #${billToDelete.billNumber || billToDelete.billId} deleted successfully`);
+      toast.success(`Bill #${billToDelete.billNumber || billToDelete.billId} deleted successfully`);
+      setDeleteModalOpen(false);
+      if (summaryOpen) {
+        setSummaryOpen(false);
+        setSummaryBill(null);
+      }
+      setBillToDelete(null);
+      await loadBills(false);
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Failed to delete bill.';
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const handleOpenEdit = async (bill: ReceptionBill) => {
     setEditingBill(bill);
     setEditFee(String(bill.consultationFee ?? 500));
@@ -159,10 +303,8 @@ export function ReceptionBillingPage() {
     const discPercent = bill.discountPercent ?? (fee > 0 ? (disc / fee) * 100 : 0);
     setEditDiscountPercent(String(Math.round(discPercent * 100) / 100));
     setEditDiscount(String(disc));
-    const effectivePaid = (bill.paidAmount !== undefined && bill.paidAmount !== null && bill.paidAmount > 0)
-      ? bill.paidAmount
-      : (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0);
-    setEditPaidAmount(String(effectivePaid));
+    // Default Collect Payment field to '0' when opening Edit Billing modal (fixes auto-populating previous payment)
+    setEditPaidAmount('0');
     setEditPaymentMode(bill.paymentMode || 'Cash');
     setEditRefundAmount(String(bill.refundAmount ?? 0));
     setEditRefundReason(bill.refundReason || '');
@@ -173,7 +315,7 @@ export function ReceptionBillingPage() {
     setEditModalOpen(true);
 
     try {
-      const detail = await fetchBillSummary(bill.billId);
+      const detail = await fetchBillSummary(bill);
       if (detail?.notes) {
         setEditNotes(detail.notes);
       }
@@ -270,8 +412,20 @@ export function ReceptionBillingPage() {
       return;
     }
 
+    if (editDueDate && minEditDueDate && editDueDate < minEditDueDate) {
+      toast.warning(`Due date cannot be earlier than bill creation date (${minEditDueDate}).`);
+      setError(`Due date cannot be earlier than bill creation date (${minEditDueDate}).`);
+      return;
+    }
+
     setActionLoading(true);
     setError(null);
+
+    const newlyCollected = Number(editPaidAmount) || 0;
+    const previousPaid = (editingBill.paidAmount !== undefined && editingBill.paidAmount !== null && editingBill.paidAmount > 0)
+      ? editingBill.paidAmount
+      : (editingBill.paymentStatus === 'Paid' ? editingBill.totalAmount : 0);
+    const totalPaidAmount = previousPaid + newlyCollected;
 
     try {
       const success = await updateReceptionBill(editingBill.billId, {
@@ -280,7 +434,7 @@ export function ReceptionBillingPage() {
         tax: gstRate,
         discountPercent,
         discount,
-        paidAmount: Number(editPaidAmount) || 0,
+        paidAmount: totalPaidAmount,
         paymentMode: editPaymentMode,
         refundAmount: Number(editRefundAmount) || 0,
         refundReason: editRefundReason.trim() || undefined,
@@ -385,6 +539,30 @@ export function ReceptionBillingPage() {
     }
   };
 
+const safeDoctorName = (doc: any, fallbackName?: string): string => {
+  if (!doc) {
+    const fb = String(fallbackName || '').trim();
+    if (!fb || fb === 'Unknown Doctor' || fb.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(fb)) {
+      return 'Doctor';
+    }
+    return fb.toLowerCase().startsWith('dr.') ? fb : `Dr. ${fb}`;
+  }
+  const raw = String(
+    doc.name ||
+    doc.doctor_name ||
+    doc.doctorName ||
+    doc.full_name ||
+    `${doc.first_name || ''} ${doc.last_name || ''}`.trim() ||
+    fallbackName ||
+    ''
+  ).trim();
+
+  if (!raw || raw === 'Unknown Doctor' || raw.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(raw)) {
+    return 'Doctor';
+  }
+  return raw.toLowerCase().startsWith('dr.') ? raw : `Dr. ${raw}`;
+};
+
   const blockInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (['-', 'e', 'E', '+'].includes(e.key)) {
       e.preventDefault();
@@ -395,14 +573,30 @@ export function ReceptionBillingPage() {
     setGenAppointmentId(apptId);
     if (!apptId) return;
 
-    const appt = patientAppointments.find((a) => a.id === apptId) || appointments.find((a) => a.id === apptId);
+    const appt = patientAppointments.find((a) => String(a.id) === String(apptId)) || appointments.find((a) => String(a.id) === String(apptId));
     if (appt) {
+      const rawDate = (appt as any).createdAt || (appt as any).created_at || (appt as any).date || (appt as any).appointmentDate || (appt as any).appointment_date;
+      let apptDateStr = '';
+      if (rawDate) {
+        const d = parseApiDate(rawDate);
+        if (d && !isNaN(d.getTime())) {
+          apptDateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        } else if (typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate)) {
+          apptDateStr = rawDate.substring(0, 10);
+        }
+      }
+      const todayStr = new Date().toISOString().split('T')[0];
+      const validMinDate = apptDateStr || todayStr;
+      if (genDueDate < validMinDate) {
+        setGenDueDate(validMinDate);
+      }
+
       let fee = (appt as any).consultation_fee ?? (appt as any).consultationFee ?? (appt as any).fee;
 
-      const doc = doctors.find((d) => String(d.id) === String(appt.doctorId)) ||
-                  doctors.find((d) => {
-                    const cleanDocName = (appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-                    const cleanDName = (d.name || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+      const doc = doctors.find((d: any) => String(d.id || d.doctorId || '') === String(appt.doctorId || '')) ||
+                  doctors.find((d: any) => {
+                    const cleanDocName = String(appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+                    const cleanDName = String(d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
                     return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
                   });
 
@@ -444,16 +638,16 @@ export function ReceptionBillingPage() {
     setGenPatientId(patientId);
     setGenAppointmentId('');
 
-    // Pre-select matching appointment or default fee
+    // Pre-select matching completed appointment or default fee
     const matchingAppts = appointments.filter((a) => {
       const aStr = String(a.patientId || '').trim();
       const aNum = Number(aStr.replace(/\D/g, ''));
       const pNum = Number(targetIdDigits);
-      return (
+      const matchesPatient =
         aStr === patientId ||
         (!isNaN(pNum) && !isNaN(aNum) && pNum > 0 && pNum === aNum) ||
-        (name && a.patientName && a.patientName.toLowerCase().trim() === name.toLowerCase().trim())
-      );
+        (name && a.patientName && a.patientName.toLowerCase().trim() === name.toLowerCase().trim());
+      return matchesPatient && isAppointmentCompleted(a);
     });
 
     if (matchingAppts.length > 0) {
@@ -474,19 +668,131 @@ export function ReceptionBillingPage() {
         (!isNaN(selNum) && !isNaN(aNum) && selNum > 0 && selNum === aNum) ||
         (genPatientName && a.patientName && a.patientName.toLowerCase().trim() === genPatientName.toLowerCase().trim());
 
-      return matchesPatient;
+      return matchesPatient && isAppointmentCompleted(a);
     });
   }, [appointments, selectedPatientId, genPatientName]);
+
+  const allActivePatients = useMemo(() => {
+    const map = new Map<string, any>();
+    apiPatients.forEach((p: any) => {
+      const isDel = Boolean(p.is_deleted || p.deleted || String(p.status || '').toLowerCase() === 'deleted');
+      if (isDel) return;
+      const pid = String(p.id || p.dbId || p.patient_id || p.patientId || '').trim();
+      if (pid) map.set(pid, p);
+    });
+
+    patients.forEach((p: any) => {
+      const isDel = Boolean(p.is_deleted || p.deleted || String(p.status || '').toLowerCase() === 'deleted');
+      if (isDel) return;
+      const pid = String(p.id || p.dbId || '').trim();
+      if (pid && !map.has(pid)) map.set(pid, p);
+    });
+
+    return Array.from(map.values());
+  }, [apiPatients, patients]);
+
+  const activePatientRegistry = useMemo(() => {
+    const idSet = new Set<string>();
+    const digitSet = new Set<string>();
+    const nameSet = new Set<string>();
+    const codeSet = new Set<string>();
+
+    allActivePatients.forEach((p: any) => {
+      const pid = String(p.id || p.dbId || p.patient_id || p.patientId || '').trim();
+      if (pid) {
+        idSet.add(pid.toLowerCase());
+        const digits = pid.replace(/\D/g, '');
+        if (digits) digitSet.add(digits);
+      }
+      const code = String(p.patient_code || p.patientCode || '').trim();
+      if (code) {
+        codeSet.add(code.toLowerCase());
+        const cDigits = code.replace(/\D/g, '');
+        if (cDigits) digitSet.add(cDigits);
+      }
+      const fName = String(p.first_name || '').trim();
+      const lName = String(p.last_name || '').trim();
+      const name = String(p.name || `${fName} ${lName}`.trim()).trim().toLowerCase();
+      if (name && name !== 'unknown patient') {
+        nameSet.add(name);
+      }
+    });
+
+    appointments.forEach((a: any) => {
+      if (a.is_deleted || a.status === 'Cancelled') return;
+      const aPid = String(a.patientId || a.patient_id || '').trim();
+      const aPidDigits = aPid.replace(/\D/g, '');
+      if (aPid && !deletedPatientIds.has(aPid.toLowerCase()) && !deletedPatientIds.has(aPidDigits)) {
+        idSet.add(aPid.toLowerCase());
+        if (aPidDigits) digitSet.add(aPidDigits);
+      }
+      const aName = String(a.patientName || a.patient_name || '').trim().toLowerCase();
+      if (aName && aName !== 'unknown patient' && !aName.startsWith('patient #')) {
+        nameSet.add(aName);
+      }
+    });
+
+    return { idSet, digitSet, nameSet, codeSet };
+  }, [allActivePatients, appointments, deletedPatientIds]);
+
+  const isBillForExistingPatient = useCallback((b: ReceptionBill): boolean => {
+    // 1. Explicit deletion flags on bill or nested patient/appointment
+    if (b.is_deleted || (b as any).deleted || String((b as any).status || '').toLowerCase() === 'deleted') {
+      return false;
+    }
+    if ((b as any).patient?.is_deleted || (b as any).patient_is_deleted || (b as any).appointment?.is_deleted) {
+      return false;
+    }
+
+    const bPid = String(b.patientId || (b as any).patient_id || '').trim().toLowerCase();
+    const bPidDigits = bPid.replace(/\D/g, '');
+    const bName = String(b.patientName || (b as any).patient_name || '').trim().toLowerCase();
+    const bApptId = String(b.appointmentId || (b as any).appointment_id || '').trim();
+
+    // 2. Exclude if patient ID or digits are in deleted patient IDs
+    if (bPid && deletedPatientIds.has(bPid)) return false;
+    if (bPidDigits && deletedPatientIds.has(bPidDigits)) return false;
+
+    // 3. Match against existing active patient registry
+    if (activePatientRegistry.idSet.size > 0 || activePatientRegistry.nameSet.size > 0) {
+      const matchById = Boolean(bPid && (activePatientRegistry.idSet.has(bPid) || activePatientRegistry.codeSet.has(bPid)));
+      const matchByDigits = Boolean(bPidDigits && activePatientRegistry.digitSet.has(bPidDigits));
+      const matchByName = Boolean(bName && bName !== 'unknown patient' && !bName.startsWith('patient #') && activePatientRegistry.nameSet.has(bName));
+
+      let matchByAppt = false;
+      if (bApptId) {
+        const cleanApptId = bApptId.replace(/\D/g, '');
+        const matchedAppt: any = appointments.find((a: any) => {
+          const aIdStr = String(a.id || a.appointmentId || '').trim();
+          const aClean = aIdStr.replace(/\D/g, '');
+          return aIdStr === bApptId || (cleanApptId && aClean === cleanApptId);
+        });
+
+        if (matchedAppt && !matchedAppt.is_deleted && matchedAppt.status !== 'Cancelled') {
+          const aPid = String(matchedAppt.patientId || matchedAppt.patient_id || '').trim().toLowerCase();
+          const aPidDigits = aPid.replace(/\D/g, '');
+          if (!deletedPatientIds.has(aPid) && !deletedPatientIds.has(aPidDigits)) {
+            matchByAppt = true;
+          }
+        }
+      }
+
+      return matchById || matchByDigits || matchByName || matchByAppt;
+    }
+
+    // Fallback if patient registry is still loading
+    return bName !== 'unknown patient' && !bName.startsWith('patient #');
+  }, [deletedPatientIds, activePatientRegistry, appointments]);
 
   const patientOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string; subLabel?: string; details?: string; badge?: string }>();
 
-    // 1. Add apiPatients directly from listPatientsApi
-    apiPatients.forEach((p: any) => {
-      const pid = String(p.id || p.patient_id || p.patientId || '').trim();
+    // 1. Add active patients from registry
+    allActivePatients.forEach((p: any) => {
+      const pid = String(p.id || p.patient_id || p.patientId || p.dbId || '').trim();
       if (pid) {
         const name = p.name || `${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${pid}`;
-        const patientCode = p.patient_id || p.patient_code || p.patientCode || (pid.startsWith('P-') ? pid : `P-${pid}`);
+        const patientCode = p.patient_id || p.patient_code || p.patientCode || (String(pid).startsWith('P-') ? pid : `P-${pid}`);
         const phone = p.phone || p.contact_number || p.mobile || '';
         const badge = p.patient_type || p.status || p.admission_status || 'Outpatient';
 
@@ -500,46 +806,15 @@ export function ReceptionBillingPage() {
       }
     });
 
-    // 2. Add patients from useApp() context
-    patients.forEach((p) => {
-      const pid = String(p.id || p.dbId || '').trim();
-      if (pid && !map.has(pid)) {
-        map.set(pid, {
-          value: pid,
-          label: p.name || `Patient #${pid}`,
-          subLabel: pid.startsWith('P-') ? pid : `P-${pid}`,
-          details: p.phone ? `Phone: ${p.phone}` : undefined,
-          badge: p.status || 'Outpatient',
-        });
-      }
-    });
-
-    // 3. Add patients from appointments
-    appointments.forEach((a) => {
-      const pid = String(a.patientId || '').trim();
-      const pName = String(a.patientName || '').trim();
-      if (pid && !map.has(pid)) {
-        map.set(pid, {
-          value: pid,
-          label: pName || `Patient #${pid}`,
-          subLabel: pid.startsWith('P-') ? pid : `P-${pid}`,
-          details: (a as any).patientPhone ? `Phone: ${(a as any).patientPhone}` : undefined,
-          badge: a.status || 'Outpatient',
-        });
-      }
-    });
-
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
-  }, [apiPatients, patients, appointments]);
+  }, [allActivePatients]);
 
   const loadBills = useCallback(async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
     setError(null);
     try {
-      const data = await fetchReceptionBills({ page: 1, size: 1000, sort_by: 'created_at', sort_order: 'desc' });
+      const data = await fetchReceptionBills({ page: 1, size: 100, sort_by: 'created_at', sort_order: 'desc' });
       setBills(data);
-      const billingStats = await fetchBillingStats(data);
-      setStats(billingStats);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -551,18 +826,20 @@ export function ReceptionBillingPage() {
     loadBills(true);
   }, [loadBills]);
 
-  const resolvePatientName = useCallback((b: Partial<ReceptionBill> & { patientName?: string; patientId?: string; appointmentId?: string }): string => {
-    if (b.patientName && b.patientName !== 'Unknown Patient' && !b.patientName.startsWith('Patient #')) {
-      return b.patientName;
-    }
+  const stats = useMemo(() => {
+    const validBills = bills
+      .filter((b) => !isPharmacyBill(b) && !b.is_pharmacy)
+      .filter(isBillForExistingPatient);
+    return computeBillingStatsFromBills(validBills);
+  }, [bills, isBillForExistingPatient]);
 
+  const resolvePatientName = useCallback((b: Partial<ReceptionBill> & { patientName?: string; patientId?: string; appointmentId?: string }): string => {
     const bPatientId = String(b.patientId || '').trim();
     const bPatientDigits = bPatientId.replace(/\D/g, '');
     const bApptId = String(b.appointmentId || '').trim();
     const bApptDigits = bApptId.replace(/\D/g, '');
 
-    const allPatientSources = [...(apiPatients || []), ...(patients || [])];
-    const matchedPatient = allPatientSources.find((p: any) => {
+    const matchedPatient = allActivePatients.find((p: any) => {
       const pIdStr = String(p.id || p.dbId || '').trim();
       const pCodeStr = String(p.patient_code || p.patientCode || p.patient_id || '').trim();
       const pIdDigits = pIdStr.replace(/\D/g, '');
@@ -580,7 +857,8 @@ export function ReceptionBillingPage() {
     }
 
     if (bApptId) {
-      const matchedAppt = appointments.find((a: any) => {
+      const matchedAppt: any = (appointments as any[]).find((a: any) => {
+        if (a.is_deleted || a.status === 'Cancelled') return false;
         const aIdStr = String(a.id || a.appointmentId || '').trim();
         const aIdDigits = aIdStr.replace(/\D/g, '');
         return (aIdStr && aIdStr === bApptId) || (aIdDigits && bApptDigits && aIdDigits === bApptDigits);
@@ -591,13 +869,17 @@ export function ReceptionBillingPage() {
       }
     }
 
-    if (b.patientName && b.patientName !== 'Unknown Patient') return b.patientName;
+    if (b.patientName && b.patientName !== 'Unknown Patient' && !String(b.patientName).startsWith('Patient #')) {
+      return b.patientName;
+    }
 
-    return bPatientId ? (bPatientId.startsWith('P-') ? `Patient ${bPatientId}` : `Patient #${bPatientId}`) : 'Unknown Patient';
-  }, [apiPatients, patients, appointments]);
+    return bPatientId ? (String(bPatientId).startsWith('P-') ? `Patient ${bPatientId}` : `Patient #${bPatientId}`) : 'Unknown Patient';
+  }, [allActivePatients, appointments]);
 
   const filtered = useMemo(() => {
     return bills
+      .filter((b) => !isPharmacyBill(b) && !b.is_pharmacy)
+      .filter(isBillForExistingPatient)
       .map((b) => {
         const resolvedName = resolvePatientName(b);
         return { ...b, patientName: resolvedName };
@@ -658,7 +940,8 @@ export function ReceptionBillingPage() {
           }
         }
 
-        const isReception =
+        const isPharmacy = isPharmacyBill(b) || b.is_pharmacy;
+        const isReception = !isPharmacy && (
           (b.createdBy ?? '').toLowerCase() === 'reception' ||
           (b.source ?? '').toLowerCase() === 'reception' ||
           (b.department ?? '').toLowerCase() === 'reception' ||
@@ -666,42 +949,53 @@ export function ReceptionBillingPage() {
           (b.billNumber ?? '').startsWith('B-') ||
           (b.notes ?? '').toLowerCase().includes('reception') ||
           (b.notes ?? '').toLowerCase().includes('appointment') ||
-          b.consultationFee > 0;
+          b.consultationFee > 0
+        );
 
         let matchesCreator = true;
         if (creatorFilter === 'Reception Only') {
           matchesCreator = isReception;
-        } else if (creatorFilter === 'Other Departments') {
-          matchesCreator = !isReception;
         }
 
         return matchesSearch && matchesStatus && matchesDate && matchesCreator;
       });
-  }, [bills, search, statusFilter, dateFilter, startDate, endDate, creatorFilter, patients]);
+  }, [bills, search, statusFilter, dateFilter, startDate, endDate, creatorFilter, isBillForExistingPatient, resolvePatientName]);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
     setTimeout(() => setSuccessMsg(null), 3000);
   };
 
-  const handleViewSummary = async (billId: string) => {
+  const handleViewSummary = async (billOrId: ReceptionBill | string | number) => {
     setSummaryOpen(true);
     setSummaryLoading(true);
     setSummaryBill(null);
     try {
-      const detail = await fetchBillSummary(billId);
-      if (detail) {
+      const billObj = typeof billOrId === 'object'
+        ? billOrId
+        : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
+      const targetParam = billObj || billOrId;
+      const detail = await fetchBillSummary(targetParam);
+      if (detail && isBillForExistingPatient(detail)) {
         detail.patientName = resolvePatientName(detail);
         setSummaryBill(detail);
       } else {
-        const local = bills.find((b) => b.billId === billId);
-        if (local) {
+        const local = billObj || bills.find((b) => b.billId === String(billOrId) || String((b as any).id) === String(billOrId));
+        if (local && isBillForExistingPatient(local)) {
           const resolvedName = resolvePatientName(local);
           setSummaryBill({ ...local, patientName: resolvedName, additionalCharges: [] });
+        } else {
+          setSummaryOpen(false);
+          toast.error('Billing record not found or patient record has been removed.');
         }
       }
-    } catch (err) {
-      setError(getApiErrorMessage(err));
+    } catch (err: any) {
+      const errMsg = getApiErrorMessage(err) || '';
+      if (errMsg.toLowerCase().includes('not found')) {
+        toast.error('Billing record not found or has been removed.');
+      } else {
+        setError(errMsg);
+      }
       setSummaryOpen(false);
     } finally {
       setSummaryLoading(false);
@@ -711,16 +1005,17 @@ export function ReceptionBillingPage() {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
   const handleDownloadInvoice = async (bill: ReceptionBill | BillSummaryDetail) => {
-    const billId = bill.billNumber || bill.billId;
-    setDownloadingInvoiceId(billId);
+    const downloadKey = bill.billNumber || bill.billId || String(bill.id || '');
+    setDownloadingInvoiceId(downloadKey);
     try {
       let isRealPdfBlob = false;
       let pdfBlob: Blob | null = null;
       try {
-        const res = await getInvoicePdfApi(bill.billId);
+        const targetId: string | number = bill.id != null ? bill.id : (bill.billId && /^\d+$/.test(bill.billId) ? Number(bill.billId) : (bill.billNumber || bill.billId || downloadKey));
+        const res = await getInvoicePdfApi(targetId);
         if (res && (res.data || res instanceof Blob)) {
           const rawData = res.data ?? res;
-          if (rawData instanceof Blob && rawData.size > 100 && (rawData.type.includes('pdf') || rawData.type === '')) {
+          if (rawData instanceof Blob && rawData.size > 10) {
             pdfBlob = rawData;
             isRealPdfBlob = true;
           }
@@ -730,19 +1025,20 @@ export function ReceptionBillingPage() {
       }
 
       if (isRealPdfBlob && pdfBlob) {
+        const isPdf = pdfBlob.type.includes('pdf');
+        const ext = isPdf ? 'pdf' : 'html';
         const url = window.URL.createObjectURL(pdfBlob);
         const link = document.createElement('a');
         link.href = url;
-        link.setAttribute('download', `Invoice_${billId}.pdf`);
+        link.setAttribute('download', `Invoice_${downloadKey}.${ext}`);
         document.body.appendChild(link);
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);
-        showSuccess(`Invoice #${billId} PDF downloaded successfully.`);
+        showSuccess(`Invoice #${downloadKey} downloaded successfully.`);
         return;
       }
 
-      // Generate HTML PDF Invoice document
       const fee = bill.consultationFee || 0;
       const taxRate = bill.tax || 0;
       const gstAmt = (fee * taxRate) / 100;
@@ -756,7 +1052,7 @@ export function ReceptionBillingPage() {
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Invoice_${billId}</title>
+  <title>Invoice_${downloadKey}</title>
   <style>
     body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; color: #1e293b; max-width: 800px; margin: 0 auto; background-color: #fff; }
     .invoice-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 32px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
@@ -797,7 +1093,7 @@ export function ReceptionBillingPage() {
       </div>
       <div>
         <div class="inv-title">CONSULTATION INVOICE</div>
-        <div class="inv-no">#${billId}</div>
+        <div class="inv-no">#${downloadKey}</div>
       </div>
     </div>
 
@@ -874,7 +1170,7 @@ export function ReceptionBillingPage() {
       const downloadUrl = window.URL.createObjectURL(htmlBlob);
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.setAttribute('download', `Invoice_${billId}.pdf`);
+      link.setAttribute('download', `Invoice_${downloadKey}.pdf`);
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -894,7 +1190,7 @@ export function ReceptionBillingPage() {
         }, 300);
       }
 
-      showSuccess(`Invoice #${billId} downloaded in PDF format.`);
+      showSuccess(`Invoice #${downloadKey} downloaded in PDF format.`);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -916,11 +1212,7 @@ export function ReceptionBillingPage() {
     }
 
     const selectedAppt = appointments.find((a) => String(a.id) === String(genAppointmentId));
-    const override = selectedAppt ? getVisitStatusOverride(String(selectedAppt.id)) : null;
-    const statusStr = String(override || selectedAppt?.status || '').toLowerCase().trim();
-    const isCompleted = statusStr === 'completed' || statusStr === 'checked_out' || statusStr === 'checked out' || statusStr === 'checked-out';
-
-    if (!selectedAppt || !isCompleted) {
+    if (!selectedAppt || !isAppointmentCompleted(selectedAppt)) {
       toast.warning('Bills can only be generated for completed appointments.');
       setError('Bills can only be generated for completed appointments.');
       return;
@@ -931,17 +1223,19 @@ export function ReceptionBillingPage() {
       return;
     }
 
-    // Check if the patient already has an active bill in the system
-    const hasActiveBill = bills.some(
-      (b) =>
-        (b.patientId === genPatientId.trim() ||
-          (b.patientName && b.patientName !== 'Unknown Patient' && b.patientName.toLowerCase() === genPatientName.trim().toLowerCase())) &&
-        (b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial')
-    );
+    // Check if a bill has already been generated for this specific appointment
+    const targetApptId = genAppointmentId.trim();
+    const targetApptDigits = targetApptId.replace(/\D/g, '');
+    const hasBillForAppt = bills.some((b) => {
+      if (!b.appointmentId) return false;
+      const bApptId = String(b.appointmentId).trim();
+      const bApptDigits = bApptId.replace(/\D/g, '');
+      return (bApptId && bApptId === targetApptId) || (bApptDigits && targetApptDigits && bApptDigits === targetApptDigits);
+    });
 
-    if (hasActiveBill) {
-      toast.warning('This patient already has an active bill.');
-      setError('This patient already has an active bill.');
+    if (hasBillForAppt) {
+      toast.warning('A bill has already been generated for this appointment.');
+      setError('A bill has already been generated for this appointment.');
       return;
     }
     const fee = Number(genFee);
@@ -964,6 +1258,13 @@ export function ReceptionBillingPage() {
       setError('Discount must be a non-negative number.');
       return;
     }
+
+    if (genDueDate && minGenerateDueDate && genDueDate < minGenerateDueDate) {
+      toast.warning(`Due date cannot be earlier than appointment date (${minGenerateDueDate}).`);
+      setError(`Due date cannot be earlier than appointment date (${minGenerateDueDate}).`);
+      return;
+    }
+
     setActionLoading(true);
     try {
       const created = await generateBillSummary({
@@ -979,6 +1280,7 @@ export function ReceptionBillingPage() {
         dueDate: genDueDate || new Date().toISOString().split('T')[0],
       });
       if (created) {
+        setBills((prev) => [created, ...prev.filter(b => b.billId !== created.billId && b.billNumber !== created.billNumber)]);
         showSuccess(`Bill summary generated for ${created.patientName}`);
         handleCloseGenerateModal();
         await loadBills(false);
@@ -990,14 +1292,19 @@ export function ReceptionBillingPage() {
     }
   };
 
-  const handleSendToBilling = async (billId: string) => {
+  const handleSendToBilling = async (billOrId: ReceptionBill | string | number) => {
     setActionLoading(true);
     setError(null);
     try {
-      const success = await sendBillToBillingDepartment(billId);
+      const billObj = typeof billOrId === 'object'
+        ? billOrId
+        : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
+      const targetParam = billObj || billOrId;
+      const success = await sendBillToBillingDepartment(targetParam);
       if (success) {
+        const billIdKey = typeof billOrId === 'object' ? billOrId.billId : String(billOrId);
         setBills((prev) =>
-          prev.map((b) => (b.billId === billId ? { ...b, sentToBilling: true } : b))
+          prev.map((b) => (b.billId === billIdKey || String(b.id) === billIdKey || b.billNumber === billIdKey ? { ...b, sentToBilling: true } : b))
         );
         showSuccess('Bill sent to Billing Department');
       } else {
@@ -1019,6 +1326,13 @@ export function ReceptionBillingPage() {
       <PageHeader
         title="Basic Billing Information"
         subtitle="View consultation charges and forward bill information to the Billing Department"
+        action={
+          <RefreshButton
+            onRefresh={() => loadBills()}
+            loading={loading}
+            showText
+          />
+        }
       />
 
       {successMsg && (
@@ -1104,12 +1418,12 @@ export function ReceptionBillingPage() {
               </div>
             )}
 
-            {(search || creatorFilter !== 'Reception Only' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
+            {(search || creatorFilter !== 'All Bills' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch('');
-                  setCreatorFilter('Reception Only');
+                  setCreatorFilter('All Bills');
                   setStatusFilter('All');
                   setDateFilter('All');
                   setStartDate('');
@@ -1122,15 +1436,6 @@ export function ReceptionBillingPage() {
             )}
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => loadBills()}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              Refresh
-            </button>
             <button
               type="button"
               onClick={handleOpenGenerateModal}
@@ -1225,7 +1530,8 @@ export function ReceptionBillingPage() {
                 key: 'createdBy',
                 header: 'Created By',
                 render: (row) => {
-                  const isReception =
+                  const isPharmacy = isPharmacyBill(row) || row.is_pharmacy;
+                  const isReception = !isPharmacy && (
                     (row.createdBy ?? '').toLowerCase() === 'reception' ||
                     (row.source ?? '').toLowerCase() === 'reception' ||
                     (row.department ?? '').toLowerCase() === 'reception' ||
@@ -1233,12 +1539,13 @@ export function ReceptionBillingPage() {
                     (row.billNumber ?? '').startsWith('B-') ||
                     (row.notes ?? '').toLowerCase().includes('reception') ||
                     (row.notes ?? '').toLowerCase().includes('appointment') ||
-                    row.consultationFee > 0;
+                    row.consultationFee > 0
+                  );
                   return (
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                       isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
                     }`}>
-                      {isReception ? 'Reception' : 'Pharmacy / Billing'}
+                      {isReception ? 'Reception' : (isPharmacy ? 'Pharmacy' : (row.createdBy || 'Billing'))}
                     </span>
                   );
                 },
@@ -1247,16 +1554,24 @@ export function ReceptionBillingPage() {
               {
                 key: 'actions',
                 header: 'Actions',
-                className: 'whitespace-nowrap min-w-[145px]',
+                className: 'whitespace-nowrap min-w-[175px]',
                 render: (row) => {
                   const isOverdue = String(row.paymentStatus || '').toLowerCase() === 'overdue';
                   const isDownloading = downloadingInvoiceId === (row.billNumber || row.billId);
                   return (
-                    <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[145px]">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[175px]">
                       <ViewActionButton
-                        onClick={() => handleViewSummary(row.billId)}
+                        onClick={() => handleViewSummary(row)}
                         title="View Summary"
                       />
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(row)}
+                        title="Edit Billing"
+                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
+                      >
+                        <Pencil size={13} className="text-indigo-600" />
+                      </button>
                       <button
                         type="button"
                         disabled={isDownloading}
@@ -1272,11 +1587,11 @@ export function ReceptionBillingPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleOpenEdit(row)}
-                        title="Edit Billing"
-                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
+                        onClick={() => handleOpenDelete(row)}
+                        title="Delete Bill"
+                        className="p-1.5 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 hover:text-rose-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
                       >
-                        <Pencil size={13} className="text-indigo-600" />
+                        <Trash2 size={13} className="text-rose-600" />
                       </button>
                     </div>
                   );
@@ -1348,46 +1663,56 @@ export function ReceptionBillingPage() {
                     <>
                       <option value="">-- Select Completed Appointment * --</option>
                       {patientAppointments.map((a) => {
-                        let docName = a.doctorName || '';
+                        let docName = String(a.doctorName || '').trim();
                         const targetIdStr = String(a.doctorId || '').trim();
                         const targetIdDigits = targetIdStr.replace(/\D/g, '');
                         const nameDigits = docName.replace(/\D/g, '');
 
-                        const matchedDoc = doctors.find((d) => {
-                          const dIdStr = String(d.id || '').trim();
+                        const matchedDoc = doctors.find((d: any) => {
+                          const dIdStr = String(d.id || d.doctorId || '').trim();
                           const dIdDigits = dIdStr.replace(/\D/g, '');
                           if (dIdStr && targetIdStr && dIdStr === targetIdStr) return true;
                           if (dIdDigits && targetIdDigits && dIdDigits === targetIdDigits) return true;
                           if (dIdDigits && nameDigits && dIdDigits === nameDigits) return true;
-                          if (d.name && docName && d.name.toLowerCase().includes(docName.toLowerCase())) return true;
+                          const dName = String(d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '');
+                          if (dName && docName && dName.toLowerCase().includes(docName.toLowerCase())) return true;
                           return false;
                         });
 
-                        if (matchedDoc && matchedDoc.name) {
-                          docName = matchedDoc.name.startsWith('Dr.') ? matchedDoc.name : `Dr. ${matchedDoc.name}`;
-                        } else if (!docName || docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName.trim()) || /^(Dr\.\s*)?\d+$/.test(docName.trim())) {
+                        if (matchedDoc) {
+                          docName = safeDoctorName(matchedDoc, docName);
+                        } else if (!docName || docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName) || /^(Dr\.\s*)?\d+$/.test(docName)) {
                           if (nameDigits && doctors.length > 0) {
-                            const fallbackDoc = doctors.find((doc) => String(doc.id).includes(nameDigits)) || doctors[0];
-                            docName = fallbackDoc.name.startsWith('Dr.') ? fallbackDoc.name : `Dr. ${fallbackDoc.name}`;
+                            const fallbackDoc = doctors.find((doc: any) => String(doc.id || '').includes(nameDigits)) || doctors[0];
+                            docName = safeDoctorName(fallbackDoc, 'Doctor');
                           } else if (doctors.length > 0) {
-                            const d = doctors.find((doc) => doc.name && !doc.name.includes('#')) || doctors[0];
-                            docName = d.name.startsWith('Dr.') ? d.name : `Dr. ${d.name}`;
+                            const d = doctors.find((doc: any) => {
+                              const dn = String(doc.name || doc.first_name || '');
+                              return dn && !dn.includes('#');
+                            }) || doctors[0];
+                            docName = safeDoctorName(d, 'Doctor');
                           }
                         }
 
-                        if (docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName.trim())) {
+                        if (docName && (docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName))) {
                           const digits = docName.replace(/\D/g, '');
                           if (doctors.length > 0) {
-                            const found = doctors.find((doc) => String(doc.id).includes(digits)) || doctors[0];
-                            docName = found.name.startsWith('Dr.') ? found.name : `Dr. ${found.name}`;
+                            const found = doctors.find((doc: any) => String(doc.id || '').includes(digits)) || doctors[0];
+                            docName = safeDoctorName(found, 'Doctor');
                           }
                         }
 
-                        const statusText = a.status ? ` [${a.status.replace(/_/g, ' ').toUpperCase()}]` : '';
+                        if (!docName || docName.includes('#') || docName === 'Unknown Doctor') {
+                          docName = 'Doctor';
+                        } else if (!docName.toLowerCase().startsWith('dr.')) {
+                          docName = `Dr. ${docName}`;
+                        }
+
+                        const statusText = a.status ? ` [${String(a.status).replace(/_/g, ' ').toUpperCase()}]` : '';
 
                         return (
                           <option key={a.id} value={a.id}>
-                            {a.date} at {a.time} ({a.type || 'Consultation'} - {docName}){statusText}
+                            {a.date || 'Date'} at {a.time || 'Time'} ({a.type || 'Consultation'} - {docName}){statusText}
                           </option>
                         );
                       })}
@@ -1396,32 +1721,39 @@ export function ReceptionBillingPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Consultation Fee (Rs.) *</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="500"
-                  value={genFee}
-                  onKeyDown={blockInvalidNumberKeys}
-                  disabled={Boolean(genAppointmentId)}
-                  onChange={(e) => {
-                    if (genAppointmentId) return;
-                    const clean = e.target.value.replace(/[^0-9.]/g, '');
-                    const parts = clean.split('.');
-                    if (parts.length > 2) return;
-                    setGenFee(clean);
-                    const feeNum = Number(clean) || 0;
-                    const percent = Number(genDiscountPercent) || 0;
-                    if (feeNum > 0 && percent >= 0) {
-                      const calculatedAmount = (feeNum * percent) / 100;
-                      setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
-                    }
-                  }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-200"
-                />
-                <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                  {genAppointmentId ? 'Locked from selected appointment / doctor fee.' : 'Auto-set from doctor fee or enter manually.'}
-                </p>
+                <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1 mb-1">
+                  <span>Consultation Fee (Rs.) *</span>
+                  {Boolean(genAppointmentId) && <Lock size={11} className="text-slate-400" />}
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="500"
+                    value={genFee}
+                    onKeyDown={blockInvalidNumberKeys}
+                    disabled={Boolean(genAppointmentId)}
+                    onChange={(e) => {
+                      if (genAppointmentId) return;
+                      const clean = e.target.value.replace(/[^0-9.]/g, '');
+                      const parts = clean.split('.');
+                      if (parts.length > 2) return;
+                      setGenFee(clean);
+                      const feeNum = Number(clean) || 0;
+                      const percent = Number(genDiscountPercent) || 0;
+                      if (feeNum > 0 && percent >= 0) {
+                        const calculatedAmount = (feeNum * percent) / 100;
+                        setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
+                      }
+                    }}
+                    className={`w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-200 ${genAppointmentId ? 'pr-8' : ''}`}
+                  />
+                  {Boolean(genAppointmentId) && (
+                    <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                      <Lock size={13} />
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -1466,15 +1798,18 @@ export function ReceptionBillingPage() {
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Due Date *</label>
                 <input
                   type="date"
+                  min={minGenerateDueDate}
                   value={genDueDate}
-                  onChange={(e) => setGenDueDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (minGenerateDueDate && val && val < minGenerateDueDate) {
+                      setGenDueDate(minGenerateDueDate);
+                    } else {
+                      setGenDueDate(val);
+                    }
+                  }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
                 />
-                {genDueDate && genDueDate < new Date().toISOString().split('T')[0] && (
-                  <p className="text-[10px] font-semibold text-rose-600 mt-1">
-                    ⚠️ Due date is in the past — this bill will be marked as Overdue.
-                  </p>
-                )}
               </div>
 
               {/* Calculated Payable Amount Breakdown Table */}
@@ -1677,15 +2012,18 @@ export function ReceptionBillingPage() {
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Due Date *</label>
                 <input
                   type="date"
+                  min={minEditDueDate}
                   value={editDueDate}
-                  onChange={(e) => setEditDueDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (minEditDueDate && val && val < minEditDueDate) {
+                      setEditDueDate(minEditDueDate);
+                    } else {
+                      setEditDueDate(val);
+                    }
+                  }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
                 />
-                {editDueDate && editDueDate < new Date().toISOString().split('T')[0] && (
-                  <p className="text-[10px] font-semibold text-rose-600 mt-1">
-                    ⚠️ Due date is in the past — this bill will be marked as Overdue.
-                  </p>
-                )}
               </div>
 
               {/* Payment Collection & Refund Options for Edit Billing */}
@@ -1704,6 +2042,11 @@ export function ReceptionBillingPage() {
                       onChange={(e) => setEditPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
                       className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
                     />
+                    {editingBill && (editingBill.paidAmount || 0) > 0 && (
+                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                        Previously Paid: <span className="font-bold text-slate-600">Rs. {editingBill.paidAmount}</span>
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Payment Mode</label>
@@ -1848,6 +2191,95 @@ export function ReceptionBillingPage() {
                   </span>
                 ) : (
                   'Save Changes'
+                )}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {deleteModalOpen && billToDelete && (
+        <>
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40"
+            onClick={() => {
+              if (!deleting) {
+                setDeleteModalOpen(false);
+                setBillToDelete(null);
+              }
+            }}
+          />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0 mb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-rose-50 border border-rose-100 text-rose-600">
+                  <Trash2 size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Delete Bill</h3>
+                  <p className="text-[11px] text-slate-500 font-medium">Permanently remove billing record</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteModalOpen(false);
+                  setBillToDelete(null);
+                }}
+                className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <XCircle size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-slate-600 py-1">
+              <p>
+                Are you sure you want to delete bill <span className="font-bold text-slate-900">#{billToDelete.billNumber || billToDelete.billId}</span> for patient <span className="font-bold text-slate-900">{billToDelete.patientName}</span>?
+              </p>
+              <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Total Amount:</span>
+                  <span className="font-mono font-bold text-slate-800">Rs. {billToDelete.totalAmount?.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Payment Status:</span>
+                  <span className="font-semibold text-slate-700">{billToDelete.paymentStatus}</span>
+                </div>
+              </div>
+              <p className="text-[11px] text-rose-600 font-medium">
+                This action will delete the billing entry from the database.
+              </p>
+            </div>
+
+            <div className="flex gap-2.5 pt-3 border-t border-slate-100 mt-3 shrink-0">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteModalOpen(false);
+                  setBillToDelete(null);
+                }}
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-xs py-2.5 px-4 shadow-sm active:scale-95 transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin text-white" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={13} />
+                    <span>Yes, Delete</span>
+                  </>
                 )}
               </button>
             </div>

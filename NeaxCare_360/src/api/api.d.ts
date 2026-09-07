@@ -78,6 +78,8 @@ export interface ApiResponse<T> {
   success?: boolean;
   message?: string;
   data?: T;
+  detail?: string | any;
+  [key: string]: any;
 }
 
 export type PatientStatus = 'active' | 'inactive';
@@ -1552,9 +1554,13 @@ export declare const getInventoryItemByIdApi: (id: number | string) => Promise<A
 export declare const createInventoryItemApi: (payload: any) => Promise<ApiResponse<any>>;
 export declare const updateInventoryItemApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const deleteInventoryItemApi: (id: number | string) => Promise<ApiResponse<any>>;
-export declare const downloadInventoryBulkTemplateApi: () => Promise<Blob | ApiResponse<any>>;
-export declare const bulkUploadInventoryItemsApi: (fileOrFormData: File | FormData) => Promise<ApiResponse<any>>;
-export declare const exportInventoryItemsApi: (format?: string) => Promise<Blob | ApiResponse<any>>;
+export declare const downloadInventoryBulkTemplateApi: () => Promise<any>;
+export declare const uploadInventoryItemsBulkApi: (formDataOrPayload: any) => Promise<ApiResponse<any>>;
+export declare const exportInventoryItemsApi: (params?: Record<string, any>) => Promise<any>;
+
+export declare const downloadMedicineBulkTemplateApi: () => Promise<any>;
+export declare const uploadMedicinesBulkApi: (formDataOrPayload: any) => Promise<ApiResponse<any>>;
+export declare const exportMedicinesApi: (params?: Record<string, any>) => Promise<any>;
 
 export declare const listStockTransactionsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockTransactionByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
@@ -1567,6 +1573,9 @@ export declare const createVendorApi: (payload: any) => Promise<ApiResponse<any>
 export declare const getVendorByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const updateVendorApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const deleteVendorApi: (id: number | string) => Promise<ApiResponse<any>>;
+export declare const downloadSupplierBulkTemplateApi: () => Promise<any>;
+export declare const uploadSuppliersBulkApi: (formDataOrPayload: any) => Promise<ApiResponse<any>>;
+export declare const exportSuppliersApi: (params?: Record<string, any>) => Promise<any>;
 
 export declare const listWarehousesApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getWarehouseByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
@@ -1587,6 +1596,7 @@ export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) 
 export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
+export declare const downloadPharmacyInvoiceApi: (id: number | string) => Promise<any>;
 
 export interface Department {
   department_id: number;

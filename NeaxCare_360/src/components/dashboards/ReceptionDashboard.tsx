@@ -5,15 +5,12 @@ import {
   ChevronLeft, ChevronRight, Search, Loader2
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { useRoleNav } from '@/hooks/useRoleNav';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { listDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
+import { listDoctorsApi, searchDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
 import type { Doctor, DoctorScheduleSlot } from '@/api/api';
 import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
-import { fetchReceptionBills } from '@/modules/reception/services/receptionBillingService';
-import type { ReceptionBill } from '@/modules/reception/types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 // Queue item interface
@@ -51,11 +48,25 @@ const dateMatches = (apptDate?: string, targetDate?: string) => {
   return cleanAppt === cleanTarget;
 };
 
-const getDayLabelFromDow = (dow: number): string => {
+const getDayLabelFromDow = (dow: any): string => {
+  if (dow === undefined || dow === null) return 'Mon';
+  if (typeof dow === 'string') {
+    const trimmed = dow.trim();
+    const parsed = parseInt(trimmed, 10);
+    if (!isNaN(parsed)) {
+      return getDayLabelFromDow(parsed);
+    }
+    const clean = trimmed.substring(0, 3);
+    const capitalized = clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+    if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
+      return capitalized;
+    }
+  }
+  const num = Number(dow);
   const map: Record<number, string> = {
     1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun', 0: 'Sun',
   };
-  return map[dow] || 'Mon';
+  return map[num] || 'Mon';
 };
 
 const getApiDayFromDateStr = (dateStr: string): number => {
@@ -102,7 +113,6 @@ const unwrapAppointmentsList = (res: any): any[] => {
 };
 
 export function ReceptionDashboard() {
-  const { goTo } = useRoleNav();
   const { appointments, patients, refreshAppointments, refreshPatients } = useApp();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
@@ -142,52 +152,56 @@ export function ReceptionDashboard() {
   } | null>(null);
   const [fetchingStats, setFetchingStats] = useState<boolean>(false);
 
-  const [receptionBills, setReceptionBills] = useState<ReceptionBill[]>([]);
-  const [fetchingBills, setFetchingBills] = useState<boolean>(false);
-
-  const isDoctorOnLeave = useCallback((doc: any, dateStr?: string) => {
+  const isDoctorOnLeave = useCallback((doc: any, dateStr?: string, schedules: DoctorScheduleSlot[] = [], apptCount: number = 0) => {
     if (!doc) return false;
 
-    const status = String(doc.availability_status || doc.availability || doc.status || doc.leave_status || '').toLowerCase().trim();
-    if (['on_leave', 'on-leave', 'onleave', 'leave', 'unavailable', 'off_duty', 'off-duty', 'busy', 'inactive'].includes(status)) {
+    // Explicit leave status check
+    const rawAvail = String(doc.availability_status || doc.availability || doc.leave_status || '').toLowerCase().trim();
+    if (['on_leave', 'on-leave', 'onleave', 'leave', 'off_duty', 'off-duty'].includes(rawAvail)) {
       return true;
     }
     if (doc.is_on_leave === true || doc.on_leave === true || doc.onLeave === true) {
       return true;
     }
+
+    // Explicit active & available overrides
+    if (doc.is_available === true || doc.is_available === 1 || rawAvail === 'available' || rawAvail === 'active' || rawAvail === 'on_duty' || String(doc.status || '').toLowerCase().trim() === 'active') {
+      return false;
+    }
+
+    // If doctor has appointments or duty schedule slots on this date, they are working and available
+    if (apptCount > 0) return false;
+
+    const currentDayShort = dateStr
+      ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(dateStr).getDay()]
+      : undefined;
+
+    if (currentDayShort && Array.isArray(schedules) && schedules.length > 0) {
+      const hasSlotToday = schedules.some((s) => getDayLabelFromDow(s.day_of_week) === currentDayShort);
+      if (hasSlotToday) return false;
+    }
+
     if (doc.is_available === false || doc.is_available === 0 || doc.is_available === 'false') {
       return true;
     }
 
-    if (dateStr) {
-      const selDateObj = new Date(dateStr);
-      if (!isNaN(selDateObj.getTime())) {
-        const currentDayIndex = selDateObj.getDay();
-        const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
-        const docWorkingDaysRaw = doc.working_days || doc.available_days || doc.available_days_list || doc.working_days_list || doc.duty_days || doc.days;
+    if (dateStr && currentDayShort) {
+      const docWorkingDaysRaw = doc.working_days || doc.available_days || doc.available_days_list || doc.working_days_list || doc.duty_days || doc.days;
 
-        if (docWorkingDaysRaw) {
-          const workingDaysSet = new Set<string>();
-          if (Array.isArray(docWorkingDaysRaw)) {
-            docWorkingDaysRaw.forEach((d: any) => {
-              if (typeof d === 'number') workingDaysSet.add(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d % 7]);
-              else if (typeof d === 'string') {
-                const trimmed = d.trim().substring(0, 3);
-                const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
-                workingDaysSet.add(capitalized);
-              }
-            });
-          } else if (typeof docWorkingDaysRaw === 'string') {
-            const parts = docWorkingDaysRaw.split(/[,;\s]+/);
-            parts.forEach((p) => {
-              const trimmed = p.trim().substring(0, 3);
-              const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
-              workingDaysSet.add(capitalized);
-            });
-          }
-          if (workingDaysSet.size > 0 && !workingDaysSet.has(currentDayShort)) {
-            return true;
-          }
+      if (docWorkingDaysRaw) {
+        const workingDaysSet = new Set<string>();
+        if (Array.isArray(docWorkingDaysRaw)) {
+          docWorkingDaysRaw.forEach((d: any) => {
+            workingDaysSet.add(getDayLabelFromDow(d));
+          });
+        } else if (typeof docWorkingDaysRaw === 'string') {
+          const parts = docWorkingDaysRaw.split(/[,;\s]+/);
+          parts.forEach((p) => {
+            workingDaysSet.add(getDayLabelFromDow(p));
+          });
+        }
+        if (workingDaysSet.size > 0 && !workingDaysSet.has(currentDayShort)) {
+          return true;
         }
       }
     }
@@ -198,7 +212,6 @@ export function ReceptionDashboard() {
   const fetchReceptionStats = useCallback(async (forceRefresh = false) => {
     setFetchingStats(true);
     setFetchingDateAppts(true);
-    setFetchingBills(true);
     if (forceRefresh || !schedulesFetchedRef.current) {
       setLoadingDoctors(true);
     }
@@ -241,6 +254,7 @@ export function ReceptionDashboard() {
           }
         })(),
         (async () => {
+          if (!forceRefresh && allApiAppointments.length > 0) return;
           try {
             const res = await listAppointmentsApi({ page: 1, size: 1000 });
             const items = unwrapAppointmentsList(res);
@@ -250,14 +264,6 @@ export function ReceptionDashboard() {
             }
           } catch (err) {
             console.warn("Failed to fetch all appointments list from API:", err);
-          }
-        })(),
-        (async () => {
-          try {
-            const fetchedBills = await fetchReceptionBills({ page: 1, size: 1000 });
-            setReceptionBills(fetchedBills);
-          } catch (err) {
-            console.warn("Failed to fetch reception bills:", err);
           }
         })(),
       ];
@@ -270,10 +276,43 @@ export function ReceptionDashboard() {
         promises.push(
           (async () => {
             try {
+              let allFetchedDocs: any[] = [];
               const response = await listDoctorsApi({ page: 1, size: 1000 });
               const raw = response?.data ?? response;
               const rawObj = raw as any;
-              const items = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
+              const firstPageItems = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
+              allFetchedDocs = [...firstPageItems];
+
+              const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
+              const totalCount = Number(rawObj?.total ?? rawObj?.total_doctors ?? rawObj?.data?.total ?? 0);
+
+              if (totalPages > 1 || (totalCount > allFetchedDocs.length && allFetchedDocs.length > 0)) {
+                const calculatedPages = totalPages > 1 ? totalPages : Math.ceil(totalCount / (rawObj?.size || allFetchedDocs.length));
+                const pagePromises = [];
+                for (let p = 2; p <= calculatedPages; p++) {
+                  pagePromises.push(listDoctorsApi({ page: p, size: 1000 }));
+                }
+                const pageResults = await Promise.allSettled(pagePromises);
+                pageResults.forEach((res) => {
+                  if (res.status === 'fulfilled' && res.value) {
+                    const pRaw = res.value?.data ?? res.value;
+                    const pObj = pRaw as any;
+                    const pItems = Array.isArray(pObj?.items) ? pObj.items : (Array.isArray(pRaw) ? pRaw : []);
+                    if (pItems.length > 0) {
+                      allFetchedDocs = allFetchedDocs.concat(pItems);
+                    }
+                  }
+                });
+              }
+
+              const uniqueDocsMap = new Map<string, any>();
+              allFetchedDocs.forEach((d: any) => {
+                if (d && (d.id !== undefined && d.id !== null)) {
+                  uniqueDocsMap.set(String(d.id), d);
+                }
+              });
+              const items = Array.from(uniqueDocsMap.values());
+
               if (items.length > 0) {
                 const activeDocs = items.filter((d: any) => !d.is_deleted);
                 setDoctors(activeDocs);
@@ -488,6 +527,63 @@ export function ReceptionDashboard() {
     setDocPage(1);
   }, [selectedDate, docSearch, docFilter]);
 
+  // Trigger Doctor Search API when input is given in doctor search field
+  useEffect(() => {
+    const q = docSearch.trim();
+    if (!q) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await searchDoctorsApi({ q, search: q });
+        const raw = res?.data ?? res;
+        const rawObj = raw as any;
+        const items: any[] = Array.isArray(raw) ? raw : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+
+        if (items.length > 0) {
+          setDoctors((prev) => {
+            const existingMap = new Map(prev.map((d) => [String(d.id), d]));
+            items.forEach((item) => {
+              if (item && item.id && !item.is_deleted) {
+                existingMap.set(String(item.id), item);
+              }
+            });
+            return Array.from(existingMap.values());
+          });
+        }
+      } catch (err) {
+        console.warn('Failed to search doctors via API:', err);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [docSearch]);
+
+  // Trigger Appointment Search API when input is given in appointment search field
+  useEffect(() => {
+    const q = apptSearch.trim();
+    if (!q) return;
+
+    const timer = setTimeout(async () => {
+      try {
+        const res = await listAppointmentsApi({ search: q, page: 1, size: 1000 });
+        const items = unwrapAppointmentsList(res);
+
+        if (items.length > 0) {
+          const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+          setAllApiAppointments((prev) => {
+            const existingMap = new Map(prev.map((a) => [a.id, a]));
+            mapped.forEach((a) => existingMap.set(a.id, a));
+            return Array.from(existingMap.values());
+          });
+        }
+      } catch (err) {
+        console.warn('Failed to search appointments via API:', err);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [apptSearch]);
+
   const APPT_PAGE_SIZE = 10;
   const totalApptPages = Math.max(1, Math.ceil(filteredDateAppointments.length / APPT_PAGE_SIZE));
 
@@ -505,13 +601,21 @@ export function ReceptionDashboard() {
 
       if (!matchesSearch) return false;
 
-      const docOnLeave = isDoctorOnLeave(doc, selectedDate);
+      const strId = String(doc.id);
+      const docSchedules = doctorSchedules[strId] || doctorSchedules[doc.id] || (doc as any).schedules || (doc as any).schedule || (doc as any).doctor_schedules || (doc as any).slots || [];
+      const docApptsCount = enrichedDateAppointments.filter(
+        (a) =>
+          String(a.doctorId) === String(doc.id) ||
+          (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
+      ).length;
+
+      const docOnLeave = isDoctorOnLeave(doc, selectedDate, docSchedules, docApptsCount);
 
       if (docFilter === 'available') return !docOnLeave;
       if (docFilter === 'on_leave') return docOnLeave;
       return true;
     });
-  }, [safeDoctors, docSearch, docFilter, selectedDate, isDoctorOnLeave]);
+  }, [safeDoctors, docSearch, docFilter, selectedDate, isDoctorOnLeave, doctorSchedules, enrichedDateAppointments]);
 
   const DOC_PAGE_SIZE = 6;
   const totalDocPages = Math.max(1, Math.ceil(filteredDoctorsList.length / DOC_PAGE_SIZE));
@@ -641,12 +745,12 @@ export function ReceptionDashboard() {
     ? apiStats.walk_in_patients
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
 
-  const actualPendingBillsCount = receptionBills.filter(b => {
-    const s = String(b.paymentStatus || (b as any).payment_status || '').toLowerCase().trim();
+  const actualPendingBillsCount = safeBills.filter(b => {
+    const s = String((b as any).paymentStatus || b.payment_status || '').toLowerCase().trim();
     return s === 'pending' || s === 'partial' || s === 'overdue';
   }).length;
 
-  const pendingBillingCount = receptionBills.length > 0
+  const pendingBillingCount = safeBills.length > 0
     ? actualPendingBillsCount
     : (apiStats?.pending_billing ?? actualPendingBillsCount);
 
@@ -746,16 +850,14 @@ export function ReceptionDashboard() {
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
         <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="" icon={Users} color="blue" />
-        <KpiCard title="Date Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
+        <KpiCard title="Today's Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
         <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
         <KpiCard title="Waiting Patients" value={`${waitingCount}`} change="Waiting for consultation" icon={Clock} color="amber" />
         <KpiCard title="Completed Visits" value={`${completedCount}`} change={`Completed on ${selectedDate}`} icon={CheckCircle} color="emerald" />
         <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
         <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available" icon={Stethoscope} color="cyan" />
-        <div onClick={() => goTo('reception-billing', { state: { status: 'Pending' }, search: '?status=Pending' })} className="cursor-pointer transition-transform hover:scale-[1.02]" title="View Basic Billing Information">
-          <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
-        </div>
+        <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices" icon={Receipt} color="rose" />
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
         <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
       </div>
@@ -763,14 +865,14 @@ export function ReceptionDashboard() {
       {/* Main Workspace Panels */}
       <div className="space-y-6">
         {/* Appointments Overview for Selected Date */}
-        <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
-          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">
+        <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
+          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col gap-1.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
+                <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800 shrink-0">
                   Appointments Overview
                 </h4>
-                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold">
+                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowAllDates(false)}
@@ -806,38 +908,48 @@ export function ReceptionDashboard() {
                     All Appointments ({combinedAppointments.length})
                   </button>
                 </div>
+
+                <div className="relative w-full sm:w-72 md:w-80 max-w-full">
+                  <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Filter patient, doctor, type, date..."
+                    value={apptSearch}
+                    onChange={(e) => setApptSearch(e.target.value)}
+                    className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-2xs"
+                  />
+                  {apptSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setApptSearch('')}
+                      className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-600 text-sm font-bold"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
-              <p className="text-[10px] text-slate-500 mt-1">
-                {showAllDates ? (
-                  <span>Showing all system appointments across all dates.</span>
-                ) : (
-                  <span>Appointments scheduled for <strong className="text-slate-700">{formattedDateLabel}</strong>.</span>
-                )}
-              </p>
             </div>
-            <div className="relative w-full md:w-64">
-              <Search size={12} className="absolute left-3 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Filter patient, doctor, type, date..."
-                value={apptSearch}
-                onChange={(e) => setApptSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
+            <p className="text-[10px] text-slate-500">
+              {showAllDates ? (
+                <span>Showing all system appointments across all dates.</span>
+              ) : (
+                <span>Appointments scheduled for <strong className="text-slate-700">{formattedDateLabel}</strong>.</span>
+              )}
+            </p>
           </div>
 
           <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
-            <table className="w-full text-left text-xs text-slate-700">
+            <table className="w-full table-fixed text-left text-xs text-slate-700">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold shadow-2xs">
                 <tr>
-                  <th className="py-2.5 px-2.5">S.No.</th>
-                  <th className="py-2.5 px-2.5">Time</th>
-                  {showAllDates && <th className="py-2.5 px-2.5">Date</th>}
-                  <th className="py-2.5 px-2.5">Patient Name</th>
-                  <th className="py-2.5 px-2.5">Physician Assigned</th>
-                  <th className="py-2.5 px-2.5">Category</th>
-                  <th className="py-2.5 px-2.5">Status</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 pl-6 pr-3 whitespace-nowrap`}>S.No.</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3 whitespace-nowrap`}>Time</th>
+                  {showAllDates && <th className="w-[14.28%] py-3 px-3 whitespace-nowrap">Date</th>}
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3`}>Patient Name</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3`}>Physician Assigned</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3 whitespace-nowrap`}>Category</th>
+                  <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 pl-3 pr-6 whitespace-nowrap`}>Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -859,19 +971,19 @@ export function ReceptionDashboard() {
                 ) : (
                   paginatedDateAppointments.map((appt, idx) => (
                     <tr key={appt.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-2.5 px-2.5 font-mono text-slate-500 font-bold">
+                      <td className="py-3 pl-6 pr-3 font-mono text-slate-500 font-bold truncate">
                         {(apptPage - 1) * APPT_PAGE_SIZE + idx + 1}
                       </td>
-                      <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800">{appt.time}</td>
-                      {showAllDates && <td className="py-2.5 px-2.5 font-mono text-slate-600">{appt.date}</td>}
-                      <td className="py-2.5 px-2.5 font-medium text-slate-900">{appt.patientName}</td>
-                      <td className="py-2.5 px-2.5 text-slate-600">{appt.doctorName}</td>
-                      <td className="py-2.5 px-2.5">
+                      <td className="py-3 px-3 font-mono font-bold text-slate-800 truncate">{appt.time}</td>
+                      {showAllDates && <td className="py-3 px-3 font-mono text-slate-600 truncate">{appt.date}</td>}
+                      <td className="py-3 px-3 font-medium text-slate-900 truncate" title={appt.patientName}>{appt.patientName}</td>
+                      <td className="py-3 px-3 text-slate-700 font-medium truncate" title={appt.doctorName}>{appt.doctorName}</td>
+                      <td className="py-3 px-3">
                         <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
                           {appt.type}
                         </span>
                       </td>
-                      <td className="py-2.5 px-2.5">
+                      <td className="py-3 pl-3 pr-6">
                         <span
                           className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                             appt.status === 'Completed'
@@ -1110,12 +1222,10 @@ export function ReceptionDashboard() {
 
                 const activeApiDow = DAY_SHORT_TO_API_DOW[activeDayShort] ?? currentApiDay;
 
-                const selectedDaySlots = rawSchedules.filter((s) => {
+                const selectedDaySlots = rawSchedules.filter((s: any) => {
                   if (s.day_of_week === undefined || s.day_of_week === null) return true;
-                  return (
-                    s.day_of_week === activeApiDow ||
-                    (s.day_of_week % 7) === (activeApiDow % 7)
-                  );
+                  const slotLabel = getDayLabelFromDow(s.day_of_week);
+                  return slotLabel === activeDayShort;
                 });
 
                 const activeShiftSource = selectedDaySlots;
@@ -1128,7 +1238,7 @@ export function ReceptionDashboard() {
                     })
                   : [`${activeDayShort}: No shifts scheduled`];
 
-                const isOnLeave = isDoctorOnLeave(doc, selectedDate);
+                const isOnLeave = isDoctorOnLeave(doc, selectedDate, rawSchedules, apptCount);
                 const isAvailable = !isOnLeave;
 
                 const { workingDays, summaryText: weekSummary } = (() => {

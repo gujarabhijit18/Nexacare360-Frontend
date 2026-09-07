@@ -1,4 +1,4 @@
-export type TokenStatus = 'Waiting' | 'Called' | 'Checked In' | 'In Consultation' | 'Confirmed' | 'Completed' | 'Cancelled' | 'No Show';
+export type TokenStatus = 'Pending' | 'Waiting' | 'Scheduled' | 'Called' | 'Checked In' | 'In Consultation' | 'Confirmed' | 'Completed' | 'Cancelled' | 'No Show';
 
 export interface QueueToken {
   tokenId: string;
@@ -41,6 +41,7 @@ export interface VisitAppointment {
 export type ReceptionPaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Cancelled' | 'Overdue' | 'Refunded';
 
 export interface ReceptionBill {
+  id?: number;
   billId: string;
   billNumber?: string;
   patientId: string;
@@ -66,6 +67,8 @@ export interface ReceptionBill {
   department?: string;
   notes?: string;
   dueDate?: string;
+  is_deleted?: boolean;
+  is_pharmacy?: boolean;
 }
 
 export interface ReceptionBillItem {

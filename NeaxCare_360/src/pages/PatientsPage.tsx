@@ -52,6 +52,7 @@ import {
   listDoctorsApi,
   listAppointmentsApi,
   getApiErrorMessage,
+  clearApiCache,
 } from '@/api/api';
 import type {
   Patient as PatientApi,
@@ -655,10 +656,32 @@ export function PatientsPage() {
     return Array.from(set).sort();
   }, [allPatients, patients]);
 
-  const fetchPatients = useCallback(async () => {
+  const fetchPatients = useCallback(async (isManualRefresh = false) => {
     setLoading(true);
     setError(null);
     try {
+      if (isManualRefresh) {
+        clearApiCache('/patients');
+        clearApiCache('/doctors');
+        clearApiCache('/appointments');
+      }
+
+      const isDoctor = activeRole === 'doctor' || currentUser?.role === 'doctor' || (currentUser as any)?.role_name === 'doctor';
+      if (isManualRefresh && isDoctor) {
+        try {
+          const [docRes, apptRes] = await Promise.all([
+            listDoctorsApi({ page: 1, size: 200 }),
+            listAppointmentsApi({ page: 1, size: 20 }),
+          ]);
+          const docItems = unwrapPaginated(docRes).items || [];
+          const apptItems = apptRes?.data?.items || (Array.isArray(apptRes?.data) ? apptRes.data : []);
+          dbDoctorsRef.current = docItems;
+          setDbDoctors(docItems);
+          dbAppointmentsRef.current = apptItems;
+          setDbAppointments(apptItems);
+        } catch { }
+      }
+
       const activeFiltersExist = hasActiveFilters(filters, appliedFromDate, appliedToDate);
       const searchActive = Boolean(debouncedSearch.trim());
 
@@ -729,7 +752,7 @@ export function PatientsPage() {
       // Doctor role scoping: only patients assigned to or accessible by doctor
       const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
       const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
-      if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
+      if (isDoctor) {
         items = items.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
       }
 
@@ -769,17 +792,28 @@ export function PatientsPage() {
       }
 
       setPatients(items);
+      setAllPatients(items);
       applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
       setPagination((p) => ({
         ...p,
         total: paginated.total ?? items.length,
         pages: (paginated.pages ?? Math.ceil((paginated.total ?? items.length) / pagination.size)) || 1,
       }));
+
+      if (selectedPatientId) {
+        refreshDrawerData(selectedPatientId).catch(() => {});
+      }
+
+      if (isManualRefresh) {
+        showToast('Patient data refreshed successfully', 'success');
+      }
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg);
       setPatients([]);
-      if (msg.toLowerCase().includes('authenticated')) {
+      if (isManualRefresh) {
+        showToast(msg || 'Failed to refresh patient data', 'error');
+      } else if (msg.toLowerCase().includes('authenticated')) {
         showToast('Please log in to view patients.', 'error');
       }
     } finally {
@@ -798,10 +832,13 @@ export function PatientsPage() {
     sortBy,
     sortOrder,
     showToast,
+    dbDoctors,
+    dbAppointments,
+    applyPatientApiCounts,
   ]);
 
   useEffect(() => {
-    fetchPatients();
+    fetchPatients(false);
   }, [fetchPatients]);
 
   const handleApplyDateFilter = () => {
@@ -1329,7 +1366,7 @@ export function PatientsPage() {
         </div>
         <div className="flex items-center gap-2">
           <RefreshButton
-            onRefresh={fetchPatients}
+            onRefresh={() => fetchPatients(true)}
             loading={loading}
           />
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
@@ -1479,7 +1516,7 @@ export function PatientsPage() {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
             className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
-            placeholder="Search by name, code, phone, email..."
+            placeholder="Search by name, code, phone..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
@@ -1545,7 +1582,7 @@ export function PatientsPage() {
       {error && (
         <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3">
           <p className="text-sm text-rose-700">{error}</p>
-          <Button size="sm" variant="outline" onClick={fetchPatients} className="border-rose-200 shrink-0">
+          <Button size="sm" variant="outline" onClick={() => fetchPatients(true)} className="border-rose-200 shrink-0">
             <RefreshCw size={14} className="mr-1" /> Retry
           </Button>
         </div>
@@ -2632,7 +2669,9 @@ export function PatientsPage() {
                   </select>
                 </div>
                 <div className="md:col-span-2">
-                  <label className="font-semibold text-slate-500 block mb-1">Address</label>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Address <span className="text-rose-600">*</span>
+                  </label>
                   <Input
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
