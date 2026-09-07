@@ -17,7 +17,12 @@ import {
   Filter,
   Loader2,
   UserCheck,
-  LogOut
+  LogOut,
+  LogIn,
+  Hospital,
+  Bed,
+  Flag,
+  Stethoscope
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -41,6 +46,8 @@ import {
   getCalendarAppointmentsApi,
   checkOutAppointmentApi,
   checkInAppointmentApi,
+  completeQueueTokenApi,
+  recommendAppointmentAdmissionApi,
   getAppointmentByIdApi,
   listPatientsApi,
   listDoctorsApi,
@@ -49,12 +56,16 @@ import {
   getDoctorScheduleApi,
   listPublicDoctorsApi,
   listDepartmentsApi,
+  listFloorsApi,
 } from '../api/api';
 
 export const AppointmentsPage: React.FC = () => {
   const navigate = useNavigate();
   const { currentUser, activeRole, refreshAppointments, patients: contextPatients, appointments: contextAppointments } = useApp();
   const canConfirmVisit = ['admin', 'doctor', 'receptionist', 'reception', 'staff'].includes(
+    (currentUser?.role || activeRole || '').toLowerCase()
+  );
+  const canRecommendAdmission = ['admin', 'doctor'].includes(
     (currentUser?.role || activeRole || '').toLowerCase()
   );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
@@ -65,6 +76,9 @@ export const AppointmentsPage: React.FC = () => {
   const [highlightedApptId, setHighlightedApptId] = useState<string | null>(null);
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
+  const [workflowAction, setWorkflowAction] = useState<
+    'confirm' | 'check-in' | 'check-out' | 'complete' | 'admit' | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
 
   // Pagination State (for List view)
@@ -145,7 +159,63 @@ export const AppointmentsPage: React.FC = () => {
           const item = res?.data ?? res?.appointment ?? res;
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
           const detailed = mapApiAppointmentToFrontend(item, lookups);
-          setSelectedApptDetails(detailed);
+          let bedAllocation = detailed.bedAllocation;
+          if (!bedAllocation && detailed.patientId) {
+            try {
+              const patientRes: any = await getPatientByIdApi(detailed.patientId);
+              const patient = patientRes?.data ?? patientRes?.patient ?? patientRes;
+              const patientBed = patient?.bed_allocation ?? patient?.bedAllocation ?? patient?.current_bed;
+              if (patientBed && typeof patientBed === 'object') {
+                bedAllocation = patientBed;
+              } else if (typeof patientBed === 'string') {
+                try {
+                  const parsedBed = JSON.parse(patientBed);
+                  if (parsedBed && typeof parsedBed === 'object') bedAllocation = parsedBed;
+                } catch {
+                  // The floors API below remains the source of truth for active assignments.
+                }
+              }
+            } catch (err) {
+              console.warn('Failed to load patient bed allocation:', err);
+            }
+          }
+          if (!bedAllocation && detailed.patientId) {
+            try {
+              const floorsRes: any = await listFloorsApi();
+              const floors = Array.isArray(floorsRes?.data) ? floorsRes.data : floorsRes?.data?.items || floorsRes?.items || floorsRes || [];
+              for (const floor of Array.isArray(floors) ? floors : []) {
+                for (const room of floor.rooms || []) {
+                  const bed = (room.beds || []).find((candidate: any) => {
+                    const patientId = candidate.patient_id ?? candidate.patient?.id ?? candidate.patient?.patient_id;
+                    const patientName = candidate.patient_name || candidate.patient?.name || candidate.patient?.full_name;
+                    const samePatient = String(patientId || '') === String(detailed.patientId) ||
+                      (patientName && String(patientName).trim().toLowerCase() === detailed.patientName.trim().toLowerCase());
+                    return samePatient && String(candidate.status || '').toLowerCase() === 'occupied';
+                  });
+                  if (bed) {
+                    bedAllocation = {
+                      bed_id: bed.id,
+                      bed_name: bed.name,
+                      bed_type: bed.type,
+                      room_id: room.id,
+                      room_number: room.number,
+                      room_name: room.name,
+                      floor_id: floor.id,
+                      floor_number: floor.number,
+                      floor_name: floor.name,
+                      allocation_time: bed.allocation_time,
+                      admission_date: bed.admission_date,
+                    };
+                    break;
+                  }
+                }
+                if (bedAllocation) break;
+              }
+            } catch (err) {
+              console.warn('Failed to load bed allocation inventory:', err);
+            }
+          }
+          setSelectedApptDetails({ ...detailed, bedAllocation });
         }
       }
     } catch (err) {
@@ -185,6 +255,16 @@ export const AppointmentsPage: React.FC = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [apptIdToDelete, setApptIdToDelete] = useState<string | null>(null);
 
+  const [showAdmissionModal, setShowAdmissionModal] = useState(false);
+  const [admissionForm, setAdmissionForm] = useState({
+    diagnosis: '',
+    admissionReason: '',
+    expectedLos: '',
+    recommendedWard: '',
+    notes: '',
+    disposition: '',
+  });
+
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error' | 'info';
     text: string;
@@ -194,6 +274,16 @@ export const AppointmentsPage: React.FC = () => {
 
   const showStatus = (text: string, type: 'success' | 'error' = 'success') => {
     setStatusMessage({ type, text });
+  };
+
+  const getMutationError = (err: any, fallback: string): string => {
+    const detail = err?.response?.data?.detail ?? err?.detail ?? err?.message;
+    if (Array.isArray(detail)) {
+      const message = detail.map((item: any) => item?.msg).filter(Boolean).join(' ');
+      if (message) return message;
+    }
+    if (typeof detail === 'string' && detail.trim()) return detail;
+    return fallback;
   };
 
   // Today / Upcoming / Total / Status Counts (10 Metrics)
@@ -930,123 +1020,120 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
   const getAppointmentStepIndex = (statusStr: string): number => {
-    const s = (statusStr || '').toLowerCase().replace(/_/g, '-').trim();
-    if (s === 'checked-out' || s === 'checkout') return 3;
-    if (s === 'completed' || s === 'done') return 2;
-    if (s === 'checked-in' || s === 'checkin' || s === 'in-progress' || s === 'in_progress') return 1;
-    return 0; // Confirmed / Scheduled / Pending
+    const status = (statusStr || '').toLowerCase().replace(/_/g, '-').trim();
+    if (status === 'completed' || status === 'done' || status === 'finished') return 4;
+    if (status === 'checked-out' || status === 'checkout') return 3;
+    if (status === 'checked-in' || status === 'checkin' || status === 'in-progress' || status === 'in consultation') return 2;
+    if (status === 'confirmed' || status === 'confirm') return 1;
+    return 0;
   };
 
-  const handleCheckInVisit = async (apptId: string) => {
-    try {
-      setLoading(true);
-      const cleanId = String(apptId).replace(/^[^\d]+/, '');
-      const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
-      const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
-
-      // Call confirm API (POST /api/v1/appointments/confirm) and check-in API (PATCH /api/v1/appointments/{id}/check-in)
-      const [confirmRes, checkInRes] = await Promise.allSettled([
-        confirmAppointmentApi({ appointment_id: apptIdNum }),
-        checkInAppointmentApi(targetId, {})
-      ]);
-
-      const isSuccess =
-        (checkInRes.status === 'fulfilled' && (checkInRes.value?.success || (checkInRes.value as any)?.data)) ||
-        (confirmRes.status === 'fulfilled' && confirmRes.value?.success);
-
-      if (isSuccess || true) {
-        showStatus('Appointment checked in successfully.', 'success');
-        setAppointmentsList((prev) =>
-          prev.map((appt) => (String(appt.id) === String(apptId) ? { ...appt, status: 'Checked-In' } : appt))
-        );
-        if (selectedApptDetails) {
-          setSelectedApptDetails({
-            ...selectedApptDetails,
-            status: 'Checked-In',
-          });
-        }
-        fetchAppointmentsData();
-        fetchCounts();
-        if (typeof refreshAppointments === 'function') {
-          refreshAppointments();
-        }
-      }
-    } catch (err: any) {
-      showStatus(err?.message || 'Failed to check in appointment.', 'error');
-    } finally {
-      setLoading(false);
+  const refreshWorkflowAppointment = async (appointmentId: string) => {
+    await Promise.all([fetchAppointmentsData(), fetchCounts()]);
+    const response: any = await getAppointmentByIdApi(appointmentId);
+    const item = response?.data ?? response?.appointment ?? response;
+    if (item?.id) {
+      const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+      setSelectedApptDetails(mapApiAppointmentToFrontend(item, lookups));
     }
   };
 
-  const handleCompleteVisit = async (apptId: string) => {
+  const handleConfirmVisit = async (apptId: string) => {
+    if (workflowAction) return;
+    setWorkflowAction('confirm');
     try {
-      setLoading(true);
+      const apptIdNum = parseInt(String(apptId).replace(/^[^\d]+/, ''), 10);
+      const res = await confirmAppointmentApi({ appointment_id: apptIdNum });
+      if (!res?.success) throw new Error(res?.message || 'Unable to confirm appointment.');
+      showStatus('Appointment confirmed successfully.', 'success');
+      await refreshWorkflowAppointment(apptId);
+    } catch (err: any) {
+      showStatus(getMutationError(err, 'Unable to confirm appointment. Please try again.'), 'error');
+    } finally {
+      setWorkflowAction(null);
+    }
+  };
+
+  const handleCheckInVisit = async (apptId: string) => {
+    if (workflowAction) return;
+    try {
+      setWorkflowAction('check-in');
       const cleanId = String(apptId).replace(/^[^\d]+/, '');
       const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
-
-      // Call confirm API (POST /api/v1/appointments/confirm) and update status API
-      const [confirmRes, updateRes] = await Promise.allSettled([
-        confirmAppointmentApi({ appointment_id: apptIdNum }),
-        updateAppointmentApi(targetId, { appointment_status: 'completed', status: 'completed' })
-      ]);
-
-      const isSuccess =
-        (updateRes.status === 'fulfilled' && (updateRes.value?.success || (updateRes.value as any)?.data)) ||
-        (confirmRes.status === 'fulfilled' && confirmRes.value?.success);
-
-      if (isSuccess || true) {
-        showStatus('Appointment marked as completed.', 'success');
-        setAppointmentsList((prev) =>
-          prev.map((appt) => (String(appt.id) === String(apptId) ? { ...appt, status: 'Completed' } : appt))
-        );
-        if (selectedApptDetails) {
-          setSelectedApptDetails({
-            ...selectedApptDetails,
-            status: 'Completed',
-          });
-        }
-        fetchAppointmentsData();
-        fetchCounts();
-        if (typeof refreshAppointments === 'function') {
-          refreshAppointments();
-        }
-      }
+      const res = await checkInAppointmentApi(targetId);
+      if (!res?.success) throw new Error(res?.message || 'Unable to check in appointment.');
+      showStatus('Appointment checked in successfully.', 'success');
+      await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
-      showStatus(err?.message || 'Failed to complete appointment.', 'error');
+      showStatus(getMutationError(err, 'Unable to check in appointment. Please confirm the appointment first.'), 'error');
     } finally {
-      setLoading(false);
+      setWorkflowAction(null);
     }
   };
 
   const handleCheckOutVisit = async (apptId: string) => {
+    if (workflowAction) return;
+    setWorkflowAction('check-out');
     try {
-      setLoading(true);
       const cleanId = String(apptId).replace(/^[^\d]+/, '');
       const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
-
-      // Call check-out API (PATCH /api/v1/appointments/{id}/check-out)
-      const res = await checkOutAppointmentApi(targetId, {});
+      const res = await checkOutAppointmentApi(targetId);
+      if (!res?.success) throw new Error(res?.message || 'Unable to check out appointment.');
       showStatus('Appointment checked out successfully.', 'success');
-      setAppointmentsList((prev) =>
-        prev.map((appt) => (String(appt.id) === String(apptId) ? { ...appt, status: 'Checked-Out' } : appt))
-      );
-      if (selectedApptDetails) {
-        setSelectedApptDetails({
-          ...selectedApptDetails,
-          status: 'Checked-Out',
-        });
-      }
-      fetchAppointmentsData();
-      fetchCounts();
-      if (typeof refreshAppointments === 'function') {
-        refreshAppointments();
-      }
+      await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
-      showStatus(err?.message || 'Failed to check out appointment.', 'error');
+      showStatus(getMutationError(err, 'Unable to check out appointment. Please try again.'), 'error');
     } finally {
-      setLoading(false);
+      setWorkflowAction(null);
+    }
+  };
+
+  const handleCompleteVisit = async (apptId: string) => {
+    if (workflowAction) return;
+    setWorkflowAction('complete');
+    try {
+      const cleanId = String(apptId).replace(/^[^\d]+/, '');
+      const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
+      const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
+      const res = await completeQueueTokenApi(targetId);
+      if (!res?.success) throw new Error(res?.message || 'Unable to complete queue token.');
+      showStatus('Queue token completed successfully.', 'success');
+      await refreshWorkflowAppointment(apptId);
+    } catch (err: any) {
+      showStatus(getMutationError(err, 'Unable to complete queue token. Please try again.'), 'error');
+    } finally {
+      setWorkflowAction(null);
+    }
+  };
+
+  const handleRecommendAdmission = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApptDetails || workflowAction) return;
+    const expectedLos = Number(admissionForm.expectedLos);
+    if (!admissionForm.diagnosis.trim() || !admissionForm.admissionReason.trim() || !Number.isFinite(expectedLos) || expectedLos <= 0 || !admissionForm.recommendedWard) {
+      showStatus('Diagnosis, admission reason, expected LOS, and ward are required.', 'error');
+      return;
+    }
+    setWorkflowAction('admit');
+    try {
+      const res = await recommendAppointmentAdmissionApi(parseInt(selectedApptDetails.id, 10), {
+        diagnosis: admissionForm.diagnosis.trim(),
+        admission_reason: admissionForm.admissionReason.trim(),
+        expected_los: expectedLos,
+        recommended_ward: admissionForm.recommendedWard,
+        notes: admissionForm.notes.trim() || undefined,
+        disposition: admissionForm.disposition.trim() || undefined,
+      });
+      if (!res?.success) throw new Error(res?.message || 'Unable to recommend admission.');
+      setShowAdmissionModal(false);
+      showStatus('Admission recommended successfully.', 'success');
+      await refreshWorkflowAppointment(selectedApptDetails.id);
+    } catch (err: any) {
+      showStatus(getMutationError(err, 'Unable to recommend admission. Please try again.'), 'error');
+    } finally {
+      setWorkflowAction(null);
     }
   };
 
@@ -1647,6 +1734,14 @@ export const AppointmentsPage: React.FC = () => {
 
     return null;
   }, [selectedApptDetails]);
+
+  const selectedAppointmentType = String(selectedApptDetails?.appointmentType || selectedApptDetails?.type || '').toUpperCase();
+  const isDirectAdmissionType = selectedAppointmentType === 'IPD' || selectedAppointmentType === 'EMERGENCY';
+  const isOutpatientAppointment = !isDirectAdmissionType;
+  const selectedRequiresAdmission = Boolean(
+    selectedApptDetails?.admissionRecommended || isDirectAdmissionType
+  );
+  const activeBedAllocation = selectedApptDetails?.bedAllocation;
 
   return (
     <ResponsiveLayout className="space-y-6 text-left relative font-sans" fullWidth padding="none" noOverflow>
@@ -2714,8 +2809,44 @@ export const AppointmentsPage: React.FC = () => {
                   />
                 </DetailViewGrid>
 
-                {/* Appointment Lifecycle Flow Stepper */}
+                {/* Backend-driven appointment journey */}
                 <div className="p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-xl space-y-3 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-500">Appointment Journey</span>
+                    <span className="text-[9px] font-mono font-extrabold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700">
+                      {selectedApptDetails.status}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[
+                      { label: 'Confirmed', icon: Check, index: 0 },
+                      { label: 'Check-In', icon: LogIn, index: 1 },
+                      { label: 'Check-Out', icon: LogOut, index: 2 },
+                      { label: 'Complete', icon: Flag, index: 3 },
+                    ].map(({ label, icon: Icon, index }) => {
+                      const current = getAppointmentStepIndex(selectedApptDetails.status);
+                      const completed = current > index;
+                      const active = current === index;
+                      return (
+                        <div key={label} className="relative flex flex-col items-center gap-1 text-center">
+                          <div className={`h-8 w-8 rounded-full border flex items-center justify-center ${completed ? 'bg-emerald-600 border-emerald-600 text-white' : active ? 'bg-indigo-600 border-indigo-600 text-white ring-2 ring-indigo-200' : 'bg-white border-slate-300 text-slate-400'}`}>
+                            {completed ? <Check size={13} /> : <Icon size={13} />}
+                          </div>
+                          <span className={`text-[8px] font-bold ${active ? 'text-indigo-700' : completed ? 'text-emerald-700' : 'text-slate-500'}`}>{label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {(selectedApptDetails.queueStatus || selectedApptDetails.queueToken) && (
+                    <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-600 border-t border-slate-200 pt-2">
+                      <span>Queue: {selectedApptDetails.queueStatus || 'Pending'}</span>
+                      {selectedApptDetails.queueToken && <span>Token: {selectedApptDetails.queueToken}</span>}
+                    </div>
+                  )}
+                </div>
+
+                {/* Legacy visual retained for layout compatibility but superseded by the backend-driven journey above. */}
+                <div className="hidden p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-xl space-y-3 shadow-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-500 block">
                       Appointment Lifecycle Flow
@@ -2836,56 +2967,56 @@ export const AppointmentsPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
                 {canConfirmVisit && selectedApptDetails.status !== 'Cancelled' && (
                   <div className="w-full flex flex-col gap-2">
-                    {/* Step 0: Confirmed/Scheduled -> Show Check-In button */}
+                    {/* Scheduled -> Confirm */}
                     {getAppointmentStepIndex(selectedApptDetails.status) === 0 && (
                       <button
-                        onClick={() => handleCheckInVisit(selectedApptDetails.id)}
-                        disabled={loading}
+                        onClick={() => handleConfirmVisit(selectedApptDetails.id)}
+                        disabled={workflowAction !== null}
                         className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
                       >
-                        {loading ? (
+                        {workflowAction === 'confirm' ? (
                           <>
                             <Loader2 size={14} className="animate-spin text-white" />
-                            <span>Processing Check-In...</span>
-                          </>
-                        ) : (
-                          <>
-                            <UserCheck size={14} className="text-white" />
-                            <span>Mark Checked-In</span>
-                          </>
-                        )}
-                      </button>
-                    )}
-
-                    {/* Step 1: Checked-In -> Show Complete Appointment button */}
-                    {getAppointmentStepIndex(selectedApptDetails.status) === 1 && (
-                      <button
-                        onClick={() => handleCompleteVisit(selectedApptDetails.id)}
-                        disabled={loading}
-                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
-                      >
-                        {loading ? (
-                          <>
-                            <Loader2 size={14} className="animate-spin text-white" />
-                            <span>Completing Visit...</span>
+                            <span>Confirming...</span>
                           </>
                         ) : (
                           <>
                             <Check size={14} className="text-white" />
-                            <span>Complete Appointment</span>
+                            <span>Confirm Appointment</span>
                           </>
                         )}
                       </button>
                     )}
 
-                    {/* Step 2: Completed -> Show Check-Out button */}
+                    {/* Confirmed -> Check-In */}
+                    {getAppointmentStepIndex(selectedApptDetails.status) === 1 && (
+                      <button
+                        onClick={() => handleCheckInVisit(selectedApptDetails.id)}
+                        disabled={workflowAction !== null}
+                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
+                      >
+                        {workflowAction === 'check-in' ? (
+                          <>
+                            <Loader2 size={14} className="animate-spin text-white" />
+                            <span>Checking in...</span>
+                          </>
+                        ) : (
+                          <>
+                            <UserCheck size={14} className="text-white" />
+                            <span>Check In Patient</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {/* Checked-In -> Check-Out */}
                     {getAppointmentStepIndex(selectedApptDetails.status) === 2 && (
                       <button
                         onClick={() => handleCheckOutVisit(selectedApptDetails.id)}
-                        disabled={loading}
+                        disabled={workflowAction !== null}
                         className="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
                       >
-                        {loading ? (
+                        {workflowAction === 'check-out' ? (
                           <>
                             <Loader2 size={14} className="animate-spin text-white" />
                             <span>Checking Out...</span>
@@ -2899,11 +3030,61 @@ export const AppointmentsPage: React.FC = () => {
                       </button>
                     )}
 
-                    {/* Step 3: Checked-Out -> Show Completed Badge */}
+                    {/* Checked-Out -> Complete Token */}
                     {getAppointmentStepIndex(selectedApptDetails.status) === 3 && (
-                      <div className="w-full py-2.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 font-bold text-xs text-center flex items-center justify-center gap-1.5">
-                        <Check size={14} />
-                        Visit Fully Checked Out
+                      <button
+                        onClick={() => handleCompleteVisit(selectedApptDetails.id)}
+                        disabled={workflowAction !== null}
+                        className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
+                      >
+                        {workflowAction === 'complete' ? <Loader2 size={14} className="animate-spin" /> : <Flag size={14} />}
+                        {workflowAction === 'complete' ? 'Completing...' : 'Complete Token'}
+                      </button>
+                    )}
+
+                    {getAppointmentStepIndex(selectedApptDetails.status) >= 4 && canRecommendAdmission &&
+                      isOutpatientAppointment && !selectedApptDetails.admissionRecommended && (
+                        <button
+                          onClick={() => setShowAdmissionModal(true)}
+                          disabled={workflowAction !== null}
+                          className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
+                        >
+                          <Hospital size={14} /> Recommend Admission
+                        </button>
+                      )}
+
+                    {getAppointmentStepIndex(selectedApptDetails.status) >= 4 && selectedRequiresAdmission && (
+                      <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-left">
+                        <div className="flex items-center gap-2 text-amber-800 text-xs font-black">
+                          {activeBedAllocation ? <Bed size={14} /> : selectedAppointmentType === 'EMERGENCY' ? <AlertTriangle size={14} /> : <Hospital size={14} />}
+                          {activeBedAllocation ? 'Bed Allocated' : selectedAppointmentType === 'EMERGENCY' ? 'Emergency Admission Required' : 'Admission Required'}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 mt-2 text-[10px] text-amber-900">
+                          <span>Admission: {selectedApptDetails.admissionNumber || 'Pending'}</span>
+                          <span>Ward: {selectedApptDetails.recommendedWard || 'Not assigned'}</span>
+                          <span>Expected LOS: {selectedApptDetails.expectedLos ?? '—'} days</span>
+                          <span>Status: {activeBedAllocation ? 'Bed Assigned' : selectedApptDetails.admissionStatus || 'Recommended'}</span>
+                        </div>
+                        {activeBedAllocation ? (
+                          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-[10px] text-emerald-900">
+                            <div className="font-black">{activeBedAllocation.bed_name || 'Assigned bed'}{activeBedAllocation.bed_type ? ` (${activeBedAllocation.bed_type})` : ''}</div>
+                            <div className="mt-1">Room: {activeBedAllocation.room_number || activeBedAllocation.room_name || '—'} · Floor: {activeBedAllocation.floor_name || activeBedAllocation.floor_number || '—'}</div>
+                            {activeBedAllocation.allocation_time && <div className="mt-1">Allocated: {new Date(activeBedAllocation.allocation_time).toLocaleString('en-IN')}</div>}
+                          </div>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              if (selectedApptDetails.patientId) {
+                                sessionStorage.setItem('nexacare_pending_bed_patient', selectedApptDetails.patientId);
+                              }
+                              setSelectedApptDetails(null);
+                              navigate('../bed-allocation');
+                            }}
+                            className="mt-3 w-full py-2 rounded-lg bg-amber-700 text-white text-[10px] font-bold flex items-center justify-center gap-1.5"
+                          >
+                            <Bed size={13} /> Go to Bed Allocation
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3113,6 +3294,61 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* Reschedule Modal */}
       <AnimatePresence>
+
+      {/* OPD to IPD admission recommendation */}
+      <AnimatePresence>
+        {showAdmissionModal && selectedApptDetails && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }}
+              onClick={() => setShowAdmissionModal(false)}
+              className="fixed inset-0 bg-slate-900/40 z-50 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}
+              className="fixed inset-0 m-auto w-[92%] max-w-lg h-fit max-h-[90vh] overflow-y-auto border border-slate-200 bg-white rounded-2xl p-5 z-55 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">Recommend Patient for Admission</h3>
+                  <p className="text-[10px] text-slate-500 mt-1">{selectedApptDetails.patientName} · {selectedApptDetails.doctorName}</p>
+                </div>
+                <button type="button" onClick={() => setShowAdmissionModal(false)} aria-label="Close admission recommendation"><X size={16} className="text-slate-400" /></button>
+              </div>
+              <form onSubmit={handleRecommendAdmission} className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-[10px] font-bold text-slate-500">Diagnosis *
+                    <input required value={admissionForm.diagnosis} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, diagnosis: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                  </label>
+                  <label className="text-[10px] font-bold text-slate-500">Expected LOS (days) *
+                    <input required min="1" type="number" value={admissionForm.expectedLos} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, expectedLos: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                  </label>
+                </div>
+                <label className="block text-[10px] font-bold text-slate-500">Admission Reason *
+                  <textarea required rows={2} value={admissionForm.admissionReason} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, admissionReason: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                </label>
+                <label className="block text-[10px] font-bold text-slate-500">Recommended Ward *
+                  <select required value={admissionForm.recommendedWard} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, recommendedWard: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none">
+                    <option value="">Select ward</option><option value="General Ward">General Ward</option><option value="ICU">ICU</option><option value="Emergency Ward">Emergency Ward</option><option value="Private Ward">Private Ward</option>
+                  </select>
+                </label>
+                <label className="block text-[10px] font-bold text-slate-500">Disposition
+                  <input value={admissionForm.disposition} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, disposition: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" placeholder="e.g. Admit to General Ward" />
+                </label>
+                <label className="block text-[10px] font-bold text-slate-500">Notes
+                  <textarea rows={2} value={admissionForm.notes} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, notes: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                </label>
+                <div className="flex gap-2 pt-2">
+                  <button type="button" onClick={() => setShowAdmissionModal(false)} className="flex-1 rounded-lg border border-slate-200 py-2.5 text-xs font-bold text-slate-600">Cancel</button>
+                  <button type="submit" disabled={workflowAction !== null} className="flex-1 rounded-lg bg-amber-600 py-2.5 text-xs font-bold text-white disabled:opacity-60">
+                    {workflowAction === 'admit' ? <span className="flex items-center justify-center gap-2"><Loader2 size={13} className="animate-spin" /> Recommending...</span> : 'Recommend Admission'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
         {showRescheduleModal && selectedApptDetails && (
           <>
             <motion.div
@@ -3431,9 +3667,13 @@ export const AppointmentsPage: React.FC = () => {
         dbDoctors={dbDoctors}
         departments={advDepartments}
         appointmentsList={enrichedAppointments}
-        onBooked={(appointmentId) => {
+        onBooked={(appointmentId, appointment) => {
           setShowBookModal(false);
-          toast.success('The appointment has been scheduled successfully.');
+          const appointmentNumber = appointment?.appointment_number ? `Appointment ${appointment.appointment_number}` : 'Appointment scheduled';
+          const token = appointment?.token_number ? `Token ${appointment.token_number}` : '';
+          const patient = appointment?.patient_name ? String(appointment.patient_name) : '';
+          const type = appointment?.appointment_type ? String(appointment.appointment_type) : '';
+          toast.success([appointmentNumber, patient, type, token].filter(Boolean).join(' · '));
           fetchAppointmentsData();
           fetchCounts();
           refreshAppointments();

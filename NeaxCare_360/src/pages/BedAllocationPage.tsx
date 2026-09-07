@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Bed, Layers, Home, Search, Filter, Download, Plus, Edit2, Trash2,
+  Bed, BedDouble, ArrowRight, Layers, Home, Search, Filter, Download, Plus, Edit2, Trash2,
   ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, Wrench,
-  Info, UserPlus, UserMinus, Move, X,
+  Info, UserPlus, UserMinus, Move, X, Hospital,
   TrendingUp, Activity, BadgeCheck, Clock, Loader2
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -11,6 +11,7 @@ import {
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend
 } from 'recharts';
 import {
+  listAppointmentsApi,
   listPatientsApi,
   getApiErrorMessage,
   listFloorsApi,
@@ -104,6 +105,23 @@ interface FloorRoomDraft {
   name: string;
   description: string;
   bedCount: number;
+}
+
+interface AwaitingAdmission {
+  id: string;
+  appointmentNumber: string;
+  patientId: string;
+  patientName: string;
+  appointmentType: string;
+  doctorName: string;
+  admissionNumber?: string | null;
+  admissionReason?: string | null;
+  recommendedWard?: string | null;
+  expectedLos?: number | null;
+  triageLevel?: number | null;
+  admissionStatus?: string | null;
+  appointmentDate?: string;
+  appointmentTime?: string;
 }
 
 type FloorFormErrors = {
@@ -347,6 +365,10 @@ export function BedAllocationPage() {
   const [submitting, setSubmitting] = useState(false);
   const [analyticsSummary, setAnalyticsSummary] = useState<BedAnalyticsSummary | null>(null);
   const [icuAnalytics, setIcuAnalytics] = useState<BedIcuAnalytics | null>(null);
+  const [awaitingAdmissions, setAwaitingAdmissions] = useState<AwaitingAdmission[]>([]);
+  const [pendingPatientId, setPendingPatientId] = useState(() =>
+    sessionStorage.getItem('nexacare_pending_bed_patient') || ''
+  );
 
   // --- FILTERS & SEARCH STATE ---
   const [searchQuery, setSearchQuery] = useState('');
@@ -431,6 +453,35 @@ export function BedAllocationPage() {
     );
   }, []);
 
+  const refreshAdmissionQueue = useCallback(async (floorList: Floor[]) => {
+    const res = await listAppointmentsApi({ page: 1, size: 500 });
+    const rawItems = unwrapList<any>(res);
+    const allocatedPatientIds = getAllocatedPatientIds(floorList);
+    setAwaitingAdmissions(rawItems
+      .filter((item) => {
+        const type = String(item.appointment_type || '').toUpperCase();
+        const status = String(item.appointment_status || '').toLowerCase();
+        const patientId = String(item.patient_id ?? '');
+        return !allocatedPatientIds.has(patientId) && status !== 'cancelled' && (Boolean(item.admission_recommended) || type === 'IPD' || type === 'EMERGENCY') && !String(item.admission_status || '').toLowerCase().includes('admitted');
+      })
+      .map((item) => ({
+        id: String(item.id),
+        appointmentNumber: item.appointment_number || `#${item.id}`,
+        patientId: String(item.patient_id ?? ''),
+        patientName: item.patient_name || `Patient #${item.patient_id}`,
+        appointmentType: String(item.appointment_type || 'IPD').toUpperCase(),
+        doctorName: item.doctor_name || (item.doctor ? `Dr. ${item.doctor.first_name || ''} ${item.doctor.last_name || ''}`.trim() : 'Assigned doctor'),
+        admissionNumber: item.admission_number,
+        admissionReason: item.admission_reason,
+        recommendedWard: item.recommended_ward,
+        expectedLos: item.expected_los,
+        triageLevel: item.triage_level,
+        admissionStatus: item.admission_status,
+        appointmentDate: item.appointment_date,
+        appointmentTime: item.appointment_time,
+      })));
+  }, []);
+
   const refreshAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -439,22 +490,23 @@ export function BedAllocationPage() {
         refreshLogs(),
         refreshAnalytics(),
         refreshPatients(floorList),
+        refreshAdmissionQueue(floorList),
       ]);
     } catch (err) {
       showApiError(err);
     } finally {
       setLoading(false);
     }
-  }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients]);
+  }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients, refreshAdmissionQueue]);
 
   const refreshAfterMutation = useCallback(async () => {
     try {
       const floorList = await refreshFloors();
-      await Promise.all([refreshLogs(), refreshAnalytics(), refreshPatients(floorList)]);
+      await Promise.all([refreshLogs(), refreshAnalytics(), refreshPatients(floorList), refreshAdmissionQueue(floorList)]);
     } catch (err) {
       showApiError(err);
     }
-  }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients]);
+  }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients, refreshAdmissionQueue]);
 
   useEffect(() => {
     refreshAll();
@@ -512,6 +564,25 @@ export function BedAllocationPage() {
     bedContext: BedDeviceContext;
     existingDevice?: IcuDevice | null;
   } | null>(null);
+
+  // Complete the appointment-to-bed handoff by opening the first real vacant bed.
+  useEffect(() => {
+    if (!pendingPatientId || loading || allocationModal) return;
+    const availableBed = floors
+      .flatMap((floor) => floor.rooms.flatMap((room) => room.beds.map((bed) => ({ floor, room, bed }))))
+      .find(({ bed }) => bed.status === 'Available');
+    if (!availableBed) return;
+
+    setSelectedPatientId(pendingPatientId);
+    setAllocationModal({
+      open: true,
+      floorId: availableBed.floor.id,
+      roomId: availableBed.room.id,
+      bedId: availableBed.bed.id,
+    });
+    sessionStorage.removeItem('nexacare_pending_bed_patient');
+    setPendingPatientId('');
+  }, [pendingPatientId, loading, floors, allocationModal]);
 
   const { devicesByBedMap } = useIcuDeviceMap();
 
@@ -917,7 +988,10 @@ export function BedAllocationPage() {
 
   // Allocate Bed
   const openAllocationModal = async (floorId: string, roomId: string, bedId: string) => {
-    setSelectedPatientId('');
+    const handoffPatientId = pendingPatientId || sessionStorage.getItem('nexacare_pending_bed_patient') || '';
+    setSelectedPatientId(handoffPatientId);
+    sessionStorage.removeItem('nexacare_pending_bed_patient');
+    setPendingPatientId('');
     setAdmissionDate(new Date().toISOString().split('T')[0]);
     setAllocationNotes('');
     setAllocationModal({ open: true, floorId, roomId, bedId });
@@ -1357,6 +1431,37 @@ export function BedAllocationPage() {
         </div>
       </div>
 
+      {awaitingAdmissions.length > 0 && (
+        <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div>
+              <h2 className="text-sm font-black text-amber-950 flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Patients Awaiting Bed Allocation</h2>
+              <p className="text-[10px] text-amber-800 mt-1">Admission queue is sourced from appointment and admission status.</p>
+            </div>
+            <span className="rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-black text-white">{awaitingAdmissions.length}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] text-left">
+              <thead><tr className="border-b border-amber-200 text-[9px] uppercase tracking-wider text-amber-800">
+                <th className="py-2 pr-3">Patient / ID</th><th className="py-2 pr-3">Appointment</th><th className="py-2 pr-3">Type</th><th className="py-2 pr-3">Doctor</th><th className="py-2 pr-3">Ward / LOS</th><th className="py-2">Action</th>
+              </tr></thead>
+              <tbody className="divide-y divide-amber-100">
+                {awaitingAdmissions.map((item) => (
+                  <tr key={item.id} className="text-[10px] text-amber-950">
+                    <td className="py-2.5 pr-3"><div className="font-black">{item.patientName}</div><div className="text-amber-700">ID: {item.patientId}</div></td>
+                    <td className="py-2.5 pr-3 font-bold">{item.appointmentNumber}</td>
+                    <td className="py-2.5 pr-3"><span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-1 font-black"><Hospital className="h-3 w-3" /> {item.appointmentType}</span></td>
+                    <td className="py-2.5 pr-3">{item.doctorName}</td>
+                    <td className="py-2.5 pr-3">{item.recommendedWard || 'Any suitable ward'} · {item.expectedLos ?? '—'} days</td>
+                    <td className="py-2.5"><button onClick={() => { sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId); setPendingPatientId(item.patientId); document.getElementById('bed-inventory')?.scrollIntoView({ behavior: 'smooth' }); }} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 font-bold text-white hover:bg-amber-800"><Bed className="h-3 w-3" /> Allocate Bed</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {/* --- DASHBOARD TAB NAVIGATION --- */}
       <div className="flex flex-col sm:flex-row bg-slate-100 p-1.5 rounded-2xl border border-slate-200/60 shadow-inner w-full sm:w-fit gap-1 sm:gap-0">
         <button
@@ -1458,7 +1563,7 @@ export function BedAllocationPage() {
 
       {/* --- INFRASTRUCTURE VIEW --- */}
       {activeTab === 'infrastructure' && (
-        <div className="w-full space-y-6">
+        <div id="bed-inventory" className="w-full space-y-6">
 
           {/* Search/Filter Bar */}
           <div className="bg-white border border-slate-100 p-4 sm:p-5 rounded-2xl shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-4">
@@ -1870,8 +1975,12 @@ export function BedAllocationPage() {
                                                         onClick={() => openTransferModal(floor.id, room.id, bed.id)}
                                                         className="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl transition-all"
                                                         title="Transfer Patient to Another Bed"
+                                                        aria-label="Transfer Patient to Another Bed"
                                                       >
-                                                        <Move className="h-4 w-4" />
+                                                        <span className="flex items-center gap-0.5" aria-hidden="true">
+                                                          <BedDouble className="h-3.5 w-3.5" />
+                                                          <ArrowRight className="h-3 w-3" />
+                                                        </span>
                                                       </button>
                                                       <button
                                                         onClick={() => triggerReleaseConfirm(floor.id, room.id, bed.id, bed.patient?.name || '')}

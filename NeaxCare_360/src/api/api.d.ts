@@ -84,6 +84,28 @@ export interface ApiResponse<T> {
 
 export type PatientStatus = 'active' | 'inactive';
 
+export interface PatientBedAllocation {
+  bed_id?: number | null;
+  bed_name?: string | null;
+  bed_type?: string | null;
+  room_id?: number | null;
+  room_number?: number | null;
+  room_name?: string | null;
+  floor_id?: number | null;
+  floor_number?: number | null;
+  floor_name?: string | null;
+  allocation_time?: string | null;
+  admission_date?: string | null;
+}
+
+export interface PatientBedHistoryItem {
+  floor_name?: string | null;
+  room_name?: string | null;
+  bed_name?: string | null;
+  admitted_date?: string | null;
+  discharged_date?: string | null;
+}
+
 export interface Patient {
   id: number;
   patient_code?: string;
@@ -109,11 +131,11 @@ export interface Patient {
   insurance_provider?: string | null;
   insurance_number?: string | null;
   status: PatientStatus | string;
-  bed_allocation?: string | null;
+  bed_allocation?: PatientBedAllocation | string | null;
   condition_status?: string | null;
   guardian_patient_id?: number | null;
   relationship_to_guardian?: string | null;
-  bed_history?: any[];
+  bed_history?: PatientBedHistoryItem[];
   created_at?: string;
   updated_at?: string;
   is_deleted?: boolean;
@@ -201,8 +223,13 @@ export interface CreatePatientPayload {
   insurance_provider?: string;
   insurance_number?: string;
   status: PatientStatus | string;
-  preferred_language?: string;
+  patient_code?: string;
+  condition_status?: string;
+  guardian_patient_id?: number | null;
+  relationship_to_guardian?: string;
 }
+
+export interface UpdatePatientPayload extends Partial<CreatePatientPayload> {}
 
 export declare const getApiErrorMessage: (error: unknown) => string;
 
@@ -378,17 +405,19 @@ export declare const filterPatientsApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedPatients>>;
 
+export declare const extractPatientRecord: (res: unknown) => Patient | null;
+
 export declare const getPatientByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<Patient>>;
 
 export declare const createPatientApi: (
-  payload: CreatePatientPayload
+  payload: FormData | CreatePatientPayload
 ) => Promise<ApiResponse<Patient>>;
 
 export declare const updatePatientApi: (
   id: number | string,
-  payload: Partial<CreatePatientPayload>
+  payload: FormData | UpdatePatientPayload
 ) => Promise<ApiResponse<Patient>>;
 
 export declare const deletePatientApi: (
@@ -410,7 +439,8 @@ export declare const listPatientDocumentsApi: (
 
 export declare const viewPatientDocumentApi: (
   patientId: number | string,
-  documentId: number | string
+  documentId: number | string,
+  filePath?: string
 ) => Promise<Blob | ApiResponse<unknown>>;
 
 export declare const getPatientDocumentViewUrl: (
@@ -425,8 +455,9 @@ export declare const deletePatientDocumentApi: (
 
 export declare const downloadPatientDocumentApi: (
   patientId: number | string,
-  documentId: number | string
-) => Promise<Blob | ApiResponse<unknown>>;
+  documentId: number | string,
+  filePath?: string
+) => Promise<{ blob: Blob; filename?: string | null }>;
 
 export declare const getPatientDocumentDownloadUrl: (
   patientId: number | string,
@@ -439,6 +470,17 @@ export declare const uploadPatientDocumentApi: (
   onUploadProgress?: (progressEvent: { loaded: number; total?: number }) => void,
   fileField?: string
 ) => Promise<ApiResponse<PatientDocument>>;
+
+export declare const exportPatientsApi: (params?: {
+  format?: 'excel' | 'pdf';
+  status?: string;
+}) => Promise<any>;
+
+export declare const uploadPatientsBulkApi: (
+  formDataOrPayload: FormData | File
+) => Promise<any>;
+
+export declare const downloadPatientsBulkTemplateApi: () => Promise<any>;
 
 export interface MedicalRecordData {
   id: number;
@@ -857,6 +899,22 @@ export declare const completeQueueTokenApi: (
     queue_token?: string;
     queue_status?: string;
   };
+}>;
+
+export declare const recommendAppointmentAdmissionApi: (
+  appointmentId: number | string,
+  payload: {
+    diagnosis: string;
+    admission_reason: string;
+    expected_los: number;
+    recommended_ward: string;
+    notes?: string;
+    disposition?: string;
+  }
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: Record<string, unknown>;
 }>;
 
 export declare const getCurrentQueueApi: (params?: Record<string, any>) => Promise<{
@@ -1729,6 +1787,20 @@ export declare const updateLabOrderApi: (
 export declare const deleteLabOrderApi: (
   id: number | string
 ) => Promise<ApiResponse<unknown>>;
+
+export declare const downloadLabOrdersBulkTemplateApi: () => Promise<Blob>;
+
+export declare const uploadLabOrdersBulkApi: (
+  file: File
+) => Promise<ApiResponse<unknown>>;
+
+export declare const exportLabOrdersApi: (params?: {
+  format?: 'excel' | 'pdf';
+  q?: string;
+  status?: string;
+  patient_id?: number;
+  doctor_id?: number;
+}) => Promise<Blob>;
 
 export interface LabSample {
   id: number;

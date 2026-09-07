@@ -129,6 +129,27 @@ export default defineConfig(async ({ mode }) => {
             })
           },
         },
+        '/uploads': {
+          target: apiProxyTarget,
+          changeOrigin: true,
+          secure: false,
+          timeout: 20_000,
+          proxyTimeout: 20_000,
+          agent: apiProxyTarget.startsWith('https://')
+            ? new https.Agent({
+              keepAlive: true,
+              rejectUnauthorized: false,
+              servername: tlsServername,
+            })
+            : new http.Agent({ keepAlive: true }),
+          ...(hostHeader
+            ? {
+              headers: {
+                Host: hostHeader,
+              },
+            }
+            : {}),
+        },
       },
     },
   }

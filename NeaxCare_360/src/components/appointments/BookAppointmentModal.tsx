@@ -35,7 +35,7 @@ interface BookAppointmentModalProps {
   dbDoctors: any[];
   departments?: Array<{ department_id: number; department_name: string }>;
   appointmentsList: Appointment[];
-  onBooked: (appointmentId?: string) => void;
+  onBooked: (appointmentId?: string, appointment?: Record<string, unknown>) => void;
   onError: (message: string) => void;
 }
 
@@ -931,9 +931,13 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
         appointment_date: form.date,
         appointment_time: appointmentTime,
         appointment_type: form.type,
+        booking_source: 'staff',
         symptoms: form.symptoms.trim(),
         notes: notes || undefined,
         consultation_type: form.consultationType,
+        patient_name: form.patientName.trim(),
+        age: form.age === '' ? undefined : form.age,
+        patient_mobile_number: form.mobile,
       } as any);
 
       if (!createApptRes?.success) {
@@ -956,7 +960,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       clearApiCache('/appointments');
       clearQueueLookupCache();
       resetForm();
-      onBooked(newId);
+      onBooked(newId, createApptRes.data);
     } catch (err: unknown) {
       onError(mapBookingError(err));
     } finally {
@@ -1419,9 +1423,9 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     }
                     className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
                   >
-                    <option value="Consultation">Consultation</option>
-                    <option value="Follow-up">Follow-up</option>
-                    <option value="Emergency">Emergency</option>
+                    <option value="OPD">OPD</option>
+                    <option value="IPD">IPD</option>
+                    <option value="EMERGENCY">Emergency</option>
                   </select>
                 </div>
                 <div className="space-y-1">
