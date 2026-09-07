@@ -450,6 +450,52 @@ export function IpdAdmissionsPage() {
     loadAdmissions();
   }, []);
 
+  interface WardRoomBed {
+    bedId?: string | number;
+    id: string;
+    name: string;
+    type: string;
+    status: string;
+    patientName?: string;
+  }
+
+  interface WardRoom {
+    roomId?: string | number;
+    roomNo: string;
+    roomName: string;
+    roomType: string;
+    capacity?: number;
+    beds: WardRoomBed[];
+  }
+
+  interface WardStructure {
+    wardId?: string | number;
+    wardName: string;
+    floorNumber?: string | number;
+    floorType: string;
+    rooms: WardRoom[];
+  }
+
+  const fetchFloors = async () => {
+    setLoadingFloors(true);
+    setFloorFetchError(null);
+    try {
+      const response: any = await listFloorsApi();
+      const floors = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.data?.items)
+          ? response.data.items
+          : Array.isArray(response?.items) ? response.items : [];
+      setApiFloors(floors);
+      if (floors.length === 0) setFloorFetchError('No floor or bed records were returned by the API');
+    } catch (err: any) {
+      setFloorFetchError(err?.message || 'Unable to load live floor and bed records');
+      setApiFloors([]);
+    } finally {
+      setLoadingFloors(false);
+    }
+  };
+
   const handleOpenBedPicker = async () => {
     setShowBedPickerModal(true);
     await fetchFloors();
@@ -490,15 +536,15 @@ export function IpdAdmissionsPage() {
         };
       });
     }
-    return WARD_BED_STRUCTURE.map((w, idx) => ({
+    return WARD_BED_STRUCTURE.map((w: any, idx: number): WardStructure => ({
       ...w,
       floorNumber: idx + 1,
       floorType: 'General',
-      rooms: w.rooms.map((r) => ({
+      rooms: (w.rooms as any[]).map((r: any): WardRoom => ({
         ...r,
         roomName: `Room ${r.roomNo}`,
         roomType: 'General',
-        beds: r.beds.map((b) => ({
+        beds: (r.beds as any[]).map((b: any): WardRoomBed => ({
           ...b,
           name: b.id,
           type: 'General',
