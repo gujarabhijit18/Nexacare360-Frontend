@@ -95,7 +95,7 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
   return {
     name: medicine.name,
     generic_name: medicine.genericName || medicine.name,
-    barcode: medicine.barcode || `MED${String(Date.now()).slice(-7)}`,
+    barcode: medicine.barcode || `890${String(Date.now()).slice(-10)}`,
     category: medicine.category,
     unit: medicine.unit || 'Strip',
     unit_price: Number(medicine.price),
@@ -380,10 +380,10 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             id: `MED-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
             name: row.name.trim(),
             genericName: row.genericName.trim() || row.name.trim(),
-            barcode: `MED${String(Date.now()).slice(-7)}`,
+            barcode: `890${String(Date.now()).slice(-10)}`,
             category: row.category || 'General',
             unit: 'Strip',
-            batchNumber: row.batchNumber || `BATCH-${Date.now()}`,
+            batchNumber: row.batchNumber || `BAT-${Math.floor(1000 + Math.random() * 9000)}-X`,
             expiryDate: row.expiryDate || '2027-12-31',
             price: Number(row.price) || 50,
             quantity: Number(row.quantity) || 100,
@@ -427,10 +427,10 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           id: `MED-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
           name: row.name.trim(),
           genericName: row.genericName.trim() || row.name.trim(),
-          barcode: `MED${String(Date.now()).slice(-7)}`,
+          barcode: `890${String(Date.now()).slice(-10)}`,
           category: row.category || 'General',
           unit: 'Strip',
-          batchNumber: row.batchNumber || `BATCH-${Date.now()}`,
+          batchNumber: row.batchNumber || `BAT-${Math.floor(1000 + Math.random() * 9000)}-X`,
           expiryDate: row.expiryDate || '2027-12-31',
           price: Number(row.price) || 50,
           quantity: Number(row.quantity) || 100,
@@ -649,14 +649,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           action={
             <div className="flex items-center gap-2">
               <RefreshButton />
-              <button
-                type="button"
-                onClick={handleOpenBulkMedicineModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-bold text-indigo-200 cursor-pointer transition-all"
-              >
-                <Layers size={14} className="text-indigo-400" />
-                Bulk Add Medicines
-              </button>
               <button
                 type="button"
                 onClick={() => {

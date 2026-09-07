@@ -290,19 +290,19 @@ function mapBackendMedicine(item: any): Medicine {
   };
 }
 
-function generate3Char5DigitsBarcode(): string {
-  const rand5 = Math.floor(10000 + Math.random() * 90000);
-  return `MED${rand5}`;
+function generateNumericBarcode(): string {
+  const rand10 = String(Math.floor(1000000000 + Math.random() * 9000000000));
+  return `890${rand10}`;
 }
 
-function generate3Char5DigitsBatch(): string {
-  const rand5 = Math.floor(10000 + Math.random() * 90000);
-  return `BAT${rand5}`;
+function generateValidBatchNumber(): string {
+  const rand4 = Math.floor(1000 + Math.random() * 9000);
+  return `BAT-${rand4}-X`;
 }
 
 function formatApiBarcode(rawBarcode: string): string {
   const digits = (rawBarcode || '').replace(/\D/g, '');
-  if (digits.length === 13) {
+  if (digits.length >= 8 && digits.length <= 13) {
     return digits;
   }
   const rand10 = String(Math.floor(1000000000 + Math.random() * 9000000000));
@@ -311,13 +311,16 @@ function formatApiBarcode(rawBarcode: string): string {
 
 function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, any>, isUpdate = false): any {
   let barcodeVal = med.barcode ? String(med.barcode).trim() : '';
-  if (!barcodeVal || barcodeVal === '-' || !/^[A-Za-z]{3}\d{5}$/.test(barcodeVal)) {
-    barcodeVal = generate3Char5DigitsBarcode();
+  const cleanDigits = barcodeVal.replace(/\D/g, '');
+  if (cleanDigits.length >= 8 && cleanDigits.length <= 13) {
+    barcodeVal = cleanDigits;
+  } else {
+    barcodeVal = generateNumericBarcode();
   }
 
   let batchNum = med.batchNumber || med.batch_number ? String(med.batchNumber || med.batch_number).trim() : '';
-  if (!batchNum || batchNum === '-' || !/^[A-Za-z]{3}\d{5}$/.test(batchNum)) {
-    batchNum = generate3Char5DigitsBatch();
+  if (!batchNum || batchNum === '-' || batchNum.length < 8 || batchNum.length > 15 || !/^[A-Za-z0-9-]+$/.test(batchNum) || !/[A-Za-z]/.test(batchNum) || !/\d/.test(batchNum)) {
+    batchNum = generateValidBatchNumber();
   }
 
   const apiBarcode = formatApiBarcode(barcodeVal);

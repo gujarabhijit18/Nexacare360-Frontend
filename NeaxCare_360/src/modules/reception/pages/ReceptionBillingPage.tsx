@@ -161,6 +161,7 @@ export function ReceptionBillingPage() {
   const [genRefundReason, setGenRefundReason] = useState('');
   const [genRefundMode, setGenRefundMode] = useState('Cash');
   const [genDueDate, setGenDueDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [genNotes, setGenNotes] = useState('');
 
   const resetGenerateForm = () => {
     setSelectedPatientId('');
@@ -177,6 +178,7 @@ export function ReceptionBillingPage() {
     setGenRefundReason('');
     setGenRefundMode('Cash');
     setGenDueDate(new Date().toISOString().split('T')[0]);
+    setGenNotes('');
   };
 
   const handleOpenGenerateModal = () => {
@@ -294,6 +296,19 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const cleanInitialNotes = (rawNotes?: string) => {
+    if (!rawNotes) return '';
+    const trimmed = String(rawNotes).trim();
+    if (/^(appointment\s*(?:id)?\s*[:#-]?\s*\w+|reception bill summary)$/i.test(trimmed)) {
+      return '';
+    }
+    return trimmed
+      .replace(/\|\s*sent to billing department by reception/gi, '')
+      .replace(/sent to billing department by reception/gi, '')
+      .replace(/^[|;,\s-]+|[|;,\s-]+$/g, '')
+      .trim();
+  };
+
   const handleOpenEdit = async (bill: ReceptionBill) => {
     setEditingBill(bill);
     setEditFee(String(bill.consultationFee ?? 500));
@@ -310,14 +325,14 @@ export function ReceptionBillingPage() {
     setEditRefundReason(bill.refundReason || '');
     setEditRefundMode(bill.refundMode || 'Cash');
     setEditPaymentStatus(bill.paymentStatus || 'Pending');
-    setEditNotes('');
+    setEditNotes(cleanInitialNotes(bill.notes));
     setEditDueDate(bill.dueDate ? bill.dueDate.split('T')[0] : new Date().toISOString().split('T')[0]);
     setEditModalOpen(true);
 
     try {
       const detail = await fetchBillSummary(bill);
-      if (detail?.notes) {
-        setEditNotes(detail.notes);
+      if (detail?.notes !== undefined && detail.notes !== null) {
+        setEditNotes(cleanInitialNotes(detail.notes));
       }
     } catch {
       // Keep defaults
@@ -440,11 +455,18 @@ export function ReceptionBillingPage() {
         refundReason: editRefundReason.trim() || undefined,
         refundMode: editRefundMode,
         paymentStatus: editPaymentStatus,
-        notes: editNotes,
+        notes: editNotes.trim(),
         dueDate: editDueDate,
       });
 
       if (success) {
+        setBills((prev) =>
+          prev.map((b) =>
+            b.billId === editingBill.billId || b.billNumber === editingBill.billNumber || (editingBill.id != null && String(b.id) === String(editingBill.id))
+              ? { ...b, notes: editNotes.trim() }
+              : b
+          )
+        );
         showSuccess(`Bill #${editingBill.billNumber || editingBill.billId} updated successfully`);
         setEditModalOpen(false);
         setEditingBill(null);
@@ -1157,6 +1179,11 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
       </table>
     </div>
 
+    ${(() => {
+      const n = cleanInitialNotes(bill.notes);
+      return n ? `<div style="margin-bottom: 24px; padding: 12px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 12px; color: #334155;"><div style="font-size: 10px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 2px;">Notes</div><div>${n}</div></div>` : '';
+    })()}
+
     <div class="footer">
       <p>Thank you for choosing NexaCare 360 Healthcare!</p>
       <p style="font-size: 10px; margin-top: 4px;">This is a computer generated invoice and does not require a physical signature.</p>
@@ -1278,6 +1305,7 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
         paidAmount: Number(genPaidAmount) || 0,
         paymentMode: genPaymentMode,
         dueDate: genDueDate || new Date().toISOString().split('T')[0],
+        notes: genNotes.trim() || undefined,
       });
       if (created) {
         setBills((prev) => [created, ...prev.filter(b => b.billId !== created.billId && b.billNumber !== created.billNumber)]);
@@ -1809,6 +1837,17 @@ const safeDoctorName = (doc: any, fallbackName?: string): string => {
                     }
                   }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Notes</label>
+                <input
+                  type="text"
+                  placeholder="Optional billing notes..."
+                  value={genNotes}
+                  onChange={(e) => setGenNotes(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs"
                 />
               </div>
 

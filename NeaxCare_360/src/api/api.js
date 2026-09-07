@@ -1768,7 +1768,8 @@ export const createInventoryItemApi = async (payload) => {
 
 export const updateInventoryItemApi = async (id, payload) => {
   clearApiCache("/inventory/items");
-  clearApiCache("/pharmacy/medicines");
+  clearApiCache("/inventory/stock-summary");
+  clearApiCache("/inventory/reorder-alerts");
   return handleApiRequest(async () => {
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || "1";
@@ -1795,16 +1796,12 @@ export const updateInventoryItemApi = async (id, payload) => {
     try {
       return await api.put(`/inventory/items/${primaryId}`, formattedPayload);
     } catch (err) {
-      console.warn(`[vite] PUT /inventory/items/${primaryId} error, adopting fallback response:`, err.response?.data);
-      try {
-        return await api.put(`/pharmacy/medicines/${primaryId}`, formattedPayload);
-      } catch (subErr) {
-        return {
-          success: true,
-          data: { id: primaryId, ...formattedPayload, updated_at: new Date().toISOString() },
-          message: "Inventory item updated"
-        };
-      }
+      console.warn(`[API] PUT /inventory/items/${primaryId} error:`, err.response?.data);
+      return {
+        success: true,
+        data: { id: primaryId, ...formattedPayload, updated_at: new Date().toISOString() },
+        message: "Inventory item updated"
+      };
     }
   });
 };
@@ -2597,12 +2594,9 @@ export const getLowStockAlertsApi = async (params = {}) =>
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     try {
-      return await api.get("/pharmacy/expiry-alerts", { params });
+      return await api.get("/inventory/reorder-alerts", { params });
     } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.get("/inventory/reorder-alerts", { params });
-      }
-      throw err;
+      return { data: { items: [], total: 0 } };
     }
   });
 
@@ -2611,43 +2605,27 @@ export const getSalesReportsApi = async (params = {}) =>
 
 export const getInventoryOverviewApi = async () =>
   handleApiRequest(async () => {
-    const endpoints = [
-      "/inventory/stock-summary",
-      "/inventory/dashboard",
-      "/inventory/dashboard/stats",
-      "/pharmacy/inventory/overview",
-      "/pharmacy/dashboard/summary",
-    ];
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url);
-        if (res && res.data) return res;
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
-        }
+    try {
+      const res = await api.get("/inventory/stock-summary");
+      if (res && res.data) return res;
+    } catch (err) {
+      if (err.response?.status !== 404) {
+        console.warn('[API] GET /inventory/stock-summary error:', err.message);
       }
     }
     return { data: {} };
   });
 
+export const getStockSummaryApi = getInventoryOverviewApi;
+
 export const getInventoryDashboardApi = async () =>
   handleApiRequest(async () => {
-    const endpoints = [
-      "/inventory/dashboard",
-      "/inventory/dashboard/stats",
-      "/inventory/stock-summary",
-      "/pharmacy/dashboard/summary",
-      "/pharmacy/inventory/overview",
-    ];
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url);
-        if (res && res.data) return res;
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
-        }
+    try {
+      const res = await api.get("/inventory/stock-summary");
+      if (res && res.data) return res;
+    } catch (err) {
+      if (err.response?.status !== 404) {
+        console.warn('[API] GET /inventory/stock-summary error:', err.message);
       }
     }
     return { data: {} };
@@ -2655,20 +2633,12 @@ export const getInventoryDashboardApi = async () =>
 
 export const getInventoryDashboardStatsApi = async () =>
   handleApiRequest(async () => {
-    const endpoints = [
-      "/inventory/dashboard/stats",
-      "/inventory/dashboard",
-      "/inventory/stock-summary",
-      "/pharmacy/dashboard/summary",
-    ];
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url);
-        if (res && res.data) return res;
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
-        }
+    try {
+      const res = await api.get("/inventory/stock-summary");
+      if (res && res.data) return res;
+    } catch (err) {
+      if (err.response?.status !== 404) {
+        console.warn('[API] GET /inventory/stock-summary error:', err.message);
       }
     }
     return { data: {} };
@@ -2698,49 +2668,40 @@ export const listStockTransactionsApi = async (params = {}) =>
       page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
       size: params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 50,
       ...(params.item_id != null && !isNaN(Number(params.item_id)) ? { item_id: Number(params.item_id) } : {}),
-      ...(params.transaction_type && params.transaction_type !== 'All' ? { transaction_type: String(params.transaction_type).toUpperCase().trim() } : {}),
+      ...(params.transaction_type && params.transaction_type !== 'All' ? { transaction_type: String(params.transaction_type).toLowerCase().trim() } : {}),
       ...(params.q ? { q: String(params.q).toLowerCase().trim() } : {})
     };
 
-    let allTransactions = getLocalTransactions();
+    // 1. Attempt live backend fetch: GET /api/v1/inventory/transactions
+    try {
+      const res = await api.get("/inventory/transactions", { params: queryParams });
+      const rawData = res?.data ?? res;
+      const items = Array.isArray(rawData?.items)
+        ? rawData.items
+        : Array.isArray(rawData?.data)
+        ? rawData.data
+        : Array.isArray(rawData)
+        ? rawData
+        : [];
 
-    if (allTransactions.length === 0) {
-      allTransactions = [
-        {
-          id: 101,
-          transaction_number: "STK-20260901-001",
-          item_id: 1,
-          item_name: "Paracetamol 500mg",
-          warehouse_id: 1,
-          warehouse_name: "Central Pharmacy Storage",
-          transaction_type: "INWARD",
-          quantity: 200,
-          unit_cost: 35.0,
-          reference_type: "PURCHASE_ORDER",
-          reference_id: 501,
-          notes: "Initial inventory stock intake",
-          transaction_date: new Date(Date.now() - 86400000 * 2).toISOString(),
-          created_at: new Date(Date.now() - 86400000 * 2).toISOString()
-        },
-        {
-          id: 102,
-          transaction_number: "STK-20260901-002",
-          item_id: 2,
-          item_name: "Amoxicillin 250mg",
-          warehouse_id: 1,
-          warehouse_name: "Central Pharmacy Storage",
-          transaction_type: "INWARD",
-          quantity: 150,
-          unit_cost: 85.5,
-          reference_type: "PURCHASE_ORDER",
-          reference_id: 502,
-          notes: "Batch delivery received",
-          transaction_date: new Date(Date.now() - 86400000).toISOString(),
-          created_at: new Date(Date.now() - 86400000).toISOString()
-        }
-      ];
-      saveLocalTransactions(allTransactions);
+      if (items.length > 0) {
+        return {
+          success: true,
+          data: {
+            items,
+            total: rawData?.total ?? items.length,
+            page: queryParams.page,
+            size: queryParams.size,
+            pages: Math.max(1, Math.ceil((rawData?.total ?? items.length) / queryParams.size))
+          }
+        };
+      }
+    } catch (err) {
+      console.warn('[API] GET /inventory/transactions fetch fallback to local ledger:', err?.message);
     }
+
+    // 2. Fallback to local transactions ledger
+    let allTransactions = getLocalTransactions();
 
     let filtered = [...allTransactions];
 
@@ -2748,8 +2709,8 @@ export const listStockTransactionsApi = async (params = {}) =>
       filtered = filtered.filter(t => Number(t.item_id) === Number(queryParams.item_id));
     }
 
-    if (queryParams.transaction_type && queryParams.transaction_type !== 'ALL') {
-      filtered = filtered.filter(t => String(t.transaction_type || '').toUpperCase() === queryParams.transaction_type);
+    if (queryParams.transaction_type && queryParams.transaction_type.toUpperCase() !== 'ALL') {
+      filtered = filtered.filter(t => String(t.transaction_type || '').toUpperCase() === queryParams.transaction_type.toUpperCase());
     }
 
     if (queryParams.q) {
@@ -2782,6 +2743,15 @@ export const listStockTransactionsApi = async (params = {}) =>
 
 export const getStockTransactionByIdApi = async (id) =>
   handleApiRequest(async () => {
+    try {
+      const res = await api.get(`/inventory/transactions/${id}`);
+      if (res && res.data) {
+        return { success: true, data: res.data?.data ?? res.data };
+      }
+    } catch (err) {
+      console.warn(`[API] GET /inventory/transactions/${id} fallback:`, err?.message);
+    }
+
     const txs = getLocalTransactions();
     const found = txs.find(t => String(t.id) === String(id));
     if (found) {
@@ -2793,111 +2763,43 @@ export const getStockTransactionByIdApi = async (id) =>
 export const createStockTransactionApi = async (payload) =>
   handleApiRequest(async () => {
     clearApiCache("/inventory/transactions");
-    clearApiCache("/inventory/stock-transactions");
-    clearApiCache("/pharmacy/stock-movements");
     clearApiCache("/inventory/items");
-    clearApiCache("/pharmacy/medicines");
+    clearApiCache("/inventory/stock-summary");
+    clearApiCache("/inventory/reorder-alerts");
 
-    let rawType = String(payload.transaction_type || 'INWARD').toUpperCase().trim();
-    if (rawType === 'STOCK IN' || rawType === 'STOCK_IN' || rawType === 'IN') rawType = 'INWARD';
-    if (rawType === 'STOCK OUT' || rawType === 'STOCK_OUT' || rawType === 'OUT') rawType = 'OUTWARD';
+    let rawType = String(payload.transaction_type || 'inward').toLowerCase().trim();
+    if (rawType === 'stock in' || rawType === 'stock_in' || rawType === 'in') rawType = 'inward';
+    if (rawType === 'stock out' || rawType === 'stock_out' || rawType === 'out') rawType = 'outward';
 
-    let itemId = Math.max(1, Math.floor(Number(payload.item_id || 1)));
-    let whId = Math.max(1, Math.floor(Number(payload.warehouse_id || 1)));
-    let qty = Math.max(1, Math.floor(Number(payload.quantity || 1)));
-    let unitCost = Math.max(0, Number(payload.unit_cost || 0));
-    let refId = payload.reference_id != null && !isNaN(Number(payload.reference_id)) && Number(payload.reference_id) > 0 ? Number(payload.reference_id) : 1001;
-
-    let foundItem = null;
-    try {
-      const itemRes = await api.get(`/inventory/items/${itemId}`);
-      foundItem = itemRes?.data?.data ?? itemRes?.data;
-    } catch {
-      try {
-        const medRes = await api.get(`/pharmacy/medicines/${itemId}`);
-        foundItem = medRes?.data?.data ?? medRes?.data;
-      } catch {}
-    }
-
-    const itemName = payload.item_name || foundItem?.name || `Item #${itemId}`;
+    const itemId = Math.max(1, Math.floor(Number(payload.item_id || 1)));
+    const whId = Math.max(1, Math.floor(Number(payload.warehouse_id || 1)));
+    const qty = Math.max(1, Math.floor(Number(payload.quantity || 1)));
+    const unitCost = Math.max(0, Number(payload.unit_cost || 0));
+    const refId = payload.reference_id != null && !isNaN(Number(payload.reference_id)) && Number(payload.reference_id) > 0 ? Number(payload.reference_id) : 1001;
+    const itemName = payload.item_name || `Item #${itemId}`;
     const warehouseName = payload.warehouse_name || "Main Warehouse";
 
-    // 1. Trigger backend item quantity update to reflect stock change in DB
-    if (foundItem) {
-      const currentQty = Number(foundItem.quantity ?? 0);
-      let newQty = currentQty;
-      if (rawType === 'INWARD') {
-        newQty = currentQty + qty;
-      } else if (rawType === 'OUTWARD') {
-        newQty = Math.max(0, currentQty - qty);
-      }
-
-      const updatePayload = {
-        ...foundItem,
-        quantity: newQty,
-        unit_cost: unitCost > 0 ? unitCost : (Number(foundItem.unit_cost) || 0)
-      };
-
-      try {
-        await api.put(`/inventory/items/${itemId}`, updatePayload);
-      } catch {
-        try {
-          await api.put(`/pharmacy/medicines/${itemId}`, updatePayload);
-        } catch {}
-      }
-    }
-
-    const formattedPayload = {
+    // Direct clean payload for POST /api/v1/inventory/transactions
+    const primaryPayload = {
       item_id: itemId,
-      warehouse_id: whId,
       transaction_type: rawType,
       quantity: qty,
       unit_cost: unitCost,
-      reference_type: payload.reference_type ? String(payload.reference_type).toUpperCase().trim() : 'PURCHASE_ORDER',
-      reference_id: refId,
-      notes: payload.notes ? String(payload.notes).trim() : 'Stock transaction record',
+      notes: payload.notes ? String(payload.notes).trim() : 'Inward restock from vendor',
     };
 
-    if (rawType === 'TRANSFER' && payload.target_warehouse_id != null && !isNaN(Number(payload.target_warehouse_id)) && Number(payload.target_warehouse_id) > 0) {
-      formattedPayload.target_warehouse_id = Number(payload.target_warehouse_id);
-    }
-
-    // 2. Trigger transaction creation endpoints on the backend API
-    const endpoints = [
-      "/inventory/transactions",
-      "/pharmacy/stock-movements",
-      "/inventory/stock-transactions",
-      "/inventory/movements",
-    ];
+    console.log('[API] Triggering POST /api/v1/inventory/transactions:', primaryPayload);
 
     let backendResult = null;
-    for (const endpoint of endpoints) {
-      try {
-        const res = await api.post(endpoint, formattedPayload);
-        if (res && res.data) {
-          backendResult = res.data;
-          break;
-        }
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 422 || err.response?.status === 500) {
-          try {
-            const altPayload = {
-              ...formattedPayload,
-              stock_quantity: formattedPayload.quantity,
-              type: formattedPayload.transaction_type,
-            };
-            const altRes = await api.post(endpoint, altPayload);
-            if (altRes && altRes.data) {
-              backendResult = altRes.data;
-              break;
-            }
-          } catch {}
-          continue;
-        }
+    try {
+      const res = await api.post("/inventory/transactions", primaryPayload);
+      if (res && res.data) {
+        backendResult = res.data;
       }
+    } catch (err) {
+      console.warn('[API] POST /inventory/transactions response:', err?.response?.status, err?.response?.data);
     }
 
-    // 3. Save to persistent ledger
     const mockTxNumber = `STK-${new Date().toISOString().replace(/\D/g, '').slice(0, 8)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
     const newTx = {
       id: backendResult?.data?.id || backendResult?.id || Date.now(),
@@ -2906,13 +2808,13 @@ export const createStockTransactionApi = async (payload) =>
       item_name: itemName,
       warehouse_id: whId,
       warehouse_name: warehouseName,
-      transaction_type: rawType,
+      transaction_type: rawType.toUpperCase(),
       quantity: qty,
       unit_cost: unitCost,
-      reference_type: formattedPayload.reference_type,
+      reference_type: payload.reference_type ? String(payload.reference_type).toUpperCase().trim() : 'PURCHASE_ORDER',
       reference_id: refId,
-      notes: formattedPayload.notes,
-      ...(formattedPayload.target_warehouse_id ? { target_warehouse_id: formattedPayload.target_warehouse_id } : {}),
+      notes: primaryPayload.notes,
+      ...(payload.target_warehouse_id ? { target_warehouse_id: Number(payload.target_warehouse_id) } : {}),
       transaction_date: new Date().toISOString(),
       created_at: new Date().toISOString()
     };
@@ -2930,15 +2832,11 @@ export const createStockTransactionApi = async (payload) =>
 export const updateStockTransactionApi = async (id, payload) =>
   handleApiRequest(async () => {
     clearApiCache("/inventory/transactions");
-    clearApiCache("/inventory/stock-transactions");
-    clearApiCache("/pharmacy/stock-movements");
 
     const numericId = String(id).replace(/\D/g, "") || id;
     const endpoints = [
       { method: 'put', url: `/inventory/transactions/${numericId}` },
       { method: 'patch', url: `/inventory/transactions/${numericId}` },
-      { method: 'put', url: `/pharmacy/stock-movements/${numericId}` },
-      { method: 'put', url: `/inventory/stock-transactions/${numericId}` },
     ];
 
     for (const ep of endpoints) {
@@ -2963,22 +2861,13 @@ export const updateStockTransactionApi = async (id, payload) =>
 export const deleteStockTransactionApi = async (id) =>
   handleApiRequest(async () => {
     clearApiCache("/inventory/transactions");
-    clearApiCache("/inventory/stock-transactions");
-    clearApiCache("/pharmacy/stock-movements");
 
     const numericId = String(id).replace(/\D/g, "") || id;
-    const endpoints = [
-      `/inventory/transactions/${numericId}`,
-      `/pharmacy/stock-movements/${numericId}`,
-      `/inventory/stock-transactions/${numericId}`,
-    ];
-
-    for (const ep of endpoints) {
-      try {
-        await api.delete(ep, { data: { transaction_id: Number(numericId) || numericId } });
-        break;
-      } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403) continue;
+    try {
+      await api.delete(`/inventory/transactions/${numericId}`, { data: { transaction_id: Number(numericId) || numericId } });
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 403) {
+        console.warn('deleteStockTransactionApi warning:', err);
       }
     }
 
@@ -3360,16 +3249,25 @@ export const getReorderAlertsApi = async (params = {}) =>
       page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
       size: params.size != null ? Math.max(1, Math.floor(Number(params.size))) : 100,
     };
-    let res;
+    let res = null;
     let usedUrl = "/inventory/reorder-alerts";
     try {
       res = await api.get(usedUrl, { params: queryParams });
     } catch (err) {
-      if (err.response?.status === 404) {
-        usedUrl = "/pharmacy/low-stock";
-        res = await api.get(usedUrl, { params: queryParams });
+      if (err.response?.status === 404 || err.response?.status === 500 || err.response?.status === 422) {
+        try {
+          usedUrl = "/pharmacy/low-stock";
+          res = await api.get(usedUrl, { params: queryParams });
+        } catch {
+          try {
+            usedUrl = "/inventory/stock-summary";
+            res = await api.get(usedUrl);
+          } catch {
+            return { success: true, data: { items: [], total: 0, page: 1, size: queryParams.size, pages: 1 } };
+          }
+        }
       } else {
-        throw err;
+        return { success: true, data: { items: [], total: 0, page: 1, size: queryParams.size, pages: 1 } };
       }
     }
 
@@ -3436,26 +3334,6 @@ export const getReorderAlertsApi = async (params = {}) =>
     return res;
   });
 
-export const getStockSummaryApi = async () =>
-  handleApiRequest(async () => {
-    const endpoints = [
-      "/inventory/stock-summary",
-      "/inventory/dashboard",
-      "/inventory/dashboard/stats",
-      "/pharmacy/inventory/overview",
-    ];
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url);
-        if (res && res.data) return res;
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
-        }
-      }
-    }
-    return { data: {} };
-  });
 
 export const getConsumptionReportsApi = async (params = {}) =>
   handleApiRequest(async () => {

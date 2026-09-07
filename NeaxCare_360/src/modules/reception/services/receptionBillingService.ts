@@ -619,6 +619,7 @@ export async function generateBillSummary(payload: {
   refundMode?: string;
   paymentStatus?: ReceptionPaymentStatus;
   dueDate?: string;
+  notes?: string;
 }): Promise<ReceptionBill> {
   const fee = payload.consultationFee;
   const gstRate = payload.tax || 0;
@@ -697,7 +698,9 @@ export async function generateBillSummary(payload: {
         itemType: 'consultation',
       },
     ],
-    notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
+    notes: payload.notes !== undefined && payload.notes.trim() !== ''
+      ? payload.notes.trim()
+      : (payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary'),
     payment_status: status,
     paymentStatus: status,
     sent_to_billing: false,
@@ -746,6 +749,9 @@ export async function generateBillSummary(payload: {
         createdBy: 'reception',
         source: 'reception',
         department: 'reception',
+        notes: payload.notes !== undefined && payload.notes.trim() !== ''
+          ? payload.notes.trim()
+          : (bill.notes || (payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary')),
       };
       saveStoredLocalBill(createdBill);
       clearApiCache('/billing');
@@ -882,6 +888,7 @@ export async function updateReceptionBill(
   };
 
   if (payload.notes !== undefined) {
+    localUpdates.notes = payload.notes;
     updatePayload.notes = payload.notes;
   }
 

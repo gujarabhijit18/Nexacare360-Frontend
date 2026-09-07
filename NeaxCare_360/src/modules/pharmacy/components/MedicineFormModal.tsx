@@ -76,15 +76,17 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'barcode',
       label: 'Barcode',
       type: 'text',
-      maxLength: 8,
-      placeholder: 'e.g. MED12345 (3 chars + 5 digits)'
+      minLength: 8,
+      maxLength: 13,
+      placeholder: 'e.g. 8901234500030 (8-13 digits)'
     },
     {
       key: 'batchNumber',
       label: 'Batch Number',
       type: 'text',
-      maxLength: 8,
-      placeholder: 'e.g. BAT12345 (3 chars + 5 digits)'
+      minLength: 8,
+      maxLength: 15,
+      placeholder: 'e.g. INSGL-2620'
     },
     { key: 'category', label: 'Category', type: 'text' },
     { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
@@ -92,7 +94,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'price',
       label: 'Unit Price (Rs.)',
       type: 'number',
-      min: '0.01',
+      min: '0',
       step: 'any',
       placeholder: 'e.g. 45.50'
     },
@@ -100,7 +102,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'quantity',
       label: 'Stock Quantity',
       type: 'number',
-      min: '1',
+      min: '0',
       step: '1',
       placeholder: 'e.g. 100'
     },
@@ -108,7 +110,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'reorderLevel',
       label: 'Reorder Level',
       type: 'number',
-      min: '1',
+      min: '0',
       step: '1',
       placeholder: 'e.g. 20'
     },
@@ -125,14 +127,24 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   const getFieldWarning = (key: string, value: any): string | null => {
     if (key === 'barcode') {
       const str = String(value ?? '').trim();
-      if (str && !/^[A-Za-z]{3}\d{5}$/.test(str)) {
-        return 'Barcode must be 3 characters followed by 5 digits (e.g. MED12345).';
+      if (str) {
+        if (!/^\d+$/.test(str)) {
+          return 'Barcode must contain only numbers.';
+        }
+        if (str.length < 8 || str.length > 13) {
+          return 'Barcode length must be between 8 and 13 digits.';
+        }
       }
     }
     if (key === 'batchNumber') {
       const str = String(value ?? '').trim();
-      if (str && !/^[A-Za-z]{3}\d{5}$/.test(str)) {
-        return 'Batch Number must be 3 characters followed by 5 digits (e.g. BAT12345).';
+      if (str) {
+        if (str.length < 8 || str.length > 15) {
+          return 'Batch Number must be between 8 and 15 characters.';
+        }
+        if (!/^[A-Za-z0-9-]+$/.test(str) || !/[A-Za-z]/.test(str) || !/\d/.test(str)) {
+          return 'Batch Number must be a combination of characters, numbers, and hyphens (e.g. INSGL-2620).';
+        }
       }
     }
     if (key === 'expiryDate') {
@@ -142,30 +154,48 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       }
     }
     if (key === 'price') {
-      if (value !== '' && value !== undefined && Number(value) <= 0) {
-        return 'Please add only positive values for Price.';
+      const str = String(value ?? '').trim();
+      if (str === '') {
+        return 'Please enter a value.';
+      }
+      const num = Number(str);
+      if (isNaN(num)) {
+        return 'Please enter a valid number.';
+      }
+      if (num < 0) {
+        return 'Please add only positive values for price.';
       }
     }
     if (key === 'quantity') {
-      if (value !== '' && value !== undefined) {
-        const num = Number(value);
-        if (num <= 0) {
-          return 'Please add only positive values for Quantity.';
-        }
-        if (!Number.isInteger(num)) {
-          return 'Quantity must be a positive integer (whole number).';
-        }
+      const str = String(value ?? '').trim();
+      if (str === '') {
+        return 'Please enter a value.';
+      }
+      const num = Number(str);
+      if (isNaN(num)) {
+        return 'Please enter a valid number.';
+      }
+      if (num < 0) {
+        return 'Please add only positive values for quantity.';
+      }
+      if (!Number.isInteger(num)) {
+        return 'Quantity must be a positive integer (whole number).';
       }
     }
     if (key === 'reorderLevel') {
-      if (value !== '' && value !== undefined) {
-        const num = Number(value);
-        if (num <= 0) {
-          return 'Please add only positive values for Reorder Level.';
-        }
-        if (!Number.isInteger(num)) {
-          return 'Reorder Level must be a positive integer (whole number).';
-        }
+      const str = String(value ?? '').trim();
+      if (str === '') {
+        return 'Please enter a value.';
+      }
+      const num = Number(str);
+      if (isNaN(num)) {
+        return 'Please enter a valid number.';
+      }
+      if (num < 0) {
+        return 'Please add only positive values for reorder level.';
+      }
+      if (!Number.isInteger(num)) {
+        return 'Reorder Level must be a positive integer (whole number).';
       }
     }
     return null;
@@ -189,32 +219,59 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               const barcode = (form.barcode ?? '').trim();
               const batchNumber = (form.batchNumber ?? '').trim();
               const expiryDate = form.expiryDate ?? '';
+              const priceStr = String(form.price ?? '').trim();
+              const qtyStr = String(form.quantity ?? '').trim();
+              const reorderStr = String(form.reorderLevel ?? '').trim();
 
               // Validation checks
-              if (barcode && !/^[A-Za-z]{3}\d{5}$/.test(barcode)) {
-                setLocalError('Barcode must be 3 characters followed by 5 digits (e.g. MED12345).');
-                return;
+              if (barcode) {
+                if (!/^\d+$/.test(barcode)) {
+                  setLocalError('Barcode must contain only numbers.');
+                  return;
+                }
+                if (barcode.length < 8 || barcode.length > 13) {
+                  setLocalError('Barcode length must be between 8 and 13 digits.');
+                  return;
+                }
               }
-              if (batchNumber && !/^[A-Za-z]{3}\d{5}$/.test(batchNumber)) {
-                setLocalError('Batch Number must be 3 characters followed by 5 digits (e.g. BAT12345).');
-                return;
+              if (batchNumber) {
+                if (batchNumber.length < 8 || batchNumber.length > 15) {
+                  setLocalError('Batch Number must be between 8 and 15 characters.');
+                  return;
+                }
+                if (!/^[A-Za-z0-9-]+$/.test(batchNumber) || !/[A-Za-z]/.test(batchNumber) || !/\d/.test(batchNumber)) {
+                  setLocalError('Batch Number must be a combination of characters, numbers, and hyphens (e.g. INSGL-2620).');
+                  return;
+                }
               }
               if (expiryDate && expiryDate < todayStr) {
                 setLocalError('Expiry Date cannot be a back date. Please select a valid future date.');
                 return;
               }
-              if (Number(form.price || 0) < 0) {
-                setLocalError('Price cannot be negative.');
+              if (priceStr === '') {
+                setLocalError('Please enter a value for Unit Price.');
                 return;
               }
-              if (Number(form.quantity || 0) < 0 || !Number.isInteger(Number(form.quantity || 0))) {
+              if (Number(priceStr) < 0) {
+                setLocalError('Please add only positive values for price.');
+                return;
+              }
+              if (qtyStr === '') {
+                setLocalError('Please enter a value for Stock Quantity.');
+                return;
+              }
+              if (Number(qtyStr) < 0 || !Number.isInteger(Number(qtyStr))) {
                 setLocalError('Quantity cannot be negative and must be a whole number.');
                 return;
               }
+              if (reorderStr !== '' && Number(reorderStr) < 0) {
+                setLocalError('Reorder Level cannot be negative.');
+                return;
+              }
 
-              const priceVal = Number(form.price || 0);
-              const qtyVal = Number(form.quantity || 0);
-              const reorderVal = Number(form.reorderLevel) > 0 ? Number(form.reorderLevel) : 20;
+              const priceVal = Number(priceStr || 0);
+              const qtyVal = Number(qtyStr || 0);
+              const reorderVal = Number(reorderStr) > 0 ? Number(reorderStr) : 20;
 
               try {
                 await onSave({
@@ -243,14 +300,15 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                       value={String(form[field.key as keyof Medicine] ?? '')}
                       onChange={(e) => {
                         let val: any = e.target.value;
-                        if (field.key === 'barcode' || field.key === 'batchNumber') {
+                        if (field.key === 'barcode') {
+                          val = e.target.value.replace(/\D/g, '').slice(0, 13);
+                        } else if (field.key === 'batchNumber') {
                           val = e.target.value;
                         } else if (field.type === 'number') {
-                          if (field.key === 'quantity' || field.key === 'reorderLevel') {
-                            val = e.target.value === '' ? '' : Number(e.target.value.split('.')[0]);
+                          if (e.target.value === '') {
+                            val = '';
                           } else {
-                            // Keep empty string so user can clear the input, otherwise convert to number
-                            val = e.target.value === '' ? '' : Number(e.target.value);
+                            val = e.target.value;
                           }
                         }
                         setForm((prev) => ({
@@ -260,7 +318,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                       }}
                       onKeyDown={(e) => {
                         if (field.type === 'number' && (field.key === 'quantity' || field.key === 'reorderLevel')) {
-                          if (e.key === '.' || e.key === 'e' || e.key === 'E' || e.key === '-' || e.key === '+') {
+                          if (e.key === '.' || e.key === 'e' || e.key === 'E') {
                             e.preventDefault();
                           }
                         }
@@ -276,7 +334,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                     />
                   </label>
                   {warning && (
-                    <span className="text-[9px] text-rose-600 font-semibold lowercase first-letter:uppercase">
+                    <span className="text-[10px] text-rose-600 font-medium mt-0.5">
                       {warning}
                     </span>
                   )}
