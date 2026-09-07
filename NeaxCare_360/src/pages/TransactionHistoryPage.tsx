@@ -37,7 +37,6 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
-import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -1133,10 +1132,6 @@ export const TransactionHistoryPage: React.FC = () => {
                             Create History Entry
                         </button>
                     )}
-                    <RefreshButton
-                        onRefresh={handleManualRefresh}
-                        loading={loadingSummary || loadingHistory || loadingTxns}
-                    />
                     <button
                         id="txn-reset-btn"
                         onClick={activeTab === 'history' ? handleReset : handleResetTxnFilters}

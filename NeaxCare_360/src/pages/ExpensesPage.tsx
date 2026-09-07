@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Wallet,
@@ -64,6 +64,9 @@ import {
     getVendorByIdApi,
     updateVendorApi,
     deleteVendorApi,
+    downloadVendorsBulkTemplateApi,
+    uploadVendorsBulkApi,
+    exportVendorsApi,
 } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
@@ -121,6 +124,7 @@ export const ExpensesPage: React.FC = () => {
     const [categoryViewMode, setCategoryViewMode] = useState<'grid' | 'list'>('grid');
     const [vendorTypeFilter, setVendorTypeFilter] = useState<string>('All');
     const [activeVendorBulkAction, setActiveVendorBulkAction] = useState<'download' | 'upload' | 'export' | null>(null);
+    const vendorBulkUploadInputRef = useRef<HTMLInputElement>(null);
 
     // Core State
     const [expenses, setExpenses] = useState<Expense[]>([
@@ -1251,11 +1255,81 @@ export const ExpensesPage: React.FC = () => {
         }
     };
 
-    const handleVendorBulkActionClick = (action: 'download' | 'upload' | 'export') => {
+    const triggerBlobDownload = useCallback((blob: Blob, filename: string) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }, []);
+
+    const handleVendorBulkActionClick = useCallback(async (action: 'download' | 'upload' | 'export') => {
         if (activeVendorBulkAction) return;
-        setActiveVendorBulkAction(action);
-        window.setTimeout(() => setActiveVendorBulkAction(null), 900);
-    };
+
+        if (action === 'download') {
+            setActiveVendorBulkAction('download');
+            try {
+                const { blob, filename } = await downloadVendorsBulkTemplateApi();
+                triggerBlobDownload(blob, filename);
+                toast.success('Template downloaded successfully');
+            } catch (err) {
+                console.error('Vendor bulk template download failed:', err);
+                showApiError(err, 'Failed to download template.');
+            } finally {
+                setActiveVendorBulkAction(null);
+            }
+            return;
+        }
+
+        if (action === 'upload') {
+            vendorBulkUploadInputRef.current?.click();
+            return;
+        }
+
+        if (action === 'export') {
+            setActiveVendorBulkAction('export');
+            try {
+                const { blob, filename } = await exportVendorsApi();
+                triggerBlobDownload(blob, filename);
+                toast.success('Vendors exported successfully');
+            } catch (err) {
+                console.error('Vendor export failed:', err);
+                showApiError(err, 'Failed to export vendors.');
+            } finally {
+                setActiveVendorBulkAction(null);
+            }
+        }
+    }, [activeVendorBulkAction, toast, triggerBlobDownload]);
+
+    const handleVendorBulkFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+
+        setActiveVendorBulkAction('upload');
+        try {
+            const res = await uploadVendorsBulkApi(file);
+            if (res && typeof res === 'object' && 'success' in res && res.success === false) {
+                showApiError(res, 'Bulk upload failed.');
+                return;
+            }
+            const message =
+                (res && typeof res === 'object' && 'message' in res && typeof res.message === 'string'
+                    ? res.message
+                    : null) || 'Vendors uploaded successfully';
+            toast.success(message);
+            await fetchVendors();
+        } catch (err) {
+            console.error('Vendor bulk upload failed:', err);
+            showApiError(err, 'Failed to upload vendors.');
+        } finally {
+            setActiveVendorBulkAction(null);
+        }
+    }, [fetchVendors, toast]);
 
     const handleDeleteVendor = async (vendor: any) => {
         if (!window.confirm("Are you sure you want to delete this vendor?")) return;
@@ -2058,6 +2132,13 @@ export const ExpensesPage: React.FC = () => {
                                 </div>
 
                                 <section className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
+                                    <input
+                                        ref={vendorBulkUploadInputRef}
+                                        type="file"
+                                        accept=".csv,.xlsx,.xls"
+                                        className="hidden"
+                                        onChange={handleVendorBulkFileSelected}
+                                    />
                                     <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500 mb-3">Bulk Actions</h4>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                         <button

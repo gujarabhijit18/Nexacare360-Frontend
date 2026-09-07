@@ -2328,6 +2328,18 @@ export declare const exportTransactionsApi: (
   params?: Record<string, unknown>
 ) => Promise<TransactionBulkDownloadResult>;
 
+export interface AccountantDashboardChartEntry {
+  month?: string;
+  label?: string;
+  name?: string;
+  actual?: number | null;
+  predicted?: number;
+}
+
+export interface AccountantDashboardChartField {
+  chart_data?: AccountantDashboardChartEntry[];
+}
+
 export interface AccountantDashboardData {
   total_bills: number;
   paid_bills: number;
@@ -2344,6 +2356,9 @@ export interface AccountantDashboardData {
   insurance_claims: number;
   pending_claims: number;
   approved_claims: number;
+  ai_revenue_forecast?: AccountantDashboardChartField | AccountantDashboardChartEntry[];
+  expense_prediction?: AccountantDashboardChartField | AccountantDashboardChartEntry[];
+  revenue_forecast?: AccountantDashboardChartEntry[];
 }
 
 export declare const getAccountantDashboardApi: () => Promise<ApiResponse<AccountantDashboardData>>;
@@ -2641,6 +2656,16 @@ export declare const updateVendorApi: (
 export declare const deleteVendorApi: (
   id: number | string
 ) => Promise<ApiResponse<{ message: string; success?: boolean }>>;
+
+export declare const downloadVendorsBulkTemplateApi: () => Promise<TransactionBulkDownloadResult>;
+
+export declare const uploadVendorsBulkApi: (
+  file: File
+) => Promise<ApiResponse<unknown>>;
+
+export declare const exportVendorsApi: (
+  params?: Record<string, unknown>
+) => Promise<TransactionBulkDownloadResult>;
 
 export declare const downloadMedicalRecordReportApi: (
   id: number | string
