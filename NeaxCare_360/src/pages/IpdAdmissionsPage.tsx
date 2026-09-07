@@ -449,6 +449,52 @@ export function IpdAdmissionsPage() {
   useEffect(() => {
     loadAdmissions();
   }, []);
+  
+interface WardRoomBed {
+  bedId?: string | number;
+  id: string;
+  name: string;
+  type: string;
+  status: string;
+  patientName?: string;
+}
+  
+interface WardRoom {
+  roomId?: string | number;
+  roomNo: string;
+  roomName: string;
+  roomType: string;
+  capacity?: number;
+  beds: WardRoomBed[];
+}
+  
+interface WardStructure {
+  wardId?: string | number;
+  wardName: string;
+  floorNumber?: string | number;
+  floorType: string;
+  rooms: WardRoom[];
+}
+  
+  const fetchFloors = async () => {
+    setLoadingFloors(true);
+    setFloorFetchError(null);
+    try {
+      const response: any = await listFloorsApi();
+      const floors = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.data?.items)
+          ? response.data.items
+          : Array.isArray(response?.items) ? response.items : [];
+      setApiFloors(floors);
+      if (floors.length === 0) setFloorFetchError('No floor or bed records were returned by the API');
+    } catch (err: any) {
+      setFloorFetchError(err?.message || 'Unable to load live floor and bed records');
+      setApiFloors([]);
+    } finally {
+      setLoadingFloors(false);
+    }
+  };
 
   const handleOpenBedPicker = async () => {
     setShowBedPickerModal(true);
@@ -490,15 +536,15 @@ export function IpdAdmissionsPage() {
         };
       });
     }
-    return WARD_BED_STRUCTURE.map((w, idx) => ({
+    return WARD_BED_STRUCTURE.map((w: any, idx: number): WardStructure => ({
       ...w,
       floorNumber: idx + 1,
       floorType: 'General',
-      rooms: w.rooms.map((r) => ({
+      rooms: (w.rooms as any[]).map((r: any): WardRoom => ({
         ...r,
         roomName: `Room ${r.roomNo}`,
         roomType: 'General',
-        beds: r.beds.map((b) => ({
+        beds: (r.beds as any[]).map((b: any): WardRoomBed => ({
           ...b,
           name: b.id,
           type: 'General',
@@ -1651,39 +1697,8 @@ export function IpdAdmissionsPage() {
               </div>
             </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    {(w.rooms as any[]).map((r: any, rIdx: number) => (
-                      <div key={rIdx} className="p-3.5 rounded-xl border border-slate-200 bg-white shadow-sm">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Room {r.roomNo}</div>
-                        <div className="flex flex-wrap gap-2">
-                          {(r.beds as any[]).map((b: any, bIdx: number) => (
-                            <button
-                              key={bIdx}
-                              type="button"
-                              onClick={() => {
-                                setWard(w.wardName);
-                                setRoom(r.roomNo);
-                                setBed(b.id);
-                                setShowBedPickerModal(false);
-                              }}
-                              disabled={b.status !== 'Available'}
-                              className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold flex items-center gap-1 transition ${b.status === 'Available'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer'
-                                  : b.status === 'Occupied'
-                                    ? 'bg-rose-50 text-rose-600 border border-rose-200 opacity-60 cursor-not-allowed'
-                                    : 'bg-amber-50 text-amber-600 border border-amber-200 opacity-60 cursor-not-allowed'
-                                }`}
-                            >
-                              <Bed className="h-3 w-3" />
-                              {b.id} ({b.status})
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </select>
-                </div>
-
+            <div className="space-y-3 flex-shrink-0">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 {/* 3. Floor Number Filter */}
                 <div>
                   <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">

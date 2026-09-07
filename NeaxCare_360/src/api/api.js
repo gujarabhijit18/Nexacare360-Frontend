@@ -3543,27 +3543,6 @@ export const getReorderAlertsApi = async (params = {}) =>
     return res;
   });
 
-export const getStockSummaryApi = async () =>
-  handleApiRequest(async () => {
-    const endpoints = [
-      "/inventory/stock-summary",
-      "/inventory/dashboard",
-      "/inventory/dashboard/stats",
-      "/pharmacy/inventory/overview",
-    ];
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url);
-        if (res && res.data) return res;
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
-        }
-      }
-    }
-    return { data: {} };
-  });
-
 export const getConsumptionReportsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const queryParams = {
