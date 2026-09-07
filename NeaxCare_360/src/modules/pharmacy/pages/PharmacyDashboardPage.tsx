@@ -621,20 +621,20 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
     ? Number(dashboardSummary.total_medicines)
     : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : (medicines.length > 0 ? medicines.length : 0));
 
-  const lowStockCount = lowStockItemsList.length > 0
-    ? lowStockItemsList.length
-    : (lowStockApiList.length > 0
-      ? lowStockApiList.length
-      : (lowStockAlerts && lowStockAlerts.length > 0
-        ? lowStockAlerts.length
-        : (dashboardSummary?.low_stock_alerts != null
-          ? Number(dashboardSummary.low_stock_alerts)
-          : (dashboardSummary?.stock_alerts != null
-            ? Number(dashboardSummary.stock_alerts)
-            : (dashboardSummary?.low_stock_count != null
-              ? Number(dashboardSummary.low_stock_count)
-              : (dashboardSummary?.low_stock != null
-                ? Number(dashboardSummary.low_stock)
+  const lowStockCount = dashboardSummary?.low_stock_alerts != null
+    ? Number(dashboardSummary.low_stock_alerts)
+    : (dashboardSummary?.stock_alerts != null
+      ? Number(dashboardSummary.stock_alerts)
+      : (dashboardSummary?.low_stock_count != null
+        ? Number(dashboardSummary.low_stock_count)
+        : (dashboardSummary?.low_stock != null
+          ? Number(dashboardSummary.low_stock)
+          : (lowStockItemsList.length > 0
+            ? lowStockItemsList.length
+            : (lowStockApiList.length > 0
+              ? lowStockApiList.length
+              : (lowStockAlerts && lowStockAlerts.length > 0
+                ? lowStockAlerts.length
                 : (Array.isArray(dashboardSummary?.low_stock_items) ? dashboardSummary.low_stock_items.length : lowStock)))))));
 
   const expiredCount = dashboardSummary?.expired_alerts != null
@@ -771,6 +771,7 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
         <StatCard title="Pending Purchases" value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || "Awaiting completion"} icon={Truck} />
         <StatCard title="Total Suppliers" value={`${suppliersCount}`} hint={dashboardSummary?.total_suppliers_subtext || "Active + inactive partners"} icon={ShoppingCart} />
         <StatCard title="Prescriptions" value={`${prescriptionsCount}`} hint={dashboardSummary?.prescriptions_subtext || "Today and backlog queue"} icon={ClipboardList} />
+        <StatCard title="Low Stock Alerts" value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext || "Needs reorder attention"} icon={AlertTriangle} />
       </div>
 
       {/* Expiry and Stock Alert Banner */}
