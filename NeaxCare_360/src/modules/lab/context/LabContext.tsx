@@ -81,17 +81,18 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
   const todayStr = new Date().toISOString().split('T')[0];
   let colDate = todayStr;
   let colTime = '08:00';
-  if (apiSample.collected_at) {
-    if (apiSample.collected_at.includes('T')) {
-      const parts = apiSample.collected_at.split('T');
+  const collectionTimestamp = apiSample.collection_date || apiSample.collected_at;
+  if (collectionTimestamp) {
+    if (collectionTimestamp.includes('T')) {
+      const parts = collectionTimestamp.split('T');
       colDate = parts[0];
       colTime = parts[1] ? parts[1].substring(0, 5) : '08:00';
-    } else if (apiSample.collected_at.includes(' ')) {
-      const parts = apiSample.collected_at.split(' ');
+    } else if (collectionTimestamp.includes(' ')) {
+      const parts = collectionTimestamp.split(' ');
       colDate = parts[0];
       colTime = parts[1] ? parts[1].substring(0, 5) : '08:00';
     } else {
-      colDate = apiSample.collected_at;
+      colDate = collectionTimestamp;
     }
   }
 
@@ -122,11 +123,9 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
   if (!collectedBy) {
     collectedBy = apiSample.collected_by ? `Technician #${apiSample.collected_by}` : 'System Migrated';
   }
-  if (!quantity) {
-    quantity = '5 mL';
-  }
+  if (!quantity) quantity = apiSample.volume || '5 mL';
 
-  const rawStatus = String(apiSample.status).toLowerCase();
+  const rawStatus = String(apiSample.status || '').toLowerCase().replace(/\s+/g, '_');
   let status: Sample['status'] = 'Collected';
   if (rawStatus === 'pending') status = 'Pending Collection';
   else if (rawStatus === 'collected') status = 'Collected';
@@ -1865,10 +1864,30 @@ startxref
         listPatientsApi({ page: 1, size: 500 }).catch(() => null),
         listDoctorsApi({ page: 1, size: 500 }).catch(() => null)
       ]);
-      const loadedOrders = ordersRes?.data?.items || [];
+      const orderPageCount = Number(ordersRes?.data?.pages || 1);
+      const samplePageCount = Number(samplesRes?.data?.pages || 1);
+      const [additionalOrderResponses, additionalSampleResponses] = await Promise.all([
+        orderPageCount > 1
+          ? Promise.all(Array.from({ length: orderPageCount - 1 }, (_, index) =>
+            listLabOrdersApi({ page: index + 2, size: ordersRes?.data?.size || 20 })
+          ))
+          : [],
+        samplePageCount > 1
+          ? Promise.all(Array.from({ length: samplePageCount - 1 }, (_, index) =>
+            listLabSamplesApi({ page: index + 2, size: samplesRes?.data?.size || 20 })
+          ))
+          : [],
+      ]);
+      const loadedOrders = [
+        ...(ordersRes?.data?.items || []),
+        ...additionalOrderResponses.flatMap((response: any) => response?.data?.items || []),
+      ];
       const loadedPending = pendingRes?.data?.items || [];
       const loadedCompleted = completedRes?.data?.items || [];
-      const loadedApiSamples = samplesRes?.data?.items || [];
+      const loadedApiSamples = [
+        ...(samplesRes?.data?.items || []),
+        ...additionalSampleResponses.flatMap((response: any) => response?.data?.items || []),
+      ];
       const loadedApiResults = resultsRes?.data?.items || [];
       const loadedApiReports = reportsRes?.data?.items || [];
       const loadedApiAlerts = Array.isArray(alertsRes?.data) ? alertsRes.data : (alertsRes?.data as any)?.items || [];
@@ -1897,8 +1916,8 @@ startxref
         }
       });
 
+      const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, latestPatients, latestDoctors));
       if (allLoadedOrders.length > 0) {
-        const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, latestPatients, latestDoctors));
         setTestOrders(prev => {
           const merged = [...prev];
           mapped.forEach((m: TestOrder) => {
@@ -1971,6 +1990,19 @@ startxref
             } else {
               merged.unshift(mr);
             }
+          });
+          return merged;
+        });
+      }
+
+      if (loadedApiSamples.length > 0 && allLoadedOrders.length === 0) {
+        const mappedSamples = loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped));
+        setSamples(prev => {
+          const merged = [...prev];
+          mappedSamples.forEach((sample: Sample) => {
+            const index = merged.findIndex(existing => existing.id === sample.id);
+            if (index >= 0) merged[index] = sample;
+            else merged.unshift(sample);
           });
           return merged;
         });

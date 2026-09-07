@@ -8,7 +8,7 @@ export interface Appointment {
   date: string;
   time: string;
   status: 'Scheduled' | 'Confirmed' | 'Checked-In' | 'In-Progress' | 'Completed' | 'Checked-Out' | 'Cancelled';
-  type: 'Consultation' | 'Follow-up' | 'Lab Test' | 'Surgery' | 'Emergency';
+  type: 'Consultation' | 'Follow-up' | 'Lab Test' | 'Surgery' | 'Emergency' | 'OPD' | 'IPD';
   room: string;
   notes: string;
   symptoms?: string;
@@ -18,6 +18,40 @@ export interface Appointment {
     file_name?: string;
     file_url?: string;
   } | null;
+  appointmentNumber?: string;
+  departmentId?: string;
+  appointmentType?: string;
+  tokenNumber?: number | null;
+  queueToken?: string | null;
+  queueStatus?: string | null;
+  admissionStatus?: string | null;
+  admissionNumber?: string | null;
+  admissionRecommended?: boolean;
+  admissionReason?: string | null;
+  expectedLos?: number | null;
+  recommendedWard?: string | null;
+  triageLevel?: number | null;
+  triageNotes?: string | null;
+  disposition?: string | null;
+  referredTo?: string | null;
+  referralReason?: string | null;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  bedAllocation?: AppointmentBedAllocation | null;
+}
+
+export interface AppointmentBedAllocation {
+  bed_id?: number | null;
+  bed_name?: string | null;
+  bed_type?: string | null;
+  room_id?: number | null;
+  room_number?: number | null;
+  room_name?: string | null;
+  floor_id?: number | null;
+  floor_number?: number | null;
+  floor_name?: string | null;
+  allocation_time?: string | null;
+  admission_date?: string | null;
 }
 
 export interface AppointmentNameLookups {
@@ -243,6 +277,7 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
   // Map backend status to frontend status
   let status: Appointment['status'] = 'Scheduled';
   const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase().trim();
+  const queueStatus = String(item.queue_status || '').toLowerCase().replace(/_/g, '-').trim();
   if (
     apiStatus === 'checked_out' ||
     apiStatus === 'checked-out' ||
@@ -294,6 +329,13 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     status = 'Scheduled';
   }
 
+  // Some backend responses keep appointment_status at CHECKED_OUT after the
+  // queue endpoint completes the token. Queue completion is the authoritative
+  // terminal workflow signal in that response shape.
+  if (queueStatus === 'completed' || queueStatus === 'complete' || queueStatus === 'finished') {
+    status = 'Completed';
+  }
+
   // Check date: if an appointment's date is in the past (before today), mark as Completed
   const rawDate = item.appointment_date || item.date || '';
   if (rawDate && status === 'Scheduled') {
@@ -327,6 +369,11 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     categoryType = categoryType.charAt(0).toUpperCase() + categoryType.slice(1);
   }
 
+  const rawBedAllocation = item.bed_allocation || item.patient?.bed_allocation;
+  const bedAllocation = rawBedAllocation && typeof rawBedAllocation === 'object'
+    ? rawBedAllocation as AppointmentBedAllocation
+    : null;
+
   return {
     id: String(item.id),
     patientId: String(item.patient_id),
@@ -343,5 +390,25 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     symptoms: item.symptoms || '',
     documentId: item.document_id || item.document?.id || null,
     document: item.document || (item.file_url ? { id: item.document_id, file_name: item.file_name, file_url: item.file_url } : null),
+    appointmentNumber: item.appointment_number || undefined,
+    departmentId: item.department_id == null ? undefined : String(item.department_id),
+    appointmentType: item.appointment_type || categoryType,
+    tokenNumber: item.token_number ?? null,
+    queueToken: item.queue_token ?? null,
+    queueStatus: item.queue_status ?? null,
+    admissionStatus: item.admission_status ?? null,
+    admissionNumber: item.admission_number ?? null,
+    admissionRecommended: Boolean(item.admission_recommended),
+    admissionReason: item.admission_reason ?? null,
+    expectedLos: item.expected_los ?? null,
+    recommendedWard: item.recommended_ward ?? null,
+    triageLevel: item.triage_level ?? null,
+    triageNotes: item.triage_notes ?? null,
+    disposition: item.disposition ?? null,
+    referredTo: item.referred_to ?? null,
+    referralReason: item.referral_reason ?? null,
+    checkInTime: item.check_in_time ?? null,
+    checkOutTime: item.check_out_time ?? null,
+    bedAllocation,
   };
 }

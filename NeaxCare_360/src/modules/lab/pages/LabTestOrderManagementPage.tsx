@@ -1,8 +1,8 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Search, ClipboardList, Printer, Trash2, Calendar, FileText, X, User,
   CheckCircle, RefreshCw, AlertTriangle, Loader2, FlaskConical, Clock,
-  Hash, Stethoscope, TestTube2, Inbox, Activity,
+  Hash, Stethoscope, TestTube2, Inbox, Activity, Download, Upload, FileSpreadsheet,
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { KpiCard } from '@/components/cards/KpiCard';
@@ -13,7 +13,10 @@ import { useApp } from '@/context/AppContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { motion, AnimatePresence } from 'framer-motion';
-import { listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi } from '@/api/api';
+import {
+  listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi,
+  downloadLabOrdersBulkTemplateApi, uploadLabOrdersBulkApi, exportLabOrdersApi,
+} from '@/api/api';
 import type { LabTest, LabOrder } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
@@ -78,6 +81,15 @@ export function LabTestOrderManagementPage() {
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [showBulkActions, setShowBulkActions] = useState(false);
+  const [bulkActionMode, setBulkActionMode] = useState<'upload' | 'export'>('upload');
+  const [bulkFile, setBulkFile] = useState<File | null>(null);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<'excel' | 'pdf' | null>(null);
+  const [exportFormat, setExportFormat] = useState<'excel' | 'pdf'>('excel');
+  const [exportPatientId, setExportPatientId] = useState('');
+  const [exportDoctorId, setExportDoctorId] = useState('');
+  const bulkFileInputRef = useRef<HTMLInputElement>(null);
 
   // Form State for creating order
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -420,6 +432,68 @@ export function LabTestOrderManagementPage() {
     });
   }, [testOrders, searchQuery, statusFilter]);
 
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadTemplate = async () => {
+    try {
+      const blob = await downloadLabOrdersBulkTemplateApi();
+      downloadBlob(blob, 'lab-orders-bulk-template.xlsx');
+      toast.success('Bulk template downloaded.');
+    } catch (err) {
+      showApiError(err, 'Failed to download bulk template.');
+    }
+  };
+
+  const handleBulkUpload = async () => {
+    if (!bulkFile) {
+      toast.error('Select an Excel file first.');
+      return;
+    }
+    setBulkUploading(true);
+    try {
+      await uploadLabOrdersBulkApi(bulkFile);
+      toast.success('Lab orders uploaded successfully.');
+      setBulkFile(null);
+      setShowBulkActions(false);
+      await refreshOrders();
+    } catch (err) {
+      showApiError(err, 'Failed to upload lab orders.');
+    } finally {
+      setBulkUploading(false);
+    }
+  };
+
+  const handleExport = async (format: 'excel' | 'pdf') => {
+    setExportingFormat(format);
+    try {
+      const blob = await exportLabOrdersApi({
+        format,
+        status: statusFilter === 'All' ? undefined : statusFilter,
+        patient_id: exportPatientId ? Number(exportPatientId) : undefined,
+        doctor_id: exportDoctorId ? Number(exportDoctorId) : undefined,
+      });
+      downloadBlob(
+        blob,
+        `lab-orders-${new Date().toISOString().slice(0, 10)}.${format === 'excel' ? 'xlsx' : 'pdf'}`
+      );
+      toast.success(`Lab orders exported as ${format === 'excel' ? 'Excel' : 'PDF'}.`);
+      setShowBulkActions(false);
+    } catch (err) {
+      showApiError(err, 'Failed to export lab orders.');
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -441,6 +515,36 @@ export function LabTestOrderManagementPage() {
               className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-slate-300"
             />
           )}
+          <Button
+            variant="outline"
+            onClick={handleDownloadTemplate}
+            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            <FileSpreadsheet size={15} className="mr-2 text-emerald-600" />
+            Bulk Template
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setBulkActionMode('upload');
+              setShowBulkActions(true);
+            }}
+            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            <Upload size={15} className="mr-2 text-cyan-600" />
+            Bulk Upload
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setBulkActionMode('export');
+              setShowBulkActions(true);
+            }}
+            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          >
+            <Download size={15} className="mr-2 text-slate-600" />
+            Export
+          </Button>
           <Button
             onClick={() => setShowCreateModal(true)}
             className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold"
@@ -569,6 +673,115 @@ export function LabTestOrderManagementPage() {
           </div>
         )}
       </GlassCard>
+
+      <Sheet open={showBulkActions} onOpenChange={setShowBulkActions}>
+        <SheetContent className="sm:max-w-sm bg-white">
+          <SheetHeader>
+            <SheetTitle className="text-slate-900">
+              {bulkActionMode === 'upload' ? 'Bulk Upload Orders' : 'Export Lab Orders'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <div className="space-y-3">
+              {bulkActionMode === 'upload' ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => bulkFileInputRef.current?.click()}
+                  className="w-full justify-start border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                >
+                  <Upload size={16} className="mr-2 text-cyan-600" />
+                  {bulkFile ? bulkFile.name : 'Choose Bulk Upload File'}
+                </Button>
+                <input
+                  ref={bulkFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={(event) => setBulkFile(event.target.files?.[0] ?? null)}
+                />
+                <Button
+                  type="button"
+                  onClick={handleBulkUpload}
+                  disabled={!bulkFile || bulkUploading}
+                  className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
+                >
+                  {bulkUploading ? 'Uploading...' : 'Bulk Upload'}
+                </Button>
+              </div>
+              ) : (
+                <div className="border border-slate-200 rounded-xl bg-slate-50 p-3 space-y-2">
+                <p className="text-xs font-semibold text-slate-600">Export Filters</p>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-500">Status</label>
+                  <select
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                  >
+                    {['All', 'Pending', 'In Progress', 'Completed', 'Approved'].map((status) => (
+                      <option key={status} value={status}>{status}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-500">Patient</label>
+                  <select
+                    value={exportPatientId}
+                    onChange={(event) => setExportPatientId(event.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                  >
+                    <option value="">All Patients</option>
+                    {patients.map((patient) => (
+                      <option key={patient.id} value={patient.id}>{patient.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-500">Doctor</label>
+                  <select
+                    value={exportDoctorId}
+                    onChange={(event) => setExportDoctorId(event.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                  >
+                    <option value="">All Doctors</option>
+                    {doctorsList.map((doctor) => (
+                      <option key={doctor.id} value={doctor.id}>
+                        Dr. {doctor.first_name} {doctor.last_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-slate-500">Format</label>
+                  <select
+                    value={exportFormat}
+                    onChange={(event) => setExportFormat(event.target.value as 'excel' | 'pdf')}
+                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                  >
+                    <option value="excel">Excel</option>
+                    <option value="pdf">PDF</option>
+                  </select>
+                </div>
+                <div className="pt-1">
+                  <Button
+                    type="button"
+                    onClick={() => handleExport(exportFormat)}
+                    disabled={exportingFormat !== null}
+                    className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
+                  >
+                    <Download size={15} className="mr-1.5" />
+                    {exportingFormat ? 'Exporting...' : `Export ${exportFormat === 'excel' ? 'Excel' : 'PDF'}`}
+                  </Button>
+                </div>
+                </div>
+              )}
+            </div>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Prescription Order Modal */}
       <AnimatePresence>

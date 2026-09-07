@@ -738,17 +738,58 @@ export const filterPatientsApi = async (params = {}) => {
   return handlePatientRequest(() => api.get("/patients/filter", { params: cleanParams }));
 };
 
+const multipartPatientConfig = {
+  transformRequest: [(data, headers) => {
+    if (headers) {
+      delete headers["Content-Type"];
+      delete headers["content-type"];
+    }
+    return data;
+  }],
+};
+
+export const extractPatientRecord = (res) => {
+  if (!res || typeof res !== "object") return null;
+  const looksLikePatient = (value) =>
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    (value.id != null || value.patient_code || value.first_name);
+
+  if (looksLikePatient(res) && res.success === undefined) return res;
+  if (looksLikePatient(res.data)) return res.data;
+  if (looksLikePatient(res.data?.data)) return res.data.data;
+  if (looksLikePatient(res)) return res;
+  return null;
+};
+
+const wrapPatientResponse = (res) => {
+  const patient = extractPatientRecord(res);
+  if (!patient) return res;
+  return {
+    success: res?.success !== false,
+    message: res?.message || "Success",
+    data: patient,
+  };
+};
+
 export const getPatientByIdApi = async (id) =>
-  handlePatientRequest(() => api.get(`/patients/${id}`));
+  wrapPatientResponse(await handlePatientRequest(() => api.get(`/patients/${id}`)));
 
 export const createPatientApi = async (payload) => {
   clearApiCache("/patients");
-  return handlePatientRequest(() => api.post("/patients", payload));
+  const config = payload instanceof FormData ? multipartPatientConfig : {};
+  return wrapPatientResponse(
+    await handlePatientRequest(() => api.post("/patients", payload, config))
+  );
 };
 
 export const updatePatientApi = async (id, payload) => {
   clearApiCache("/patients");
-  return handlePatientRequest(() => api.put(`/patients/${id}`, payload));
+  const config = payload instanceof FormData ? multipartPatientConfig : {};
+  return wrapPatientResponse(
+    await handlePatientRequest(() => api.put(`/patients/${id}`, payload, config))
+  );
 };
 
 export const deletePatientApi = async (id) => {
@@ -774,14 +815,45 @@ export const listPatientDocumentsApi = async (id, params = {}) =>
     })
   );
 
-export const viewPatientDocumentApi = async (patientId, documentId) =>
-  handlePatientRequest(() =>
-    api.get(`/patients/${patientId}/documents/${documentId}/view`, {
-      responseType: "blob",
-    })
-  );
+const parsePatientDocumentBlobError = async (error) => {
+  const data = error?.response?.data;
+  if (data instanceof Blob) {
+    try {
+      const text = await data.text();
+      const parsed = JSON.parse(text);
+      return { ...parsed, status: error.response?.status };
+    } catch {
+      return { message: getApiErrorMessage(error), status: error.response?.status };
+    }
+  }
+  if (data && typeof data === "object") {
+    return { ...data, status: error.response?.status };
+  }
+  return error?.detail || error?.message
+    ? error
+    : { message: getApiErrorMessage(error), status: error?.response?.status || error?.status };
+};
 
-export const getPatientDocumentViewUrl = (patientId, documentId) => {
+const filenameFromContentDisposition = (headers = {}) => {
+  const disposition = headers["content-disposition"] || headers["Content-Disposition"] || "";
+  if (!disposition) return null;
+  const utfMatch = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  if (utfMatch?.[1]) {
+    try {
+      return decodeURIComponent(utfMatch[1].replace(/['"]/g, "").trim());
+    } catch {
+      return utfMatch[1].replace(/['"]/g, "").trim();
+    }
+  }
+  const match = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i.exec(disposition);
+  if (match?.[1]) return match[1].replace(/['"]/g, "").trim();
+  return null;
+};
+
+const isJsonBlob = (blob) =>
+  Boolean(blob instanceof Blob && blob.type && blob.type.toLowerCase().includes("json"));
+
+const getPatientApiRoot = () => {
   const envBase = import.meta.env.VITE_API_BASE_URL;
   const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
   let backendRoot = "https://api-testing.nexacare360.com/api/v1";
@@ -790,32 +862,154 @@ export const getPatientDocumentViewUrl = (patientId, documentId) => {
   } else if (envBase && envBase.startsWith("http")) {
     backendRoot = envBase;
   }
-  return `${backendRoot.replace(/\/+$/, "")}/patients/${patientId}/documents/${documentId}/view`;
+  return backendRoot.replace(/\/+$/, "");
 };
+
+const getPatientDocumentQueryUrl = (action, patientId, documentId) =>
+  `${getPatientApiRoot()}/patients/documents/${action}?patient_id=${encodeURIComponent(
+    patientId
+  )}&document_id=${encodeURIComponent(documentId)}`;
+
+const unwrapPatientDocumentBlobResponse = async (response) => {
+  const blob = response.data;
+  if (isJsonBlob(blob)) {
+    const text = await blob.text();
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return {
+        blob: new Blob([text], { type: blob.type || "application/octet-stream" }),
+        filename: filenameFromContentDisposition(response.headers),
+      };
+    }
+    throw { ...parsed, status: response.status };
+  }
+  return {
+    blob,
+    filename: filenameFromContentDisposition(response.headers),
+  };
+};
+
+const requestPatientDocumentBlob = async (patientId, documentId, action) => {
+  const blobConfig = { responseType: "blob", headers: { Accept: "*/*" } };
+  const attempts = [
+    () =>
+      api.get(`/patients/documents/${action}`, {
+        ...blobConfig,
+        params: { patient_id: Number(patientId), document_id: Number(documentId) },
+      }),
+    () => api.get(`/patients/${patientId}/documents/${documentId}/${action}`, blobConfig),
+  ];
+
+  let lastError;
+  for (const run of attempts) {
+    try {
+      return await run();
+    } catch (error) {
+      lastError = error;
+      const status = error?.response?.status;
+      if (status && status !== 404 && status !== 405) {
+        throw error;
+      }
+    }
+  }
+  throw lastError;
+};
+
+export const resolvePatientDocumentFileUrl = (filePath) => {
+  if (!filePath || typeof filePath !== "string") return "";
+  if (/^(https?:|blob:|data:)/i.test(filePath)) return filePath;
+  let path = filePath.replace(/\\/g, "/");
+  const uploadsIdx = path.toLowerCase().indexOf("/uploads/");
+  if (uploadsIdx >= 0) {
+    path = path.slice(uploadsIdx);
+  } else {
+    path = path.replace(/^app\//, "/");
+    if (!path.startsWith("/")) path = `/${path}`;
+  }
+  if (import.meta.env.DEV && path.startsWith("/uploads/")) {
+    return path;
+  }
+  const origin = getPatientApiRoot().replace(/\/api\/v1$/i, "");
+  return `${origin}${path}`;
+};
+
+const downloadFromStoredFilePath = async (filePath) => {
+  const url = resolvePatientDocumentFileUrl(filePath);
+  if (!url) {
+    throw { message: "Document file path is missing" };
+  }
+  const token = getApiAccessToken();
+  const headers = { Accept: "*/*" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(url, { headers });
+  if (!response.ok) {
+    throw { message: `Failed to download stored document (${response.status})`, status: response.status };
+  }
+  const blob = await response.blob();
+  if (isJsonBlob(blob) && blob.size < 4096) {
+    const text = await blob.text();
+    try {
+      throw { ...JSON.parse(text), status: response.status };
+    } catch (err) {
+      if (err instanceof SyntaxError) {
+        return { blob: new Blob([text], { type: "application/octet-stream" }), filename: null };
+      }
+      throw err;
+    }
+  }
+  const disposition = response.headers.get("content-disposition") || "";
+  return {
+    blob,
+    filename: filenameFromContentDisposition({ "content-disposition": disposition }),
+  };
+};
+
+export const viewPatientDocumentApi = async (patientId, documentId, filePath) => {
+  try {
+    const response = await requestPatientDocumentBlob(patientId, documentId, "view");
+    const { blob } = await unwrapPatientDocumentBlobResponse(response);
+    return blob;
+  } catch (error) {
+    if (filePath) {
+      try {
+        const stored = await downloadFromStoredFilePath(filePath);
+        return stored.blob;
+      } catch (pathErr) {
+        console.warn("Stored file path view failed", pathErr);
+      }
+    }
+    throw await parsePatientDocumentBlobError(error);
+  }
+};
+
+export const getPatientDocumentViewUrl = (patientId, documentId) =>
+  getPatientDocumentQueryUrl("view", patientId, documentId);
 
 export const deletePatientDocumentApi = async (patientId, documentId) =>
   handlePatientRequest(() =>
     api.delete(`/patients/${patientId}/documents/${documentId}`)
   );
 
-export const downloadPatientDocumentApi = async (patientId, documentId) =>
-  handlePatientRequest(() =>
-    api.get(`/patients/${patientId}/documents/${documentId}/download`, {
-      responseType: "blob",
-    })
-  );
-
-export const getPatientDocumentDownloadUrl = (patientId, documentId) => {
-  const envBase = import.meta.env.VITE_API_BASE_URL;
-  const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-  let backendRoot = "https://api-testing.nexacare360.com/api/v1";
-  if (import.meta.env.DEV) {
-    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api-testing.nexacare360.com/api/v1";
-  } else if (envBase && envBase.startsWith("http")) {
-    backendRoot = envBase;
+export const downloadPatientDocumentApi = async (patientId, documentId, filePath) => {
+  try {
+    const response = await requestPatientDocumentBlob(patientId, documentId, "download");
+    return await unwrapPatientDocumentBlobResponse(response);
+  } catch (error) {
+    if (filePath) {
+      try {
+        return await downloadFromStoredFilePath(filePath);
+      } catch (pathErr) {
+        console.warn("Stored file path download failed", pathErr);
+      }
+    }
+    throw await parsePatientDocumentBlobError(error);
   }
-  return `${backendRoot.replace(/\/+$/, "")}/patients/${patientId}/documents/${documentId}/download`;
 };
+
+export const getPatientDocumentDownloadUrl = (patientId, documentId) =>
+  getPatientDocumentQueryUrl("download", patientId, documentId);
 
 export const uploadPatientDocumentApi = async (
   id,
@@ -841,6 +1035,49 @@ export const uploadPatientDocumentApi = async (
     }
     throw error.response?.data ?? { message: getApiErrorMessage(error) };
   }
+};
+
+export const exportPatientsApi = async (params = {}) => {
+  const queryParams = { ...params };
+  if (queryParams.format === 'xlsx' || queryParams.format === 'xls') {
+    queryParams.format = 'excel';
+  }
+  return handleApiRequest(async () => {
+    const response = await api.get("/patients/export", { params: queryParams, responseType: 'blob' });
+    return response.data;
+  });
+};
+
+export const uploadPatientsBulkApi = async (formDataOrPayload) => {
+  clearApiCache("/patients");
+  return handleApiRequest(async () => {
+    let payload = formDataOrPayload;
+    if (payload instanceof File) {
+      const fd = new FormData();
+      fd.append("file", payload);
+      payload = fd;
+    }
+
+    const config = payload instanceof FormData ? {
+      transformRequest: [(data, headers) => {
+        if (headers) {
+          delete headers["Content-Type"];
+          delete headers["content-type"];
+        }
+        return data;
+      }],
+    } : {};
+
+    const response = await api.post("/patients/bulk-upload", payload, config);
+    return response.data || response;
+  });
+};
+
+export const downloadPatientsBulkTemplateApi = async () => {
+  return handleApiRequest(async () => {
+    const response = await api.get("/patients/bulk-template", { responseType: 'blob' });
+    return response.data || response;
+  });
 };
 
 export const uploadMedicalRecordApi = async (formData, onUploadProgress) => {
@@ -1217,24 +1454,7 @@ export const rescheduleAppointmentApi = async (payload) => {
 export const checkInAppointmentApi = async (id, payload = {}) => {
   clearApiCache("/appointments");
   const targetId = String(id).replace(/^APT-?/i, "").replace(/^#/, "").trim();
-  try {
-    return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-in`, payload));
-  } catch (err) {
-    if (err?.status === 400 || err?.response?.status === 400 || err?.status === 404 || err?.response?.status === 404) {
-      try {
-        return await handleApiRequest(() =>
-          api.put(`/appointments/${targetId}`, {
-            notes: "[VISIT_STATUS:Checked In]",
-            appointment_status: "Checked-In",
-            status: "Checked-In",
-          })
-        );
-      } catch {
-        return { success: true, message: "Appointment checked in", data: { id: targetId, appointment_status: "Checked-In" } };
-      }
-    }
-    throw err;
-  }
+  return handleApiRequest(() => api.patch(`/appointments/${targetId}/check-in`, payload));
 };
 
 export const checkOutAppointmentApi = async (id, payload = {}) => {
@@ -1308,6 +1528,11 @@ export const generateQueueTokenApi = async (id) => {
 export const completeQueueTokenApi = async (appointmentId) => {
   clearApiCache("/appointments");
   return handleApiRequest(() => api.patch(`/appointments/queue/${appointmentId}/complete`));
+};
+
+export const recommendAppointmentAdmissionApi = async (appointmentId, payload) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.post(`/appointments/${appointmentId}/admit`, payload));
 };
 
 export const generateAppointmentTokenApi = generateQueueTokenApi;
@@ -3463,6 +3688,37 @@ export const updateLabOrderApi = async (id, payload) =>
 
 export const deleteLabOrderApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/orders/${id}`));
+
+export const downloadLabOrdersBulkTemplateApi = async () =>
+  handleApiRequest(async () => {
+    const response = await api.get("/lab/orders/bulk-template", { responseType: "blob" });
+    return response.data;
+  });
+
+export const uploadLabOrdersBulkApi = async (file) =>
+  handleApiRequest(async () => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await api.post("/lab/orders/bulk-upload", formData, {
+      transformRequest: [(data, headers) => {
+        if (headers) {
+          delete headers["Content-Type"];
+          delete headers["content-type"];
+        }
+        return data;
+      }],
+    });
+    return response.data || response;
+  });
+
+export const exportLabOrdersApi = async (params = {}) =>
+  handleApiRequest(async () => {
+    const response = await api.get("/lab/orders/export", {
+      params,
+      responseType: "blob",
+    });
+    return response.data;
+  });
 // LAB SAMPLES
 export const collectSampleApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/samples", payload));

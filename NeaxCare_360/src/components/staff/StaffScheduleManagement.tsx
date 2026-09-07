@@ -28,6 +28,12 @@ import {
 import type { Staff, StaffScheduleSlot } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
@@ -42,7 +48,7 @@ const DAY_FULL_NAMES: Record<string, string> = {
 };
 
 const DAY_TO_API: Record<string, number> = {
-  Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7,
+  Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6,
 };
 
 function formatShiftTime(timeValue?: string): string {
@@ -152,6 +158,7 @@ export function StaffScheduleManagement({
 }: StaffScheduleManagementProps) {
   // API fetched staff list state
   const [apiStaffList, setApiStaffList] = useState<Staff[]>([]);
+  const [staffListLoaded, setStaffListLoaded] = useState(false);
 
   // Fetch complete staff list from API
   const fetchCompleteStaffList = useCallback(async () => {
@@ -166,6 +173,8 @@ export function StaffScheduleManagement({
     } catch (err) {
       console.error('Failed to fetch staff list via API', err);
       return [];
+    } finally {
+      setStaffListLoaded(true);
     }
   }, []);
 
@@ -238,7 +247,8 @@ export function StaffScheduleManagement({
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingSlotId, setEditingSlotId] = useState<number | null>(null);
   const [modalStaffId, setModalStaffId] = useState<number | null>(null);
-  const [scheduleDay, setScheduleDay] = useState<number>(1);
+  const [scheduleDay, setScheduleDay] = useState<number>(0);
+  const [selectedDays, setSelectedDays] = useState<number[]>([1]);
   const [scheduleStart, setScheduleStart] = useState('09:00');
   const [scheduleEnd, setScheduleEnd] = useState('17:00');
   const [scheduleSlotMinutes, setScheduleSlotMinutes] = useState(30);
@@ -302,7 +312,7 @@ export function StaffScheduleManagement({
 
   useEffect(() => {
     let isMounted = true;
-    if (effectiveStaffList.length === 0) return;
+    if (!staffListLoaded || effectiveStaffList.length === 0) return;
     
     Promise.resolve().then(() => {
       if (isMounted) {
@@ -313,7 +323,7 @@ export function StaffScheduleManagement({
     return () => {
       isMounted = false;
     };
-  }, [fetchAllSchedules, effectiveStaffList]);
+  }, [fetchAllSchedules, effectiveStaffList, staffListLoaded]);
 
   // Reload single staff schedule
   const reloadStaffSchedule = async (staffId: number) => {
@@ -338,10 +348,10 @@ export function StaffScheduleManagement({
     [schedulesByStaffId, activeStaffId]
   );
 
-  // Group active staff schedule by day (1..7)
+  // Group active staff schedule by day (0..6)
   const activeStaffScheduleByDay = useMemo(() => {
     const map = new Map<number, StaffScheduleSlot[]>();
-    for (let day = 1; day <= 7; day++) {
+    for (let day = 0; day <= 6; day++) {
       map.set(day, []);
     }
     for (const slot of activeStaffSlots) {
@@ -356,10 +366,12 @@ export function StaffScheduleManagement({
   const openAddModal = (staffId: number, dayLabel?: string) => {
     setEditingSlotId(null);
     setModalStaffId(staffId);
-    if (dayLabel && DAY_TO_API[dayLabel]) {
+    if (dayLabel && DAY_TO_API[dayLabel] !== undefined) {
       setScheduleDay(DAY_TO_API[dayLabel]);
+      setSelectedDays([DAY_TO_API[dayLabel]]);
     } else {
-      setScheduleDay(1);
+      setScheduleDay(0);
+      setSelectedDays([0]);
     }
     setScheduleStart('09:00');
     setScheduleEnd('17:00');
@@ -390,7 +402,9 @@ export function StaffScheduleManagement({
 
     const errors: Record<string, string> = {};
 
-    if (!scheduleDay || scheduleDay < 1 || scheduleDay > 7) {
+    const daysToSubmit = editingSlotId !== null ? [scheduleDay] : selectedDays;
+
+    if (daysToSubmit.length === 0 || daysToSubmit.some((day) => day < 0 || day > 6)) {
       errors.day_of_week = 'Day is not selected.';
     }
     if (!scheduleStart) {
@@ -410,31 +424,33 @@ export function StaffScheduleManagement({
       errors.end_time = 'End Time must be after Start Time.';
     }
 
-    // Check duplicate or overlapping slots for same staff on same day (excluding current slot if editing)
+    // Check duplicate or overlapping slots for each selected day.
     const existingSlots = schedulesByStaffId[String(modalStaffId)] ?? [];
-    const daySlots = existingSlots.filter(
-      (s) => s.day_of_week === scheduleDay && s.id !== editingSlotId
-    );
+    for (const day of daysToSubmit) {
+      const daySlots = existingSlots.filter(
+        (s) => s.day_of_week === day && s.id !== editingSlotId
+      );
 
-    for (const s of daySlots) {
-      const sStart = timeToMinutes(extractTimeHHMM(s.start_time));
-      const sEnd = timeToMinutes(extractTimeHHMM(s.end_time));
+      for (const s of daySlots) {
+        const sStart = timeToMinutes(extractTimeHHMM(s.start_time));
+        const sEnd = timeToMinutes(extractTimeHHMM(s.end_time));
 
-      // Duplicate check
-      if (sStart === startMins && sEnd === endMins) {
-        errors.duplicate = 'Duplicate schedule slot exists for same day and time.';
-        break;
+        if (sStart === startMins && sEnd === endMins) {
+          errors.duplicate = 'Duplicate schedule slot exists for same day and time.';
+          break;
+        }
+
+        if (
+          (startMins >= sStart && startMins < sEnd) ||
+          (endMins > sStart && endMins <= sEnd) ||
+          (startMins <= sStart && endMins >= sEnd)
+        ) {
+          errors.overlap = 'Invalid overlapping slots exist for this time period.';
+          break;
+        }
       }
 
-      // Overlap check
-      if (
-        (startMins >= sStart && startMins < sEnd) ||
-        (endMins > sStart && endMins <= sEnd) ||
-        (startMins <= sStart && endMins >= sEnd)
-      ) {
-        errors.overlap = 'Invalid overlapping slots exist for this time period.';
-        break;
-      }
+      if (errors.duplicate || errors.overlap) break;
     }
 
     if (Object.keys(errors).length > 0) {
@@ -445,7 +461,6 @@ export function StaffScheduleManagement({
     setSubmitting(true);
     try {
       const payload = {
-        day_of_week: scheduleDay,
         start_time: formatScheduleTime(scheduleStart),
         end_time: formatScheduleTime(scheduleEnd),
         slot_duration_minutes: scheduleSlotMinutes,
@@ -453,10 +468,18 @@ export function StaffScheduleManagement({
       };
 
       if (editingSlotId !== null) {
-        await updateStaffScheduleSlotApi(modalStaffId, editingSlotId, payload);
+        await updateStaffScheduleSlotApi(modalStaffId, editingSlotId, {
+          ...payload,
+          day_of_week: scheduleDay,
+        });
         toast.success('Schedule slot updated successfully.');
       } else {
-        await addStaffScheduleApi(modalStaffId, payload);
+        await Promise.all(
+          daysToSubmit.map((day) => addStaffScheduleApi(modalStaffId, {
+            ...payload,
+            day_of_week: day,
+          }))
+        );
         toast.success('Schedule added successfully.');
       }
 
@@ -640,9 +663,8 @@ export function StaffScheduleManagement({
                           isActiveSelected ? 'bg-emerald-50/30' : ''
                         }`}
                       >
-                        <td className="p-4">
+                        <td className="p-4 cursor-default" onClick={(e) => e.stopPropagation()}>
                           <div className="font-semibold text-slate-900 flex items-center gap-1.5">
-                            {isActiveSelected && <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />}
                             {staff.full_name}
                           </div>
                           <div className="text-[10px] text-slate-400 font-mono">
@@ -760,18 +782,17 @@ export function StaffScheduleManagement({
         )}
 
         {/* Pagination Controls */}
-        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
-          <div className="text-xs text-slate-500 font-medium">
-            Showing {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1} to{' '}
-            {Math.min(currentPage * pageSize, totalItems)} of {totalItems} staff members
-          </div>
-          {totalItems > 0 && (
+        {totalPages > 1 && (
+          <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
+            <div className="text-xs text-slate-500 font-medium">
+              Showing {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1} to{' '}
+              {Math.min(currentPage * pageSize, totalItems)} of {totalItems} staff members
+            </div>
             <Pagination
               page={currentPage}
               totalPages={totalPages}
               totalItems={totalItems}
               pageSize={pageSize}
-              alwaysShow={true}
               pageSizeOptions={[10, 20, 50, 100]}
               onPageChange={(p) => setCurrentPage(p)}
               onPageSizeChange={(s) => {
@@ -779,8 +800,8 @@ export function StaffScheduleManagement({
                 setCurrentPage(1);
               }}
             />
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Modal: Add Schedule Slot */}
@@ -798,28 +819,67 @@ export function StaffScheduleManagement({
                 <label className="font-semibold text-slate-500">
                   Day of Week <span className="text-rose-500">*</span>
                 </label>
-                <select
-                  className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${
-                    formErrors.day_of_week ? 'border-rose-400' : 'border-slate-200'
-                  }`}
-                  value={scheduleDay}
-                  onChange={(e) => {
-                    setScheduleDay(Number(e.target.value));
-                    if (formErrors.day_of_week) {
-                      setFormErrors((prev) => {
-                        const next = { ...prev };
-                        delete next.day_of_week;
-                        return next;
-                      });
-                    }
-                  }}
-                >
-                  {DAYS.map((d) => (
-                    <option key={d} value={DAY_TO_API[d]}>
-                      {DAY_FULL_NAMES[d]} ({d})
-                    </option>
-                  ))}
-                </select>
+                {editingSlotId === null ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-left text-slate-800 focus:outline-none focus:border-emerald-500 ${
+                          formErrors.day_of_week ? 'border-rose-400' : 'border-slate-200'
+                        }`}
+                      >
+                        {selectedDays.length > 0
+                          ? selectedDays
+                              .map((day) => Object.entries(DAY_TO_API).find(([, value]) => value === day)?.[0])
+                              .map((day) => day && DAY_FULL_NAMES[day])
+                              .join(', ')
+                          : 'Select days'}
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] !bg-white !text-slate-700 p-1 shadow-md">
+                      {DAYS.map((day) => {
+                        const dayValue = DAY_TO_API[day];
+                        const checked = selectedDays.includes(dayValue);
+                        return (
+                          <DropdownMenuItem
+                            key={day}
+                            onSelect={(event) => {
+                              event.preventDefault();
+                              setSelectedDays((previous) => checked
+                                ? previous.filter((value) => value !== dayValue)
+                                : [...previous, dayValue].sort((a, b) => a - b));
+                              if (formErrors.day_of_week) {
+                                setFormErrors((previous) => {
+                                  const next = { ...previous };
+                                  delete next.day_of_week;
+                                  return next;
+                                });
+                              }
+                            }}
+                            className="gap-2 px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50 focus:bg-slate-50"
+                          >
+                            <input type="checkbox" checked={checked} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
+                            <span>{DAY_FULL_NAMES[day]}</span>
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <select
+                    className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${
+                      formErrors.day_of_week ? 'border-rose-400' : 'border-slate-200'
+                    }`}
+                    value={scheduleDay}
+                    onChange={(e) => setScheduleDay(Number(e.target.value))}
+                  >
+                    {DAYS.map((d) => (
+                      <option key={d} value={DAY_TO_API[d]}>
+                        {DAY_FULL_NAMES[d]} ({d})
+                      </option>
+                    ))}
+                  </select>
+                )}
                 {formErrors.day_of_week && (
                   <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.day_of_week}</p>
                 )}

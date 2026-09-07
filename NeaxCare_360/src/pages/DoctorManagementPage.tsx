@@ -23,6 +23,12 @@ import {
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { Pagination } from '@/components/ui/Pagination';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
@@ -56,7 +62,7 @@ import type {
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const DAY_TO_API: Record<string, number> = {
-  Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7,
+  Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6,
 };
 
 function displayName(d: Doctor) {
@@ -580,7 +586,8 @@ export function DoctorManagementPage() {
 
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [scheduleDoctorId, setScheduleDoctorId] = useState<number | null>(null);
-  const [scheduleDay, setScheduleDay] = useState(1);
+  const [scheduleDay, setScheduleDay] = useState(0);
+  const [selectedScheduleDays, setSelectedScheduleDays] = useState<number[]>([0]);
   const [scheduleStart, setScheduleStart] = useState('09:00');
   const [scheduleEnd, setScheduleEnd] = useState('17:00');
   const [scheduleSlotMinutes, setScheduleSlotMinutes] = useState(30);
@@ -703,9 +710,20 @@ export function DoctorManagementPage() {
 
       // Always fetch doctor list from Doctor API
       const allRes = await listDoctorsApi({ page: 1, size: 1000 });
-      const allPaginated = unwrapPaginated(allRes);
-      const allItems: Doctor[] = allPaginated.items
+      const firstPage = unwrapPaginated(allRes);
+      const remainingPages = firstPage.pages > 1
+        ? await Promise.all(
+            Array.from({ length: firstPage.pages - 1 }, (_, index) =>
+              listDoctorsApi({ page: index + 2, size: firstPage.size })
+            )
+          )
+        : [];
+      const allItems: Doctor[] = [
+        ...firstPage.items,
+        ...remainingPages.flatMap((res) => unwrapPaginated(res).items),
+      ]
         .filter((d) => !d.is_deleted)
+        .filter((doctor, index, items) => items.findIndex((item) => item.id === doctor.id) === index)
         .map((doctor) => {
           const dept = depts.find((d) => d.department_id === (doctor as { department_id?: number }).department_id);
           return { ...doctor, department: dept ? dept.department_name : (doctor.department || '') };
@@ -814,10 +832,22 @@ export function DoctorManagementPage() {
   const fetchAllDoctorsForSchedule = useCallback(async () => {
     setScheduleDoctorsLoading(true);
     try {
-      const res = await listDoctorsApi({ page: 1, size: 1000 });
-      const paginated = unwrapPaginated(res);
-      const all = paginated.items
+      const firstRes = await listDoctorsApi({ page: 1, size: 1000 });
+      const firstPage = unwrapPaginated(firstRes);
+      const remainingPages = firstPage.pages > 1
+        ? await Promise.all(
+            Array.from({ length: firstPage.pages - 1 }, (_, index) =>
+              listDoctorsApi({ page: index + 2, size: firstPage.size })
+            )
+          )
+        : [];
+      const allItems = [
+        ...firstPage.items,
+        ...remainingPages.flatMap((res) => unwrapPaginated(res).items),
+      ];
+      const all = allItems
         .filter((d) => !d.is_deleted)
+        .filter((doctor, index, items) => items.findIndex((item) => item.id === doctor.id) === index)
         .map((doctor) => {
           const dept = departments.find((dp) => dp.department_id === (doctor as { department_id?: number }).department_id);
           return { ...doctor, department: dept ? dept.department_name : '' };
@@ -1382,7 +1412,9 @@ export function DoctorManagementPage() {
     if (e) e.stopPropagation();
     setScheduleDoctorId(doctorId);
     // Pre-select the clicked day; fall back to Monday if none provided
-    setScheduleDay(dayName ? (DAY_TO_API[dayName] ?? 1) : 1);
+    const initialDay = dayName ? (DAY_TO_API[dayName] ?? 0) : 0;
+    setScheduleDay(initialDay);
+    setSelectedScheduleDays([initialDay]);
     setScheduleStart('09:00');
     setScheduleEnd('17:00');
     setScheduleSlotMinutes(30);
@@ -1392,18 +1424,24 @@ export function DoctorManagementPage() {
   const handleScheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (scheduleDoctorId == null) return;
+    if (selectedScheduleDays.length === 0) {
+      showToast('Select at least one day.', 'error');
+      return;
+    }
     if (timeToMinutes(scheduleStart) >= timeToMinutes(scheduleEnd)) {
       showToast('End time must be after start time.', 'error');
       return;
     }
     setScheduleSubmitting(true);
     try {
-      await addDoctorScheduleApi(scheduleDoctorId, {
-        day_of_week: scheduleDay,
-        start_time: formatScheduleTime(scheduleStart),
-        end_time: formatScheduleTime(scheduleEnd),
-        slot_duration_minutes: scheduleSlotMinutes,
-      });
+      await Promise.all(
+        selectedScheduleDays.map((day) => addDoctorScheduleApi(scheduleDoctorId, {
+          day_of_week: day,
+          start_time: formatScheduleTime(scheduleStart),
+          end_time: formatScheduleTime(scheduleEnd),
+          slot_duration_minutes: scheduleSlotMinutes,
+        }))
+      );
       showToast('Schedule slot added', 'success');
       setShowScheduleModal(false);
 
@@ -1429,7 +1467,7 @@ export function DoctorManagementPage() {
     if (slot.id == null) return;
     setEditSlotDoctorId(doctorId);
     setEditSlotId(slot.id);
-    setEditSlotDay(DAY_TO_API[dayName] ?? 1);
+    setEditSlotDay(DAY_TO_API[dayName] ?? 0);
     // Parse stored time (e.g. "09:00:00" or "09:00") to "HH:MM"
     const parseTime = (t?: string) => {
       if (!t) return '09:00';
@@ -2181,12 +2219,13 @@ export function DoctorManagementPage() {
             )}
           </div>
 
-          {!scheduleDoctorsLoading && schedulePagination.total > 0 && (
+          {!scheduleDoctorsLoading && schedulePagination.pages > 1 && (
             <Pagination
               page={schedulePagination.page}
               totalPages={schedulePagination.pages}
               totalItems={schedulePagination.total}
               pageSize={schedulePagination.size}
+              pageSizeOptions={[10, 20, 50, 100]}
               onPageChange={(nextPage) => setSchedulePagination((p) => ({ ...p, page: nextPage }))}
               onPageSizeChange={(size) => setSchedulePagination(p => ({ ...p, size, page: 1 }))}
               className="rounded-2xl border border-slate-200"
@@ -2866,19 +2905,42 @@ export function DoctorManagementPage() {
             <form onSubmit={handleScheduleSubmit} className="space-y-4 text-xs">
               <div className="space-y-1">
                 <label className="font-semibold text-slate-500">Day of Week</label>
-                <select
-                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
-                  value={scheduleDay}
-                  onChange={(e) => setScheduleDay(Number(e.target.value))}
-                >
-                  <option value={7}>Sunday</option>
-                  <option value={1}>Monday</option>
-                  <option value={2}>Tuesday</option>
-                  <option value={3}>Wednesday</option>
-                  <option value={4}>Thursday</option>
-                  <option value={5}>Friday</option>
-                  <option value={6}>Saturday</option>
-                </select>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-left"
+                    >
+                      {selectedScheduleDays.length > 0
+                        ? selectedScheduleDays
+                            .map((day) => Object.entries(DAY_TO_API).find(([, value]) => value === day)?.[0])
+                            .map((day) => day === 'Mon' ? 'Monday' : day === 'Tue' ? 'Tuesday' : day === 'Wed' ? 'Wednesday' : day === 'Thu' ? 'Thursday' : day === 'Fri' ? 'Friday' : day === 'Sat' ? 'Saturday' : 'Sunday')
+                            .join(', ')
+                        : 'Select days'}
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] !bg-white !text-slate-700 p-1 shadow-md">
+                    {(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const).map((day) => {
+                      const dayValue = DAY_TO_API[day];
+                      const checked = selectedScheduleDays.includes(dayValue);
+                      return (
+                        <DropdownMenuItem
+                          key={day}
+                          onSelect={(event) => {
+                            event.preventDefault();
+                            setSelectedScheduleDays((previous) => checked
+                              ? previous.filter((value) => value !== dayValue)
+                              : [...previous, dayValue].sort((a, b) => a - b));
+                          }}
+                          className="gap-2 px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50 focus:bg-slate-50"
+                        >
+                          <input type="checkbox" checked={checked} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
+                          <span>{day === 'Mon' ? 'Monday' : day === 'Tue' ? 'Tuesday' : day === 'Wed' ? 'Wednesday' : day === 'Thu' ? 'Thursday' : day === 'Fri' ? 'Friday' : day === 'Sat' ? 'Saturday' : 'Sunday'}</span>
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">

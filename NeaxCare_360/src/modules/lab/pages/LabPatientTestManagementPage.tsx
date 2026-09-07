@@ -49,9 +49,9 @@ export function LabPatientTestManagementPage() {
   const [patientContact, setPatientContact] = useState('');
   const [patientAddress, setPatientAddress] = useState('');
   
-  const [testType, setTestType] = useState('Complete Blood Count (CBC)');
+  const [testType, setTestType] = useState('');
   const [selectedTestId, setSelectedTestId] = useState('');
-  const [referredDoctor, setReferredDoctor] = useState('Dr. Alexander Ross');
+  const [referredDoctor, setReferredDoctor] = useState('');
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [priority, setPriority] = useState<'Normal' | 'Urgent' | 'Critical'>('Normal');
   const [remarks, setRemarks] = useState('');
@@ -74,39 +74,13 @@ export function LabPatientTestManagementPage() {
         if (testsRes?.success && testsRes?.data?.items) {
           const apiItems = testsRes.data.items;
           const merged = [...apiItems];
-          const standardTests = [
-            { id: 1, test_name: "Complete Blood Count (CBC)", test_code: "CBC-01" },
-            { id: 2, test_name: "Lipid Panel", test_code: "LIP-02" },
-            { id: 3, test_name: "Troponin Test", test_code: "TRO-03" },
-            { id: 4, test_name: "CT Scan Brain", test_code: "CTS-04" },
-            { id: 5, test_name: "X-Ray Chest", test_code: "XRY-05" },
-            { id: 6, test_name: "Liver Function Test (LFT)", test_code: "LFT-06" },
-            { id: 7, test_name: "Thyroid Stimulating Hormone (TSH)", test_code: "TSH-07" },
-            { id: 8, test_name: "Urine Routine Analysis", test_code: "URA-08" }
-          ];
-          standardTests.forEach(st => {
-            const exists = apiItems.some(item => item.test_name.toLowerCase() === st.test_name.toLowerCase());
-            if (!exists) {
-              merged.push({
-                id: st.id,
-                test_name: st.test_name,
-                test_code: st.test_code,
-                category: "General",
-                description: st.test_name,
-                price: 1000,
-                sample_type: "Blood",
-                turnaround_hours: 24,
-                normal_range: "N/A",
-                is_active: true,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString()
-              } as any);
-            }
-          });
-          setLabTests(merged);
-          if (merged.length > 0) {
-            setTestType(merged[0].test_name);
-            setSelectedTestId(String(merged[0].id));
+          setLabTests(apiItems);
+          if (apiItems.length > 0) {
+            setTestType(apiItems[0].test_name);
+            setSelectedTestId(String(apiItems[0].id));
+          } else {
+            setTestType('');
+            setSelectedTestId('');
           }
         }
 
@@ -161,14 +135,14 @@ export function LabPatientTestManagementPage() {
       setTestType(labTests[0].test_name);
       setSelectedTestId(String(labTests[0].id));
     } else {
-      setTestType('Complete Blood Count (CBC)');
+      setTestType('');
       setSelectedTestId('');
     }
     if (doctorsList.length > 0) {
       setSelectedDoctorId(String(doctorsList[0].id));
       setReferredDoctor(`Dr. ${doctorsList[0].first_name} ${doctorsList[0].last_name}`);
     } else {
-      setReferredDoctor('Dr. Alexander Ross');
+      setReferredDoctor('');
       setSelectedDoctorId('');
     }
     setPriority('Normal');
@@ -246,7 +220,7 @@ export function LabPatientTestManagementPage() {
 
   const viewHistory = (patientName: string) => {
     const matched = patients.find(p => p.name.toLowerCase() === patientName.toLowerCase());
-    setSelectedHistoryPatient(matched || { name: patientName, id: 'Unknown', age: 'N/A', gender: 'N/A', contact: 'N/A' });
+    setSelectedHistoryPatient(matched || { name: patientName, id: '', age: '', gender: '', contact: '' });
     setShowHistoryModal(true);
   };
 
@@ -400,22 +374,12 @@ export function LabPatientTestManagementPage() {
                       }
                     }}
                   >
-                    {labTests.length > 0 ? (
-                      labTests.map(t => (
-                        <option key={t.id} className="bg-[#0b0f19]" value={String(t.id)}>{t.test_name}</option>
-                      ))
-                    ) : (
-                      <>
-                        <option className="bg-[#0b0f19]" value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
-                        <option className="bg-[#0b0f19]" value="Lipid Panel">Lipid Panel</option>
-                        <option className="bg-[#0b0f19]" value="Troponin Test">Troponin Test</option>
-                        <option className="bg-[#0b0f19]" value="CT Scan Brain">CT Scan Brain</option>
-                        <option className="bg-[#0b0f19]" value="X-Ray Chest">X-Ray Chest</option>
-                        <option className="bg-[#0b0f19]" value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
-                        <option className="bg-[#0b0f19]" value="Thyroid Stimulating Hormone (TSH)">Thyroid Stimulating Hormone (TSH)</option>
-                        <option className="bg-[#0b0f19]" value="Urine Routine Analysis">Urine Routine Analysis</option>
-                      </>
-                    )}
+                    <option className="bg-[#0b0f19]" value="">
+                      {labTests.length > 0 ? 'Select test type' : 'No tests available'}
+                    </option>
+                    {labTests.map(t => (
+                      <option key={t.id} className="bg-[#0b0f19]" value={String(t.id)}>{t.test_name}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -435,19 +399,14 @@ export function LabPatientTestManagementPage() {
                         }
                       }}
                     >
-                      {doctorsList.length > 0 ? (
-                        doctorsList.map(d => (
-                          <option key={d.id} className="bg-[#0b0f19]" value={String(d.id)}>
-                            Dr. {d.first_name} {d.last_name} ({d.specialization})
-                          </option>
-                        ))
-                      ) : (
-                        <>
-                          <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross</option>
-                          <option className="bg-[#0b0f19]" value="Dr. Sarah Jenkins">Dr. Sarah Jenkins</option>
-                          <option className="bg-[#0b0f19]" value="Dr. Michael Chang">Dr. Michael Chang</option>
-                        </>
-                      )}
+                      <option className="bg-[#0b0f19]" value="">
+                        {doctorsList.length > 0 ? 'Select referred doctor' : 'No doctors available'}
+                      </option>
+                      {doctorsList.map(d => (
+                        <option key={d.id} className="bg-[#0b0f19]" value={String(d.id)}>
+                          Dr. {d.first_name} {d.last_name} ({d.specialization})
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="space-y-1">
@@ -543,9 +502,9 @@ export function LabPatientTestManagementPage() {
                             setSelectedOrder({
                               ...row,
                               labTestId: `L-${row.id.split('-')[1]}`,
-                              patientAge: 32, // Mock fallback
-                              patientGender: 'Male',
-                              patientContact: '9876543201',
+                              patientAge: '',
+                              patientGender: '',
+                              patientContact: '',
                               registrationDate: row.orderDate,
                               remarks: row.notes,
                             });

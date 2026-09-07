@@ -25,12 +25,11 @@ const isScanOrRay = (type: string) => {
 };
 
 export function LabSampleCollectionPage() {
-  const { samples, collectSample, updateSampleStatus, refreshOrders, loading, getSample, deleteSample } = useLab();
+  const { samples, collectSample, refreshOrders, loading, getSample, deleteSample } = useLab();
   const { toast } = useToast();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
 
   // Modals
   const [showCollectModal, setShowCollectModal] = useState(false);
@@ -110,51 +109,31 @@ export function LabSampleCollectionPage() {
     }
   };
 
-  const handleSendToLab = (sampleId: string) => {
-    try {
-      updateSampleStatus(sampleId, 'Sent to Lab');
-      toast.success(`Sample ${sampleId} marked as Sent to Lab.`);
-    } catch (err) {
-      showApiError(err, 'Failed to update status.');
-    }
-  };
-
   const filteredSamples = useMemo(() => {
-    return samples.filter(s => {
+    return samples
+      .filter(s => Boolean(s.collectionDate) && s.status !== 'Pending Collection')
+      .filter((s, index, collectedSamples) => {
       const matchSearch =
         s.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.orderId.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.sampleType.toLowerCase().includes(searchQuery.toLowerCase());
 
-      const matchStatus =
-        statusFilter === 'All' ||
-        (statusFilter === 'Awaiting Collection' && s.status === 'Pending Collection') ||
-        (statusFilter === 'Collected' && s.status === 'Collected') ||
-        (statusFilter === 'Sent to Lab' && s.status === 'Sent to Lab') ||
-        (statusFilter === 'Processing' && s.status === 'Processing') ||
-        (statusFilter === 'Completed' && s.status === 'Completed');
-
-      return matchSearch && matchStatus;
+      return matchSearch && Boolean(collectedSamples[index].collectionDate);
     });
-  }, [samples, searchQuery, statusFilter]);
+  }, [samples, searchQuery]);
 
-  const getStatusBadgeClass = (status: string) => {
-    switch (status) {
-      case 'Completed': return 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20';
-      case 'Processing': return 'bg-purple-500/10 text-purple-500 border border-purple-500/20';
-      case 'Sent to Lab': return 'bg-blue-500/10 text-blue-500 border border-blue-500/20';
-      case 'Collected': return 'bg-cyan-500/10 text-cyan-500 border border-cyan-500/20';
-      default: return 'bg-amber-500/10 text-amber-500 border border-amber-500/20';
-    }
-  };
+  const collectedSamplesWithSerialNumber = useMemo(
+    () => filteredSamples.map((sample, index) => ({ ...sample, serialNumber: index + 1 })),
+    [filteredSamples]
+  );
 
   return (
     <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Sample Collection & Tracking</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Collect specimen tubes, label vials, and track clinical lab logistics.</p>
+          <p className="text-slate-400 text-sm mt-0.5">View collected specimen records, labels, and clinical lab tracking details.</p>
         </div>
         <RefreshButton onRefresh={refreshOrders} />
       </div>
@@ -171,21 +150,6 @@ export function LabSampleCollectionPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <div className="flex gap-2 flex-wrap">
-            {['All', 'Awaiting Collection', 'Collected', 'Sent to Lab', 'Processing', 'Completed'].map(status => (
-              <button
-                key={status}
-                onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
-                  statusFilter === status
-                    ? 'bg-cyan-500 border-cyan-500 text-white'
-                    : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {status}
-              </button>
-            ))}
-          </div>
         </div>
 
         {/* Samples Table */}
@@ -193,6 +157,7 @@ export function LabSampleCollectionPage() {
           <AISmartTable
             title=""
             columns={[
+              { key: 'serialNumber', label: 'Sr. No.' },
               { key: 'id', label: 'Sample ID' },
               { key: 'orderId', label: 'Order ID' },
               { key: 'patientName', label: 'Patient Name' },
@@ -214,15 +179,6 @@ export function LabSampleCollectionPage() {
                 )
               },
               {
-                key: 'status',
-                label: 'Status',
-                render: (row) => (
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${getStatusBadgeClass(row.status)}`}>
-                    {row.status}
-                  </span>
-                )
-              },
-              {
                 key: 'actions',
                 label: 'Actions',
                 render: (row) => (
@@ -233,43 +189,16 @@ export function LabSampleCollectionPage() {
                       size={12}
                       variant="dark"
                     />
-                    {row.status === 'Pending Collection' ? (
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setSelectedSample(row);
-                          setSampleType(row.sampleType);
-                          setQuantity(row.quantity || (isScanOrRay(row.sampleType) ? '1 Scan' : '5 mL'));
-                          setShowCollectModal(true);
-                        }}
-                        className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
-                      >
-                        <FlaskConical size={10} className="mr-1" />
-                        Collect
-                      </Button>
-                    ) : (
-                      <>
-                        <button
-                          onClick={() => {
-                            setSelectedSample(row);
-                            setShowLabelModal(true);
-                          }}
-                          className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
-                          title="Print Barcode Label"
-                        >
-                          <Printer size={12} />
-                        </button>
-                        {row.status === 'Collected' && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleSendToLab(row.id)}
-                            className="bg-blue-600 hover:bg-blue-700 text-white text-[9px] h-6 px-2.5 font-bold"
-                          >
-                            Send to Lab
-                          </Button>
-                        )}
-                      </>
-                    )}
+                    <button
+                      onClick={() => {
+                        setSelectedSample(row);
+                        setShowLabelModal(true);
+                      }}
+                      className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
+                      title="Print Barcode Label"
+                    >
+                      <Printer size={12} />
+                    </button>
                     <button
                       onClick={() => handleDeleteSample(row.id)}
                       className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
@@ -281,7 +210,7 @@ export function LabSampleCollectionPage() {
                 )
               }
             ]}
-            data={filteredSamples}
+            data={collectedSamplesWithSerialNumber}
           />
         </div>
       </GlassCard>

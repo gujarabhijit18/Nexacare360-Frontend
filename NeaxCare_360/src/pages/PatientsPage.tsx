@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { getUpdateSuccessMessage, SuccessPopup } from '@/utils/updateSuccess';
 import { useToast } from '@/hooks/useToast';
@@ -41,10 +42,8 @@ import {
   getPatientAppointmentsApi,
   listPatientDocumentsApi,
   viewPatientDocumentApi,
-  getPatientDocumentViewUrl,
   deletePatientDocumentApi,
   downloadPatientDocumentApi,
-  getPatientDocumentDownloadUrl,
   uploadPatientDocumentApi,
   listFamilyMembersApi,
   addFamilyMemberApi,
@@ -53,6 +52,10 @@ import {
   listAppointmentsApi,
   getApiErrorMessage,
   clearApiCache,
+  exportPatientsApi,
+  uploadPatientsBulkApi,
+  downloadPatientsBulkTemplateApi,
+  extractPatientRecord,
 } from '@/api/api';
 import type {
   Patient as PatientApi,
@@ -62,6 +65,7 @@ import type {
   PatientDocument,
   FamilyMember,
   PatientStatus,
+  PatientBedAllocation,
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -111,6 +115,36 @@ function formatDateTime(iso?: string) {
   }
 }
 
+function isBedAllocationObject(value: PatientApi['bed_allocation']): value is PatientBedAllocation {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function formatBedAllocationLabel(bed?: PatientApi['bed_allocation']): string {
+  if (!bed) return '';
+  if (typeof bed === 'string') return bed.trim();
+  if (!isBedAllocationObject(bed)) return '';
+  const parts = [
+    bed.floor_name,
+    bed.room_name || (bed.room_number != null && bed.room_number !== 0 ? `Room ${bed.room_number}` : ''),
+    bed.bed_name,
+  ].filter((part) => Boolean(part) && String(part).trim() && String(part) !== 'string');
+  return parts.join(' · ');
+}
+
+function normalizePatientRecord(raw: any): PatientApi | null {
+  const patient = extractPatientRecord(raw) ?? (raw && typeof raw === 'object' && (raw.id != null || raw.first_name) ? raw : null);
+  if (!patient) return null;
+  const bedHistory = Array.isArray(patient.bed_history)
+    ? patient.bed_history
+    : Array.isArray(raw?.bed_history)
+      ? raw.bed_history
+      : [];
+  return {
+    ...patient,
+    bed_history: bedHistory,
+  };
+}
+
 function unwrapPaginated(res: any): PaginatedPatients {
   if (!res) {
     return { items: [], total: 0, page: 1, size: 20, pages: 1 };
@@ -128,6 +162,10 @@ function unwrapPaginated(res: any): PaginatedPatients {
   } else if (data && typeof data === 'object' && (data.id || data.patient_code || data.first_name)) {
     items = [data];
   }
+
+  items = items
+    .map((item) => normalizePatientRecord(item))
+    .filter((item): item is PatientApi => Boolean(item));
 
   return {
     items,
@@ -174,6 +212,7 @@ function mapPatientToTableRow(p: PatientApi) {
     doctor: p.blood_group || '—',
     risk: '—',
     lastVisit: formatDate(p.created_at),
+    bed: formatBedAllocationLabel(p.bed_allocation) || '—',
     critical: false,
   };
 }
@@ -480,8 +519,6 @@ export function PatientsPage() {
   const [chronicDisease, setChronicDisease] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState('English');
-  const [insuranceProvider, setInsuranceProvider] = useState('');
-  const [insuranceNumber, setInsuranceNumber] = useState('');
   const [patientStatus, setPatientStatus] = useState<PatientStatus>('active');
 
   const [familyName, setFamilyName] = useState('');
@@ -492,6 +529,19 @@ export function PatientsPage() {
   const [deletingFamilyMemberId, setDeletingFamilyMemberId] = useState<number | null>(null);
   const [familyFormErrors, setFamilyFormErrors] = useState<Record<string, string | undefined>>({});
 
+  const [exportingPatients, setExportingPatients] = useState(false);
+  const [uploadingBulkPatients, setUploadingBulkPatients] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const bulkUploadInputRef = useRef<HTMLInputElement>(null);
+
+  const [showExportPopup, setShowExportPopup] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'excel' | 'pdf'>('excel');
+  const [exportStatus, setExportStatus] = useState('');
+
+  const [consentFormFile, setConsentFormFile] = useState<File | null>(null);
+  const consentFormInputRef = useRef<HTMLInputElement>(null);
+  const editingPatientSnapshotRef = useRef<PatientApi | null>(null);
+
   const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
@@ -499,60 +549,147 @@ export function PatientsPage() {
     else toast.error(message);
   }, [toast]);
 
-  const handleDownloadDocument = async (docId: string | number, fileName: string, fallbackFileUrl?: string) => {
+  const saveBlobAsFile = (blob: Blob, downloadName: string) => {
+    const url = window.URL.createObjectURL(blob);
+    const element = document.createElement('a');
+    element.href = url;
+    element.download = downloadName || 'patient_document';
+    document.body.appendChild(element);
+    element.click();
+    element.remove();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleExportPatients = async (format: 'excel' | 'pdf' = 'excel', status?: string) => {
+    setExportingPatients(true);
+    setShowExportPopup(false);
+    try {
+      const params: Record<string, string> = { format };
+      if (status && status !== 'All') params.status = status;
+      const res = await exportPatientsApi(params);
+      if (res instanceof Blob) {
+        const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+        saveBlobAsFile(res, `patients_export.${ext}`);
+        showToast(`Patients exported as ${ext.toUpperCase()} successfully`, 'success');
+      } else if (typeof res === 'string' && res.length > 0) {
+        const byteString = atob(res);
+        const ab = new ArrayBuffer(byteString.length);
+        const ia = new Uint8Array(ab);
+        for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+        const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+        const blob = new Blob([ab], { type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        saveBlobAsFile(blob, `patients_export.${ext}`);
+        showToast(`Patients exported as ${ext.toUpperCase()} successfully`, 'success');
+      } else {
+        showToast('Export completed', 'success');
+      }
+    } catch (err) {
+      showApiError(err);
+    } finally {
+      setExportingPatients(false);
+    }
+  };
+
+  const handleBulkUploadPatients = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingBulkPatients(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await uploadPatientsBulkApi(formData);
+      showToast(res?.message || 'Patients uploaded successfully', 'success');
+      await fetchPatients();
+    } catch (err) {
+      showApiError(err);
+    } finally {
+      setUploadingBulkPatients(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDownloadBulkTemplate = async () => {
+    setDownloadingTemplate(true);
+    try {
+      const res = await downloadPatientsBulkTemplateApi();
+      if (res instanceof Blob) {
+        saveBlobAsFile(res, 'patients_bulk_template.xlsx');
+        showToast('Template downloaded successfully', 'success');
+      } else if (typeof res === 'string' && res.length > 0) {
+        const byteString = atob(res);
+        const ab = new ArrayBuffer(byteString.length);
+        const ia = new Uint8Array(ab);
+        for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+        const blob = new Blob([ab], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        saveBlobAsFile(blob, 'patients_bulk_template.xlsx');
+        showToast('Template downloaded successfully', 'success');
+      } else {
+        showToast('Template downloaded', 'success');
+      }
+    } catch (err) {
+      showApiError(err);
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const handleDownloadDocument = async (docId: string | number, fileName: string, filePath?: string) => {
     if (!selectedPatientId) return;
+    const numericDocId = typeof docId === 'number' ? docId : Number(docId);
+    if (!Number.isFinite(numericDocId) || numericDocId <= 0) {
+      showToast('Document ID is missing. Unable to download.', 'error');
+      return;
+    }
+
     setDownloadingDocId(docId);
     try {
-      const res: any = await downloadPatientDocumentApi(selectedPatientId, docId);
-      let blob: Blob;
-      if (res instanceof Blob) {
-        blob = res;
-      } else if (res?.data instanceof Blob) {
-        blob = res.data;
-      } else if (typeof res === 'string' && res.startsWith('http')) {
-        window.open(res, '_blank');
-        showToast('Document download started', 'success');
-        return;
-      } else {
-        blob = new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], {
-          type: 'application/octet-stream',
-        });
+      const { blob, filename } = await downloadPatientDocumentApi(selectedPatientId, numericDocId, filePath);
+      if (!(blob instanceof Blob) || blob.size === 0) {
+        throw { message: 'Empty document received from server' };
       }
-      const url = window.URL.createObjectURL(blob);
-      const element = document.createElement('a');
-      element.href = url;
-      element.download = fileName || 'patient_document';
-      document.body.appendChild(element);
-      element.click();
-      element.remove();
-      window.URL.revokeObjectURL(url);
+
+      if (blob.type?.toLowerCase().includes('json')) {
+        const text = await blob.text();
+        try {
+          const parsed = JSON.parse(text);
+          showApiError(parsed, 'Failed to download document');
+          return;
+        } catch {
+          saveBlobAsFile(new Blob([text], { type: 'application/octet-stream' }), fileName || 'patient_document');
+          showToast('Document downloaded successfully', 'success');
+          return;
+        }
+      }
+
+      saveBlobAsFile(blob, filename || fileName || 'patient_document');
       showToast('Document downloaded successfully', 'success');
     } catch (err) {
       console.error('Download document error:', err);
-      const directUrl = fallbackFileUrl || (selectedPatientId ? getPatientDocumentDownloadUrl(selectedPatientId, docId) : '');
-      if (directUrl) {
-        window.open(directUrl, '_blank');
-        showToast('Document download initiated via direct link', 'success');
-      } else {
-        const msg = getApiErrorMessage(err);
-        showToast(msg || 'Failed to download document', 'error');
+      try {
+        const viewRes: any = await viewPatientDocumentApi(selectedPatientId, numericDocId, filePath);
+        const viewBlob = viewRes instanceof Blob ? viewRes : viewRes?.blob || viewRes?.data;
+        if (viewBlob instanceof Blob && viewBlob.size > 0 && !viewBlob.type?.toLowerCase().includes('json')) {
+          saveBlobAsFile(viewBlob, fileName || 'patient_document');
+          showToast('Document downloaded successfully', 'success');
+          return;
+        }
+      } catch (viewErr) {
+        console.error('Download fallback via view failed:', viewErr);
       }
+      showToast(getApiErrorMessage(err) || 'Failed to download document', 'error');
     } finally {
       setDownloadingDocId(null);
     }
   };
 
-  const handleViewDocument = async (docId: string | number, fileName: string, fallbackFileUrl?: string) => {
+  const handleViewDocument = async (docId: string | number, _fileName: string, filePath?: string) => {
     if (!selectedPatientId) return;
     setViewingDocId(docId);
     try {
-      const res: any = await viewPatientDocumentApi(selectedPatientId, docId);
-      if (res instanceof Blob) {
-        const url = window.URL.createObjectURL(res);
-        window.open(url, '_blank');
-        showToast('Document viewer opened', 'success');
-      } else if (res?.data instanceof Blob) {
-        const url = window.URL.createObjectURL(res.data);
+      const res: any = await viewPatientDocumentApi(selectedPatientId, docId, filePath);
+      const blob = res instanceof Blob ? res : res?.blob || res?.data;
+      if (blob instanceof Blob) {
+        const url = window.URL.createObjectURL(blob);
         window.open(url, '_blank');
         showToast('Document viewer opened', 'success');
       } else if (typeof res === 'string' && (res.startsWith('http') || res.startsWith('data:'))) {
@@ -562,24 +699,11 @@ export function PatientsPage() {
         window.open(res?.url || res?.data?.url, '_blank');
         showToast('Document viewer opened', 'success');
       } else {
-        const directUrl = fallbackFileUrl || (selectedPatientId ? getPatientDocumentViewUrl(selectedPatientId, docId) : '');
-        if (directUrl) {
-          window.open(directUrl, '_blank');
-          showToast('Document viewer opened', 'success');
-        } else {
-          showToast('Document content unavailable to view', 'error');
-        }
+        showToast('Document content unavailable to view', 'error');
       }
     } catch (err) {
       console.error('View document error:', err);
-      const directUrl = fallbackFileUrl || (selectedPatientId ? getPatientDocumentViewUrl(selectedPatientId, docId) : '');
-      if (directUrl) {
-        window.open(directUrl, '_blank');
-        showToast('Document opened in new tab', 'success');
-      } else {
-        const msg = getApiErrorMessage(err);
-        showToast(msg || 'Failed to view document', 'error');
-      }
+      showToast(getApiErrorMessage(err) || 'Failed to view document', 'error');
     } finally {
       setViewingDocId(null);
     }
@@ -892,37 +1016,108 @@ export function PatientsPage() {
     setChronicDisease('');
     setDiagnosis('');
     setPreferredLanguage('English');
-    setInsuranceProvider('');
-    setInsuranceNumber('');
     setPatientStatus('active');
     setPreferredLanguage('');
+    setConsentFormFile(null);
     setFormErrors({});
+    editingPatientSnapshotRef.current = null;
   };
 
-  const buildPatientFields = () => ({
-    first_name: firstName.trim(),
-    last_name: lastName.trim(),
-    gender,
-    dob,
-    blood_group: bloodGroup ? bloodGroup : undefined,
-    marital_status: maritalStatus.trim() || undefined,
-    phone,
-    email: email.trim() || undefined,
-    address: address.trim() || undefined,
-    city: city.trim() || undefined,
-    state: state.trim() || undefined,
-    pincode: pincode.trim() || undefined,
-    emergency_contact_name: emergencyName.trim() || undefined,
-    emergency_contact_number: emergencyPhone.trim() || undefined,
-    allergies: allergies.trim() || undefined,
-    medical_history: medicalHistory.trim() || undefined,
-    chronic_disease: chronicDisease.trim() || undefined,
-    diagnosis: diagnosis.trim() || undefined,
-    preferred_language: preferredLanguage.trim() || undefined,
-    insurance_provider: insuranceProvider.trim() || undefined,
-    insurance_number: insuranceNumber.trim() || undefined,
-    status: patientStatus,
-  });
+  const appendOptionalField = (formData: FormData, key: string, value?: string | number | null) => {
+    if (value === undefined || value === null) return;
+    const asString = String(value).trim();
+    if (!asString) return;
+    formData.append(key, asString);
+  };
+
+  const fillPatientFormData = (formData: FormData, source: {
+    first_name?: string | null;
+    last_name?: string | null;
+    gender?: string | null;
+    dob?: string | null;
+    status?: string | null;
+    blood_group?: string | null;
+    marital_status?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    address?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pincode?: string | null;
+    emergency_contact_name?: string | null;
+    emergency_contact_number?: string | null;
+    allergies?: string | null;
+    medical_history?: string | null;
+    chronic_disease?: string | null;
+    diagnosis?: string | null;
+    preferred_language?: string | null;
+    insurance_provider?: string | null;
+    insurance_number?: string | null;
+    patient_code?: string | null;
+    condition_status?: string | null;
+    guardian_patient_id?: number | null;
+    relationship_to_guardian?: string | null;
+  }, consentFile?: File | null) => {
+    formData.append('first_name', (source.first_name || '').trim());
+    formData.append('last_name', (source.last_name || '').trim());
+    formData.append('gender', source.gender || '');
+    formData.append('dob', source.dob?.split('T')[0] ?? source.dob ?? '');
+    formData.append('status', source.status || 'active');
+    formData.append('diagnosis', (source.diagnosis || '').trim());
+    appendOptionalField(formData, 'blood_group', source.blood_group);
+    appendOptionalField(formData, 'marital_status', source.marital_status);
+    appendOptionalField(formData, 'phone', source.phone);
+    appendOptionalField(formData, 'email', source.email);
+    appendOptionalField(formData, 'address', source.address);
+    appendOptionalField(formData, 'city', source.city);
+    appendOptionalField(formData, 'state', source.state);
+    appendOptionalField(formData, 'pincode', source.pincode);
+    appendOptionalField(formData, 'emergency_contact_name', source.emergency_contact_name);
+    appendOptionalField(formData, 'emergency_contact_number', source.emergency_contact_number);
+    appendOptionalField(formData, 'allergies', source.allergies);
+    appendOptionalField(formData, 'medical_history', source.medical_history);
+    appendOptionalField(formData, 'chronic_disease', source.chronic_disease);
+    appendOptionalField(formData, 'preferred_language', source.preferred_language);
+    appendOptionalField(formData, 'insurance_provider', source.insurance_provider);
+    appendOptionalField(formData, 'insurance_number', source.insurance_number);
+    appendOptionalField(formData, 'patient_code', source.patient_code);
+    appendOptionalField(formData, 'condition_status', source.condition_status);
+    if (source.guardian_patient_id) {
+      appendOptionalField(formData, 'guardian_patient_id', source.guardian_patient_id);
+    }
+    appendOptionalField(formData, 'relationship_to_guardian', source.relationship_to_guardian);
+    if (consentFile) formData.append('consent_form', consentFile);
+    return formData;
+  };
+
+  const buildPatientFields = (existing?: PatientApi | null) => {
+    return fillPatientFormData(new FormData(), {
+      first_name: firstName,
+      last_name: lastName,
+      gender,
+      dob,
+      status: patientStatus,
+      blood_group: bloodGroup,
+      marital_status: maritalStatus,
+      phone,
+      email,
+      address,
+      city,
+      state,
+      pincode,
+      emergency_contact_name: emergencyName,
+      emergency_contact_number: emergencyPhone,
+      allergies,
+      medical_history: medicalHistory,
+      chronic_disease: chronicDisease,
+      diagnosis,
+      preferred_language: preferredLanguage,
+      patient_code: existing?.patient_code,
+      condition_status: existing?.condition_status,
+      guardian_patient_id: existing?.guardian_patient_id,
+      relationship_to_guardian: existing?.relationship_to_guardian,
+    }, consentFormFile);
+  };
 
   const openAddModal = () => {
     setModalMode('add');
@@ -977,22 +1172,23 @@ export function PatientsPage() {
     setChronicDisease(patient.chronic_disease ?? '');
     setDiagnosis(patient.diagnosis ?? '');
     setPreferredLanguage(patient.preferred_language ?? 'English');
-    setInsuranceProvider(patient.insurance_provider ?? '');
-    setInsuranceNumber(patient.insurance_number ?? '');
     setPatientStatus((patient.status as PatientStatus) || 'active');
+    editingPatientSnapshotRef.current = patient;
   };
 
   const openEditModal = async (patient: PatientApi) => {
     setModalMode('edit');
     setEditingPatientId(patient.id);
     populateFormFields(patient);
+    setConsentFormFile(null);
     setFormErrors({});
     setShowModal(true);
 
     try {
       const res = await getPatientByIdApi(patient.id);
-      if (res?.data) {
-        populateFormFields(res.data);
+      const detail = normalizePatientRecord(res?.data ?? res);
+      if (detail) {
+        populateFormFields(detail);
       }
     } catch {
       // Keep initial populated fields if fetch fails
@@ -1026,11 +1222,11 @@ export function PatientsPage() {
 
     setSubmitting(true);
     try {
-      const payload = buildPatientFields();
+      const payload = buildPatientFields(modalMode === 'edit' ? editingPatientSnapshotRef.current : null);
       if (modalMode === 'add') {
         const res = await createPatientApi(payload);
-        const patient = res?.data;
-        if (patient) {
+        const patient = normalizePatientRecord(res?.data ?? res);
+        if (res?.success !== false && patient) {
           setSuccessPopupConfig({
             title: 'Patient Registered Successfully!',
             type: 'create',
@@ -1042,8 +1238,15 @@ export function PatientsPage() {
         }
       } else if (editingPatientId != null) {
         const res = await updatePatientApi(editingPatientId, payload);
-        const patient = res?.data;
+        const patient = normalizePatientRecord(res?.data ?? res);
         if (patient) {
+          setPatients((prev) => prev.map((p) => (p.id === patient.id ? { ...p, ...patient } : p)));
+          setAllPatients((prev) => prev.map((p) => (p.id === patient.id ? { ...p, ...patient } : p)));
+          if (selectedPatientId === patient.id) {
+            setPatientDetail((prev) => (prev ? { ...prev, ...patient } : patient));
+          }
+        }
+        if (res?.success !== false && patient) {
           setSuccessPopupConfig({
             title: 'Patient Record Updated!',
             type: 'update',
@@ -1056,7 +1259,8 @@ export function PatientsPage() {
       }
       setShowModal(false);
       resetForm();
-      await fetchPatients();
+      clearApiCache('/patients');
+      await fetchPatients(true);
       if (selectedPatientId === editingPatientId && editingPatientId != null) {
         openPatientDrawer(editingPatientId);
       }
@@ -1111,40 +1315,20 @@ export function PatientsPage() {
       const patient = patients.find((p) => p.id === id);
       if (!patient) return;
 
-      const payload = {
-        first_name: patient.first_name,
-        last_name: patient.last_name,
-        gender: patient.gender,
-        dob: patient.dob?.split('T')[0] ?? patient.dob,
-        phone: patient.phone,
-        email: patient.email || undefined,
-        blood_group: patient.blood_group ? patient.blood_group : undefined,
-        marital_status: patient.marital_status || undefined,
-        address: patient.address || undefined,
-        city: patient.city || undefined,
-        state: patient.state || undefined,
-        pincode: patient.pincode || undefined,
-        emergency_contact_name: patient.emergency_contact_name || undefined,
-        emergency_contact_number: patient.emergency_contact_number || undefined,
-        allergies: patient.allergies || undefined,
-        medical_history: patient.medical_history || undefined,
-        chronic_disease: patient.chronic_disease || undefined,
-        diagnosis: patient.diagnosis || undefined,
-        insurance_provider: patient.insurance_provider || undefined,
-        insurance_number: patient.insurance_number || undefined,
-        status: newStatus,
-        preferred_language: patient.preferred_language || undefined,
-      };
-
-      const res = await updatePatientApi(id, payload);
+      const formData = fillPatientFormData(new FormData(), { ...patient, status: newStatus });
+      const res = await updatePatientApi(id, formData);
+      const updated = normalizePatientRecord(res?.data ?? res);
       showToast(res?.message ?? `Patient status updated to ${newStatus}`, 'success');
 
       setPatients((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
+        prev.map((p) => (p.id === id ? { ...p, ...(updated || {}), status: updated?.status || newStatus } : p))
+      );
+      setAllPatients((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, ...(updated || {}), status: updated?.status || newStatus } : p))
       );
 
       if (selectedPatientId === id) {
-        setPatientDetail((prev) => (prev ? { ...prev, status: newStatus } : null));
+        setPatientDetail((prev) => (prev ? { ...prev, ...(updated || {}), status: updated?.status || newStatus } : null));
       }
     } catch (err) {
       showApiError(err);
@@ -1183,8 +1367,9 @@ export function PatientsPage() {
         }),
       ]);
 
-      if (detailRes?.data) {
-        setPatientDetail(detailRes.data);
+      if (detailRes) {
+        const detail = normalizePatientRecord(detailRes.data ?? detailRes);
+        if (detail) setPatientDetail(detail);
       }
       const hist = historyRes?.data;
       setHistory(Array.isArray(hist) ? hist : []);
@@ -1575,7 +1760,94 @@ export function PatientsPage() {
             <Plus size={14} className="mr-1" /> Add Patient
           </Button>
         )}
+
+        <input
+          ref={bulkUploadInputRef}
+          type="file"
+          accept=".csv,.xlsx,.xls"
+          className="hidden"
+          onChange={handleBulkUploadPatients}
+        />
+        <Button
+          variant="outline"
+          disabled={downloadingTemplate}
+          onClick={handleDownloadBulkTemplate}
+          className="border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs py-2 px-3.5 shadow-2xs rounded-xl"
+        >
+          {downloadingTemplate ? <Loader2 size={14} className="animate-spin mr-1" /> : <Download size={14} className="mr-1" />}
+          Template
+        </Button>
+        <Button
+          variant="outline"
+          disabled={uploadingBulkPatients}
+          onClick={() => bulkUploadInputRef.current?.click()}
+          className="border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs py-2 px-3.5 shadow-2xs rounded-xl"
+        >
+          {uploadingBulkPatients ? <Loader2 size={14} className="animate-spin mr-1" /> : <Upload size={14} className="mr-1" />}
+          Bulk Upload
+        </Button>
+        <Button
+          variant="outline"
+          disabled={exportingPatients}
+          onClick={() => {
+            setExportFormat('excel');
+            setExportStatus(filters.status !== 'All' ? filters.status : '');
+            setShowExportPopup(true);
+          }}
+          className="border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs py-2 px-3.5 shadow-2xs rounded-xl"
+        >
+          {exportingPatients ? <Loader2 size={14} className="animate-spin mr-1" /> : <Download size={14} className="mr-1" />}
+          Export
+        </Button>
       </div>
+
+      <Dialog open={showExportPopup} onOpenChange={setShowExportPopup}>
+        <DialogContent className="sm:max-w-md p-0">
+          <DialogHeader className="px-6 pt-6 pb-0">
+            <DialogTitle className="text-lg font-bold text-slate-900">Export Patients</DialogTitle>
+          </DialogHeader>
+          <div className="px-6 py-4 space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Format</label>
+              <select
+                value={exportFormat}
+                onChange={(e) => setExportFormat(e.target.value as 'excel' | 'pdf')}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
+              >
+                <option value="excel">Excel (.xlsx)</option>
+                <option value="pdf">PDF (.pdf)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Status</label>
+              <select
+                value={exportStatus}
+                onChange={(e) => setExportStatus(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
+              >
+                <option value="">All</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+          <div className="px-6 pb-6 flex justify-end gap-2">
+            <DialogClose asChild>
+              <Button variant="outline" className="border-slate-200 text-slate-600 text-xs font-semibold">
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button
+              disabled={exportingPatients}
+              onClick={() => handleExportPatients(exportFormat, exportStatus)}
+              className="bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold px-5"
+            >
+              {exportingPatients ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <Download size={14} className="mr-1.5" />}
+              Export
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
 
 
@@ -1643,6 +1915,7 @@ export function PatientsPage() {
                     },
                   },
                   { key: 'room', label: 'City', render: (r) => <ExpandableText text={String(r.room)} maxLength={20} /> },
+                  { key: 'bed', label: 'Bed', render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
                   { key: 'doctor', label: 'Blood' },
                   { key: 'lastVisit', label: 'Registered' },
                   {
@@ -1747,6 +2020,11 @@ export function PatientsPage() {
                       <p className="flex items-center gap-1.5">
                         <MapPin size={12} className="text-slate-400" /> {patient.city || '—'}
                       </p>
+                      {formatBedAllocationLabel(patient.bed_allocation) && (
+                        <p className="flex items-center gap-1.5">
+                          <LayoutGrid size={12} className="text-slate-400" /> {formatBedAllocationLabel(patient.bed_allocation)}
+                        </p>
+                      )}
                       <p className="flex items-center gap-1.5">
                         <Heart size={12} className="text-slate-400" />{' '}
                         {patient.blood_group || '—'}
@@ -1834,6 +2112,9 @@ export function PatientsPage() {
                       </div>
                       <p className="text-[10px] text-slate-400">
                         {patient.gender} · {patient.blood_group || '—'}
+                        {formatBedAllocationLabel(patient.bed_allocation)
+                          ? ` · ${formatBedAllocationLabel(patient.bed_allocation)}`
+                          : ''}
                       </p>
                     </div>
                     <div className="flex justify-end gap-1 mt-2">
@@ -2040,8 +2321,72 @@ export function PatientsPage() {
                   <DetailViewField label="Medical History" value={selectedPatient.medical_history} fullWidth />
                   <DetailViewField label="Chronic Disease" value={selectedPatient.chronic_disease} fullWidth />
                   <DetailViewField label="Condition Status" value={selectedPatient.condition_status} />
-                  <DetailViewField label="Bed Allocation" value={selectedPatient.bed_allocation} />
                 </DetailViewGrid>
+
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Bed Allocation</p>
+                {isBedAllocationObject(selectedPatient.bed_allocation) ? (
+                  <DetailViewGrid>
+                    <DetailViewField label="Bed" value={selectedPatient.bed_allocation.bed_name} />
+                    <DetailViewField label="Bed Type" value={selectedPatient.bed_allocation.bed_type} />
+                    <DetailViewField
+                      label="Room"
+                      value={
+                        selectedPatient.bed_allocation.room_name ||
+                        (selectedPatient.bed_allocation.room_number
+                          ? String(selectedPatient.bed_allocation.room_number)
+                          : undefined)
+                      }
+                    />
+                    <DetailViewField
+                      label="Floor"
+                      value={
+                        selectedPatient.bed_allocation.floor_name ||
+                        (selectedPatient.bed_allocation.floor_number
+                          ? String(selectedPatient.bed_allocation.floor_number)
+                          : undefined)
+                      }
+                    />
+                    <DetailViewField
+                      label="Allocated"
+                      value={formatDateTime(selectedPatient.bed_allocation.allocation_time || undefined)}
+                      variant="mono"
+                    />
+                    <DetailViewField
+                      label="Admission"
+                      value={formatDateTime(selectedPatient.bed_allocation.admission_date || undefined)}
+                      variant="mono"
+                    />
+                  </DetailViewGrid>
+                ) : (
+                  <DetailViewGrid>
+                    <DetailViewField
+                      label="Bed Allocation"
+                      value={formatBedAllocationLabel(selectedPatient.bed_allocation) || undefined}
+                      fullWidth
+                    />
+                  </DetailViewGrid>
+                )}
+
+                {Array.isArray(selectedPatient.bed_history) && selectedPatient.bed_history.length > 0 && (
+                  <>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Bed History</p>
+                    <div className="space-y-2">
+                      {selectedPatient.bed_history.map((entry, index) => (
+                        <div
+                          key={`${entry.bed_name || 'bed'}-${entry.admitted_date || index}`}
+                          className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs"
+                        >
+                          <p className="font-semibold text-slate-800">
+                            {[entry.floor_name, entry.room_name, entry.bed_name].filter(Boolean).join(' · ') || 'Bed stay'}
+                          </p>
+                          <p className="text-slate-500 mt-0.5">
+                            Admitted {formatDate(entry.admitted_date || undefined)} · Discharged {formatDate(entry.discharged_date || undefined)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
 
                 {/* Insurance */}
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Insurance</p>
@@ -2197,13 +2542,13 @@ export function PatientsPage() {
                           }
                         }
 
-                        const docId = doc.id ?? i;
+                        const docId = anyDoc.id ?? anyDoc.document_id ?? doc.id;
                         const isDownloading = downloadingDocId === docId;
                         const isViewing = viewingDocId === docId;
 
                         return (
                           <div
-                            key={docId}
+                            key={docId ?? `doc-${i}`}
                             className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:shadow-sm hover:border-indigo-200 transition-all gap-2"
                           >
                             <div className="min-w-0 flex-1">
@@ -2224,7 +2569,7 @@ export function PatientsPage() {
                                 size="sm"
                                 variant="outline"
                                 disabled={isViewing}
-                                onClick={() => handleViewDocument(docId, name, url)}
+                                onClick={() => handleViewDocument(docId, name, filePath || url)}
                                 className="h-7 px-2.5 text-[11px] font-semibold border-cyan-200 text-cyan-700 bg-cyan-50/50 hover:bg-cyan-100 hover:border-cyan-300 transition-all cursor-pointer"
                                 title="View Document"
                               >
@@ -2235,8 +2580,8 @@ export function PatientsPage() {
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                disabled={isDownloading}
-                                onClick={() => handleDownloadDocument(docId, name, url)}
+                                disabled={isDownloading || docId == null}
+                                onClick={() => handleDownloadDocument(docId, name, filePath || url)}
                                 className="h-7 px-2.5 text-[11px] font-semibold border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-100 hover:border-indigo-300 transition-all cursor-pointer"
                                 title="Download Document"
                               >
@@ -2778,28 +3123,48 @@ export function PatientsPage() {
                 </div>
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">Preferred Language</label>
-                  <Input
-                    placeholder="e.g. English, Hindi, Marathi"
+                  <select
                     value={preferredLanguage}
                     onChange={(e) => setPreferredLanguage(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
-                  />
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-sm"
+                  >
+                    <option value="English">English</option>
+                    <option value="Marathi">Marathi</option>
+                    <option value="Hindi">Hindi</option>
+                  </select>
                 </div>
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">Insurance Provider</label>
-                  <Input
-                    value={insuranceProvider}
-                    onChange={(e) => setInsuranceProvider(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">Insurance Number</label>
-                  <Input
-                    value={insuranceNumber}
-                    onChange={(e) => setInsuranceNumber(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
-                  />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="font-semibold text-slate-500 block mb-1">Consent Form (optional)</label>
+                <input
+                  ref={consentFormInputRef}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                  className="hidden"
+                  onChange={(e) => setConsentFormFile(e.target.files?.[0] ?? null)}
+                />
+                <div
+                  onClick={() => consentFormInputRef.current?.click()}
+                  className="flex items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 cursor-pointer hover:border-cyan-400 hover:bg-cyan-50/30 transition-all"
+                >
+                  <Upload size={16} className="text-slate-400" />
+                  <span className="text-xs text-slate-600">
+                    {consentFormFile ? (
+                      <span className="font-semibold text-cyan-700">{consentFormFile.name}</span>
+                    ) : (
+                      'Click to upload consent form (PDF, Image, DOC)'
+                    )}
+                  </span>
+                  {consentFormFile && (
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setConsentFormFile(null); if (consentFormInputRef.current) consentFormInputRef.current.value = ''; }}
+                      className="ml-auto text-rose-500 hover:text-rose-700 text-xs font-semibold"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               </div>
 

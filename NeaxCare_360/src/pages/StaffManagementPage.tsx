@@ -507,24 +507,26 @@ export function StaffManagementPage() {
 
         {/* View Mode & Actions */}
         <div className="flex items-center gap-3">
-          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
-            <button
-              onClick={() => setViewMode('table')}
-              className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
-                }`}
-              title="Table View"
-            >
-              <LayoutList size={16} />
-            </button>
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
-                }`}
-              title="Grid View"
-            >
-              <Grid size={16} />
-            </button>
-          </div>
+          {activeTab === 'staff' && (
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
+              <button
+                onClick={() => setViewMode('table')}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                title="Table View"
+              >
+                <LayoutList size={16} />
+              </button>
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                title="Grid View"
+              >
+                <Grid size={16} />
+              </button>
+            </div>
+          )}
 
           <RefreshButton
             onRefresh={async () => {
@@ -534,7 +536,31 @@ export function StaffManagementPage() {
             loading={loading}
           />
 
-          {isAdmin && (
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
+            {[
+              { id: 'staff', label: 'Staff Directory', icon: UserCheck },
+              { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id as typeof activeTab)}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
+                    ? 'bg-white text-emerald-600 shadow-sm border border-slate-200/50'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                    }`}
+                >
+                  <Icon size={14} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === 'staff' && isAdmin && (
             <Button
               onClick={openAddStaffModal}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs py-2 px-4 shadow-sm"
@@ -545,34 +571,7 @@ export function StaffManagementPage() {
         </div>
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-slate-200 gap-6 text-sm font-bold">
-        <button
-          type="button"
-          onClick={() => setActiveTab('staff')}
-          className={`pb-3 flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
-            activeTab === 'staff'
-              ? 'border-emerald-600 text-emerald-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          <UserCheck size={16} /> Staff Directory
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('schedule')}
-          className={`pb-3 flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
-            activeTab === 'schedule'
-              ? 'border-emerald-600 text-emerald-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          <Calendar size={16} /> Duty Schedule
-        </button>
-      </div>
-
-      {activeTab === 'staff' ? (
-        <>
+      <div className={activeTab === 'staff' ? 'block' : 'hidden'}>
           {/* Stats Cards */}
       <BentoGrid>
         <BentoCell>
@@ -959,18 +958,14 @@ export function StaffManagementPage() {
           onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
         />
       )}
-        </>
-      ) : (
+      </div>
+
+      <div className={activeTab === 'schedule' ? 'block' : 'hidden'}>
         <StaffScheduleManagement
           staffList={staffList}
-          selectedStaffId={selectedStaff?.id}
-          onSelectStaff={(id) => {
-            const found = staffList.find((s) => s.id === id);
-            if (found) setSelectedStaff(found);
-          }}
           isAdmin={isAdmin}
         />
-      )}
+      </div>
 
       {/* Profile Details Sheet Drawer */}
       <Sheet open={selectedStaff != null} onOpenChange={(open) => { if (!open) setSelectedStaff(null); }}>

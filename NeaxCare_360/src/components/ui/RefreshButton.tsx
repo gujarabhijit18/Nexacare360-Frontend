@@ -36,7 +36,7 @@ export function RefreshButton({
   loading,
   isRefreshing,
   title = 'Refresh',
-  size = 14,
+  size = 18,
   showText = false,
   text = 'Refresh',
   className,
@@ -70,7 +70,7 @@ export function RefreshButton({
       title={title}
       aria-label={title}
       className={cn(
-        'flex items-center justify-center gap-1.5 p-2.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50/60 active:bg-indigo-100 text-indigo-600 shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white',
+        'flex items-center justify-center gap-2 min-h-10 min-w-10 px-3 py-2.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50/60 active:bg-indigo-100 text-indigo-600 shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white',
         className
       )}
     >
@@ -82,7 +82,7 @@ export function RefreshButton({
         )}
       />
       {showText && (
-        <span className="font-bold text-xs text-indigo-600 select-none">
+        <span className="font-bold text-sm text-indigo-600 select-none">
           {isSpinning ? 'Refreshing...' : text}
         </span>
       )}

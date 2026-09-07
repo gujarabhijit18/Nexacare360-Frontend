@@ -319,6 +319,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
           }
 
+          const bed = item.bed_allocation;
+          const bedLabel =
+            bed && typeof bed === 'object'
+              ? [bed.floor_name, bed.room_name, bed.bed_name].filter(Boolean).join(' / ')
+              : typeof bed === 'string'
+                ? bed
+                : '';
+
           return {
             id: String(item.id),
             dbId: item.id,
@@ -331,7 +339,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             address: item.address || '',
             lastVisit: String(item.created_at || new Date().toISOString()).split('T')[0],
             status: (item.status === 'active' ? 'Inpatient' : 'Outpatient') as 'Inpatient' | 'Outpatient' | 'ICU' | 'Discharged',
-            room: item.room || 'Ward-101',
+            room: bedLabel || item.room || 'Ward-101',
             primaryDoctor: 'Dr. Alexander Ross',
             vitals: {
               heartRate: 75,
