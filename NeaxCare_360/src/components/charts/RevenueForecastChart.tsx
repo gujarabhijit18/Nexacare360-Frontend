@@ -1,4 +1,3 @@
-import { revenueForecast } from '@/data/forecast';
 import { ChartCardShell } from './ChartCardShell';
 import { BarAnalyticsChart } from './BarAnalyticsChart';
 import { getChartTheme, type ChartThemeVariant } from './chartTheme';
@@ -11,7 +10,7 @@ interface RevenueForecastChartProps {
 
 export function RevenueForecastChart({ data: propData, variant = 'light', className = 'h-full' }: RevenueForecastChartProps) {
   const theme = getChartTheme(variant);
-  const rawData = propData && Array.isArray(propData) && propData.length > 0 ? propData : revenueForecast;
+  const rawData = propData && Array.isArray(propData) ? propData : [];
   const data = rawData.map((d: any) => ({
     month: typeof d?.month === 'string' ? d.month : (d?.label || d?.name || String(d?.month ?? '')),
     actual: typeof d?.actual === 'number' ? d.actual : (d?.actual ?? 0),
