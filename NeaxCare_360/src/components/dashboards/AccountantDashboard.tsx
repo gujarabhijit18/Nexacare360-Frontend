@@ -20,11 +20,9 @@ import { useApp } from '@/context/AppContext';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { AIInsightCard } from '@/components/ai/AIInsightCard';
-import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIPredictionChart } from '@/components/ai/AIPredictionChart';
 import { RevenueForecastChart } from '@/components/charts/RevenueForecastChart';
-import { getInsightsForRole, getRecommendationsForRole } from '@/utils/dataSelectors';
-import { revenueForecast } from '@/data/forecast';
+import { getInsightsForRole } from '@/utils/dataSelectors';
 import { getAccountantDashboardApi, listTransactionHistoriesApi } from '@/api/api';
 import type { AccountantDashboardData } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -182,7 +180,6 @@ export function AccountantDashboard() {
   const navigate = useNavigate();
   const { activeRole } = useApp();
   const defaultInsights = getInsightsForRole('accountant');
-  const recs = getRecommendationsForRole('accountant');
 
   const [dashboardData, setDashboardData] = useState<AccountantDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -191,8 +188,11 @@ export function AccountantDashboard() {
   const [loadingHistories, setLoadingHistories] = useState(true);
 
   const insights = React.useMemo(() => {
-    if (!dashboardData) return defaultInsights;
-    return defaultInsights.map((item) => {
+    const baseInsights = defaultInsights.filter(
+      (item) => item.id !== 'ai-a2' && item.title !== 'Claim Pending'
+    );
+    if (!dashboardData) return baseInsights;
+    return baseInsights.map((item) => {
       if (item.id === 'ai-a1' && (dashboardData as any).revenue_forecast) {
         const rf = (dashboardData as any).revenue_forecast;
         if (typeof rf === 'string') {
@@ -211,27 +211,32 @@ export function AccountantDashboard() {
   }, [defaultInsights, dashboardData]);
 
   const revenueForecastChartData = React.useMemo(() => {
-    if (dashboardData && (dashboardData as any).ai_revenue_forecast && Array.isArray((dashboardData as any).ai_revenue_forecast)) {
-      return (dashboardData as any).ai_revenue_forecast;
-    }
-    if (dashboardData && (dashboardData as any).revenue_forecast && Array.isArray((dashboardData as any).revenue_forecast)) {
-      return (dashboardData as any).revenue_forecast;
-    }
-    return revenueForecast;
+    const raw = (dashboardData as any);
+    // Support nested chart_data shape: { ai_revenue_forecast: { chart_data: [...] } }
+    const nested = raw?.ai_revenue_forecast?.chart_data;
+    if (Array.isArray(nested) && nested.length > 0) return nested;
+    // Support flat array shape: { ai_revenue_forecast: [...] }
+    const flat = raw?.ai_revenue_forecast;
+    if (Array.isArray(flat) && flat.length > 0) return flat;
+    // Fallback: revenue_forecast flat array
+    const rf = raw?.revenue_forecast;
+    if (Array.isArray(rf) && rf.length > 0) return rf;
+    return [];
   }, [dashboardData]);
 
   const expensePredictionData = React.useMemo(() => {
-    if (dashboardData && (dashboardData as any).expense_prediction && Array.isArray((dashboardData as any).expense_prediction)) {
-      return (dashboardData as any).expense_prediction.map((r: any) => ({
-        label: r.month || r.label || r.name || '',
-        actual: typeof r.actual === 'number' ? r.actual : null,
-        predicted: typeof r.predicted === 'number' ? r.predicted : (Number(r.predicted) || 0),
-      }));
-    }
-    return revenueForecast.slice(0, 4).map((r) => ({
-      label: r.month,
-      actual: r.actual ? r.actual * 0.18 : null,
-      predicted: (r.predicted ?? 0) * 0.18,
+    const raw = (dashboardData as any);
+    // Support nested chart_data shape: { expense_prediction: { chart_data: [...] } }
+    const nested = raw?.expense_prediction?.chart_data;
+    const source = (Array.isArray(nested) && nested.length > 0)
+      ? nested
+      : (Array.isArray(raw?.expense_prediction) && raw.expense_prediction.length > 0)
+        ? raw.expense_prediction
+        : [];
+    return source.map((r: any) => ({
+      label: r.month || r.label || r.name || '',
+      actual: typeof r.actual === 'number' ? r.actual : null,
+      predicted: typeof r.predicted === 'number' ? r.predicted : (Number(r.predicted) || 0),
     }));
   }, [dashboardData]);
 
@@ -470,10 +475,6 @@ export function AccountantDashboard() {
           </GlassCard>
         </BentoCell>
 
-        {/* Row 6: AI Recommendations */}
-        <BentoCell span={2}>
-          <AIRecommendationPanel recommendations={recs} />
-        </BentoCell>
       </BentoGrid>
     </ResponsiveLayout>
   );

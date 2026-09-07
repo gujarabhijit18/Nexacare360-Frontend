@@ -26,7 +26,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Receipt,
-  RefreshCw,
 } from 'lucide-react';
 import {
   Sheet,
@@ -3280,13 +3279,6 @@ export const BillingPage: React.FC = () => {
                           <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Revenue Summary</h4>
                           <p className="text-[10px] text-slate-500 mt-0.5">Comprehensive real-time revenue metrics from backend API.</p>
                         </div>
-                        <button
-                          onClick={fetchRevenueSummary}
-                          disabled={loadingSummary}
-                          className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          <RefreshCw size={12} className={loadingSummary ? 'animate-spin' : ''} /> Refresh
-                        </button>
                       </div>
 
                       {loadingSummary ? (
