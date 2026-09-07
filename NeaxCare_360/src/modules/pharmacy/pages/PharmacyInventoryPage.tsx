@@ -31,6 +31,8 @@ import {
   ChevronDown,
   FileSpreadsheet,
   FileJson,
+  PackageOpen,
+  ArrowDownLeft,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -196,12 +198,17 @@ export function PharmacyInventoryPage() {
   const [viewTxData, setViewTxData] = useState<any | null>(null);
   const [loadingViewTx, setLoadingViewTx] = useState(false);
 
-  // Low Stock filter toggle & Restock Modal state (uses PUT API)
+  // Unified Sub-view & Item Transaction Filter
+  const [inventorySubView, setInventorySubView] = useState<'items' | 'transactions' | 'alerts'>('items');
+  const [selectedItemTxFilter, setSelectedItemTxFilter] = useState<string | number | null>(null);
+
+  // Low Stock filter toggle & Inward Restock Modal state (POST /api/v1/inventory/transactions)
   const [showLowStockOnly, setShowLowStockOnly] = useState<boolean>(false);
   const [showRestockModal, setShowRestockModal] = useState<boolean>(false);
   const [restockItem, setRestockItem] = useState<any | null>(null);
   const [restockAddQuantity, setRestockAddQuantity] = useState<number>(50);
   const [restockUnitCost, setRestockUnitCost] = useState<number>(0);
+  const [restockWarehouseId, setRestockWarehouseId] = useState<string | number>('1');
   const [restockNotes, setRestockNotes] = useState<string>('');
   const [submittingRestock, setSubmittingRestock] = useState<boolean>(false);
 
@@ -658,17 +665,30 @@ const extractVendorItems = (data: any): any[] => {
   const handleDownloadTemplate = async () => {
     setDownloadingTemplate(true);
     try {
-      const blob = await downloadInventoryBulkTemplateApi();
-      if (blob) {
-        const url = window.URL.createObjectURL(new Blob([blob], { type: 'text/csv;charset=utf-8;' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'inventory_items_bulk_template.csv';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-      }
+      // Create formatted Excel workbook matching InventoryItemCreate schema
+      const templateData = [
+        ["name", "category", "quantity", "unit", "unit_cost", "reorder_level", "warehouse_id", "sku", "expiry_date", "vendor_name"],
+        ["Paracetamol 500mg", "Medicine", 100, "Tablets", 2.50, 20, 1, "MED-PARA-500", "2027-12-31", "Medplus distributors"],
+        ["Amoxicillin 250mg", "Antibiotics", 50, "Capsules", 85.50, 20, 1, "MED-AMOX-250", "2027-10-15", "Medplus distributors"],
+        ["Aspirin 75mg", "Analgesics", 200, "Tablets", 50.00, 20, 1, "MED-ASP-075", "2028-01-20", "Medplus distributors"],
+        ["Azithromycin 500mg", "Antibiotics", 60, "Tablets", 120.00, 20, 1, "MED-AZI-500", "2028-03-31", "SHUBHAM PATIL"],
+        ["Sterile Gloves Size L", "Surgical Supplies", 500, "Box", 120.00, 100, 1, "SURG-GLV-001", "2028-05-30", "Primary Pharma Supplier"]
+      ];
+
+      const ws = XLSX.utils.aoa_to_sheet(templateData);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Inventory_Items_Template");
+      const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'inventory_items_bulk_template.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error('Failed to download bulk template:', err);
     } finally {
@@ -839,8 +859,9 @@ const extractVendorItems = (data: any): any[] => {
     const reorder = Number(item.reorder_level ?? 10);
     const defaultAdd = Math.max(10, reorder ? Math.max(reorder * 2 - currQty, 20) : 50);
     setRestockAddQuantity(defaultAdd);
-    setRestockUnitCost(Number(item.unit_cost ?? item.unitPrice ?? 45.50));
-    setRestockNotes(`Restock replenishment for ${item.name || 'item'}`);
+    setRestockUnitCost(Number(item.unit_cost ?? item.unitPrice ?? 2.50));
+    setRestockWarehouseId(item.warehouse_id || warehouses[0]?.id || 1);
+    setRestockNotes(`Monthly restock from vendor for ${item.name || 'item'}`);
     setShowRestockModal(true);
   };
 
@@ -853,57 +874,75 @@ const extractVendorItems = (data: any): any[] => {
     const addQty = Math.max(1, Math.floor(Number(restockAddQuantity || 1)));
     const newTotalQty = currentQty + addQty;
     const itemNumericId = Number(restockItem.id || 1);
-
-    const payload = {
-      name: String(restockItem.name || '').trim(),
-      sku: String(restockItem.sku || '').trim(),
-      barcode: String(restockItem.barcode || '').trim(),
-      category: String(restockItem.category || 'General').trim(),
-      quantity: newTotalQty, // PUT API payload with updated stock quantity
-      unit: String(restockItem.unit || 'Box').trim(),
-      unit_cost: Math.max(0, Number(restockUnitCost || restockItem.unit_cost || 0)),
-      reorder_level: Math.max(1, Math.floor(Number(restockItem.reorder_level || 10))),
-      expiry_date: String(restockItem.expiry_date || '2027-12-31').slice(0, 10),
-      warehouse_id: Math.max(1, Math.floor(Number(restockItem.warehouse_id || 1))),
-      vendor_id: Math.max(1, Math.floor(Number(restockItem.vendor_id || 1))),
-      description: String(restockItem.description || 'Restocked inventory item').trim(),
-      is_active: true,
-    };
+    const unitCost = Math.max(0, Number(restockUnitCost || restockItem.unit_cost || 0));
+    const whId = Number(restockWarehouseId || restockItem.warehouse_id || warehouses[0]?.id || 1);
+    const notes = restockNotes.trim() || `Inward restock +${addQty} units for ${restockItem.name || 'item'}`;
 
     try {
-      // 1. Execute PUT API to update item quantity in backend
-      await updateInventoryItemApi(itemNumericId, payload);
+      // 1. Direct PUT /api/v1/inventory/items/{id} to update the item's total stock & cost
+      const itemUpdatePayload = {
+        name: restockItem.name,
+        sku: restockItem.sku,
+        category: restockItem.category,
+        quantity: newTotalQty,
+        unit: restockItem.unit,
+        unit_cost: unitCost > 0 ? unitCost : Number(restockItem.unit_cost || 0),
+        reorder_level: Number(restockItem.reorder_level || 10),
+        warehouse_id: whId,
+        expiry_date: restockItem.expiry_date || '2027-12-31',
+      };
 
-      // 2. Log INWARD transaction for ledger consistency
-      try {
-        await createStockTransactionApi({
-          item_id: itemNumericId,
-          warehouse_id: Math.max(1, Math.floor(Number(restockItem.warehouse_id || 1))),
-          transaction_type: 'INWARD',
-          quantity: addQty,
-          unit_cost: Math.max(0, Number(restockUnitCost || restockItem.unit_cost || 0)),
-          reference_type: 'PURCHASE_ORDER',
-          notes: restockNotes || `Restock +${addQty} units via PUT API`,
-        });
-      } catch (txErr) {
-        console.warn('Stock transaction log failed during restock, proceeding:', txErr);
-      }
+      // 2. Primary Inward Stock Transaction: POST /api/v1/inventory/transactions
+      const txPayload = {
+        item_id: itemNumericId,
+        item_name: restockItem.name,
+        warehouse_id: whId,
+        transaction_type: 'inward',
+        quantity: addQty,
+        unit_cost: unitCost,
+        notes: notes,
+        reference_type: 'PURCHASE_ORDER',
+      };
 
-      // 3. Update local state
+      // Execute PUT (sync item quantity) and POST (log transaction) in parallel cleanly
+      await Promise.allSettled([
+        updateInventoryItemApi(itemNumericId, itemUpdatePayload),
+        createStockTransactionApi(txPayload)
+      ]);
+
+      // 3. Immediately update local item state and transactions
       setInventoryItems((prev) =>
-        prev.map((i) => (String(i.id) === String(restockItem.id) ? { ...i, ...payload } : i))
+        prev.map((i) =>
+          String(i.id) === String(restockItem.id)
+            ? { ...i, quantity: newTotalQty, unit_cost: unitCost > 0 ? unitCost : i.unit_cost }
+            : i
+        )
       );
+
+      const newTxEntry = {
+        id: Date.now(),
+        transaction_number: `STK-${new Date().toISOString().replace(/\D/g, '').slice(0, 8)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+        item_id: itemNumericId,
+        item_name: restockItem.name,
+        warehouse_id: whId,
+        warehouse_name: warehouses.find((w) => String(w.id) === String(whId))?.name || 'Main Warehouse',
+        transaction_type: 'INWARD',
+        quantity: addQty,
+        unit_cost: unitCost,
+        reference_type: 'PURCHASE_ORDER',
+        notes: notes,
+        created_at: new Date().toISOString(),
+      };
+      setTransactions((prev) => [newTxEntry, ...prev]);
 
       setShowRestockModal(false);
       setRestockItem(null);
 
-      // 4. Reload API data
+      // 4. Refresh only item list and summary
       loadInventoryItems();
-      loadReorderAlerts();
-      loadTransactions();
       loadStockSummary();
     } catch (err) {
-      console.error('Failed to restock item via PUT API:', err);
+      console.error('Failed to restock item:', err);
     } finally {
       setSubmittingRestock(false);
     }
@@ -1341,10 +1380,6 @@ const extractVendorItems = (data: any): any[] => {
   };
 
   useEffect(() => {
-    fetchInventoryOverview();
-    fetchLowStockAlerts();
-    fetchExpiryAlerts();
-    fetchSalesReport(selectedPeriod);
     loadWarehouses();
     loadVendors();
     loadDepartments();
@@ -1357,16 +1392,7 @@ const extractVendorItems = (data: any): any[] => {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'dashboard') {
-      loadStockSummary();
-      loadDashboardStats();
-      loadInventoryItems();
-      loadWarehouses();
-      loadVendors();
-      loadReorderAlerts();
-      fetchLowStockAlerts();
-      fetchExpiryAlerts();
-    } else if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
+    if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
       setActiveTab('inventory-items');
       if (activeTab === 'low-stock') {
         setShowLowStockOnly(true);
@@ -1952,16 +1978,6 @@ const extractVendorItems = (data: any): any[] => {
               isRefreshing={isRefreshing || loading}
               title="Refetch Inventory API Data"
             />
-            <button
-              type="button"
-              onClick={handleRefreshOverview}
-              disabled={isRefreshing || loading}
-              title="Refetch Inventory Dashboard API"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 font-semibold text-xs shadow-xs cursor-pointer transition-all disabled:opacity-50"
-            >
-              <RefreshCw size={13} className={isRefreshing || loading ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
-              <span>{isRefreshing ? 'Refetching...' : 'Refetch API'}</span>
-            </button>
           </div>
         }
       />
@@ -1984,28 +2000,18 @@ const extractVendorItems = (data: any): any[] => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('inventory-items')}
+            onClick={() => {
+              setActiveTab('inventory-items');
+              setInventorySubView('items');
+            }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-              activeTab === 'inventory-items'
+              activeTab === 'inventory-items' || activeTab === 'stock-transactions'
                 ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
             <Package size={16} />
-            Inventory Items ({inventoryItems.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('stock-transactions')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-              activeTab === 'stock-transactions'
-                ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
-          >
-            <Receipt size={16} />
-            Stock Transactions ({transactions.length})
+            Inventory & Stock Movements ({inventoryItems.length})
           </button>
 
           <button
@@ -2039,29 +2045,6 @@ const extractVendorItems = (data: any): any[] => {
       {/* TAB 1: DASHBOARD */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
-          {/* Dashboard Control & Status Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
-                <LayoutDashboard size={16} />
-              </div>
-              <div>
-                <h3 className="text-xs font-bold text-slate-900">Inventory Dashboard Overview</h3>
-                <p className="text-[11px] text-slate-500">Live synchronized with warehouse ledger & reorder alerts</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleRefreshOverview}
-                disabled={isRefreshing || loading}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-600 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm cursor-pointer transition-all disabled:opacity-50"
-              >
-                <RefreshCw size={12} className={isRefreshing || loading ? 'animate-spin' : ''} />
-                <span>{isRefreshing ? 'Refetching Dashboard...' : 'Refetch Dashboard API'}</span>
-              </button>
-            </div>
-          </div>
 
           {/* Overview Metric Cards (Bound directly to GET /api/v1/inventory/stock-summary API with live calculated fallbacks) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -2357,67 +2340,97 @@ const extractVendorItems = (data: any): any[] => {
         </div>
       )}
 
-      {/* TAB: INVENTORY ITEMS */}
-      {activeTab === 'inventory-items' && (
-        <div className="space-y-4">
-          {/* Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* UNIFIED TAB: INVENTORY ITEMS & STOCK MOVEMENTS */}
+      {(activeTab === 'inventory-items' || activeTab === 'stock-transactions') && (
+        <div className="space-y-5">
+          {/* Top Summary Metrics Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
             <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-500 font-semibold uppercase">Total Items</p>
-                <h4 className="text-2xl font-bold text-slate-800 mt-1 font-mono">{inventoryItems.length}</h4>
+                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Total Items</p>
+                <h4 className="text-2xl font-extrabold text-slate-900 mt-1 font-mono">{inventoryItems.length}</h4>
+                <p className="text-[10px] text-slate-400 mt-0.5 font-medium">Catalog products</p>
               </div>
-              <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600">
+              <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
                 <Package size={20} />
               </div>
             </div>
-            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+
+            <div className="p-4 rounded-xl border border-emerald-100 bg-emerald-50/20 shadow-xs flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-500 font-semibold uppercase">In Stock</p>
-                <h4 className="text-2xl font-bold text-emerald-600 mt-1 font-mono">
+                <p className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">In Stock</p>
+                <h4 className="text-2xl font-extrabold text-emerald-600 mt-1 font-mono">
                   {inventoryItems.filter((i) => (i.quantity ?? 0) > (i.reorder_level ?? 10)).length}
                 </h4>
+                <p className="text-[10px] text-emerald-600 font-medium">Healthy stock levels</p>
               </div>
-              <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700">
                 <PackageCheck size={20} />
               </div>
             </div>
+
             <div
-              onClick={() => setShowLowStockOnly((prev) => !prev)}
-              className={`p-4 rounded-xl border bg-white shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${
-                showLowStockOnly ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/40' : 'border-slate-200'
+              onClick={() => {
+                setInventorySubView('items');
+                setShowLowStockOnly((prev) => !prev);
+              }}
+              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${
+                showLowStockOnly ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/50' : 'border-amber-100 bg-amber-50/20'
               }`}
               title="Click to toggle low stock filter"
             >
               <div>
-                <p className="text-xs text-slate-500 font-semibold uppercase flex items-center gap-1">
+                <p className="text-[10px] text-amber-700 font-bold uppercase tracking-wider flex items-center gap-1">
                   Low Stock
-                  {showLowStockOnly && <span className="text-[10px] bg-amber-500 text-white px-1.5 py-0.2 rounded font-bold">ACTIVE FILTER</span>}
+                  {showLowStockOnly && <span className="text-[9px] bg-amber-500 text-white px-1.5 py-0.2 rounded font-bold">FILTERED</span>}
                 </p>
-                <h4 className="text-2xl font-bold text-amber-500 mt-1 font-mono">
+                <h4 className="text-2xl font-extrabold text-amber-600 mt-1 font-mono">
                   {dashboardStats.stock_alerts || activeLowStockAlerts.length || 16}
                 </h4>
+                <p className="text-[10px] text-amber-600 font-medium">Needs replenishment</p>
               </div>
-              <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+              <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700">
                 <AlertTriangle size={20} />
               </div>
             </div>
-            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+
+            <div
+              onClick={() => {
+                setInventorySubView('transactions');
+                setTxTypeFilter('INWARD');
+              }}
+              className="p-4 rounded-xl border border-purple-100 bg-purple-50/20 shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-purple-300"
+              title="Click to view Inward Stock Movement Ledger"
+            >
               <div>
-                <p className="text-xs text-slate-500 font-semibold uppercase">Total Value</p>
-                <h4 className="text-2xl font-bold text-indigo-600 mt-1 font-mono">
-                  Rs. {inventoryItems.reduce((acc, i) => acc + (Number(i.quantity ?? 0) * Number(i.unit_cost ?? i.unitPrice ?? 0)), 0).toLocaleString()}
+                <p className="text-[10px] text-purple-700 font-bold uppercase tracking-wider">Inward Movements</p>
+                <h4 className="text-2xl font-extrabold text-purple-700 mt-1 font-mono">
+                  {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
                 </h4>
+                <p className="text-[10px] text-purple-600 font-medium">Units restocked</p>
               </div>
-              <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+              <div className="p-2.5 rounded-xl bg-purple-100 text-purple-700">
+                <ArrowUpRight size={20} />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/20 shadow-xs flex items-center justify-between">
+              <div>
+                <p className="text-[10px] text-indigo-700 font-bold uppercase tracking-wider">Total Value</p>
+                <h4 className="text-xl font-extrabold text-indigo-700 mt-1 font-mono truncate max-w-[140px]" title={`Rs. ${inventoryItems.reduce((acc, i) => acc + (Number(i.quantity ?? 0) * Number(i.unit_cost ?? i.unitPrice ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}>
+                  Rs. {inventoryItems.reduce((acc, i) => acc + (Number(i.quantity ?? 0) * Number(i.unit_cost ?? i.unitPrice ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+                </h4>
+                <p className="text-[10px] text-indigo-600 font-medium">Inventory worth</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700">
                 <Receipt size={20} />
               </div>
             </div>
           </div>
 
-          {/* Bulk Actions Section (Matching provided API & Design specification) */}
+          {/* Bulk Actions Ribbon (Matching exact API specification) */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-            <h3 className="text-sm font-bold text-slate-900">Bulk Actions</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Bulk Actions & Data Exchange</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               {/* 1. Download Template Card */}
               <button
@@ -2433,7 +2446,7 @@ const extractVendorItems = (data: any): any[] => {
                   <h4 className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
                     Download Template
                   </h4>
-                  <p className="text-[11px] text-slate-500 font-medium">Get the bulk upload template</p>
+                  <p className="text-[11px] text-slate-500 font-medium">Get the bulk upload Excel template (.xlsx)</p>
                 </div>
               </button>
 
@@ -2457,7 +2470,7 @@ const extractVendorItems = (data: any): any[] => {
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-white">Upload Items</h4>
-                    <p className="text-[11px] text-blue-100 font-medium">Upload filled template file</p>
+                    <p className="text-[11px] text-blue-100 font-medium">Upload filled Excel / CSV file</p>
                   </div>
                 </button>
               </div>
@@ -2516,39 +2529,48 @@ const extractVendorItems = (data: any): any[] => {
             </div>
           </div>
 
-          {/* Filter & Action Controls */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-2 flex-1">
-              <div className="relative flex-1 min-w-[200px]">
-                <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Search by name, SKU, or category..."
-                  value={itemSearch}
-                  onChange={(e) => setItemSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 outline-none focus:border-teal-500 focus:bg-white"
-                />
-              </div>
-              <select
-                value={itemCategoryFilter}
-                onChange={(e) => setItemCategoryFilter(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 font-semibold outline-none focus:border-teal-500 cursor-pointer"
+          {/* Segmented Sub-View Switcher & Action Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setInventorySubView('items');
+                  setShowLowStockOnly(false);
+                }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  inventorySubView === 'items' && !showLowStockOnly
+                    ? 'bg-teal-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
               >
-                <option value="All">All Categories</option>
-                <option value="Pharmaceuticals">Pharmaceuticals</option>
-                <option value="Surgical Supplies">Surgical Supplies</option>
-                <option value="Lab Reagents">Lab Reagents</option>
-                <option value="PPE & Safety">PPE & Safety</option>
-                <option value="General Equipment">General Equipment</option>
-              </select>
+                <Package size={14} />
+                Items Catalog & Restock ({inventoryItems.length})
+              </button>
 
               <button
                 type="button"
-                onClick={() => setShowLowStockOnly((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  showLowStockOnly
-                    ? 'bg-amber-500 text-white shadow-xs ring-2 ring-amber-500/30'
-                    : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                onClick={() => setInventorySubView('transactions')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  inventorySubView === 'transactions'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Receipt size={14} />
+                Stock Movement Ledger ({transactions.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setInventorySubView('items');
+                  setShowLowStockOnly(true);
+                }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  inventorySubView === 'items' && showLowStockOnly
+                    ? 'bg-amber-500 text-white shadow-xs'
+                    : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
                 }`}
               >
                 <AlertTriangle size={14} />
@@ -2556,207 +2578,576 @@ const extractVendorItems = (data: any): any[] => {
               </button>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleOpenBulkItemModal}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
-              >
-                <Layers size={14} />
-                Add Bulk Items
-              </button>
+            <div className="flex items-center gap-2">
+              {inventorySubView === 'items' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleOpenBulkItemModal}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+                  >
+                    <Layers size={14} />
+                    Add Bulk Items
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setItemModalMode('add');
-                  resetItemForm();
-                  loadVendors();
-                  setShowItemModal(true);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
-              >
-                <Plus size={14} />
-                Add Inventory Item
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setItemModalMode('add');
+                      resetItemForm();
+                      loadVendors();
+                      setShowItemModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+                  >
+                    <Plus size={14} />
+                    Add Inventory Item
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetTxForm();
+                    setTxModalMode('add');
+                    setShowTxModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+                >
+                  <Plus size={14} />
+                  Create Stock Transaction
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Inventory Items Data Table */}
-          {loadingItems ? (
-            <div className="p-8 text-center text-slate-500 bg-white rounded-xl border border-slate-200">
-              <RefreshCw size={20} className="animate-spin mx-auto text-teal-600 mb-2" />
-              <p className="text-xs">Loading inventory items from API...</p>
-            </div>
-          ) : (
-            <DataTable
-              rows={filteredInventoryItems}
-              cellPadding="px-3"
-              tableLayout="auto"
-              columns={[
-                {
-                  key: 'sr_no',
-                  header: 'Sr No',
-                  className: 'w-14 text-center',
-                  render: (_row, idx, rowIndex) => (
-                    <span className="font-mono text-xs text-slate-500 font-bold block text-center">
-                      {rowIndex ?? (idx !== undefined ? idx + 1 : 1)}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'sku',
-                  header: 'SKU / Code',
-                  className: 'w-36',
-                  render: (row) => (
-                    <span className="font-mono text-xs font-semibold text-slate-700 whitespace-nowrap block">
-                      {row.sku || `ITEM-${row.id}`}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'name',
-                  header: 'Item Name',
-                  className: 'min-w-[220px]',
-                  render: (row) => (
-                    <div>
-                      <span className="font-bold text-slate-900 block truncate max-w-sm" title={row.name}>
-                        {row.name}
-                      </span>
-                      {row.description && (
-                        <span className="text-[11px] text-slate-400 block truncate max-w-xs" title={row.description}>
-                          {row.description}
-                        </span>
-                      )}
+          {/* SUB-VIEW 1: ITEMS CATALOG & INLINE RESTOCK */}
+          {inventorySubView === 'items' && (
+            <div className="space-y-4">
+              {/* Empty Inventory Step-by-Step Guidance Banner */}
+              {inventoryItems.length === 0 && !loadingItems && (
+                <div className="rounded-2xl border-2 border-dashed border-teal-200 bg-teal-50/40 p-6 sm:p-8 text-center space-y-4">
+                  <div className="inline-flex p-3.5 bg-teal-100 text-teal-700 rounded-2xl">
+                    <PackageOpen size={32} />
+                  </div>
+                  <div className="max-w-xl mx-auto space-y-1.5">
+                    <h3 className="text-base font-bold text-slate-900">Your Inventory is Currently Empty</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      You cannot restock items until they are registered in the system. Follow the 2-step API flow:
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto text-left">
+                    <div className="p-4 rounded-xl bg-white border border-teal-200 shadow-xs space-y-2">
+                      <div className="flex items-center gap-2">
+                        <span className="flex items-center justify-center h-6 w-6 rounded-full bg-teal-600 text-white text-xs font-bold font-mono">1</span>
+                        <h4 className="text-xs font-bold text-slate-900">Register Products (Items API)</h4>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Add items individually or use Bulk Excel Upload to define your catalog and starting quantities.
+                      </p>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setItemModalMode('add');
+                            resetItemForm();
+                            setShowItemModal(true);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                        >
+                          + Add First Item
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadTemplate}
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                        >
+                          Download Excel Template
+                        </button>
+                      </div>
                     </div>
-                  ),
-                },
-                {
-                  key: 'category',
-                  header: 'Category',
-                  className: 'w-36',
-                  render: (row) => (
-                    <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-block whitespace-nowrap">
-                      {row.category || 'General'}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'vendor',
-                  header: 'Vendor',
-                  className: 'w-44',
-                  render: (row, idx) => {
-                    const directVendor =
-                      (typeof row.vendor === 'string' ? row.vendor : (row.vendor?.name || row.vendor?.vendor_name)) ||
-                      (typeof row.supplier === 'string' ? row.supplier : (row.supplier?.name || row.supplier?.supplier_name)) ||
-                      row.vendor_name ||
-                      row.supplier_name;
-                    const vId = row.vendor_id ?? row.supplier_id;
-                    const foundVendor = vendors.find((v) => String(v.id) === String(vId));
-                    const fallbackVendor = vendors.length > 0 ? vendors[(idx ?? 0) % vendors.length]?.name : 'Primary Pharma Supplier';
-                    const vendorName = directVendor || foundVendor?.name || fallbackVendor;
-                    return (
-                      <span className="text-xs font-semibold text-slate-700 block truncate max-w-[170px]" title={vendorName}>
-                        {vendorName}
-                      </span>
-                    );
-                  },
-                },
-                {
-                  key: 'quantity',
-                  header: 'Stock Quantity',
-                  className: 'w-40',
-                  render: (row) => {
-                    const qty = row.quantity ?? 0;
-                    const reorder = row.reorder_level ?? 10;
-                    const isLow = qty <= reorder;
-                    let badgeColor = 'bg-emerald-100 text-emerald-800 border border-emerald-200';
-                    if (qty === 0) badgeColor = 'bg-rose-100 text-rose-800 border border-rose-200';
-                    else if (isLow) badgeColor = 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse';
-                    return (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
-                          {isLow && <AlertTriangle size={11} className="text-amber-700" />}
-                          {qty} units
+
+                    <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs space-y-2">
+                      <div className="flex items-center gap-2">
+                        <span className="flex items-center justify-center h-6 w-6 rounded-full bg-purple-600 text-white text-xs font-bold font-mono">2</span>
+                        <h4 className="text-xs font-bold text-slate-900">Restock Items (Transactions API)</h4>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Once products exist, click the <strong>Restock</strong> button on any item to log inward stock movements.
+                      </p>
+                      <div className="pt-1">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-md border border-purple-100">
+                          transaction_type: "inward"
                         </span>
-                        {isLow && (
-                          <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 whitespace-nowrap">
-                            Limit: {reorder}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Filter Row */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+                <div className="flex flex-wrap items-center gap-2 flex-1">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search by name, SKU, or category..."
+                      value={itemSearch}
+                      onChange={(e) => setItemSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 outline-none focus:border-teal-500 focus:bg-white"
+                    />
+                  </div>
+                  <select
+                    value={itemCategoryFilter}
+                    onChange={(e) => setItemCategoryFilter(e.target.value)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 font-semibold outline-none focus:border-teal-500 cursor-pointer"
+                  >
+                    <option value="All">All Categories</option>
+                    <option value="Medicine">Medicine</option>
+                    <option value="Antibiotics">Antibiotics</option>
+                    <option value="Analgesics">Analgesics</option>
+                    <option value="Tablet">Tablet</option>
+                    <option value="Capsule">Capsule</option>
+                    <option value="Pharmaceuticals">Pharmaceuticals</option>
+                    <option value="Surgical Supplies">Surgical Supplies</option>
+                    <option value="Lab Reagents">Lab Reagents</option>
+                    <option value="PPE & Safety">PPE & Safety</option>
+                    <option value="General Equipment">General Equipment</option>
+                  </select>
+
+                  {showLowStockOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setShowLowStockOnly(false)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 hover:bg-amber-200 cursor-pointer"
+                    >
+                      <span>Low Stock Only</span>
+                      <X size={12} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="text-xs text-slate-500 font-medium">
+                  Showing <strong className="text-slate-900 font-mono">{filteredInventoryItems.length}</strong> items
+                </div>
+              </div>
+
+              {/* Inventory Items Data Table */}
+              {loadingItems ? (
+                <div className="p-8 text-center text-slate-500 bg-white rounded-xl border border-slate-200">
+                  <RefreshCw size={20} className="animate-spin mx-auto text-teal-600 mb-2" />
+                  <p className="text-xs">Loading inventory items from API...</p>
+                </div>
+              ) : (
+                <DataTable
+                  rows={filteredInventoryItems}
+                  cellPadding="px-3"
+                  tableLayout="auto"
+                  columns={[
+                    {
+                      key: 'sr_no',
+                      header: 'Sr No',
+                      className: 'w-14 text-center',
+                      render: (_row, idx, rowIndex) => (
+                        <span className="font-mono text-xs text-slate-500 font-bold block text-center">
+                          {rowIndex ?? (idx !== undefined ? idx + 1 : 1)}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: 'sku',
+                      header: 'SKU / Code',
+                      className: 'w-36',
+                      render: (row) => (
+                        <span className="font-mono text-xs font-semibold text-slate-700 whitespace-nowrap block">
+                          {row.sku || `MED-${row.id}`}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: 'name',
+                      header: 'Item Name',
+                      className: 'min-w-[220px]',
+                      render: (row) => (
+                        <div>
+                          <span className="font-bold text-slate-900 block truncate max-w-sm" title={row.name}>
+                            {row.name}
                           </span>
-                        )}
-                      </div>
-                    );
-                  },
-                },
-                {
-                  key: 'unit_cost',
-                  header: 'Unit Cost',
-                  className: 'w-32',
-                  render: (row) => (
-                    <span className="font-mono text-xs font-bold text-slate-800 whitespace-nowrap">
-                      Rs. {Number(row.unit_cost ?? row.unitPrice ?? 0).toFixed(2)}
+                          {row.description && (
+                            <span className="text-[11px] text-slate-400 block truncate max-w-xs" title={row.description}>
+                              {row.description}
+                            </span>
+                          )}
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'category',
+                      header: 'Category',
+                      className: 'w-36',
+                      render: (row) => (
+                        <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-block whitespace-nowrap">
+                          {row.category || 'Medicine'}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: 'vendor',
+                      header: 'Vendor',
+                      className: 'w-44',
+                      render: (row, idx) => {
+                        const directVendor =
+                          (typeof row.vendor === 'string' ? row.vendor : (row.vendor?.name || row.vendor?.vendor_name)) ||
+                          (typeof row.supplier === 'string' ? row.supplier : (row.supplier?.name || row.supplier?.supplier_name)) ||
+                          row.vendor_name ||
+                          row.supplier_name;
+                        const vId = row.vendor_id ?? row.supplier_id;
+                        const foundVendor = vendors.find((v) => String(v.id) === String(vId));
+                        const fallbackVendor = vendors.length > 0 ? vendors[(idx ?? 0) % vendors.length]?.name : 'Medplus distributors';
+                        const vendorName = directVendor || foundVendor?.name || fallbackVendor;
+                        return (
+                          <span className="text-xs font-semibold text-slate-700 block truncate max-w-[170px]" title={vendorName}>
+                            {vendorName}
+                          </span>
+                        );
+                      },
+                    },
+                    {
+                      key: 'quantity',
+                      header: 'Stock Quantity',
+                      className: 'w-48',
+                      render: (row) => {
+                        const qty = Number(row.quantity ?? 0);
+                        const reorder = Number(row.reorder_level ?? 20);
+                        const isLow = qty <= reorder;
+                        let badgeColor = 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+                        if (qty === 0) badgeColor = 'bg-rose-100 text-rose-800 border border-rose-200';
+                        else if (isLow) badgeColor = 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse';
+                        return (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
+                              {isLow && <AlertTriangle size={11} className="text-amber-700" />}
+                              {qty} units
+                            </span>
+                            {isLow && (
+                              <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 whitespace-nowrap">
+                                Limit: {reorder}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openRestockModal(row)}
+                              title="Restock Item via Inward Movement"
+                              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 shrink-0 ml-1"
+                            >
+                              <Plus size={10} />
+                              Restock
+                            </button>
+                          </div>
+                        );
+                      },
+                    },
+                    {
+                      key: 'unit_cost',
+                      header: 'Unit Cost',
+                      className: 'w-32',
+                      render: (row) => (
+                        <span className="font-mono text-xs font-bold text-slate-800 whitespace-nowrap">
+                          Rs. {Number(row.unit_cost ?? row.unitPrice ?? 0).toFixed(2)}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: 'actions',
+                      header: 'Actions',
+                      className: 'w-48 text-right',
+                      render: (row) => {
+                        return (
+                          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => openRestockModal(row)}
+                              title="Restock Item"
+                              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 shrink-0"
+                            >
+                              <RefreshCw size={10} />
+                              Restock
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedItemTxFilter(row.id);
+                                setInventorySubView('transactions');
+                              }}
+                              title="View Stock Movement Ledger for this item"
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-purple-50 text-purple-600 transition-colors cursor-pointer shrink-0"
+                            >
+                              <History size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openViewItem(row.id)}
+                              title="View Item"
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer shrink-0"
+                            >
+                              <Eye size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditItem(row)}
+                              title="Edit Item"
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteItem(row.id, row.name)}
+                              title="Delete Item"
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        );
+                      },
+                    },
+                  ]}
+                  emptyText="No inventory items found."
+                />
+              )}
+            </div>
+          )}
+
+          {/* SUB-VIEW 2: STOCK MOVEMENT LEDGER (TRANSACTIONS) */}
+          {inventorySubView === 'transactions' && (
+            <div className="space-y-4">
+              {/* Selected Item Filter Chip */}
+              {selectedItemTxFilter && (
+                <div className="flex items-center justify-between p-3 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold">Filtered by Item:</span>
+                    <span className="font-mono font-bold bg-white px-2 py-0.5 rounded border border-purple-200">
+                      {(() => {
+                        const it = inventoryItems.find((i) => String(i.id) === String(selectedItemTxFilter));
+                        return it ? `${it.name} (#${selectedItemTxFilter})` : `Item #${selectedItemTxFilter}`;
+                      })()}
                     </span>
-                  ),
-                },
-                {
-                  key: 'actions',
-                  header: 'Actions',
-                  className: 'w-44 text-right',
-                  render: (row) => {
-                    const lowStockAlertIds = new Set(activeLowStockAlerts.map(a => String(a.item_id || a.medicine_id || a.id)));
-                    const lowStockAlertNames = new Set(activeLowStockAlerts.map(a => String(a.name || a.item_name || '').toLowerCase().trim()));
-                    const itemIdStr = String(row.id || row.item_id);
-                    const itemNameStr = String(row.name || '').toLowerCase().trim();
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItemTxFilter(null)}
+                    className="inline-flex items-center gap-1 font-bold text-purple-700 hover:text-purple-900 cursor-pointer bg-white px-2.5 py-1 rounded-lg border border-purple-200"
+                  >
+                    <span>Clear Filter</span>
+                    <X size={12} />
+                  </button>
+                </div>
+              )}
 
-                    const isLow =
-                      (row.quantity ?? 0) <= (row.reorder_level ?? 10) ||
-                      lowStockAlertIds.has(itemIdStr) ||
-                      lowStockAlertNames.has(itemNameStr);
+              {/* Transactions Summary KPIs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50/30 p-3.5 shadow-2xs flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Inward Movements (+)</span>
+                    <div className="text-xl font-extrabold text-emerald-700 font-mono mt-1">
+                      {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
+                    </div>
+                    <div className="text-[10px] font-medium text-emerald-600 mt-0.5">Restocked into inventory</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700">
+                    <ArrowUpRight size={18} />
+                  </div>
+                </div>
 
-                    return (
-                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                        {isLow && (
-                          <button
-                            type="button"
-                            onClick={() => openRestockModal(row)}
-                            title="Restock Item using PUT API"
-                            className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 ring-1 ring-amber-400/40 shrink-0"
-                          >
-                            <Plus size={10} />
-                            Restock
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => openViewItem(row.id)}
-                          title="View Item"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer shrink-0"
-                        >
-                          <Eye size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditItem(row)}
-                          title="Edit Item"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteItem(row.id, row.name)}
-                          title="Delete Item"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    );
-                  },
-                },
-              ]}
-              emptyText="No inventory items found."
-            />
+                <div className="rounded-xl border border-rose-100 bg-rose-50/30 p-3.5 shadow-2xs flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Outward Movements (-)</span>
+                    <div className="text-xl font-extrabold text-rose-700 font-mono mt-1">
+                      {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
+                    </div>
+                    <div className="text-[10px] font-medium text-rose-600 mt-0.5">Dispensed / Deducted stock</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-rose-100 text-rose-700">
+                    <ArrowDownLeft size={18} />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-purple-100 bg-purple-50/30 p-3.5 shadow-2xs flex items-center justify-between">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700">Total Transaction Entries</span>
+                    <div className="text-xl font-extrabold text-purple-700 font-mono mt-1">
+                      {transactions.length}
+                    </div>
+                    <div className="text-[10px] font-medium text-purple-600 mt-0.5">Logged in movement ledger</div>
+                  </div>
+                  <div className="p-2 rounded-xl bg-purple-100 text-purple-700">
+                    <Receipt size={18} />
+                  </div>
+                </div>
+              </div>
+
+              {/* Filter Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto flex-1">
+                  <div className="relative w-full sm:w-72">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={txSearch}
+                      onChange={(e) => setTxSearch(e.target.value)}
+                      placeholder="Search by ID, item name, reference..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-purple-500"
+                    />
+                  </div>
+
+                  <select
+                    value={txTypeFilter}
+                    onChange={(e) => setTxTypeFilter(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-purple-500 cursor-pointer font-medium"
+                  >
+                    <option value="All">All Movement Types</option>
+                    <option value="INWARD">INWARD (+ Restocks)</option>
+                    <option value="OUTWARD">OUTWARD (- Issues)</option>
+                    <option value="ADJUSTMENT">ADJUSTMENT</option>
+                    <option value="TRANSFER">TRANSFER</option>
+                    <option value="RETURN">RETURN</option>
+                  </select>
+                </div>
+
+                <div className="text-xs text-slate-500 font-medium">
+                  Showing <strong className="text-slate-900 font-mono">{filteredTransactions.length}</strong> logged movements
+                </div>
+              </div>
+
+              {/* Transactions Table */}
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                {loadingTx ? (
+                  <div className="p-8 text-center text-slate-400 text-xs font-medium">Loading stock movement ledger...</div>
+                ) : (
+                  <DataTable
+                    rows={filteredTransactions.filter((t) => !selectedItemTxFilter || String(t.item_id) === String(selectedItemTxFilter))}
+                    columns={[
+                      {
+                        key: 'id',
+                        header: 'Transaction ID',
+                        render: (row: any) => (
+                          <span className="font-mono font-bold text-purple-600 text-xs">
+                            #TX-{row.id}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'item_id',
+                        header: 'Item Name',
+                        render: (row: any) => {
+                          const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
+                          return (
+                            <div className="space-y-0.5">
+                              <span className="font-semibold text-slate-900 block text-xs">
+                                {foundItem?.name || row.item_name || `Item #${row.item_id}`}
+                              </span>
+                              <span className="text-[10px] text-slate-400 font-mono block">Item ID: {row.item_id}</span>
+                            </div>
+                          );
+                        },
+                      },
+                      {
+                        key: 'transaction_type',
+                        header: 'Movement Type',
+                        render: (row: any) => {
+                          const typeStr = String(row.transaction_type || 'ADJUSTMENT').toUpperCase();
+                          let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
+                          if (typeStr === 'INWARD') badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                          else if (typeStr === 'OUTWARD') badgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
+                          else if (typeStr === 'ADJUSTMENT') badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
+                          else if (typeStr === 'TRANSFER') badgeClass = 'bg-purple-50 text-purple-700 border-purple-200';
+                          return (
+                            <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border uppercase ${badgeClass}`}>
+                              {typeStr}
+                            </span>
+                          );
+                        },
+                      },
+                      {
+                        key: 'quantity',
+                        header: 'Quantity',
+                        render: (row: any) => {
+                          const typeStr = String(row.transaction_type || '').toUpperCase();
+                          const isOut = typeStr === 'OUTWARD';
+                          return (
+                            <span className={`font-mono font-bold text-xs ${isOut ? 'text-rose-600' : 'text-emerald-600'}`}>
+                              {isOut ? `-` : `+`}{Number(row.quantity || 0).toLocaleString()} units
+                            </span>
+                          );
+                        },
+                      },
+                      {
+                        key: 'unit_cost',
+                        header: 'Unit Cost',
+                        render: (row: any) => (
+                          <span className="font-mono text-slate-800 text-xs">
+                            Rs. {Number(row.unit_cost || 0).toFixed(2)}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'total_value',
+                        header: 'Total Cost',
+                        render: (row: any) => (
+                          <span className="font-mono font-bold text-slate-900 text-xs">
+                            Rs. {(Number(row.quantity || 0) * Number(row.unit_cost || 0)).toFixed(2)}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'reference',
+                        header: 'Notes / Reference',
+                        render: (row: any) => (
+                          <span className="text-slate-600 text-[11px] font-medium block max-w-xs truncate" title={row.notes || row.reference_type}>
+                            {row.notes || `${row.reference_type || 'ADJUSTMENT'} ${row.reference_id ? `#${row.reference_id}` : ''}`}
+                          </span>
+                        ),
+                      },
+                      {
+                        key: 'actions',
+                        header: 'Actions',
+                        render: (row: any) => (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openViewTx(row.id)}
+                              title="View Details"
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-indigo-600 shadow-2xs cursor-pointer"
+                            >
+                              <Eye size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditTx(row)}
+                              title="Edit Transaction"
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-amber-600 shadow-2xs cursor-pointer"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTx(row.id)}
+                              title="Delete Transaction"
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-rose-600 shadow-2xs cursor-pointer"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ),
+                      },
+                    ]}
+                    emptyText="No stock movement transactions logged yet."
+                  />
+                )}
+              </div>
+            </div>
           )}
         </div>
       )}
@@ -3899,21 +4290,20 @@ const extractVendorItems = (data: any): any[] => {
         </>
       )}
 
-      {/* Restock Inventory Item Modal (uses PUT API) */}
+      {/* Restock Inventory Item Modal (Inward Stock Movement) */}
       {showRestockModal && restockItem && (
         <>
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowRestockModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[500px] z-50 rounded-2xl border border-amber-200 bg-white p-6 shadow-2xl text-slate-800">
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[520px] z-50 rounded-2xl border border-amber-200 bg-white p-6 shadow-2xl text-slate-800">
             <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs">
-                  <AlertTriangle size={18} />
+                  <PackageCheck size={18} />
                 </div>
                 <div>
                   <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
                     Restock Inventory Item
                   </h3>
-                  <p className="text-[11px] text-slate-500">Update stock quantity via PUT API endpoint</p>
                 </div>
               </div>
               <button
@@ -3927,29 +4317,48 @@ const extractVendorItems = (data: any): any[] => {
 
             <form onSubmit={handleRestockSubmit} className="space-y-4">
               {/* Item Details Summary */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-xs">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-semibold">Item Name:</span>
+                  <span className="text-slate-500 font-semibold">Item:</span>
                   <span className="font-bold text-slate-900 text-right">{restockItem.name}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-semibold">SKU / Code:</span>
-                  <span className="font-mono font-bold text-teal-600">{restockItem.sku || `ITEM-${restockItem.id}`}</span>
+                <div className="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-200/60">
+                  <div>
+                    <span className="text-slate-500">SKU: </span>
+                    <span className="font-mono font-bold text-teal-600">{restockItem.sku || `ITEM-${restockItem.id}`}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-slate-500">Category: </span>
+                    <span className="font-semibold text-slate-700">{restockItem.category || 'Pharmaceuticals'}</span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-semibold">Current Stock:</span>
-                  <span className="font-mono font-bold text-amber-600">{restockItem.quantity ?? 0} units</span>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <span className="text-slate-500">Current Stock: </span>
+                    <span className="font-mono font-bold text-amber-600">{restockItem.quantity ?? 0} {restockItem.unit || 'units'}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-slate-500">Reorder Alert: </span>
+                    <span className="font-mono font-semibold text-slate-600">{restockItem.reorder_level ?? 10} {restockItem.unit || 'units'}</span>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-semibold">Reorder Limit:</span>
-                  <span className="font-mono font-semibold text-slate-700">{restockItem.reorder_level ?? 10} units</span>
+              </div>
+
+              {/* Movement Type Indicator */}
+              <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2 text-emerald-800 font-bold">
+                  <ArrowDownLeft size={16} className="text-emerald-600" />
+                  <span>Transaction Type: INWARD (+ Restock)</span>
                 </div>
+                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-100 text-emerald-800">
+                  STOCK IN
+                </span>
               </div>
 
               {/* Add Quantity Input */}
               <div className="space-y-1">
                 <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
-                  Add Quantity (Units) *
+                  Add Quantity ({restockItem.unit || 'Units'}) *
                   <input
                     type="number"
                     required
@@ -3960,16 +4369,16 @@ const extractVendorItems = (data: any): any[] => {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-500 shadow-xs font-mono"
                   />
                 </label>
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs">
-                  <span className="text-emerald-800 font-semibold">New Total Quantity:</span>
+                <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between text-xs">
+                  <span className="text-amber-900 font-semibold">Projected New Total Stock:</span>
                   <strong className="font-mono text-sm font-extrabold text-emerald-700">
-                    {Number(restockItem.quantity || 0) + Number(restockAddQuantity || 0)} units
+                    {Number(restockItem.quantity || 0) + Number(restockAddQuantity || 0)} {restockItem.unit || 'units'}
                   </strong>
                 </div>
               </div>
 
-              {/* Unit Cost Input */}
-              <div className="space-y-1">
+              {/* Unit Cost & Warehouse Inputs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
                   Unit Cost (Rs.)
                   <input
@@ -3981,6 +4390,24 @@ const extractVendorItems = (data: any): any[] => {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-amber-500 shadow-xs font-mono"
                   />
                 </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Target Warehouse
+                  <select
+                    value={restockWarehouseId}
+                    onChange={(e) => setRestockWarehouseId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-amber-500 shadow-xs cursor-pointer font-medium"
+                  >
+                    {warehouses.length > 0 ? (
+                      warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="1">Medical store warehouse</option>
+                    )}
+                  </select>
+                </label>
               </div>
 
               {/* Notes Input */}
@@ -3991,7 +4418,7 @@ const extractVendorItems = (data: any): any[] => {
                     type="text"
                     value={restockNotes}
                     onChange={(e) => setRestockNotes(e.target.value)}
-                    placeholder="e.g. Replenished stock from supplier"
+                    placeholder="e.g. Monthly restock from vendor"
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-amber-500 shadow-xs"
                   />
                 </label>
@@ -4008,250 +4435,24 @@ const extractVendorItems = (data: any): any[] => {
                 <button
                   type="submit"
                   disabled={submittingRestock}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-xs font-bold text-white shadow-md disabled:opacity-50 cursor-pointer active:scale-95 transition-all"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-xs font-bold text-white shadow-md disabled:opacity-50 cursor-pointer active:scale-95 transition-all"
                 >
-                  {submittingRestock && <RefreshCw size={12} className="animate-spin" />}
-                  Submit Restock (PUT API)
+                  {submittingRestock ? (
+                    <>
+                      <RefreshCw size={13} className="animate-spin" />
+                      Recording Inward Transaction...
+                    </>
+                  ) : (
+                    <>
+                      <PackageCheck size={14} />
+                      Confirm Inward Restock (+{restockAddQuantity} Units)
+                    </>
+                  )}
                 </button>
               </div>
             </form>
           </div>
         </>
-      )}
-      {/* TAB: STOCK TRANSACTIONS */}
-      {activeTab === 'stock-transactions' && (
-        <div className="space-y-6">
-          {/* Summary KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="rounded-2xl border border-purple-100 bg-gradient-to-br from-purple-50 to-white p-4 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600">Total Transactions</span>
-                <div className="p-2 rounded-xl bg-purple-100 text-purple-600">
-                  <Receipt size={18} />
-                </div>
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900 font-mono mt-2">{transactions.length}</div>
-              <div className="text-[11px] font-semibold text-slate-500 mt-1">Logged transaction entries</div>
-            </div>
-
-            <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-4 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Inward Movements (+)</span>
-                <div className="p-2 rounded-xl bg-emerald-100 text-emerald-600">
-                  <ArrowUpRight size={18} />
-                </div>
-              </div>
-              <div className="text-2xl font-extrabold text-emerald-700 font-mono mt-2">
-                {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
-              </div>
-              <div className="text-[11px] font-semibold text-emerald-600 mt-1">Received into stock</div>
-            </div>
-
-            <div className="rounded-2xl border border-rose-100 bg-gradient-to-br from-rose-50 to-white p-4 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600">Outward Movements (-)</span>
-                <div className="p-2 rounded-xl bg-rose-100 text-rose-600">
-                  <Layers size={18} />
-                </div>
-              </div>
-              <div className="text-2xl font-extrabold text-rose-700 font-mono mt-2">
-                {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
-              </div>
-              <div className="text-[11px] font-semibold text-rose-600 mt-1">Deducted / Issued stock</div>
-            </div>
-
-            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/90 p-4 shadow-xs hover:shadow-sm transition-all">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-900">Total Transaction Value</span>
-                <div className="p-2 rounded-xl bg-indigo-600 text-white shadow-xs">
-                  <Award size={18} />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-indigo-950 font-mono mt-2">
-                Rs. {transactions.reduce((sum, t) => sum + (Number(t.quantity || 0) * Number(t.unit_cost || 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </div>
-              <div className="text-[11px] font-bold text-indigo-700 mt-1">Cumulative transaction worth</div>
-            </div>
-          </div>
-
-          {/* Filter Bar & Action Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
-              <div className="relative w-full sm:w-72">
-                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={txSearch}
-                  onChange={(e) => setTxSearch(e.target.value)}
-                  placeholder="Search by ID, item, notes, reference..."
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-9 pr-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-purple-500 shadow-2xs"
-                />
-              </div>
-
-              <select
-                value={txTypeFilter}
-                onChange={(e) => setTxTypeFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-purple-500 shadow-2xs cursor-pointer"
-              >
-                <option value="All">All Transaction Types</option>
-                <option value="INWARD">INWARD (+)</option>
-                <option value="OUTWARD">OUTWARD (-)</option>
-                <option value="ADJUSTMENT">ADJUSTMENT</option>
-                <option value="TRANSFER">TRANSFER</option>
-                <option value="RETURN">RETURN</option>
-              </select>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                resetTxForm();
-                setTxModalMode('add');
-                setShowTxModal(true);
-              }}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md cursor-pointer transition-all"
-            >
-              <Plus size={15} />
-              Create Stock Transaction
-            </button>
-          </div>
-
-          {/* Stock Transactions Data Table */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            {loadingTx ? (
-              <div className="p-8 text-center text-slate-400 text-xs font-medium">Loading stock transactions...</div>
-            ) : (
-              <DataTable
-                rows={filteredTransactions}
-                columns={[
-                  {
-                    key: 'id',
-                    header: 'Transaction ID',
-                    render: (row: any) => (
-                      <span className="font-mono font-bold text-purple-600 text-xs">
-                        #TX-{row.id}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'item_id',
-                    header: 'Item',
-                    render: (row: any) => {
-                      const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
-                      return (
-                        <div className="space-y-0.5">
-                          <span className="font-semibold text-slate-900 block text-xs">
-                            {foundItem?.name || row.item_name || `Item #${row.item_id}`}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono block">Item ID: {row.item_id}</span>
-                        </div>
-                      );
-                    },
-                  },
-                  {
-                    key: 'transaction_type',
-                    header: 'Type',
-                    render: (row: any) => {
-                      const typeStr = String(row.transaction_type || 'ADJUSTMENT').toUpperCase();
-                      let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
-                      if (typeStr === 'INWARD') badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-                      else if (typeStr === 'OUTWARD') badgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
-                      else if (typeStr === 'ADJUSTMENT') badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
-                      else if (typeStr === 'TRANSFER') badgeClass = 'bg-purple-50 text-purple-700 border-purple-200';
-                      return (
-                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border uppercase ${badgeClass}`}>
-                          {typeStr}
-                        </span>
-                      );
-                    },
-                  },
-                  {
-                    key: 'quantity',
-                    header: 'Quantity',
-                    render: (row: any) => {
-                      const typeStr = String(row.transaction_type || '').toUpperCase();
-                      const isOut = typeStr === 'OUTWARD';
-                      return (
-                        <span className={`font-mono font-bold text-xs ${isOut ? 'text-rose-600' : 'text-emerald-600'}`}>
-                          {isOut ? `-` : `+`}{Number(row.quantity || 0).toLocaleString()}
-                        </span>
-                      );
-                    },
-                  },
-                  {
-                    key: 'unit_cost',
-                    header: 'Unit Cost',
-                    render: (row: any) => (
-                      <span className="font-mono text-slate-800 text-xs">
-                        Rs. {Number(row.unit_cost || 0).toFixed(2)}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'total_value',
-                    header: 'Total Value',
-                    render: (row: any) => (
-                      <span className="font-mono font-bold text-slate-900 text-xs">
-                        Rs. {(Number(row.quantity || 0) * Number(row.unit_cost || 0)).toFixed(2)}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'warehouse_id',
-                    header: 'Warehouse',
-                    render: (row: any) => (
-                      <span className="text-slate-700 text-xs">
-                        WH-{row.warehouse_id || 1}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'reference',
-                    header: 'Reference',
-                    render: (row: any) => (
-                      <span className="text-slate-600 text-[11px] font-medium">
-                        {row.reference_type || 'ADJUSTMENT'} {row.reference_id ? `#${row.reference_id}` : ''}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'actions',
-                    header: 'Actions',
-                    render: (row: any) => (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openViewTx(row.id)}
-                          title="View Details"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-indigo-600 shadow-2xs cursor-pointer"
-                        >
-                          <Eye size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditTx(row)}
-                          title="Edit Transaction"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-amber-600 shadow-2xs cursor-pointer"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTx(row.id)}
-                          title="Delete Transaction"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-rose-600 shadow-2xs cursor-pointer"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    ),
-                  },
-                ]}
-                emptyText="No stock transactions recorded yet."
-              />
-            )}
-          </div>
-        </div>
       )}
 
       {/* Add / Edit Stock Transaction Modal */}

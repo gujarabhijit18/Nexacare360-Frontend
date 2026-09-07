@@ -43,9 +43,15 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
 
   const displayNotes = (() => {
     if (!bill?.notes) return null;
-    const clean = String(bill.notes)
-      .replace(/appointment\s*(?:id)?\s*[:#-]?\s*[a-zA-Z0-9_-]+/gi, '')
-      .replace(/reception bill summary/gi, '')
+    const raw = String(bill.notes).trim();
+    if (!raw) return null;
+
+    // If it's only the auto-generated fallback note without custom user notes
+    if (/^(appointment\s*(?:id)?\s*[:#-]?\s*\w+|reception bill summary)$/i.test(raw)) {
+      return null;
+    }
+
+    const clean = raw
       .replace(/\|\s*sent to billing department by reception/gi, '')
       .replace(/sent to billing department by reception/gi, '')
       .replace(/^[|;,\s-]+|[|;,\s-]+$/g, '')
