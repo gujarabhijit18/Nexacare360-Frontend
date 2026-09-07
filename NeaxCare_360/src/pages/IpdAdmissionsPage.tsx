@@ -437,8 +437,246 @@ export function IpdAdmissionsPage() {
   useEffect(() => {
     loadAdmissions();
   }, []);
+  
+interface WardRoomBed {
+  bedId?: string | number;
+  id: string;
+  name: string;
+  type: string;
+  status: string;
+  patientName?: string;
+}
+  
+interface WardRoom {
+  roomId?: string | number;
+  roomNo: string;
+  roomName: string;
+  roomType: string;
+  capacity?: number;
+  beds: WardRoomBed[];
+}
+  
+interface WardStructure {
+  wardId?: string | number;
+  wardName: string;
+  floorNumber?: string | number;
+  floorType: string;
+  rooms: WardRoom[];
+}
+  
+  const fetchFloors = async () => {
+    setLoadingFloors(true);
+    setFloorFetchError(null);
+    try {
+      const response: any = await listFloorsApi();
+      const floors = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response?.data?.items)
+          ? response.data.items
+          : Array.isArray(response?.items) ? response.items : [];
+      setApiFloors(floors);
+      if (floors.length === 0) setFloorFetchError('No floor or bed records were returned by the API');
+    } catch (err: any) {
+      setFloorFetchError(err?.message || 'Unable to load live floor and bed records');
+      setApiFloors([]);
+    } finally {
+      setLoadingFloors(false);
+    }
+  };
 
   const handlePatientSelect = (pName: string, pUhid?: string, pAge?: number, pGender?: string, pBloodGroup?: string) => {
+  const handleOpenBedPicker = async () => {
+    setShowBedPickerModal(true);
+    await fetchFloors();
+  };
+
+  const activeWardStructure: WardStructure[] = React.useMemo(() => {
+    if (apiFloors && apiFloors.length > 0) {
+      return apiFloors.map((f: any): WardStructure => {
+        const floorNum = f.number ?? f.floor_number ?? 1;
+        return {
+          wardId: f.id,
+          wardName: f.name ? `${f.name} (Floor ${floorNum})` : `Floor ${floorNum}`,
+          floorNumber: floorNum,
+          floorType: f.type || 'General',
+          rooms: (f.rooms || []).map((r: any): WardRoom => ({
+            roomId: r.id,
+            roomNo: String(r.number ?? r.room_number ?? r.name ?? ''),
+            roomName: r.name || `Room ${r.number ?? ''}`,
+            roomType: r.type || f.type || 'General',
+            capacity: r.capacity || 2,
+            beds: (r.beds || []).map((b: any): WardRoomBed => {
+              const patientName =
+                b.patient_name ||
+                b.patient?.name ||
+                b.patient?.patient_name ||
+                b.patient?.full_name ||
+                (b.patient?.first_name ? `${b.patient.first_name} ${b.patient.last_name ?? ''}`.trim() : undefined);
+              return {
+                bedId: b.id,
+                id: b.name || `Bed-${b.id}`,
+                name: b.name || `Bed-${b.id}`,
+                type: b.type || 'General',
+                status: b.status || 'Available',
+                patientName: patientName,
+              };
+            }),
+          })),
+        };
+      });
+    }
+    return WARD_BED_STRUCTURE.map((w: any, idx: number): WardStructure => ({
+      ...w,
+      floorNumber: idx + 1,
+      floorType: 'General',
+      rooms: (w.rooms as any[]).map((r: any): WardRoom => ({
+        ...r,
+        roomName: `Room ${r.roomNo}`,
+        roomType: 'General',
+        beds: (r.beds as any[]).map((b: any): WardRoomBed => ({
+          ...b,
+          name: b.id,
+          type: 'General',
+        })),
+      })),
+    }));
+  }, [apiFloors]);
+
+  // Derive dynamic floor numbers from loaded data
+  const availableFloorNumbers = React.useMemo(() => {
+    const nums = new Set<string | number>();
+    activeWardStructure.forEach((w) => {
+      if (w.floorNumber !== undefined && w.floorNumber !== null) {
+        nums.add(w.floorNumber);
+      }
+    });
+    return Array.from(nums).sort((a, b) => Number(a) - Number(b));
+  }, [activeWardStructure]);
+
+  // Derive dynamic room types from loaded data
+  const availableRoomTypes = React.useMemo(() => {
+    const types = new Set<string>(['General', 'ICU', 'Emergency', 'Deluxe', 'Private', 'Semi-Private']);
+    activeWardStructure.forEach((w) => {
+      w.rooms.forEach((r) => {
+        if (r.roomType) types.add(r.roomType);
+      });
+    });
+    return Array.from(types);
+  }, [activeWardStructure]);
+
+  // Bed status summary calculation
+  const bedStats = React.useMemo(() => {
+    let total = 0;
+    let available = 0;
+    let occupied = 0;
+    let reserved = 0;
+    let cleaning = 0;
+    let maintenance = 0;
+
+    activeWardStructure.forEach((w) => {
+      w.rooms.forEach((r) => {
+        r.beds.forEach((b) => {
+          total++;
+          const s = (b.status || '').toLowerCase();
+          if (s === 'available') available++;
+          else if (s === 'occupied') occupied++;
+          else if (s === 'reserved') reserved++;
+          else if (s === 'cleaning') cleaning++;
+          else if (s === 'maintenance') maintenance++;
+          else available++;
+        });
+      });
+    });
+
+    return { total, available, occupied, reserved, cleaning, maintenance };
+  }, [activeWardStructure]);
+
+  // Filtered ward structure based on the 3 required filters + search query
+  const filteredWardStructure = React.useMemo(() => {
+    const q = bedModalSearchQuery.toLowerCase().trim();
+
+    return activeWardStructure
+      .filter((w) => {
+        // 3. Floor Number Filter
+        if (bedModalFloorFilter !== 'All') {
+          if (String(w.floorNumber) !== String(bedModalFloorFilter)) return false;
+        }
+        return true;
+      })
+      .map((w) => {
+        const matchingRooms = w.rooms
+          .map((r) => {
+            // 2. Room Type Filter
+            if (bedModalRoomTypeFilter !== 'All') {
+              if ((r.roomType || '').toLowerCase() !== bedModalRoomTypeFilter.toLowerCase()) {
+                return null;
+              }
+            }
+
+            // 1. Status Filter & search on beds
+            const matchingBeds = r.beds.filter((b) => {
+              // Status Filter
+              if (bedModalStatusFilter !== 'All') {
+                if ((b.status || '').toLowerCase() !== bedModalStatusFilter.toLowerCase()) {
+                  return false;
+                }
+              }
+
+              // Search query
+              if (q) {
+                const matchBed = (b.name || '').toLowerCase().includes(q) || (b.id || '').toLowerCase().includes(q);
+                const matchRoom = (r.roomNo || '').toLowerCase().includes(q) || (r.roomName || '').toLowerCase().includes(q);
+                const matchWard = (w.wardName || '').toLowerCase().includes(q);
+                const matchPatient = (b.patientName || '').toLowerCase().includes(q);
+                const matchType = (b.type || '').toLowerCase().includes(q) || (r.roomType || '').toLowerCase().includes(q);
+                if (!matchBed && !matchRoom && !matchWard && !matchPatient && !matchType) {
+                  return false;
+                }
+              }
+
+              return true;
+            });
+
+            if (matchingBeds.length === 0) return null;
+            return {
+              ...r,
+              beds: matchingBeds,
+            };
+          })
+          .filter((r): r is WardRoom => r !== null);
+
+        return {
+          ...w,
+          rooms: matchingRooms,
+        };
+      })
+      .filter((w) => w.rooms.length > 0);
+  }, [activeWardStructure, bedModalStatusFilter, bedModalRoomTypeFilter, bedModalFloorFilter, bedModalSearchQuery]);
+
+  const handleSelectBed = (floor: WardStructure, roomItem: WardRoom, bedItem: WardRoomBed) => {
+    setWard(floor.wardName);
+    setRoom(roomItem.roomNo);
+    setBed(bedItem.name || bedItem.id);
+    if (bedItem.bedId) {
+      setSelectedBedId(bedItem.bedId);
+    }
+    setRecommendedWard(floor.wardName);
+    setShowBedPickerModal(false);
+    setMessage({
+      type: 'success',
+      text: `Bed Selected: ${bedItem.name || bedItem.id} in Room ${roomItem.roomNo} (${floor.wardName})`,
+    });
+    setTimeout(() => setMessage(null), 4000);
+  };
+
+  const handleResetBedFilters = () => {
+    setBedModalStatusFilter('All');
+    setBedModalRoomTypeFilter('All');
+    setBedModalFloorFilter('All');
+    setBedModalSearchQuery('');
+  };
+
+  const handlePatientSelect = (pName: string, pUhid?: string, pAge?: number, pGender?: string, pBloodGroup?: string, pId?: string | number) => {
     setPatientSearch(pName);
     setShowPatientSuggestions(false);
     if (pId) setSelectedPatientId(pId);
@@ -1448,39 +1686,8 @@ export function IpdAdmissionsPage() {
               </div>
             </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                    {(w.rooms as any[]).map((r: any, rIdx: number) => (
-                      <div key={rIdx} className="p-3.5 rounded-xl border border-slate-200 bg-white shadow-sm">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Room {r.roomNo}</div>
-                        <div className="flex flex-wrap gap-2">
-                          {(r.beds as any[]).map((b: any, bIdx: number) => (
-                            <button
-                              key={bIdx}
-                              type="button"
-                              onClick={() => {
-                                setWard(w.wardName);
-                                setRoom(r.roomNo);
-                                setBed(b.id);
-                                setShowBedPickerModal(false);
-                              }}
-                              disabled={b.status !== 'Available'}
-                              className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold flex items-center gap-1 transition ${b.status === 'Available'
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer'
-                                  : b.status === 'Occupied'
-                                    ? 'bg-rose-50 text-rose-600 border border-rose-200 opacity-60 cursor-not-allowed'
-                                    : 'bg-amber-50 text-amber-600 border border-amber-200 opacity-60 cursor-not-allowed'
-                                }`}
-                            >
-                              <Bed className="h-3 w-3" />
-                              {b.id} ({b.status})
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </select>
-                </div>
-
+            <div className="space-y-3 flex-shrink-0">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                 {/* 3. Floor Number Filter */}
                 <div>
                   <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
