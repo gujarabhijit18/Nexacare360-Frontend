@@ -1,0 +1,165 @@
+import axios from 'axios';
+import { getApiAccessToken, getApiErrorMessage } from './api';
+import {
+  ApiResponse,
+  ActiveDischarge,
+  ClearanceStatus,
+  FinalBill,
+  GatePass,
+  InitiateDischargePayload,
+  ClearPharmacyPayload,
+  GenerateFinalBillPayload,
+  ClearBillingPayload,
+  ClearPaymentPayload,
+  FinalBillListItem,
+  FinalBillListResponse,
+  FinalBillsParams,
+} from '@/types/discharge';
+
+const API_BASE_URL = 'https://api-testing.nexacare360.com/api/v1';
+
+// Create axios instance with auth
+const createDischargeApi = () => {
+  const instance = axios.create({
+    baseURL: API_BASE_URL,
+    timeout: 20000,
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+
+  instance.interceptors.request.use((config) => {
+    const token = getApiAccessToken();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  });
+
+  return instance;
+};
+
+const dischargeApi = createDischargeApi();
+
+const handleApiResponse = async <T>(
+  requestFn: () => Promise<any>
+): Promise<T> => {
+  try {
+    const response = await requestFn();
+    if (response?.data) {
+      return response.data;
+    }
+    return response;
+  } catch (error: any) {
+    const data = error.response?.data;
+    const message = data?.message || getApiErrorMessage(error);
+    throw {
+      success: false,
+      message,
+      status: error.response?.status,
+      detail: data?.detail,
+    };
+  }
+};
+
+// 1. POST /api/v1/discharge/initiate
+export const initiateDischargeApi = (
+  payload: InitiateDischargePayload
+): Promise<ApiResponse<ActiveDischarge>> =>
+  handleApiResponse(() => dischargeApi.post('/discharge/initiate', payload));
+
+// 2. GET /api/v1/discharge/active
+export const getActiveDischargesApi = (): Promise<
+  ApiResponse<ActiveDischarge[]>
+> =>
+  handleApiResponse(() => dischargeApi.get('/discharge/active'));
+
+// 3. GET /api/v1/discharge/final-bills
+export const getFinalBillsApi = (
+  params: FinalBillsParams
+): Promise<ApiResponse<FinalBillListResponse>> =>
+  handleApiResponse(() =>
+    dischargeApi.get('/discharge/final-bills', { params })
+  );
+
+// 4. GET /api/v1/discharge/{discharge_id}
+export const getDischargeByIdApi = (
+  dischargeId: number
+): Promise<ApiResponse<ActiveDischarge>> =>
+  handleApiResponse(() => dischargeApi.get(`/discharge/${dischargeId}`));
+
+// 5. GET /api/v1/discharge/by-appointment/{appointment_id}
+export const getDischargeByAppointmentIdApi = (
+  appointmentId: number
+): Promise<ApiResponse<ActiveDischarge>> =>
+  handleApiResponse(() =>
+    dischargeApi.get(`/discharge/by-appointment/${appointmentId}`)
+  );
+
+// 6. GET /api/v1/discharge/{discharge_id}/clearance-status
+export const getClearanceStatusApi = (
+  dischargeId: number
+): Promise<ApiResponse<ClearanceStatus>> =>
+  handleApiResponse(() =>
+    dischargeApi.get(`/discharge/${dischargeId}/clearance-status`)
+  );
+
+// 7. PATCH /api/v1/discharge/{discharge_id}/clear-pharmacy
+export const clearPharmacyApi = (
+  dischargeId: number,
+  payload: ClearPharmacyPayload
+): Promise<ApiResponse<any>> =>
+  handleApiResponse(() =>
+    dischargeApi.patch(`/discharge/${dischargeId}/clear-pharmacy`, payload)
+  );
+
+// 8. GET /api/v1/discharge/{discharge_id}/final-bill
+export const getFinalBillApi = (
+  dischargeId: number
+): Promise<ApiResponse<FinalBill>> =>
+  handleApiResponse(() =>
+    dischargeApi.get(`/discharge/${dischargeId}/final-bill`)
+  );
+
+// 9. POST /api/v1/discharge/{discharge_id}/generate-final-bill
+export const generateFinalBillApi = (
+  dischargeId: number,
+  payload: GenerateFinalBillPayload
+): Promise<ApiResponse<FinalBill>> =>
+  handleApiResponse(() =>
+    dischargeApi.post(`/discharge/${dischargeId}/generate-final-bill`, payload)
+  );
+
+// 10. PATCH /api/v1/discharge/{discharge_id}/clear-billing
+export const clearBillingApi = (
+  dischargeId: number,
+  payload: ClearBillingPayload
+): Promise<ApiResponse<any>> =>
+  handleApiResponse(() =>
+    dischargeApi.patch(`/discharge/${dischargeId}/clear-billing`, payload)
+  );
+
+// 11. PATCH /api/v1/discharge/{discharge_id}/clear-payment
+export const clearPaymentApi = (
+  dischargeId: number,
+  payload: ClearPaymentPayload
+): Promise<ApiResponse<any>> =>
+  handleApiResponse(() =>
+    dischargeApi.patch(`/discharge/${dischargeId}/clear-payment`, payload)
+  );
+
+// 12. POST /api/v1/discharge/{discharge_id}/approve
+export const approveDischargeiApi = (
+  dischargeId: number
+): Promise<ApiResponse<any>> =>
+  handleApiResponse(() =>
+    dischargeApi.post(`/discharge/${dischargeId}/approve`, {})
+  );
+
+// 13. GET /api/v1/discharge/{discharge_id}/gate-pass
+export const getGatePassApi = (
+  dischargeId: number
+): Promise<ApiResponse<GatePass>> =>
+  handleApiResponse(() =>
+    dischargeApi.get(`/discharge/${dischargeId}/gate-pass`)
+  );

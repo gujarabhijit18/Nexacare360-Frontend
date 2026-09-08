@@ -154,157 +154,7 @@ interface AdmissionRecord {
 }
 
 const INITIAL_ADMISSIONS: AdmissionRecord[] = [];
-/* Legacy seed data removed. Admissions are loaded from the appointment and bed APIs. */
-/*
-  {
-    admissionId: 'ADM-101',
-    admissionNumber: 'ADM-101',
-    bloodGroup: 'O+',
-    patientName: 'Sarah Jenkins',
-    uhid: 'UHID-89201',
-    age: 38,
-    gender: 'Female',
-    doctorName: 'Dr. Alexander Ross',
-    department: 'Cardiology',
-    diagnosis: 'Acute Coronary Syndrome',
-    admissionDate: new Date().toISOString().split('T')[0],
-    expectedLos: 4,
-    ward: 'Cardiology Ward 3',
-    room: '302',
-    bed: 'Bed-A',
-    status: 'Admitted',
-    admissionStatus: 'Admitted',
-    condition: 'Severe',
-    triageLevel: 4,
-    billingStatus: 'Pending',
-    attendantName: 'Mark Jenkins',
-    attendantPhone: '+1 (555) 234-9988',
-    recommendedWard: 'Cardiology Ward 3',
-    disposition: 'Admit to Step-Down Unit (HDU)',
-    triageNotes: 'Acute chest pain on exertion. Elevated ST segments on triage ECG. Continuous telemetry monitoring initiated.',
-  },
-  {
-    admissionId: 'ADM-102',
-    admissionNumber: 'ADM-102',
-    bloodGroup: 'A+',
-    patientName: 'Robert Vance',
-    uhid: 'UHID-77341',
-    age: 54,
-    gender: 'Male',
-    doctorName: 'Dr. Emily Carter',
-    department: 'Orthopedics',
-    diagnosis: 'Femur Fracture Post-Op',
-    admissionDate: new Date(Date.now() - 86400000 * 2).toISOString().split('T')[0],
-    expectedLos: 6,
-    ward: 'Ortho Floor 2',
-    room: '201',
-    bed: 'Bed-B',
-    status: 'Admitted',
-    admissionStatus: 'Admitted',
-    condition: 'Mild',
-    triageLevel: 2,
-    billingStatus: 'Pending',
-    attendantName: 'Clara Vance',
-    attendantPhone: '+1 (555) 776-1122',
-    recommendedWard: 'Ortho Floor 2',
-    disposition: 'Admit to General Ward',
-    triageNotes: 'Post open reduction internal fixation right femur. Pain managed with analgesia. Wound dressing dry and intact.',
-  },
-  {
-    admissionId: 'ADM-103',
-    admissionNumber: 'ADM-103',
-    bloodGroup: 'B+',
-    patientName: 'Michael Chang',
-    uhid: 'UHID-99210',
-    age: 46,
-    gender: 'Male',
-    doctorName: 'Dr. Alexander Ross',
-    department: 'ICU Critical Care',
-    diagnosis: 'Severe Pneumonia with Respiratory Distress',
-    admissionDate: new Date(Date.now() - 86400000 * 1).toISOString().split('T')[0],
-    expectedLos: 7,
-    ward: 'ICU Ward 1',
-    room: 'ICU-04',
-    bed: 'Bed-01',
-    status: 'Admitted',
-    admissionStatus: 'Admitted',
-    condition: 'Critical',
-    triageLevel: 5,
-    billingStatus: 'Pending',
-    attendantName: 'Linda Chang',
-    attendantPhone: '+1 (555) 881-3344',
-    recommendedWard: 'ICU Critical Care Ward 1',
-    disposition: 'Admit to ICU / Critical Care',
-    triageNotes: 'Severe bilateral crepitations, SpO2 88% on room air. High-flow oxygen initiated. ABG sent.',
-  },
-  {
-    admissionId: 'ADM-104',
-    admissionNumber: 'ADM-104',
-    bloodGroup: 'AB+',
-    patientName: 'Amanda Torres',
-    uhid: 'UHID-44120',
-    age: 29,
-    gender: 'Female',
-    doctorName: 'Dr. Emily Carter',
-    department: 'General Surgery',
-    diagnosis: 'Laparoscopic Appendectomy Post-Op',
-    admissionDate: new Date(Date.now() - 86400000 * 4).toISOString().split('T')[0],
-    expectedLos: 3,
-    ward: 'General Ward 2',
-    room: '205',
-    bed: 'Bed-C',
-    status: 'Discharged',
-    admissionStatus: 'Discharged',
-    condition: 'Stable',
-    triageLevel: 1,
-    billingStatus: 'Cleared',
-    attendantName: 'Carlos Torres',
-    attendantPhone: '+1 (555) 441-2299',
-    recommendedWard: 'General Ward 1',
-    disposition: 'Day Care Admission',
-    triageNotes: 'Post-op recovery uneventful. Tolerating oral fluids and ambulating. Discharged with medications.',
-  },
-]; */
-
 const WARD_BED_STRUCTURE: any[] = [];
-/* Legacy bed seed data removed. Bed choices are loaded from the floor API. */
-/*
-  {
-    wardName: 'Cardiology Ward 3',
-    floorNumber: 3,
-    floorType: 'Cardiology',
-    rooms: [
-      { roomNo: '301', roomName: 'Room 301', roomType: 'General', beds: [{ id: 'Bed-301A', name: 'Bed-301A', type: 'General', status: 'Available' }, { id: 'Bed-301B', name: 'Bed-301B', type: 'General', status: 'Occupied', patientName: 'David Miller' }] },
-      { roomNo: '302', roomName: 'Room 302', roomType: 'General', beds: [{ id: 'Bed-302A', name: 'Bed-302A', type: 'General', status: 'Occupied', patientName: 'Sarah Jenkins' }, { id: 'Bed-302B', name: 'Bed-302B', type: 'General', status: 'Available' }] },
-    ],
-  },
-  {
-    wardName: 'Ortho Floor 2',
-    floorNumber: 2,
-    floorType: 'Orthopedics',
-    rooms: [
-      { roomNo: '201', roomName: 'Room 201', roomType: 'General', beds: [{ id: 'Bed-201A', name: 'Bed-201A', type: 'General', status: 'Available' }, { id: 'Bed-201B', name: 'Bed-201B', type: 'General', status: 'Occupied', patientName: 'Robert Vance' }] },
-      { roomNo: '202', roomName: 'Room 202', roomType: 'General', beds: [{ id: 'Bed-202A', name: 'Bed-202A', type: 'General', status: 'Available' }, { id: 'Bed-202B', name: 'Bed-202B', type: 'General', status: 'Available' }] },
-    ],
-  },
-  {
-    wardName: 'ICU Critical Care Ward 1',
-    floorNumber: 1,
-    floorType: 'ICU',
-    rooms: [
-      { roomNo: 'ICU-01', roomName: 'ICU Unit 01', roomType: 'ICU', beds: [{ id: 'ICU-Bed-1', name: 'ICU-Bed-1', type: 'ICU', status: 'Occupied', patientName: 'Michael Chang' }, { id: 'ICU-Bed-2', name: 'ICU-Bed-2', type: 'ICU', status: 'Available' }] },
-      { roomNo: 'ICU-02', roomName: 'ICU Unit 02', roomType: 'ICU', beds: [{ id: 'ICU-Bed-3', name: 'ICU-Bed-3', type: 'ICU', status: 'Available' }, { id: 'ICU-Bed-4', name: 'ICU-Bed-4', type: 'ICU', status: 'Maintenance' }] },
-    ],
-  },
-  {
-    wardName: 'General Ward 1',
-    floorNumber: 1,
-    floorType: 'General',
-    rooms: [
-      { roomNo: '101', roomName: 'Room 101', roomType: 'General', beds: [{ id: 'Bed-101A', name: 'Bed-101A', type: 'General', status: 'Available' }, { id: 'Bed-101B', name: 'Bed-101B', type: 'General', status: 'Available' }, { id: 'Bed-101C', name: 'Bed-101C', type: 'General', status: 'Cleaning' }] },
-    ],
-  },
-]; */
 
 export function IpdAdmissionsPage() {
   const { currentUser, patients } = useApp();
@@ -327,28 +177,28 @@ export function IpdAdmissionsPage() {
   const [apiError, setApiError] = useState<string | null>(null);
 
   // New Admission Form state
-  const [admissionNumber, setAdmissionNumber] = useState('ADM-105');
-  const [bloodGroup, setBloodGroup] = useState('O+');
+  const [admissionNumber, setAdmissionNumber] = useState('');
+  const [bloodGroup, setBloodGroup] = useState('');
   const [patientSearch, setPatientSearch] = useState(searchParams.get('patient') || '');
   const [showPatientSuggestions, setShowPatientSuggestions] = useState(false);
-  const [uhid, setUhid] = useState('UHID-89201');
-  const [patientAge, setPatientAge] = useState('38');
-  const [patientGender, setPatientGender] = useState('Female');
-  const [doctorName, setDoctorName] = useState(currentUser?.name || 'Dr. Alexander Ross');
-  const [department, setDepartment] = useState('Cardiology');
+  const [uhid, setUhid] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [patientGender, setPatientGender] = useState('Male');
+  const [doctorName, setDoctorName] = useState(currentUser?.name || '');
+  const [department, setDepartment] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
-  const [expectedLos, setExpectedLos] = useState('4');
-  const [ward, setWard] = useState('Cardiology Ward 3');
-  const [room, setRoom] = useState('301');
-  const [bed, setBed] = useState('Bed-301A');
+  const [expectedLos, setExpectedLos] = useState('');
+  const [ward, setWard] = useState('');
+  const [room, setRoom] = useState('');
+  const [bed, setBed] = useState('');
   const [selectedBedId, setSelectedBedId] = useState<string | number>('');
   const [selectedPatientId, setSelectedPatientId] = useState<string | number>('');
   const [apiFloors, setApiFloors] = useState<any[]>([]);
   const [condition, setCondition] = useState<TriageLabel>('Stable');
-  const [recommendedWard, setRecommendedWard] = useState('Cardiology Ward 3');
+  const [recommendedWard, setRecommendedWard] = useState('');
   const [triageNotes, setTriageNotes] = useState('');
-  const [disposition, setDisposition] = useState('Admit to Step-Down Unit (HDU)');
-  const [admissionStatus, setAdmissionStatus] = useState<'Admitted' | 'Pending' | 'Planned' | 'Under Observation' | 'Discharged'>('Admitted');
+  const [disposition, setDisposition] = useState('');
+  const [admissionStatus, setAdmissionStatus] = useState<'Admitted' | 'Pending' | 'Planned' | 'Under Observation' | 'Discharged'>('Pending');
 
   // Bed Picker Modal Filter & Loading States
   const [bedModalStatusFilter, setBedModalStatusFilter] = useState<string>('All');
@@ -361,9 +211,9 @@ export function IpdAdmissionsPage() {
   // Modals state
   const [showBedPickerModal, setShowBedPickerModal] = useState(false);
   const [transferModalAdmission, setTransferModalAdmission] = useState<AdmissionRecord | null>(null);
-  const [transferNewWard, setTransferNewWard] = useState('General Ward 1');
-  const [transferNewBed, setTransferNewBed] = useState('Bed-101A');
-  const [transferReason, setTransferReason] = useState('Post-op recovery step-down');
+  const [transferNewWard, setTransferNewWard] = useState('');
+  const [transferNewBed, setTransferNewBed] = useState('');
+  const [transferReason, setTransferReason] = useState('');
 
   const [slipModalAdmission, setSlipModalAdmission] = useState<AdmissionRecord | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -831,7 +681,7 @@ export function IpdAdmissionsPage() {
     setLoading(true);
     try {
       await transferBedApi({
-        patient_id: 1,
+        patient_id: Number(transferModalAdmission.uhid.replace(/\D/g, '')) || Number(transferModalAdmission.admissionId),
         from_bed: transferModalAdmission.bed,
         to_bed: transferNewBed,
         reason: transferReason,
@@ -1091,11 +941,6 @@ export function IpdAdmissionsPage() {
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
               >
                 <option value="All">All Departments</option>
-                <option value="Cardiology">Cardiology</option>
-                <option value="Orthopedics">Orthopedics</option>
-                <option value="ICU Critical Care">ICU Critical Care</option>
-                <option value="General Surgery">General Surgery</option>
-                <option value="Neurology">Neurology</option>
               </select>
             </div>
 
@@ -1428,12 +1273,7 @@ export function IpdAdmissionsPage() {
                 onChange={(e) => setDepartment(e.target.value)}
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 cursor-pointer"
               >
-                <option value="Cardiology">Cardiology</option>
-                <option value="Orthopedics">Orthopedics</option>
-                <option value="Neurology">Neurology</option>
-                <option value="General Surgery">General Surgery</option>
-                <option value="ICU Critical Care">ICU Critical Care</option>
-                <option value="Pediatrics">Pediatrics</option>
+                <option value="">Select Department</option>
               </select>
             </div>
 
@@ -1464,13 +1304,7 @@ export function IpdAdmissionsPage() {
                 }}
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 cursor-pointer"
               >
-                <option value="General Ward 1">General Ward 1</option>
-                <option value="Cardiology Ward 3">Cardiology Ward 3</option>
-                <option value="Ortho Floor 2">Ortho Floor 2</option>
-                <option value="ICU Critical Care Ward 1">ICU Critical Care Ward 1</option>
-                <option value="Pediatrics Ward 2">Pediatrics Ward 2</option>
-                <option value="Emergency Observation Bay">Emergency Observation Bay</option>
-                <option value="Day Care Ward">Day Care Ward</option>
+                <option value="">Select Ward</option>
               </select>
             </div>
 
@@ -1482,12 +1316,7 @@ export function IpdAdmissionsPage() {
                 onChange={(e) => setDisposition(e.target.value)}
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
               >
-                <option value="Admit to General Ward">Admit to General Ward</option>
-                <option value="Admit to ICU / Critical Care">Admit to ICU / Critical Care</option>
-                <option value="Admit to Step-Down Unit (HDU)">Admit to Step-Down Unit (HDU)</option>
-                <option value="Emergency Observation (24h)">Emergency Observation (24h)</option>
-                <option value="Direct to Operation Theatre (OT)">Direct to Operation Theatre (OT)</option>
-                <option value="Day Care Admission">Day Care Admission</option>
+                <option value="">Select Disposition</option>
               </select>
             </div>
 
@@ -2148,10 +1977,7 @@ export function IpdAdmissionsPage() {
               onChange={(e) => setTransferNewWard(e.target.value)}
               className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 cursor-pointer"
             >
-              <option value="General Ward 1">General Ward 1</option>
-              <option value="Cardiology Ward 3">Cardiology Ward 3</option>
-              <option value="Ortho Floor 2">Ortho Floor 2</option>
-              <option value="ICU Critical Care Ward 1">ICU Critical Care Ward 1</option>
+              <option value="">Select Destination Ward</option>
             </select>
           </div>
 

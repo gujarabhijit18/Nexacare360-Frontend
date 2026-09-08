@@ -49,6 +49,7 @@ export type PageId =
   | 'admissions-new'
   | 'ipd'
   | 'discharge'
+  | 'discharge-clearances'
   | 'housekeeping'
   | 'emergency'
   | 'radiology-orders'

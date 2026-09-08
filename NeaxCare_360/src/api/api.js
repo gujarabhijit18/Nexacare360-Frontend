@@ -3654,6 +3654,18 @@ export const getConsumptionReportsApi = async (params = {}) =>
     }
   });
 
+export const getStockSummaryApi = async (params = {}) =>
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/inventory/stock-summary", { params });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return { success: false, data: null };
+      }
+      throw err;
+    }
+  });
+
 export const getPharmacyDashboardSummaryApi = async (params = {}) =>
   handleApiRequest(async () => {
     const rawFilter = String(params.filter || params.time_filter || params.time_range || params.timeRange || params.period || 'overall').toLowerCase().trim();
@@ -4436,5 +4448,9 @@ export const updateUserPreferencesApi = async (userId, payload = {}) =>
       throw err;
     }
   });
+
+// ADMIN DASHBOARD
+export const getAdminDashboardApi = async () =>
+  handleApiRequest(() => api.get("/dashboard/admin"));
 
 export default api;
