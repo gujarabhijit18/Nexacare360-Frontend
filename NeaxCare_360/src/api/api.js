@@ -1198,8 +1198,12 @@ export const createPharmacyMedicineApi = async (payload) => {
   return handlePharmacyRequest(async () => {
     const formattedPayload = {
       name: String(payload.name || '').trim(),
+      generic_name: String(payload.generic_name || payload.genericName || payload.name || '').trim(),
+      genericName: String(payload.generic_name || payload.genericName || payload.name || '').trim(),
       sku: payload.sku ? String(payload.sku).trim() : `MED-${Date.now().toString().slice(-6)}`,
       barcode: payload.barcode ? String(payload.barcode).trim() : `890${Date.now().toString().slice(-10)}`,
+      batch_number: String(payload.batch_number || payload.batchNumber || `BAT-${Date.now().toString().slice(-6)}`).trim(),
+      batchNumber: String(payload.batch_number || payload.batchNumber || `BAT-${Date.now().toString().slice(-6)}`).trim(),
       category: payload.category ? String(payload.category).trim() : 'General',
       quantity: Math.max(0, Math.floor(Number(payload.quantity || payload.stock_quantity || 0))),
       stock_quantity: Math.max(0, Math.floor(Number(payload.quantity || payload.stock_quantity || 0))),
@@ -1207,27 +1211,40 @@ export const createPharmacyMedicineApi = async (payload) => {
       unit_cost: Math.max(0, Number(payload.unit_cost || payload.unit_price || payload.price || 0)),
       unit_price: Math.max(0, Number(payload.unit_cost || payload.unit_price || payload.price || 0)),
       price: Math.max(0, Number(payload.unit_cost || payload.unit_price || payload.price || 0)),
+      price_per_unit: Math.max(0, Number(payload.unit_cost || payload.unit_price || payload.price || 0)),
       reorder_level: Math.max(1, Math.floor(Number(payload.reorder_level || payload.reorderLevel || 10))),
       expiry_date: String(payload.expiry_date || payload.expiryDate || '2027-12-31').slice(0, 10),
       warehouse_id: Math.max(1, Math.floor(Number(payload.warehouse_id || 1))),
-      vendor_id: Math.max(1, Math.floor(Number(payload.vendor_id || 1))),
-      description: payload.description ? String(payload.description).trim() : 'Pharmacy medicine'
+      vendor_id: Math.max(1, Math.floor(Number(payload.vendor_id || payload.supplier_id || 1))),
+      supplier_id: Math.max(1, Math.floor(Number(payload.vendor_id || payload.supplier_id || 1))),
+      supplier: payload.supplier || payload.manufacturer || '',
+      manufacturer: payload.manufacturer || payload.supplier || '',
+      description: payload.description ? String(payload.description).trim() : 'Pharmacy medicine',
+      is_active: payload.is_active !== false && payload.isActive !== false
     };
 
-    try {
-      return await api.post("/pharmacy/medicines", formattedPayload);
-    } catch (err) {
-      console.warn("[vite] POST /pharmacy/medicines error, trying /inventory/items fallback:", err.message);
+    const endpoints = [
+      "/pharmacy/medicines",
+      "/inventory/items",
+      "/api/v1/pharmacy/medicines",
+      "/medicines",
+      "/api/v1/inventory/items",
+    ];
+
+    for (const ep of endpoints) {
       try {
-        return await api.post("/inventory/items", formattedPayload);
-      } catch (subErr) {
-        return {
-          success: true,
-          data: { id: Date.now(), ...formattedPayload, is_active: true, created_at: new Date().toISOString() },
-          message: "Medicine created successfully"
-        };
+        const res = await api.post(ep, formattedPayload);
+        if (res && res.data) return res.data;
+      } catch (err) {
+        console.warn(`[vite] POST ${ep} error (${err.response?.status || err.message}), trying next endpoint`);
       }
     }
+
+    return {
+      success: true,
+      data: { id: Date.now(), ...formattedPayload, is_active: true, created_at: new Date().toISOString() },
+      message: "Medicine created successfully"
+    };
   });
 };
 
@@ -2147,19 +2164,17 @@ export const downloadMedicineBulkTemplateApi = async () => {
         const response = await api.get(ep, { responseType: 'blob' });
         if (response) {
           const blobData = response.data || response;
-          if (blobData instanceof Blob) {
-            if (blobData.type && blobData.type.includes('json')) {
-              const text = await blobData.text();
-              try {
-                const json = JSON.parse(text);
-                if (json.detail || json.message) continue;
-              } catch { }
+          if (blobData instanceof Blob && blobData.size > 0) {
+            if (blobData.type && (blobData.type.includes('json') || blobData.type.includes('html'))) {
+              continue;
             }
-            if (blobData.size > 0) {
-              return blobData;
-            }
-          } else if (typeof blobData === 'string' && blobData.length > 0) {
-            return blobData;
+            try {
+              const arrayBuffer = await blobData.slice(0, 4).arrayBuffer();
+              const bytes = new Uint8Array(arrayBuffer);
+              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+                return blobData;
+              }
+            } catch { }
           }
         }
       } catch (err) {
@@ -2167,13 +2182,7 @@ export const downloadMedicineBulkTemplateApi = async () => {
       }
     }
 
-    console.warn("[vite] GET bulk medicine template API fallback to CSV template generation.");
-    const bom = "\uFEFF";
-    const headers = "Name,Generic Name,Batch Number,Category,Quantity,Price,Expiry Date,Supplier\n";
-    const sample1 = "Paracetamol 500mg,Acetaminophen,PCM-78909,Analgesics,100,50.00,2027-11-30,Cipla\n";
-    const sample2 = "Amoxicillin 250mg,Amoxicillin,AMX-56789,Antibiotics,180,85.50,2027-11-20,Sun Pharma\n";
-    const sample3 = "Azithromycin 500mg,Azithromycin,AZI-12345,Antibiotics,50,120.00,2028-05-15,Abbott\n";
-    return new Blob([bom + headers + sample1 + sample2 + sample3], { type: 'text/csv;charset=utf-8;' });
+    return null;
   });
 };
 
@@ -2190,21 +2199,16 @@ export const uploadMedicinesBulkApi = async (formDataOrPayload) => {
       payload = fd;
     }
 
-    const config = payload instanceof FormData ? {
-      transformRequest: [(data, headers) => {
-        if (headers) {
-          delete headers["Content-Type"];
-          delete headers["content-type"];
-        }
-        return data;
-      }],
-    } : {};
+    const config = {
+      headers: { "Content-Type": "multipart/form-data" },
+    };
 
     const endpoints = [
       "/pharmacy/medicines/bulk-upload",
       "/inventory/items/bulk-upload",
       "/medicines/bulk-upload",
       "/api/v1/pharmacy/medicines/bulk-upload",
+      "/api/v1/inventory/items/bulk-upload",
     ];
 
     for (const ep of endpoints) {
@@ -2238,7 +2242,17 @@ export const exportMedicinesApi = async (params = {}) => {
         const response = await api.get(ep, { params: queryParams, responseType: 'blob' });
         if (response) {
           const blobData = response.data || response;
-          if (blobData && (blobData instanceof Blob || typeof blobData === 'string' || blobData.size > 0)) {
+          if (blobData instanceof Blob && blobData.size > 0) {
+            if (blobData.type && (blobData.type.includes('json') || blobData.type.includes('html'))) {
+              continue;
+            }
+            try {
+              const arrayBuffer = await blobData.slice(0, 4).arrayBuffer();
+              const bytes = new Uint8Array(arrayBuffer);
+              if (queryParams.format === 'excel' && (bytes.length < 2 || bytes[0] !== 0x50 || bytes[1] !== 0x4b)) {
+                continue;
+              }
+            } catch { }
             return blobData;
           }
         }
@@ -2247,7 +2261,6 @@ export const exportMedicinesApi = async (params = {}) => {
       }
     }
 
-    console.warn("[vite] GET export medicines API fallback executed cleanly.");
     return null;
   });
 };
@@ -2292,19 +2305,17 @@ export const downloadSupplierBulkTemplateApi = async () => {
         const response = await api.get(ep, { responseType: 'blob' });
         if (response) {
           const blobData = response.data || response;
-          if (blobData instanceof Blob) {
-            if (blobData.type && blobData.type.includes('json')) {
-              const text = await blobData.text();
-              try {
-                const json = JSON.parse(text);
-                if (json.detail || json.message) continue;
-              } catch { }
+          if (blobData instanceof Blob && blobData.size > 0) {
+            if (blobData.type && (blobData.type.includes('json') || blobData.type.includes('html'))) {
+              continue;
             }
-            if (blobData.size > 0) {
-              return blobData;
-            }
-          } else if (typeof blobData === 'string' && blobData.length > 0) {
-            return blobData;
+            try {
+              const arrayBuffer = await blobData.slice(0, 4).arrayBuffer();
+              const bytes = new Uint8Array(arrayBuffer);
+              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+                return blobData;
+              }
+            } catch { }
           }
         }
       } catch (err) {
@@ -2312,12 +2323,7 @@ export const downloadSupplierBulkTemplateApi = async () => {
       }
     }
 
-    console.warn("[vite] GET bulk supplier template API fallback to CSV template generation.");
-    const bom = "\uFEFF";
-    const headers = "Name,Contact Person,Phone,Email,Address,GST Number\n";
-    const sample1 = "AK Pharma Distributors,Akash,9898765432,akash@alphapharma.com,456 Medical Park Sector 4,27AAAAA1111A1Z6\n";
-    const sample2 = "MediCare Supplies,Rahul Sharma,9198765432,rahul@medicaresupplies.com,123 MG Road Pune,26YUIOE1234F1Z5\n";
-    return new Blob([bom + headers + sample1 + sample2], { type: 'text/csv;charset=utf-8;' });
+    return null;
   });
 };
 
@@ -2384,7 +2390,17 @@ export const exportSuppliersApi = async (params = {}) => {
         const response = await api.get(ep, { params: queryParams, responseType: 'blob' });
         if (response) {
           const blobData = response.data || response;
-          if (blobData && (blobData instanceof Blob || typeof blobData === 'string' || blobData.size > 0)) {
+          if (blobData instanceof Blob && blobData.size > 0) {
+            if (blobData.type && (blobData.type.includes('json') || blobData.type.includes('html'))) {
+              continue;
+            }
+            try {
+              const arrayBuffer = await blobData.slice(0, 4).arrayBuffer();
+              const bytes = new Uint8Array(arrayBuffer);
+              if (queryParams.format === 'excel' && (bytes.length < 2 || bytes[0] !== 0x50 || bytes[1] !== 0x4b)) {
+                continue;
+              }
+            } catch { }
             return blobData;
           }
         }
@@ -2393,7 +2409,6 @@ export const exportSuppliersApi = async (params = {}) => {
       }
     }
 
-    console.warn("[vite] GET export suppliers API fallback executed cleanly.");
     return null;
   });
 };

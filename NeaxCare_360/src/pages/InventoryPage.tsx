@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import * as XLSX from 'xlsx';
 import { useApp } from '../context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -1248,21 +1249,59 @@ export const InventoryPage: React.FC = () => {
   const handleDownloadBulkTemplate = async () => {
     setIsDownloadingTemplate(true);
     try {
-      const res = await downloadInventoryBulkTemplateApi();
-      const blob = res instanceof Blob
-        ? res
-        : new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'inventory_bulk_template.xlsx';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-      toast.success('Bulk template downloaded successfully!');
+      let workbook: XLSX.WorkBook | null = null;
+      try {
+        const res = await downloadInventoryBulkTemplateApi();
+        if (res instanceof Blob && res.size > 0) {
+          const arrayBuffer = await res.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+            try {
+              workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            } catch (e) {
+              console.warn('Failed to parse backend binary workbook:', e);
+            }
+          } else {
+            const text = new TextDecoder('utf-8').decode(bytes);
+            if (text && !text.trim().startsWith('{') && !text.trim().startsWith('<')) {
+              try {
+                workbook = XLSX.read(text, { type: 'string' });
+              } catch (e) {
+                console.warn('Failed to parse backend CSV template:', e);
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to fetch backend template, falling back to local generator:', err);
+      }
+
+      if (!workbook) {
+        const templateData = [
+          ['name', 'sku', 'category', 'quantity', 'unit_cost', 'unit', 'vendor_name', 'reorder_level', 'expiry_date'],
+          ['Paracetamol 500mg', 'MED-PCM-001', 'Pharmaceuticals', 100, 35.00, 'Box', 'Cipla Supply Chain', 20, '2027-12-31'],
+          ['Sterile Gloves Size L', 'SURG-GLV-001', 'Surgical Supplies', 200, 120.00, 'Box', 'Sun Pharma Logistics', 50, '2028-05-30'],
+          ['Digital Thermometer', 'EQP-THM-001', 'Medical Equipment', 45, 250.00, 'Piece', 'Abbott Healthcare Distributors', 10, '2029-01-15'],
+          ['Amoxicillin 250mg', 'MED-AMX-002', 'Pharmaceuticals', 150, 65.00, 'Strip', 'Zydus Healthcare Supplies', 30, '2027-08-20']
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(templateData);
+        ws['!cols'] = [
+          { wch: 28 },
+          { wch: 16 },
+          { wch: 22 },
+          { wch: 12 },
+          { wch: 12 },
+          { wch: 10 },
+          { wch: 30 },
+          { wch: 14 },
+          { wch: 14 },
+        ];
+        workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Inventory_Template');
+      }
+
+      XLSX.writeFile(workbook, 'inventory_bulk_template.xlsx');
+      toast.success('Bulk template downloaded successfully as Excel (.xlsx)!');
     } catch (error: any) {
       console.error('Failed to download bulk template:', error);
       showApiError(error, 'Failed to download template. Please try again.');

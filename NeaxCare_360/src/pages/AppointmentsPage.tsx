@@ -1460,9 +1460,11 @@ export const AppointmentsPage: React.FC = () => {
       if (scheduleRes.status === 'fulfilled' && scheduleRes.value?.data) {
         const slotsData = Array.isArray(scheduleRes.value.data) ? scheduleRes.value.data : [];
         const dateObj = new Date(rescheduleDate);
-        // JS getDay(): 0=Sun, 1=Mon, ..., 6=Sat -> API day_of_week: 1=Mon...7=Sun
-        const dayOfWeek = dateObj.getDay() === 0 ? 7 : dateObj.getDay();
-        const daySlots = slotsData.filter((s: any) => s.day_of_week === dayOfWeek);
+        // Support both standard 0-indexed (0=Mon...6=Sun) and 1-indexed (1=Mon...7=Sun)
+        const jsDay = dateObj.getDay();
+        const apiDay0 = (jsDay + 6) % 7;
+        const apiDay1 = jsDay === 0 ? 7 : jsDay;
+        const daySlots = slotsData.filter((s: any) => s.day_of_week === apiDay0 || s.day_of_week === apiDay1);
 
         for (const slot of daySlots) {
           if (!slot.start_time || !slot.end_time) continue;
