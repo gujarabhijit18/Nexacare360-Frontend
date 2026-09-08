@@ -527,12 +527,32 @@ export function PharmacySuppliersPage() {
     }
   };
 
-  const handleExportSuppliers = async (format: 'excel' | 'pdf') => {
+  const handleExportSuppliers = async (format: 'excel' | 'pdf' | 'csv') => {
     setShowExportSupplierDropdown(false);
     setExportingSuppliers(true);
     setPageError(null);
     try {
       const todayStr = new Date().toISOString().split('T')[0];
+
+      if (format === 'csv') {
+        const headers = "Supplier Name,Contact Person,Contact Phone,Email,Address,GST Number,Total Orders,Status\n";
+        const rows = suppliers.map((s) => {
+          return `"${(s.name || '').replace(/"/g, '""')}","${(s.contactPerson || '').replace(/"/g, '""')}","${s.contact || ''}","${s.email || ''}","${(s.address || '').replace(/"/g, '""')}","${s.gstNumber || ''}",${s.totalOrders || 0},"${s.status || 'Active'}"`;
+        }).join('\n');
+
+        const bom = "\uFEFF";
+        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `suppliers_export_${todayStr}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        setSuccessMsg('Suppliers list exported as CSV successfully!');
+        return;
+      }
 
       if (format === 'pdf') {
         let pdfBlob: Blob | null = null;
@@ -558,23 +578,70 @@ export function PharmacySuppliersPage() {
           return;
         }
 
-        const headers = "Supplier Name,Contact Person,Contact Phone,Email,Address,GST Number,Total Orders,Status\n";
-        const rows = suppliers.map((s) => {
-          return `"${(s.name || '').replace(/"/g, '""')}","${(s.contactPerson || '').replace(/"/g, '""')}","${s.contact || ''}","${s.email || ''}","${(s.address || '').replace(/"/g, '""')}","${s.gstNumber || ''}",${s.totalOrders || 0},"${s.status || 'Active'}"`;
-        }).join('\n');
-
-        const bom = "\uFEFF";
-        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `suppliers_export_${todayStr}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        setSuccessMsg('Suppliers list exported successfully!');
-        return;
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Pharmacy Suppliers List</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                  .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
+                  h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
+                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
+                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; }
+                  tr:nth-child(even) { background: #f8fafc; }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <h1>NexaCare 360 - Pharmacy Registered Suppliers</h1>
+                  <p>Generated on: ${new Date().toLocaleString()}</p>
+                  <p>Total Registered Suppliers: ${suppliers.length}</p>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Supplier Name</th>
+                      <th>Contact Person</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      <th>GST Number</th>
+                      <th>Total Orders</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${suppliers.map((s, idx) => `
+                      <tr>
+                        <td>${idx + 1}</td>
+                        <td><strong>${s.name || '-'}</strong></td>
+                        <td>${s.contactPerson || '-'}</td>
+                        <td>${s.contact || '-'}</td>
+                        <td>${s.email || '-'}</td>
+                        <td>${s.gstNumber || '-'}</td>
+                        <td>${s.totalOrders || 0}</td>
+                        <td>${s.status || 'Active'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          setTimeout(() => {
+            try {
+              printWindow.print();
+            } catch {}
+          }, 350);
+          setSuccessMsg('Suppliers report print preview opened successfully!');
+          return;
+        }
       }
 
       // Format is EXCEL (.xlsx)
@@ -896,10 +963,18 @@ export function PharmacySuppliersPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleExportSuppliers('csv')}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Export as CSV (.csv)</span>
+                    <FileSpreadsheet size={14} className="text-blue-600" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleExportSuppliers('pdf')}
                     className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
                   >
-                    <span>Export as PDF (.pdf)</span>
+                    <span>Export / Print PDF (.pdf)</span>
                     <Receipt size={14} className="text-rose-600" />
                   </button>
                 </div>

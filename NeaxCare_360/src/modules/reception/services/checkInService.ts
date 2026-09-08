@@ -40,14 +40,39 @@ function getCancelledApptIdsFromStorage(): Set<string> {
   return cancelledIds;
 }
 
+export interface TodayVisitsSummary {
+  total?: number;
+  total_appointments?: number;
+  total_today_appointments?: number;
+  total_today_tokens?: number;
+  today_appointments?: number;
+  checked_in?: number;
+  checked_out?: number;
+  completed?: number;
+  waiting?: number;
+  pending?: number;
+  confirmed?: number;
+  in_progress?: number;
+  cancelled?: number;
+  admitted?: number;
+  [key: string]: any;
+}
+
+let cachedTodaySummary: TodayVisitsSummary | null = null;
+
+export function getTodayVisitsSummary(): TodayVisitsSummary | null {
+  return cachedTodaySummary;
+}
+
 function deriveVisitStatusFromAppointment(
   apiStatus: string,
   notes: string,
   doctorId?: string,
   isCancelledByAppt?: boolean,
-  apptId?: string
+  apptId?: string,
+  rawItem?: any
 ): VisitStatus {
-  const s = apiStatus.toLowerCase().trim();
+  const s = String(apiStatus || rawItem?.status || rawItem?.appointment_status || '').toLowerCase().trim();
   if (
     isCancelledByAppt ||
     s === 'cancelled' ||
@@ -60,28 +85,36 @@ function deriveVisitStatusFromAppointment(
     if (cancelledIds.has(String(apptId))) {
       return 'Cancelled';
     }
-    const override = getVisitStatusOverride(String(apptId));
-    if (override) {
-      return override;
-    }
-  }
-  const fromNotes = parseVisitStatusFromNotes(notes);
-  if (fromNotes) {
-    return fromNotes;
   }
 
-  if (s === 'checked-out' || s === 'checked_out' || s === 'checked out') {
+  // 1. Explicit API fields from backend (Highest Priority)
+  if (rawItem?.checked_out_at || rawItem?.check_out_time || rawItem?.checked_out === true || s === 'checked-out' || s === 'checked_out' || s === 'checked out') {
     return 'Checked Out';
   }
   if (s === 'completed' || s === 'success' || s === 'paid') {
     return 'Completed';
   }
-  if (s === 'in-progress' || s === 'in_consultation' || s === 'in consultation') {
+  if (s === 'in-progress' || s === 'in_consultation' || s === 'in consultation' || s === 'consulting') {
     return 'In Consultation';
   }
-  if (s === 'checked-in' || s === 'checked_in' || s === 'checked in' || s === 'arrived') {
+  if (rawItem?.checked_in_at || rawItem?.check_in_time || rawItem?.checked_in === true || s === 'checked-in' || s === 'checked_in' || s === 'checked in' || s === 'arrived') {
     return 'Checked In';
   }
+
+  // 2. Embedded visit status in notes tag [VISIT_STATUS:...]
+  const fromNotes = parseVisitStatusFromNotes(notes);
+  if (fromNotes) {
+    return fromNotes;
+  }
+
+  // 3. Fallback override from storage only if API status is default/unmodified
+  if (apptId) {
+    const override = getVisitStatusOverride(String(apptId));
+    if (override) {
+      return override;
+    }
+  }
+
   if (s === 'scheduled' || s === 'confirmed' || s === 'pending') {
     return doctorId ? 'Scheduled' : 'Arrived';
   }
@@ -188,7 +221,8 @@ function unwrapAppointmentList(raw: unknown): VisitAppointment[] {
       notes,
       dId,
       isCancelledStorage,
-      String(appt.id || item.id)
+      String(appt.id || item.id),
+      item
     );
 
     const rawDate = item.appointment_date || item.appointmentDate || item.date || item.scheduled_date || (item as any).created_at || (item as any).createdAt || appt.date || '';
@@ -229,7 +263,8 @@ function getDemoVisitsForToday(): VisitAppointment[] {
         a.notes || '',
         a.doctorId,
         isCancelledStorage,
-        a.id
+        a.id,
+        a
       );
       return {
         appointmentId: a.id,
@@ -255,6 +290,26 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
       const res: any = await getTodayAppointmentsApi();
       const raw = res?.data ?? res;
       const rawObj = raw as any;
+
+      if (rawObj && typeof rawObj === 'object' && !Array.isArray(rawObj)) {
+        cachedTodaySummary = {
+          total: typeof rawObj.total === 'number' ? rawObj.total : rawObj.total_today_appointments,
+          total_appointments: rawObj.total_appointments,
+          total_today_appointments: rawObj.total_today_appointments,
+          total_today_tokens: rawObj.total_today_tokens,
+          today_appointments: rawObj.today_appointments,
+          checked_in: rawObj.checked_in,
+          checked_out: rawObj.checked_out,
+          completed: rawObj.completed,
+          waiting: rawObj.waiting,
+          pending: rawObj.pending,
+          confirmed: rawObj.confirmed,
+          in_progress: rawObj.in_progress,
+          cancelled: rawObj.cancelled,
+          admitted: rawObj.admitted,
+        };
+      }
+
       if (Array.isArray(raw)) {
         rawItems = raw;
         isFromTodayApi = true;
@@ -326,12 +381,23 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
       const activeVisits = visits.filter(
         (v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'
       );
+      if (cachedTodaySummary) {
+        (activeVisits as any).summary = cachedTodaySummary;
+      }
       return activeVisits;
     }
   } catch (err) {
     console.warn("Failed to fetch today's visits from API:", err);
   }
   return [];
+}
+
+export async function fetchTodayVisitsWithSummary(): Promise<{ visits: VisitAppointment[]; summary: TodayVisitsSummary | null }> {
+  const visits = await fetchTodayVisits();
+  return {
+    visits,
+    summary: cachedTodaySummary,
+  };
 }
 
 export async function searchVisits(query: string): Promise<VisitAppointment[]> {

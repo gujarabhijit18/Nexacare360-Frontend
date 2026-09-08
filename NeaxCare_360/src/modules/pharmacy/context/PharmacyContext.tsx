@@ -1009,7 +1009,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const fetchLowStockAlerts = async (): Promise<LowStockAlertItem[]> => {
     if (!hasApiAccessToken()) return [];
     try {
-      const res: any = await (getLowStockAlertsApi as any)({ page: 1, size: 100 });
+      const res: any = await (getLowStockAlertsApi as any)({ page: 1, size: 500, limit: 500 });
       const raw = res?.data ?? res;
       const items = Array.isArray(raw)
         ? raw
@@ -1286,6 +1286,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         fetchInvoices(pats),
         fetchSalesReport(),
         fetchExpiryAlerts(30),
+        fetchLowStockAlerts(),
       ]);
     }
 

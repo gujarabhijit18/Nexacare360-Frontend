@@ -28,6 +28,7 @@ export function PharmacyDashboardPage() {
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
   const [expiryApiList, setExpiryApiList] = useState<any[]>([]);
   const [lowStockApiList, setLowStockApiList] = useState<any[]>([]);
+  const [lowStockApiTotal, setLowStockApiTotal] = useState<number>(0);
   const [timeFilter, setTimeFilter] = useState('overall');
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [startDate, setStartDate] = useState('');
@@ -45,7 +46,7 @@ export function PharmacyDashboardPage() {
       const [res, expiryRes, lowStockRes]: any[] = await Promise.allSettled([
         getPharmacyDashboardApi(params),
         getExpiryAlertsApi({ days: 30 }),
-        getReorderAlertsApi({ page: 1, size: 100 }),
+        getReorderAlertsApi({ page: 1, size: 500, limit: 500, pageSize: 500 }),
       ]);
 
       if (res.status === 'fulfilled') {
@@ -65,13 +66,29 @@ export function PharmacyDashboardPage() {
       }
 
       if (lowStockRes && lowStockRes.status === 'fulfilled') {
-        const lowStockData = lowStockRes.value?.data ?? lowStockRes.value;
-        if (Array.isArray(lowStockData)) {
-          setLowStockApiList(lowStockData);
-        } else if (lowStockData && Array.isArray(lowStockData.items)) {
-          setLowStockApiList(lowStockData.items);
-        } else if (lowStockData && Array.isArray(lowStockData.data)) {
-          setLowStockApiList(lowStockData.data);
+        const rawVal = lowStockRes.value;
+        const lowStockData = rawVal?.data ?? rawVal;
+        const items = Array.isArray(lowStockData)
+          ? lowStockData
+          : (Array.isArray(lowStockData?.items)
+            ? lowStockData.items
+            : (Array.isArray(lowStockData?.data) ? lowStockData.data : []));
+        setLowStockApiList(items);
+
+        const totalCount = Number(
+          rawVal?.total ??
+          rawVal?.total_count ??
+          rawVal?.totalCount ??
+          rawVal?.count ??
+          lowStockData?.total ??
+          lowStockData?.total_count ??
+          lowStockData?.totalCount ??
+          lowStockData?.total_items ??
+          lowStockData?.count ??
+          items.length
+        );
+        if (!isNaN(totalCount) && totalCount > 0) {
+          setLowStockApiTotal(totalCount);
         }
       }
     } catch (err) {
@@ -543,25 +560,40 @@ const filteredPurchases = useMemo(() => {
 const statusMix = useMemo(() => {
   const apiMix = dashboardSummary?.inventory_status_mix;
 
-  const lowStockDerived = lowStockItemsList.length > 0
-    ? lowStockItemsList.length
-    : (lowStockApiList.length > 0
-      ? lowStockApiList.length
-      : (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : 0));
+  const dbLowStock = dashboardSummary?.low_stock_alerts != null && !isNaN(Number(dashboardSummary.low_stock_alerts))
+    ? Number(dashboardSummary.low_stock_alerts)
+    : (dashboardSummary?.total_low_stock != null && !isNaN(Number(dashboardSummary.total_low_stock))
+      ? Number(dashboardSummary.total_low_stock)
+      : (dashboardSummary?.low_stock_count != null && !isNaN(Number(dashboardSummary.low_stock_count))
+        ? Number(dashboardSummary.low_stock_count)
+        : (dashboardSummary?.stock_alerts != null && !isNaN(Number(dashboardSummary.stock_alerts))
+          ? Number(dashboardSummary.stock_alerts)
+          : (dashboardSummary?.low_stock != null && !isNaN(Number(dashboardSummary.low_stock))
+            ? Number(dashboardSummary.low_stock)
+            : (lowStockApiTotal > 0
+              ? lowStockApiTotal
+              : 0)))));
 
   if (apiMix && typeof apiMix === 'object') {
+    const rawApiMixLow = Number(apiMix.low_stock ?? 0);
+    const effectiveLow = rawApiMixLow > 0
+      ? rawApiMixLow
+      : (dbLowStock > 0 ? dbLowStock : (lowStockItemsList.length > 0 ? lowStockItemsList.length : 0));
+
     return {
       in_stock: Number(apiMix.in_stock ?? 0),
-      low_stock: lowStockDerived > 0 ? lowStockDerived : Number(apiMix.low_stock ?? 0),
+      low_stock: effectiveLow,
       expiring_soon: Number(apiMix.expiring_soon ?? 0),
       out_of_stock: Number(apiMix.out_of_stock ?? 0),
     };
   }
 
   const inStockCount = medicines.filter((m) => m.status === 'In Stock' || (!m.status && m.quantity > (m.reorderLevel || 10))).length;
-  const lowStockCountVal = lowStockDerived > 0
-    ? lowStockDerived
-    : medicines.filter((m) => m.status === 'Low Stock' || (m.quantity <= (m.reorderLevel || 10) && m.quantity > 0)).length;
+  const lowStockCountVal = dbLowStock > 0
+    ? dbLowStock
+    : (lowStockItemsList.length > 0
+      ? lowStockItemsList.length
+      : medicines.filter((m) => m.status === 'Low Stock' || (m.quantity <= (m.reorderLevel || 10) && m.quantity > 0)).length);
   const expiringSoonCount = medicines.filter((m) => m.status === 'Expiring Soon').length;
   const outOfStockCount = medicines.filter((m) => m.status === 'Out of Stock' || m.quantity === 0).length;
 
@@ -571,12 +603,18 @@ const statusMix = useMemo(() => {
     expiring_soon: expiringSoonCount,
     out_of_stock: outOfStockCount,
   };
-}, [dashboardSummary, medicines, lowStockItemsList, lowStockApiList, lowStockAlerts]);
+}, [dashboardSummary, medicines, lowStockItemsList, lowStockApiTotal, lowStockApiList, lowStockAlerts]);
 
 const healthProgress = useMemo(() => {
   const apiProg = dashboardSummary?.inventory_health_progress;
+  const effectiveLowStock = statusMix.low_stock > 0
+    ? statusMix.low_stock
+    : (dashboardSummary?.low_stock_alerts != null
+      ? Number(dashboardSummary.low_stock_alerts)
+      : (lowStockApiTotal > 0 ? lowStockApiTotal : lowStockItemsList.length));
+
   if (apiProg && typeof apiProg === 'object') {
-    const derivedLow = lowStockItemsList.length > 0 ? lowStockItemsList.length : statusMix.low_stock;
+    const derivedLow = effectiveLowStock;
     const inS = Number(apiProg.in_stock ?? statusMix.in_stock ?? 0);
     const expS = Number(apiProg.expiring_soon ?? statusMix.expiring_soon ?? 0);
     const outS = Number(apiProg.out_of_stock ?? statusMix.out_of_stock ?? 0);
@@ -588,14 +626,14 @@ const healthProgress = useMemo(() => {
       out_of_stock: Number(((outS / tot) * 100).toFixed(2)),
     };
   }
-  const total = (statusMix.in_stock + statusMix.low_stock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
+  const total = (statusMix.in_stock + effectiveLowStock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
   return {
     in_stock: Number(((statusMix.in_stock / total) * 100).toFixed(2)),
-    low_stock: Number(((statusMix.low_stock / total) * 100).toFixed(2)),
+    low_stock: Number(((effectiveLowStock / total) * 100).toFixed(2)),
     expiring_soon: Number(((statusMix.expiring_soon / total) * 100).toFixed(2)),
     out_of_stock: Number(((statusMix.out_of_stock / total) * 100).toFixed(2)),
   };
-}, [dashboardSummary, statusMix, lowStockItemsList]);
+}, [dashboardSummary, statusMix, lowStockApiTotal, lowStockItemsList]);
 
 const statusMixPercentages = useMemo(() => {
   const total = (statusMix.in_stock + statusMix.low_stock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
@@ -620,21 +658,46 @@ const totalMedsCount = dashboardSummary?.total_medicines != null
   ? Number(dashboardSummary.total_medicines)
   : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : (medicines.length > 0 ? medicines.length : 0));
 
-const lowStockCount = lowStockItemsList.length > 0
-  ? lowStockItemsList.length
-  : (lowStockApiList.length > 0
-    ? lowStockApiList.length
-    : (lowStockAlerts && lowStockAlerts.length > 0
-      ? lowStockAlerts.length
-      : (dashboardSummary?.low_stock_alerts != null
-        ? Number(dashboardSummary.low_stock_alerts)
-        : (dashboardSummary?.stock_alerts != null
-          ? Number(dashboardSummary.stock_alerts)
-          : (dashboardSummary?.low_stock_count != null
-            ? Number(dashboardSummary.low_stock_count)
-            : (dashboardSummary?.low_stock != null
-              ? Number(dashboardSummary.low_stock)
-              : (Array.isArray(dashboardSummary?.low_stock_items) ? dashboardSummary.low_stock_items.length : lowStock)))))));
+// Low stock count prioritizing live database counts over partial preview list lengths
+const lowStockCount = useMemo(() => {
+  // 1. Direct database counts from dashboard summary API (Top priority)
+  if (dashboardSummary?.low_stock_alerts != null && !isNaN(Number(dashboardSummary.low_stock_alerts))) {
+    return Number(dashboardSummary.low_stock_alerts);
+  }
+  if (dashboardSummary?.total_low_stock != null && !isNaN(Number(dashboardSummary.total_low_stock))) {
+    return Number(dashboardSummary.total_low_stock);
+  }
+  if (dashboardSummary?.low_stock_count != null && !isNaN(Number(dashboardSummary.low_stock_count))) {
+    return Number(dashboardSummary.low_stock_count);
+  }
+  if (dashboardSummary?.stock_alerts != null && !isNaN(Number(dashboardSummary.stock_alerts))) {
+    return Number(dashboardSummary.stock_alerts);
+  }
+  if (dashboardSummary?.low_stock != null && !isNaN(Number(dashboardSummary.low_stock))) {
+    return Number(dashboardSummary.low_stock);
+  }
+  if (dashboardSummary?.inventory_status_mix?.low_stock != null && !isNaN(Number(dashboardSummary.inventory_status_mix.low_stock))) {
+    return Number(dashboardSummary.inventory_status_mix.low_stock);
+  }
+  // 2. Total from low stock API list if populated with total
+  if (lowStockApiTotal > 0) {
+    return lowStockApiTotal;
+  }
+  // 3. Fallback to alert lists if present
+  if (lowStockApiList.length > 0) {
+    return lowStockApiList.length;
+  }
+  if (lowStockAlerts && lowStockAlerts.length > 0) {
+    return lowStockAlerts.length;
+  }
+  if (lowStockItemsList.length > 0) {
+    return lowStockItemsList.length;
+  }
+  if (Array.isArray(dashboardSummary?.low_stock_items)) {
+    return dashboardSummary.low_stock_items.length;
+  }
+  return lowStock;
+}, [dashboardSummary, lowStockApiTotal, lowStockApiList, lowStockAlerts, lowStockItemsList, lowStock]);
 
 const expiredCount = dashboardSummary?.expired_alerts != null
   ? Number(dashboardSummary.expired_alerts)
@@ -818,7 +881,7 @@ return (
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-amber-700 font-bold text-xs uppercase tracking-wider">
                 <AlertTriangle size={16} />
-                <span>LOW STOCK / OUT OF STOCK ({lowStockItemsList.length || lowStockCount})</span>
+                <span>LOW STOCK / OUT OF STOCK ({lowStockCount || lowStockItemsList.length})</span>
               </div>
               <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-2.5 py-0.5 rounded-full border border-amber-300">
                 Reorder Required

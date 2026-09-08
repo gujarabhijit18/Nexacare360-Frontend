@@ -489,12 +489,32 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     }
   };
 
-  const handleExportMedicines = async (format: 'excel' | 'pdf') => {
+  const handleExportMedicines = async (format: 'excel' | 'pdf' | 'csv') => {
     setShowExportMedicineDropdown(false);
     setExportingMedicines(true);
     setPageError(null);
     try {
       const todayStr = new Date().toISOString().split('T')[0];
+
+      if (format === 'csv') {
+        const headers = "Medicine Name,Generic Name,Batch Number,Category,Quantity,Price,Expiry Date,Status,Supplier\n";
+        const rows = medicines.map((m) => {
+          return `"${(m.name || '').replace(/"/g, '""')}","${(m.genericName || '').replace(/"/g, '""')}","${m.batchNumber || ''}","${m.category || ''}",${m.quantity || 0},${m.price || 0},"${m.expiryDate || ''}","${m.status || 'In Stock'}","${(m.supplier || m.manufacturer || '').replace(/"/g, '""')}"`;
+        }).join('\n');
+
+        const bom = "\uFEFF";
+        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `medicines_export_${todayStr}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        setSuccessMsg('Medicines list exported as CSV successfully!');
+        return;
+      }
 
       if (format === 'pdf') {
         let pdfBlob: Blob | null = null;
@@ -520,23 +540,72 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           return;
         }
 
-        const headers = "Medicine Name,Generic Name,Batch Number,Category,Quantity,Price,Expiry Date,Status,Supplier\n";
-        const rows = medicines.map((m) => {
-          return `"${(m.name || '').replace(/"/g, '""')}","${(m.genericName || '').replace(/"/g, '""')}","${m.batchNumber || ''}","${m.category || ''}",${m.quantity || 0},${m.price || 0},"${m.expiryDate || ''}","${m.status || 'In Stock'}","${(m.supplier || m.manufacturer || '').replace(/"/g, '""')}"`;
-        }).join('\n');
-
-        const bom = "\uFEFF";
-        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `medicines_export_${todayStr}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        setSuccessMsg('Medicines list exported successfully!');
-        return;
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Pharmacy Medicines Catalog</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                  .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
+                  h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
+                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
+                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; }
+                  tr:nth-child(even) { background: #f8fafc; }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <h1>NexaCare 360 - Pharmacy Medicines Master List</h1>
+                  <p>Generated on: ${new Date().toLocaleString()}</p>
+                  <p>Total Products: ${medicines.length}</p>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Medicine Name</th>
+                      <th>Generic Name</th>
+                      <th>Batch</th>
+                      <th>Category</th>
+                      <th>Qty</th>
+                      <th>Price</th>
+                      <th>Expiry</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${medicines.map((m, idx) => `
+                      <tr>
+                        <td>${idx + 1}</td>
+                        <td><strong>${m.name || '-'}</strong></td>
+                        <td>${m.genericName || '-'}</td>
+                        <td>${m.batchNumber || '-'}</td>
+                        <td>${m.category || '-'}</td>
+                        <td>${m.quantity || 0}</td>
+                        <td>Rs. ${m.price || 0}</td>
+                        <td>${m.expiryDate || '-'}</td>
+                        <td>${m.status || 'In Stock'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          setTimeout(() => {
+            try {
+              printWindow.print();
+            } catch {}
+          }, 350);
+          setSuccessMsg('Medicines report print preview opened successfully!');
+          return;
+        }
       }
 
       // Format is EXCEL (.xlsx)
@@ -933,10 +1002,18 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleExportMedicines('csv')}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Export as CSV (.csv)</span>
+                    <FileSpreadsheet size={14} className="text-blue-600" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleExportMedicines('pdf')}
                     className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
                   >
-                    <span>Export as PDF (.pdf)</span>
+                    <span>Export / Print PDF (.pdf)</span>
                     <Receipt size={14} className="text-rose-600" />
                   </button>
                 </div>
