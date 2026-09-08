@@ -2817,8 +2817,6 @@ export const getInventoryOverviewApi = async () =>
     return { data: {} };
   });
 
-export const getStockSummaryApi = getInventoryOverviewApi;
-
 export const getInventoryDashboardApi = async () =>
   handleApiRequest(async () => {
     const endpoints = [
