@@ -4207,51 +4207,6 @@ export const exportVendorsApi = async (params = {}) => {
   }
 };
 
-export const downloadVendorsBulkTemplateApi = async () => {
-  try {
-    const response = await api.get("/vendors/bulk-template", {
-      responseType: "blob",
-    });
-    return {
-      blob: response.data,
-      filename:
-        extractFilenameFromDisposition(response.headers) ||
-        "vendors_bulk_template.xlsx",
-    };
-  } catch (error) {
-    throw await parseBlobApiError(error);
-  }
-};
-
-export const uploadVendorsBulkApi = async (file) => {
-  const formData = new FormData();
-  formData.append("file", file);
-  const result = await handleApiRequest(() =>
-    api.post("/vendors/bulk-upload", formData, {
-      headers: { "Content-Type": "multipart/form-data" },
-    })
-  );
-  clearApiCache("/vendors");
-  return result;
-};
-
-export const exportVendorsApi = async (params = {}) => {
-  try {
-    const response = await api.get("/vendors/export", {
-      params: { format: "excel", ...params },
-      responseType: "blob",
-    });
-    return {
-      blob: response.data,
-      filename:
-        extractFilenameFromDisposition(response.headers) ||
-        `vendors_export_${new Date().toISOString().split("T")[0]}.xlsx`,
-    };
-  } catch (error) {
-    throw await parseBlobApiError(error);
-  }
-};
-
 export const downloadMedicalRecordReportApi = async (id) => {
   try {
     const response = await api.get(`/doctors/medical-records/${id}/download`, {
