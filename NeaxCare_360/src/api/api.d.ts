@@ -2814,5 +2814,26 @@ export declare const updateProfileApi: (
 export declare const getUserPreferencesApi: (userId?: string | number) => Promise<ApiResponse<any>>;
 export declare const updateUserPreferencesApi: (userId?: string | number, payload?: Record<string, any>) => Promise<ApiResponse<any>>;
 
+// Admin Dashboard
+export interface AdminDashboardData {
+  total_patients?: number;
+  total_doctors?: number;
+  total_appointments?: number;
+  today_appointments?: number;
+  revenue_summary?: number;
+  department_statistics?: Array<{
+    department?: string;
+    department_name?: string;
+    name?: string;
+    count?: number;
+    total?: number;
+    appointments?: number;
+    patients?: number;
+    [key: string]: any;
+  }>;
+}
+
+export declare const getAdminDashboardApi: () => Promise<ApiResponse<AdminDashboardData>>;
+
 declare const api: import('axios').AxiosInstance;
 export default api;

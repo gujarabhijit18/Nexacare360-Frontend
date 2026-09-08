@@ -97,8 +97,7 @@ import {
 
 import { DoctorConsultationPage } from '@/pages/DoctorConsultationPage';
 import { IpdAdmissionsPage } from '@/pages/IpdAdmissionsPage';
-import { IpdPatientChartPage } from '@/pages/IpdPatientChartPage';
-import { DischargeManagementPage } from '@/pages/DischargeManagementPage';
+import { DischargeClearancesPage } from '@/pages/DischargeClearancesPage';
 import { HousekeepingQueuePage } from '@/pages/HousekeepingQueuePage';
 import { EmergencyTriagePage } from '@/pages/EmergencyTriagePage';
 import { RadiologyModulePage } from '@/pages/RadiologyModulePage';
@@ -203,10 +202,7 @@ export function AppRoutes() {
         <Route path="consultation/:appointmentId" element={<DoctorConsultationPage />} />
         <Route path="admissions" element={<IpdAdmissionsPage />} />
         <Route path="admissions/new" element={<IpdAdmissionsPage />} />
-        <Route path="ipd" element={<IpdPatientChartPage />} />
-        <Route path="ipd/:admissionId" element={<IpdPatientChartPage />} />
-        <Route path="discharge" element={<DischargeManagementPage />} />
-        <Route path="discharge/:admissionId" element={<DischargeManagementPage />} />
+        <Route path="discharge-clearances" element={<DischargeClearancesPage />} />
         <Route path="housekeeping" element={<HousekeepingQueuePage />} />
         <Route path="emergency" element={<EmergencyTriagePage />} />
         <Route path="radiology-orders" element={<RadiologyModulePage />} />

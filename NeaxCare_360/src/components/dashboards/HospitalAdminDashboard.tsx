@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Users, UserCheck, Calendar, CalendarCheck, TrendingUp, Building2, RefreshCw } from 'lucide-react';
-import api, { getApiErrorMessage } from '@/api/api';
-import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { Users, UserCheck, Calendar, CalendarCheck, TrendingUp, Building2 } from 'lucide-react';
+import { getAdminDashboardApi, getApiErrorMessage } from '@/api/api';
 import { cn } from '@/lib/utils';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -28,12 +27,12 @@ interface DepartmentStatistic {
 }
 
 interface AdminDashboardData {
-  total_patients: number;
-  total_doctors: number;
-  total_appointments: number;
-  today_appointments: number;
-  revenue_summary: number;
-  department_statistics: DepartmentStatistic[];
+  total_patients?: number;
+  total_doctors?: number;
+  total_appointments?: number;
+  today_appointments?: number;
+  revenue_summary?: number;
+  department_statistics?: DepartmentStatistic[];
 }
 
 function AdminKpiStatCard({
@@ -48,14 +47,18 @@ function AdminKpiStatCard({
   color?: keyof typeof kpiIconColorMap;
 }) {
   return (
-    <GlassCard className="relative h-full" hover={false}>
-      <div className="flex justify-between items-start">
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p>
-          <h3 className="text-2xl font-bold tracking-tight text-black">{value}</h3>
+    <GlassCard className="relative w-full min-w-0 min-h-[70px] h-full p-1.5 sm:p-2 border border-white/10 hover:border-white/20 transition-colors flex flex-col justify-between" hover={false}>
+      <div className="flex justify-between items-start gap-1.5 min-w-0">
+        <div className="flex-1 min-w-0">
+          <p className="text-[8px] sm:text-[9px] font-semibold uppercase tracking-wider text-slate-500 truncate">
+            {title}
+          </p>
+          <h3 className="text-sm sm:text-base font-bold tracking-tight text-black mt-0.5 break-words">
+            {value}
+          </h3>
         </div>
-        <div className={cn('p-3 rounded-xl border', kpiIconColorMap[color])}>
-          <Icon size={20} />
+        <div className={cn('p-1 sm:p-1.5 rounded-md border flex-shrink-0', kpiIconColorMap[color])}>
+          <Icon size={14} className="sm:w-4 sm:h-4" />
         </div>
       </div>
     </GlassCard>
@@ -82,16 +85,27 @@ export function HospitalAdminDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const response = await api.get('/dashboard/admin');
-      if (response.data?.success && response.data?.data) {
-        setDashboard(response.data.data);
+      console.log('Fetching admin dashboard...');
+      const response = await getAdminDashboardApi();
+      console.log('Admin dashboard response:', response);
+      
+      if (response?.success && response?.data) {
+        setDashboard(response.data);
+        setLastUpdated(new Date());
+        if (isManualRefresh) {
+          toast.success('Admin dashboard refreshed successfully');
+        }
+      } else if (response?.data) {
+        // Handle case where response.data exists but success flag is not set
+        setDashboard(response.data);
         setLastUpdated(new Date());
         if (isManualRefresh) {
           toast.success('Admin dashboard refreshed successfully');
         }
       } else {
-        const errMsg = response.data?.message || 'Failed to load dashboard data';
+        const errMsg = response?.message || 'Failed to load dashboard data';
         setError(errMsg);
+        console.error('Dashboard error:', errMsg);
         if (isManualRefresh) {
           toast.error(errMsg);
         }
@@ -99,6 +113,7 @@ export function HospitalAdminDashboard() {
     } catch (err) {
       const errMsg = getApiErrorMessage(err);
       setError(errMsg);
+      console.error('Dashboard fetch error:', err);
       if (isManualRefresh) {
         toast.error(errMsg);
       }
@@ -108,7 +123,19 @@ export function HospitalAdminDashboard() {
   }, [toast]);
 
   useEffect(() => {
-    fetchDashboard(false);
+    let isMounted = true;
+
+    const loadDashboard = async () => {
+      if (isMounted) {
+        await fetchDashboard(false);
+      }
+    };
+
+    loadDashboard();
+
+    return () => {
+      isMounted = false;
+    };
   }, [fetchDashboard]);
 
   const handleRefresh = useCallback(() => {
@@ -119,31 +146,31 @@ export function HospitalAdminDashboard() {
     ? [
         {
           title: 'Total Patients',
-          value: String(dashboard.total_patients),
+          value: String(dashboard.total_patients ?? 0),
           icon: Users,
           color: 'rose' as const,
         },
         {
           title: 'Total Doctors',
-          value: String(dashboard.total_doctors),
+          value: String(dashboard.total_doctors ?? 0),
           icon: UserCheck,
           color: 'blue' as const,
         },
         {
           title: 'Total Appointments',
-          value: String(dashboard.total_appointments),
+          value: String(dashboard.total_appointments ?? 0),
           icon: Calendar,
           color: 'cyan' as const,
         },
         {
           title: "Today's Appointments",
-          value: String(dashboard.today_appointments),
+          value: String(dashboard.today_appointments ?? 0),
           icon: CalendarCheck,
           color: 'blue' as const,
         },
         {
           title: 'Revenue Summary',
-          value: `Rs. ${dashboard.revenue_summary.toLocaleString()}`,
+          value: `Rs. ${(dashboard.revenue_summary ?? 0).toLocaleString()}`,
           icon: TrendingUp,
           color: 'emerald' as const,
         },
@@ -151,89 +178,110 @@ export function HospitalAdminDashboard() {
     : [];
 
   return (
-    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white">Hospital Operations</h1>
-          <p className="text-slate-400 text-sm mt-1">Admin dashboard overview</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {lastUpdated && (
-            <div className="hidden sm:flex flex-col text-right">
-              <span className="text-[10px] text-slate-400 font-medium">Last updated</span>
-              <span className="text-xs text-slate-300 font-semibold font-mono">
-                {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-              </span>
+    <ResponsiveLayout className="w-full space-y-3 sm:space-y-4" fullWidth padding="none" noOverflow>
+      {/* Header Section */}
+      <div className="w-full flex flex-col gap-3 pb-3 sm:pb-4 border-b border-white/15">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
+          <div className="flex-1 min-w-0">
+            <h1 className="text-xl xs:text-2xl sm:text-3xl font-bold text-white break-words">Dashboard Overview</h1>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {lastUpdated && (
+              <div className="hidden sm:flex flex-col text-right min-w-max">
+                <span className="text-[10px] text-slate-400 font-medium">Last updated</span>
+                <span className="text-xs text-slate-300 font-semibold font-mono whitespace-nowrap">
+                  {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                </span>
+              </div>
+            )}
+            <div className="flex-shrink-0">
+              <RefreshButton
+                onRefresh={handleRefresh}
+                loading={loading}
+              />
             </div>
-          )}
-          <RefreshButton
-            onRefresh={handleRefresh}
-            loading={loading}
-          />
+          </div>
         </div>
       </div>
 
+      {/* Loading State */}
       {loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="w-full min-w-0 grid grid-cols-5 gap-1.5 sm:gap-2">
           {Array.from({ length: 5 }).map((_, index) => (
-            <GlassCard key={index} className="h-28 animate-pulse" hover={false}>
-              <div className="h-4 w-24 bg-slate-200 rounded mb-4" />
-              <div className="h-8 w-16 bg-slate-200 rounded" />
+            <GlassCard key={index} className="min-w-0 min-h-[70px] animate-pulse border border-white/10" hover={false}>
+              <div className="h-2 w-14 bg-slate-200 rounded mb-1.5" />
+              <div className="h-5 w-10 bg-slate-200 rounded" />
             </GlassCard>
           ))}
         </div>
       )}
 
+      {/* Error State */}
       {!loading && error && (
-        <GlassCard hover={false}>
-          <p className="text-sm text-rose-600">{error}</p>
+        <GlassCard hover={false} className="w-full py-3 sm:py-4 px-3 sm:px-4 border border-rose-500/30">
+          <p className="text-xs sm:text-sm text-rose-600 break-words">{error}</p>
         </GlassCard>
       )}
 
+      {/* Main Content */}
       {!loading && !error && dashboard && (
-        <div className="space-y-6">
-          {/* KPI Cards in 1 row of 5 columns */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="w-full space-y-3 sm:space-y-4">
+          {/* KPI Cards Grid */}
+          <div className="w-full min-w-0 grid grid-cols-5 gap-1.5 sm:gap-2">
             {metrics.map((metric) => (
               <AdminKpiStatCard key={metric.title} {...metric} />
             ))}
           </div>
 
-          {/* Department Statistics below it */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
-            <div className="lg:col-span-2">
-              <GlassCard hover={false}>
-                <div className="flex items-center gap-2 mb-4">
-                  <div className="p-2 rounded-lg border text-blue-600 bg-blue-50 border-blue-200">
-                    <Building2 size={18} />
-                  </div>
-                  <h4 className="font-bold text-sm text-white">Department Statistics</h4>
+          {/* Department Statistics Table */}
+          <div className="w-full">
+            <GlassCard hover={false} className="w-full border border-white/15 hover:border-white/25 transition-colors overflow-hidden">
+              {/* Card Header */}
+              <div className="flex items-center gap-2 px-3 sm:px-4 py-3 sm:py-4 pb-3 sm:pb-4 border-b border-white/10 min-h-12">
+                <div className="flex-shrink-0 p-1.5 xs:p-2 rounded-lg border border-blue-300 text-blue-600 bg-blue-50">
+                  <Building2 size={16} className="xs:w-5 xs:h-5" />
                 </div>
+                <h4 className="font-bold text-xs xs:text-sm sm:text-base text-white truncate flex-1">Department Statistics</h4>
+              </div>
 
-                {dashboard.department_statistics.length === 0 ? (
-                  <p className="text-sm text-slate-400">No department data available.</p>
+              {/* Table Content */}
+              <div className="w-full px-0">
+                {!dashboard.department_statistics || dashboard.department_statistics.length === 0 ? (
+                  <div className="w-full py-8 sm:py-12 px-3 sm:px-4">
+                    <p className="text-xs sm:text-sm text-slate-400 text-center">No department data available.</p>
+                  </div>
                 ) : (
-                  <div className="overflow-y-auto max-h-[390px] pr-2">
-                    <table className="w-full text-sm">
-                      <thead className="sticky top-0 bg-[#0b0f19] z-10">
-                        <tr className="border-b border-white/10 text-left text-slate-400">
-                          <th className="py-2 pr-4 font-medium bg-[#0b0f19]">Department</th>
-                          <th className="py-2 font-medium bg-[#0b0f19]">Appoitment Count</th>
+                  <div className="w-full overflow-x-auto">
+                    <table className="w-full min-w-0 table-fixed text-sm">
+                      <thead>
+                        <tr className="border-b border-white/20">
+                          <th className="text-left py-2 sm:py-3 px-3 sm:px-4 font-semibold text-slate-300 text-xs uppercase tracking-wider whitespace-nowrap">
+                            Department
+                          </th>
+                          <th className="text-right py-2 sm:py-3 px-3 sm:px-4 font-semibold text-slate-300 text-xs uppercase tracking-wider whitespace-nowrap">
+                            Appointments
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
                         {dashboard.department_statistics.map((item, index) => (
-                          <tr key={index} className="border-b border-white/5">
-                            <td className="py-3 pr-4 text-white">{getDepartmentLabel(item)}</td>
-                            <td className="py-3 text-cyan-400 font-semibold">{getDepartmentValue(item)}</td>
+                          <tr key={index} className="border-b border-white/10 hover:bg-white/5 transition-colors">
+                            <td className="min-w-0 py-2 sm:py-3 px-3 sm:px-4 text-white font-medium text-xs sm:text-sm break-words">
+                              {getDepartmentLabel(item)}
+                            </td>
+                            <td className="py-2 sm:py-3 px-3 sm:px-4 text-right flex-shrink-0">
+                              <span className="inline-block bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap">
+                                {getDepartmentValue(item)}
+                              </span>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                 )}
-              </GlassCard>
-            </div>
+              </div>
+            </GlassCard>
           </div>
         </div>
       )}

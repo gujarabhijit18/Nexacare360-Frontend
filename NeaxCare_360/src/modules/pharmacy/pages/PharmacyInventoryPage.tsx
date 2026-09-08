@@ -992,12 +992,12 @@ export function PharmacyInventoryPage() {
                   </thead>
                   <tbody>
                     ${inventoryItems.map((item, idx) => {
-                      const qty = Number(item.quantity || 0);
-                      const reorder = Number(item.reorder_level || 10);
-                      const statusClass = qty <= 0 ? 'badge-out' : qty <= reorder ? 'badge-low' : 'badge-in';
-                      const statusLabel = qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'In Stock';
-                      const cost = Number(item.unit_cost || item.unitPrice || 0);
-                      return `
+            const qty = Number(item.quantity || 0);
+            const reorder = Number(item.reorder_level || 10);
+            const statusClass = qty <= 0 ? 'badge-out' : qty <= reorder ? 'badge-low' : 'badge-in';
+            const statusLabel = qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'In Stock';
+            const cost = Number(item.unit_cost || item.unitPrice || 0);
+            return `
                         <tr>
                           <td>${idx + 1}</td>
                           <td>${item.sku || '-'}</td>
@@ -1010,7 +1010,7 @@ export function PharmacyInventoryPage() {
                           <td class="${statusClass}">${statusLabel}</td>
                         </tr>
                       `;
-                    }).join('')}
+          }).join('')}
                   </tbody>
                 </table>
               </body>
@@ -1020,7 +1020,7 @@ export function PharmacyInventoryPage() {
           setTimeout(() => {
             try {
               printWindow.print();
-            } catch {}
+            } catch { }
           }, 350);
         }
       }
@@ -2210,8 +2210,8 @@ export function PharmacyInventoryPage() {
             type="button"
             onClick={() => setActiveTab('dashboard')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'dashboard'
-                ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-600/30'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-600/30'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
           >
             <LayoutDashboard size={16} />
@@ -2225,8 +2225,8 @@ export function PharmacyInventoryPage() {
               setInventorySubView('items');
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'inventory-items' || activeTab === 'stock-transactions'
-                ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
           >
             <Package size={16} />
@@ -2236,11 +2236,22 @@ export function PharmacyInventoryPage() {
           <button
             type="button"
             onClick={() => setActiveTab('stock-transactions')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
-              activeTab === 'stock-transactions'
-                ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-            }`}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'stock-transactions'
+              ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+          >
+            <Receipt size={16} />
+            Stock Transactions ({transactions.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('sales-report')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'stock-transactions'
+              ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
           >
             <Receipt size={16} />
             Stock Transactions ({transactions.length})
@@ -2250,8 +2261,8 @@ export function PharmacyInventoryPage() {
             type="button"
             onClick={() => setActiveTab('sales-report')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'sales-report'
-                ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
           >
             <TrendingUp size={16} />
@@ -2262,8 +2273,8 @@ export function PharmacyInventoryPage() {
             type="button"
             onClick={() => setActiveTab('warehouses')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'warehouses'
-                ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-600/30'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-600/30'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
           >
             <Building size={16} />
@@ -2497,10 +2508,10 @@ export function PharmacyInventoryPage() {
                           <td className="py-3 px-3">
                             <span
                               className={`inline-flex items-center justify-center w-6 h-6 rounded-lg text-[11px] font-bold ${idx === 0
-                                  ? 'bg-amber-100 text-amber-700 font-mono'
-                                  : idx === 1
-                                    ? 'bg-slate-200 text-slate-700 font-mono'
-                                    : 'bg-indigo-50 text-indigo-700 font-mono'
+                                ? 'bg-amber-100 text-amber-700 font-mono'
+                                : idx === 1
+                                  ? 'bg-slate-200 text-slate-700 font-mono'
+                                  : 'bg-indigo-50 text-indigo-700 font-mono'
                                 }`}
                             >
                               #{idx + 1}
@@ -2798,8 +2809,8 @@ export function PharmacyInventoryPage() {
                   setShowLowStockOnly(false);
                 }}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && !showLowStockOnly
-                    ? 'bg-teal-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-teal-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
               >
                 <Package size={14} />
@@ -2810,8 +2821,8 @@ export function PharmacyInventoryPage() {
                 type="button"
                 onClick={() => setInventorySubView('transactions')}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'transactions'
-                    ? 'bg-purple-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-purple-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
               >
                 <Receipt size={14} />
@@ -2825,8 +2836,8 @@ export function PharmacyInventoryPage() {
                   setShowLowStockOnly(true);
                 }}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && showLowStockOnly
-                    ? 'bg-amber-500 text-white shadow-xs'
-                    : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
+                  ? 'bg-amber-500 text-white shadow-xs'
+                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
                   }`}
               >
                 <AlertTriangle size={14} />
@@ -4245,10 +4256,10 @@ export function PharmacyInventoryPage() {
                     }}
                     placeholder="e.g. 8901234567890"
                     className={`w-full rounded-xl border bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none shadow-xs font-mono transition-all ${itemBarcode.length > 0 && itemBarcode.length !== 13
-                        ? 'border-amber-400 focus:border-amber-500'
-                        : itemBarcode.length === 13
-                          ? 'border-emerald-400 focus:border-emerald-500'
-                          : 'border-slate-200 focus:border-teal-500'
+                      ? 'border-amber-400 focus:border-amber-500'
+                      : itemBarcode.length === 13
+                        ? 'border-emerald-400 focus:border-emerald-500'
+                        : 'border-slate-200 focus:border-teal-500'
                       }`}
                   />
                   {itemBarcode.length > 0 && itemBarcode.length !== 13 && (

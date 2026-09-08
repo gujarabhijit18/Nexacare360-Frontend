@@ -1477,40 +1477,7 @@ export const checkInAppointmentApi = async (id, payload = {}) => {
 export const checkOutAppointmentApi = async (id, payload = {}) => {
   clearApiCache("/appointments");
   const targetId = String(id).replace(/^APT-?/i, "").replace(/^#/, "").trim();
-  try {
-    return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
-  } catch (err) {
-    const status = err?.status || err?.response?.status;
-    console.warn(`checkOutAppointmentApi: PATCH /appointments/${targetId}/check-out returned ${status}, applying fallback steps...`, err);
-
-    // Step 1: Attempt to complete queue token and retry check-out
-    try {
-      await api.patch(`/appointments/queue/${targetId}/complete`, {}).catch(() => { });
-      return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
-    } catch {
-      // Step 2: Try PUT /appointments/{id} to update status to completed
-      try {
-        const updateRes = await api.put(`/appointments/${targetId}`, {
-          notes: "[VISIT_STATUS:Checked Out]",
-          appointment_status: "completed",
-          status: "completed",
-        });
-        return updateRes?.data ?? updateRes;
-      } catch {
-        try {
-          const postRes = await api.post(`/appointments/${targetId}/check-out`, payload);
-          return postRes?.data ?? postRes;
-        } catch {
-          // Graceful fallback for local / offline / mock state
-          return {
-            success: true,
-            message: "Appointment checked out successfully",
-            data: { id: targetId, appointment_status: "Checked-Out", status: "Completed" },
-          };
-        }
-      }
-    }
-  }
+  return handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
 };
 
 export const getTodayAppointmentsApi = async () =>
@@ -3573,11 +3540,7 @@ export const getReorderAlertsApi = async (params = {}) =>
         ? raw.items
         : Array.isArray(raw?.data)
           ? raw.data
-          : Array.isArray(raw?.results)
-            ? raw.results
-            : Array.isArray(raw?.alerts)
-              ? raw.alerts
-              : [];
+          : [];
 
     const total = Number(
       raw?.total ??
@@ -3628,11 +3591,7 @@ export const getReorderAlertsApi = async (params = {}) =>
                   ? rData.items
                   : Array.isArray(rData?.data)
                     ? rData.data
-                    : Array.isArray(rData?.results)
-                      ? rData.results
-                      : Array.isArray(rData?.alerts)
-                        ? rData.alerts
-                        : [];
+                    : [];
             })
             .catch(() => [])
         );
@@ -3680,28 +3639,6 @@ export const getReorderAlertsApi = async (params = {}) =>
     };
   });
 
-export const getStockSummaryApi = async () =>
-  handleApiRequest(async () => {
-    const endpoints = [
-      "/inventory/stock-summary",
-      "/inventory/dashboard",
-      "/inventory/dashboard/stats",
-      "/pharmacy/inventory/overview",
-    ];
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url);
-        if (res && res.data) return res;
-      } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 422) {
-          console.warn(`[API] ${url} error:`, err.message);
-        }
-      }
-    }
-    return { data: {} };
-  });
-
-
 export const getConsumptionReportsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const queryParams = {
@@ -3709,6 +3646,18 @@ export const getConsumptionReportsApi = async (params = {}) =>
     };
     try {
       return await api.get("/inventory/consumption-reports", { params: queryParams });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return { success: false, data: null };
+      }
+      throw err;
+    }
+  });
+
+export const getStockSummaryApi = async (params = {}) =>
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/inventory/stock-summary", { params });
     } catch (err) {
       if (err.response?.status === 404) {
         return { success: false, data: null };
@@ -4454,5 +4403,9 @@ export const updateUserPreferencesApi = async (userId, payload = {}) =>
       throw err;
     }
   });
+
+// ADMIN DASHBOARD
+export const getAdminDashboardApi = async () =>
+  handleApiRequest(() => api.get("/dashboard/admin"));
 
 export default api;
