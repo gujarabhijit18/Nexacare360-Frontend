@@ -449,33 +449,33 @@ export function IpdAdmissionsPage() {
   useEffect(() => {
     loadAdmissions();
   }, []);
-  
-interface WardRoomBed {
-  bedId?: string | number;
-  id: string;
-  name: string;
-  type: string;
-  status: string;
-  patientName?: string;
-}
-  
-interface WardRoom {
-  roomId?: string | number;
-  roomNo: string;
-  roomName: string;
-  roomType: string;
-  capacity?: number;
-  beds: WardRoomBed[];
-}
-  
-interface WardStructure {
-  wardId?: string | number;
-  wardName: string;
-  floorNumber?: string | number;
-  floorType: string;
-  rooms: WardRoom[];
-}
-  
+
+  interface WardRoomBed {
+    bedId?: string | number;
+    id: string;
+    name: string;
+    type: string;
+    status: string;
+    patientName?: string;
+  }
+
+  interface WardRoom {
+    roomId?: string | number;
+    roomNo: string;
+    roomName: string;
+    roomType: string;
+    capacity?: number;
+    beds: WardRoomBed[];
+  }
+
+  interface WardStructure {
+    wardId?: string | number;
+    wardName: string;
+    floorNumber?: string | number;
+    floorType: string;
+    rooms: WardRoom[];
+  }
+
   const fetchFloors = async () => {
     setLoadingFloors(true);
     setFloorFetchError(null);
@@ -933,8 +933,8 @@ interface WardStructure {
             type="button"
             onClick={() => setActiveTab('list')}
             className={`px-4 py-2.5 text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer ${activeTab === 'list'
-                ? 'bg-cyan-600 text-white shadow-cyan-600/20 hover:bg-cyan-700'
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              ? 'bg-cyan-600 text-white shadow-cyan-600/20 hover:bg-cyan-700'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
           >
             Admissions Directory ({admissions.filter((a) => a.status === 'Admitted').length})
@@ -944,11 +944,10 @@ interface WardStructure {
 
       {message && (
         <div
-          className={`p-4 rounded-xl flex items-center justify-between text-xs font-bold border shadow-sm ${
-            message.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}
+          className={`p-4 rounded-xl flex items-center justify-between text-xs font-bold border shadow-sm ${message.type === 'success'
+            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            : 'bg-rose-50 text-rose-800 border-rose-200'
+            }`}
         >
           <div className="flex items-center gap-2.5">
             {message.type === 'success' ? (
@@ -1144,17 +1143,16 @@ interface WardStructure {
                         {adm.admissionNumber || adm.admissionId}
                         {adm.status && (
                           <div className="mt-1">
-                            <span className={`inline-flex px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase border ${
-                              adm.status === 'Admitted'
-                                ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
-                                : adm.status === 'Pending'
+                            <span className={`inline-flex px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase border ${adm.status === 'Admitted'
+                              ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                              : adm.status === 'Pending'
                                 ? 'bg-amber-50 text-amber-700 border-amber-200'
                                 : adm.status === 'Planned'
-                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                : adm.status === 'Under Observation'
-                                ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}>
+                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                  : adm.status === 'Under Observation'
+                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                              }`}>
                               {adm.status}
                             </span>
                           </div>
@@ -1509,11 +1507,10 @@ interface WardStructure {
                       key={lvl}
                       type="button"
                       onClick={() => setCondition(cfg.label)}
-                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                        isSelected
-                          ? `${cfg.badgeClass} ring-2 ring-cyan-600 shadow-md font-bold scale-[1.02]`
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100/80 hover:border-slate-300'
-                      }`}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${isSelected
+                        ? `${cfg.badgeClass} ring-2 ring-cyan-600 shadow-md font-bold scale-[1.02]`
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100/80 hover:border-slate-300'
+                        }`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-1">
@@ -1831,15 +1828,14 @@ interface WardStructure {
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs font-extrabold text-slate-900">Room {r.roomNo}</span>
                                 {r.roomType && (
-                                  <span className={`px-1.5 py-0.2 border rounded text-[9px] font-bold uppercase tracking-wider ${
-                                    r.roomType.toLowerCase().includes('icu')
-                                      ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                      : r.roomType.toLowerCase().includes('emergency')
-                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                        : r.roomType.toLowerCase().includes('deluxe') || r.roomType.toLowerCase().includes('private')
-                                          ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                          : 'bg-blue-50 text-blue-700 border-blue-200'
-                                  }`}>
+                                  <span className={`px-1.5 py-0.2 border rounded text-[9px] font-bold uppercase tracking-wider ${r.roomType.toLowerCase().includes('icu')
+                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
+                                    : r.roomType.toLowerCase().includes('emergency')
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : r.roomType.toLowerCase().includes('deluxe') || r.roomType.toLowerCase().includes('private')
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                        : 'bg-blue-50 text-blue-700 border-blue-200'
+                                    }`}>
                                     {r.roomType}
                                   </span>
                                 )}
@@ -1869,31 +1865,29 @@ interface WardStructure {
                                       }
                                     }}
                                     disabled={!isAvailable}
-                                    className={`p-2.5 rounded-xl border text-left flex flex-col justify-between gap-2 transition ${
-                                      isAvailable
-                                        ? 'bg-emerald-50/50 border-emerald-200 hover:bg-emerald-100/70 hover:border-emerald-400 hover:shadow-md cursor-pointer ring-1 ring-emerald-100'
-                                        : isOccupied
-                                          ? 'bg-rose-50/40 border-rose-200 opacity-90 cursor-not-allowed'
-                                          : isReserved
-                                            ? 'bg-amber-50/40 border-amber-200 opacity-90 cursor-not-allowed'
-                                            : isCleaning
-                                              ? 'bg-sky-50/40 border-sky-200 opacity-90 cursor-not-allowed'
-                                              : 'bg-slate-100/70 border-slate-200 opacity-80 cursor-not-allowed'
-                                    }`}
+                                    className={`p-2.5 rounded-xl border text-left flex flex-col justify-between gap-2 transition ${isAvailable
+                                      ? 'bg-emerald-50/50 border-emerald-200 hover:bg-emerald-100/70 hover:border-emerald-400 hover:shadow-md cursor-pointer ring-1 ring-emerald-100'
+                                      : isOccupied
+                                        ? 'bg-rose-50/40 border-rose-200 opacity-90 cursor-not-allowed'
+                                        : isReserved
+                                          ? 'bg-amber-50/40 border-amber-200 opacity-90 cursor-not-allowed'
+                                          : isCleaning
+                                            ? 'bg-sky-50/40 border-sky-200 opacity-90 cursor-not-allowed'
+                                            : 'bg-slate-100/70 border-slate-200 opacity-80 cursor-not-allowed'
+                                      }`}
                                   >
                                     <div className="flex items-start justify-between gap-1 w-full">
                                       <div className="flex items-center gap-1.5 min-w-0">
-                                        <Bed className={`h-3.5 w-3.5 flex-shrink-0 ${
-                                          isAvailable
-                                            ? 'text-emerald-600'
-                                            : isOccupied
-                                              ? 'text-rose-600'
-                                              : isReserved
-                                                ? 'text-amber-600'
-                                                : isCleaning
-                                                  ? 'text-sky-600'
-                                                  : 'text-slate-600'
-                                        }`} />
+                                        <Bed className={`h-3.5 w-3.5 flex-shrink-0 ${isAvailable
+                                          ? 'text-emerald-600'
+                                          : isOccupied
+                                            ? 'text-rose-600'
+                                            : isReserved
+                                              ? 'text-amber-600'
+                                              : isCleaning
+                                                ? 'text-sky-600'
+                                                : 'text-slate-600'
+                                          }`} />
                                         <span className="text-xs font-bold text-slate-900 truncate">
                                           {b.name || b.id}
                                         </span>
@@ -1906,28 +1900,26 @@ interface WardStructure {
                                     </div>
 
                                     <div className="flex items-center justify-between gap-1 w-full">
-                                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-                                        isAvailable
-                                          ? 'bg-emerald-100 text-emerald-800'
+                                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold ${isAvailable
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : isOccupied
+                                          ? 'bg-rose-100 text-rose-800'
+                                          : isReserved
+                                            ? 'bg-amber-100 text-amber-800'
+                                            : isCleaning
+                                              ? 'bg-sky-100 text-sky-800'
+                                              : 'bg-slate-200 text-slate-700'
+                                        }`}>
+                                        <span className={`h-1.5 w-1.5 rounded-full ${isAvailable
+                                          ? 'bg-emerald-500'
                                           : isOccupied
-                                            ? 'bg-rose-100 text-rose-800'
+                                            ? 'bg-rose-500'
                                             : isReserved
-                                              ? 'bg-amber-100 text-amber-800'
+                                              ? 'bg-amber-500'
                                               : isCleaning
-                                                ? 'bg-sky-100 text-sky-800'
-                                                : 'bg-slate-200 text-slate-700'
-                                      }`}>
-                                        <span className={`h-1.5 w-1.5 rounded-full ${
-                                          isAvailable
-                                            ? 'bg-emerald-500'
-                                            : isOccupied
-                                              ? 'bg-rose-500'
-                                              : isReserved
-                                                ? 'bg-amber-500'
-                                                : isCleaning
-                                                  ? 'bg-sky-500'
-                                                  : 'bg-slate-500'
-                                        }`} />
+                                                ? 'bg-sky-500'
+                                                : 'bg-slate-500'
+                                          }`} />
                                         {b.status || 'Available'}
                                       </span>
 

@@ -584,7 +584,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           return;
         }
         const appt = mapApiAppointmentToFrontend(item);
-        
+
         let patientName = appt.patientName;
         if (pId && patientsLookup[pId]) {
           patientName = patientsLookup[pId];
@@ -715,7 +715,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           }
 
           const tokenNumber = apiQueueToken || generateNextTokenNumber([...storedTokens, ...todayTokens]);
-          
+
           todayTokens.push({
             tokenId: `TK-${appt.id}`,
             appointmentId: appt.id,
@@ -806,7 +806,7 @@ export async function generateToken(appointmentId: string, patientName: string, 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) storedTokens = JSON.parse(raw);
-  } catch {}
+  } catch { }
 
   storedTokens = ensureUniqueTokenNumbers(storedTokens);
 
@@ -872,7 +872,7 @@ export async function callNextPatient(): Promise<QueueToken | null> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) storedTokens = JSON.parse(raw);
-  } catch {}
+  } catch { }
 
   const waiting = storedTokens.find((t) => t.status === 'Waiting');
   if (!waiting) return null;
@@ -890,7 +890,7 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) storedTokens = JSON.parse(raw);
-  } catch {}
+  } catch { }
 
   const targetClean = String(tokenId).replace(/^(TK|APT)-?/i, '').replace(/^#/, '').trim();
 
@@ -973,7 +973,7 @@ export function getStoredTokensSync(): QueueToken[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch { }
   return [];
 }
 
@@ -987,7 +987,7 @@ export function markAppointmentConfirmed(appointmentId?: string | number): void 
     if (!set.includes(idStr)) set.push(idStr);
     if (cleanId && !set.includes(cleanId)) set.push(cleanId);
     localStorage.setItem('reception_confirmed_appts_v1', JSON.stringify(set));
-  } catch {}
+  } catch { }
 }
 
 export function isAppointmentConfirmed(appointmentId?: string | number, currentStatus?: string): boolean {
@@ -1019,7 +1019,7 @@ export function isAppointmentConfirmed(appointmentId?: string | number, currentS
         return true;
       }
     }
-  } catch {}
+  } catch { }
 
   const tokens = getStoredTokensSync();
   const matched = tokens.find(
@@ -1063,7 +1063,7 @@ export function markAppointmentCheckedOut(appointmentId?: string | number): void
     if (!set.includes(idStr)) set.push(idStr);
     if (cleanId && !set.includes(cleanId)) set.push(cleanId);
     localStorage.setItem('reception_checked_out_appts_v1', JSON.stringify(set));
-  } catch {}
+  } catch { }
 }
 
 export function isAppointmentCheckedOut(appointmentId?: string | number): boolean {
@@ -1079,7 +1079,7 @@ export function isAppointmentCheckedOut(appointmentId?: string | number): boolea
         return true;
       }
     }
-  } catch {}
+  } catch { }
 
   const override = getVisitStatusOverride(apptIdStr) || (cleanId ? getVisitStatusOverride(cleanId) : null);
   if (override) {
@@ -1157,7 +1157,7 @@ export function isTokenCompletedForAppt(appointmentId?: string | number): boolea
         }
       }
     }
-  } catch {}
+  } catch { }
 
   return false;
 }

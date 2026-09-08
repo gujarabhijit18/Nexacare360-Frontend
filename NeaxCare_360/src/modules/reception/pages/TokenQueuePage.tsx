@@ -476,7 +476,7 @@ export function TokenQueuePage() {
         if (Array.isArray(raw) || Array.isArray((raw as any)?.items)) {
           isFromTodayApi = true;
         }
-      } catch {}
+      } catch { }
 
       if (!isFromTodayApi) {
         res = await listAppointmentsApi(params);
@@ -487,7 +487,7 @@ export function TokenQueuePage() {
         const items = Array.isArray(rawData)
           ? rawData
           : ((rawData as Record<string, unknown>).items ?? (rawData as Record<string, unknown>).appointments ?? []);
-        
+
         if (Array.isArray(items)) {
           const patientsLookup: Record<string, string> = {};
           const deletedPatientIds = new Set<string>();
