@@ -676,19 +676,21 @@ export function PharmacyInventoryPage() {
       ];
 
       const ws = XLSX.utils.aoa_to_sheet(templateData);
+      ws['!cols'] = [
+        { wch: 24 }, // name
+        { wch: 18 }, // category
+        { wch: 12 }, // quantity
+        { wch: 12 }, // unit
+        { wch: 14 }, // unit_cost
+        { wch: 14 }, // reorder_level
+        { wch: 14 }, // warehouse_id
+        { wch: 16 }, // sku
+        { wch: 14 }, // expiry_date
+        { wch: 26 }, // vendor_name
+      ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Inventory_Items_Template");
-      const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-      const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'inventory_items_bulk_template.xlsx';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
+      XLSX.writeFile(wb, 'inventory_items_bulk_template.xlsx');
     } catch (err) {
       console.error('Failed to download bulk template:', err);
     } finally {
@@ -801,44 +803,38 @@ export function PharmacyInventoryPage() {
     }
   };
 
-  const handleExportInventory = async (format: 'excel' | 'pdf') => {
+  const handleExportInventory = async (format: 'excel' | 'pdf' | 'csv') => {
     setShowExportDropdown(false);
     setExportingInventory(true);
     try {
-      let isBinaryExcel = false;
-      let resultBlob: Blob | null = null;
-      try {
-        const result = await exportInventoryItemsApi({ format });
-        if (result && result instanceof Blob && result.size > 0) {
-          const arrayBuffer = await result.slice(0, 4).arrayBuffer();
-          const bytes = new Uint8Array(arrayBuffer);
-          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-            isBinaryExcel = true;
-            resultBlob = result;
-          } else if (format === 'pdf' && result.type.includes('pdf')) {
-            resultBlob = result;
-          }
-        }
-      } catch (e) {
-        console.warn('Backend export failed, generating local export:', e);
-      }
-
-      if (resultBlob && (isBinaryExcel || format === 'pdf')) {
-        const url = window.URL.createObjectURL(resultBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        const ext = format === 'excel' ? 'xlsx' : 'pdf';
-        a.download = `inventory_export_${new Date().toISOString().split('T')[0]}.${ext}`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-        return;
-      }
+      const todayStr = new Date().toISOString().split('T')[0];
 
       if (format === 'excel') {
+        let backendWorkbook: XLSX.WorkBook | null = null;
+        try {
+          const result = await exportInventoryItemsApi({ format: 'excel' });
+          if (result && result instanceof Blob && result.size > 0) {
+            const arrayBuffer = await result.arrayBuffer();
+            const bytes = new Uint8Array(arrayBuffer);
+            if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+              try {
+                backendWorkbook = XLSX.read(arrayBuffer, { type: 'array' });
+              } catch (e) {
+                console.warn('Failed to parse backend binary workbook:', e);
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('Backend export failed, generating local export:', e);
+        }
+
+        if (backendWorkbook) {
+          XLSX.writeFile(backendWorkbook, `inventory_items_${todayStr}.xlsx`);
+          return;
+        }
+
         const exportData = [
-          ['ID', 'SKU/Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor', 'Reorder Level', 'Expiry Date'],
+          ['ID', 'SKU/Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
           ...inventoryItems.map((item) => [
             item.id || '-',
             item.sku || '-',
@@ -849,7 +845,8 @@ export function PharmacyInventoryPage() {
             item.unit || '-',
             item.vendor_name || item.supplier || '-',
             item.reorder_level || 0,
-            item.expiry_date || '-'
+            item.expiry_date || '-',
+            Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'
           ])
         ];
 
@@ -865,28 +862,18 @@ export function PharmacyInventoryPage() {
           { wch: 26 },
           { wch: 14 },
           { wch: 15 },
+          { wch: 14 },
         ];
 
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Inventory_Export');
-        const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-        const blob = new Blob([wbout], {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        });
-
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `inventory_items_${new Date().toISOString().split('T')[0]}.xlsx`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-      } else {
-        const headers = "ID,SKU/Code,Item Name,Category,Quantity,Unit Cost (Rs),Unit,Vendor,Reorder Level,Expiry Date\n";
+        XLSX.writeFile(wb, `inventory_items_${todayStr}.xlsx`);
+      } else if (format === 'csv') {
+        const headers = "ID,SKU/Code,Item Name,Category,Quantity,Unit Cost (Rs),Unit,Vendor,Reorder Level,Expiry Date,Status\n";
         const rows = inventoryItems.map((item) => {
           const vName = item.vendor_name || item.supplier || 'N/A';
-          return `"${item.id}","${item.sku || ''}","${(item.name || '').replace(/"/g, '""')}","${item.category || ''}","${item.quantity || 0}","${item.unit_cost || item.unitPrice || 0}","${item.unit || ''}","${vName}","${item.reorder_level || 0}","${item.expiry_date || ''}"`;
+          const status = Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock';
+          return `"${item.id}","${item.sku || ''}","${(item.name || '').replace(/"/g, '""')}","${item.category || ''}",${item.quantity || 0},${item.unit_cost || item.unitPrice || 0},"${item.unit || ''}","${vName.replace(/"/g, '""')}",${item.reorder_level || 0},"${item.expiry_date || ''}","${status}"`;
         }).join('\n');
 
         const bom = "\uFEFF";
@@ -894,14 +881,152 @@ export function PharmacyInventoryPage() {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `inventory_items_${new Date().toISOString().split('T')[0]}.csv`;
+        a.download = `inventory_items_${todayStr}.csv`;
         document.body.appendChild(a);
         a.click();
         a.remove();
         window.URL.revokeObjectURL(url);
+      } else if (format === 'pdf') {
+        let pdfBlob: Blob | null = null;
+        try {
+          const result = await exportInventoryItemsApi({ format: 'pdf' });
+          if (result && result instanceof Blob && result.size > 0 && result.type.includes('pdf')) {
+            pdfBlob = result;
+          }
+        } catch (e) {
+          console.warn('Backend PDF export failed:', e);
+        }
+
+        if (pdfBlob) {
+          const url = window.URL.createObjectURL(pdfBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `inventory_items_${todayStr}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          return;
+        }
+
+        // High quality printable HTML dialog for PDF print
+        const totalItemsCount = inventoryItems.length;
+        const inStockCount = inventoryItems.filter((i) => Number(i.quantity || 0) > 0).length;
+        const lowStockCount = inventoryItems.filter((i) => Number(i.quantity || 0) <= Number(i.reorder_level || 10)).length;
+        const totalValuation = inventoryItems.reduce((acc, it) => acc + (Number(it.quantity || 0) * Number(it.unit_cost || it.unitPrice || 0)), 0);
+
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Pharmacy Inventory Report</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 28px; color: #1e293b; }
+                  .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
+                  .title { font-size: 22px; font-weight: bold; color: #4338ca; margin: 0 0 4px 0; }
+                  .subtitle { font-size: 12px; color: #64748b; margin: 0; }
+                  .meta { text-align: right; font-size: 11px; color: #64748b; }
+                  .kpi-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 20px 0; }
+                  .kpi-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+                  .kpi-label { font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: bold; }
+                  .kpi-val { font-size: 16px; font-weight: bold; color: #1e293b; margin-top: 2px; }
+                  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: 600; color: #334155; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; color: #334155; }
+                  tr:nth-child(even) { background: #fafafa; }
+                  .badge-in { color: #15803d; font-weight: 600; }
+                  .badge-low { color: #b45309; font-weight: 600; }
+                  .badge-out { color: #b91c1c; font-weight: 600; }
+                  @media print {
+                    body { padding: 10px; }
+                    .no-print { display: none; }
+                  }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <div>
+                    <div class="title">NexaCare 360 Healthcare OS</div>
+                    <div class="subtitle">Pharmacy Inventory Stock & Movement Report</div>
+                  </div>
+                  <div class="meta">
+                    <div><strong>Date:</strong> ${new Date().toLocaleDateString()}</div>
+                    <div><strong>Time:</strong> ${new Date().toLocaleTimeString()}</div>
+                  </div>
+                </div>
+
+                <div class="kpi-container">
+                  <div class="kpi-card">
+                    <div class="kpi-label">Total Catalog Items</div>
+                    <div class="kpi-val">${totalItemsCount}</div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">In Stock</div>
+                    <div class="kpi-val" style="color: #16a34a;">${inStockCount}</div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">Low Stock Alerts</div>
+                    <div class="kpi-val" style="color: #d97706;">${lowStockCount}</div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">Total Inventory Valuation</div>
+                    <div class="kpi-val" style="color: #4f46e5;">Rs. ${totalValuation.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                  </div>
+                </div>
+
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width: 35px;">#</th>
+                      <th>SKU / Code</th>
+                      <th>Item Name</th>
+                      <th>Category</th>
+                      <th>Stock Qty</th>
+                      <th>Unit Cost</th>
+                      <th>Supplier / Vendor</th>
+                      <th>Expiry</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${inventoryItems.map((item, idx) => {
+                      const qty = Number(item.quantity || 0);
+                      const reorder = Number(item.reorder_level || 10);
+                      const statusClass = qty <= 0 ? 'badge-out' : qty <= reorder ? 'badge-low' : 'badge-in';
+                      const statusLabel = qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'In Stock';
+                      const cost = Number(item.unit_cost || item.unitPrice || 0);
+                      return `
+                        <tr>
+                          <td>${idx + 1}</td>
+                          <td>${item.sku || '-'}</td>
+                          <td><strong>${item.name || '-'}</strong></td>
+                          <td>${item.category || '-'}</td>
+                          <td>${qty} ${item.unit || ''}</td>
+                          <td>Rs. ${cost.toFixed(2)}</td>
+                          <td>${item.vendor_name || item.supplier || '-'}</td>
+                          <td>${item.expiry_date || '-'}</td>
+                          <td class="${statusClass}">${statusLabel}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          setTimeout(() => {
+            try {
+              printWindow.print();
+            } catch {}
+          }, 350);
+        }
       }
     } catch (err) {
       console.error('Failed to export inventory items:', err);
+      alert('Failed to export inventory. Please try again.');
     } finally {
       setExportingInventory(false);
     }
@@ -1383,9 +1508,13 @@ export function PharmacyInventoryPage() {
 
   const loadReorderAlerts = async () => {
     try {
-      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
-      const data = res?.data ?? res;
-      const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : (Array.isArray(data?.data) ? data.data : []));
+      const res: any = await getReorderAlertsApi({ page: 1, size: 500, limit: 500 });
+      const raw = res?.data ?? res;
+      const items = Array.isArray(raw)
+        ? raw
+        : (Array.isArray(raw?.items)
+          ? raw.items
+          : (Array.isArray(raw?.data) ? raw.data : []));
       setApiReorderAlerts(items);
     } catch (err) {
       console.warn('Failed to load reorder alerts from API:', err);
@@ -1630,14 +1759,22 @@ export function PharmacyInventoryPage() {
 
     // 2. Low Stock Count
     let lowStock = 0;
-    if (activeLowStockAlerts.length > 0) {
-      lowStock = activeLowStockAlerts.length;
-    } else if (rawSum.low_stock_count != null && Number(rawSum.low_stock_count) > 0) {
+    if (rawSum.low_stock_count != null && Number(rawSum.low_stock_count) > 0) {
       lowStock = Number(rawSum.low_stock_count);
     } else if (rawSum.low_stock != null && Number(rawSum.low_stock) > 0) {
       lowStock = Number(rawSum.low_stock);
+    } else if (rawSum.low_stock_alerts != null && Number(rawSum.low_stock_alerts) > 0) {
+      lowStock = Number(rawSum.low_stock_alerts);
+    } else if (dash.low_stock_count != null && Number(dash.low_stock_count) > 0) {
+      lowStock = Number(dash.low_stock_count);
     } else if (dash.low_stock != null && Number(dash.low_stock) > 0) {
       lowStock = Number(dash.low_stock);
+    } else if (dash.low_stock_alerts != null && Number(dash.low_stock_alerts) > 0) {
+      lowStock = Number(dash.low_stock_alerts);
+    } else if ((apiReorderAlerts as any)?.total != null && Number((apiReorderAlerts as any).total) > 0) {
+      lowStock = Number((apiReorderAlerts as any).total);
+    } else if (activeLowStockAlerts.length > 0) {
+      lowStock = activeLowStockAlerts.length;
     } else if (liveItemsLowStock > 0) {
       lowStock = liveItemsLowStock;
     } else if (liveMedsLowStock > 0) {
@@ -2630,10 +2767,18 @@ export function PharmacyInventoryPage() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => handleExportInventory('csv')}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <span>Export as CSV (.csv)</span>
+                        <FileSpreadsheet size={14} className="text-blue-600" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleExportInventory('pdf')}
                         className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
                       >
-                        <span>Export as PDF (.pdf)</span>
+                        <span>Export / Print PDF (.pdf)</span>
                         <Receipt size={14} className="text-rose-600" />
                       </button>
                     </div>

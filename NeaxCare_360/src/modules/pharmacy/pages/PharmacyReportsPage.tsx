@@ -285,7 +285,7 @@ export function PharmacyReportsPage() {
       totalMedicines: Number(inventoryApiData?.total_medicines ?? inventoryApiData?.totalMedicines ?? inventoryApiData?.total_items_count ?? totalItems),
       activeMedicines: Number(inventoryApiData?.active_medicines ?? inventoryApiData?.activeMedicines ?? inventoryApiData?.in_stock_count ?? inStock),
       inactiveMedicines: Number(inventoryApiData?.inactive_medicines ?? inventoryApiData?.inactiveMedicines ?? 0),
-      lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_count ?? (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : lowStock)),
+      lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_alerts ?? inventoryApiData?.low_stock_count ?? inventoryApiData?.low_stock ?? (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : lowStock)),
       outOfStockMedicines: Number(inventoryApiData?.out_of_stock_medicines ?? inventoryApiData?.outOfStockMedicines ?? inventoryApiData?.out_of_stock_count ?? outOfStock),
       totalStockQuantity: Number(inventoryApiData?.total_stock_quantity ?? inventoryApiData?.totalStockQuantity ?? totalQty),
       expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? expiringSoon),

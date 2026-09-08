@@ -1057,9 +1057,14 @@ export const InventoryPage: React.FC = () => {
   // Load Reorder Alerts list
   const loadReorderAlertsOnly = useCallback(async () => {
     try {
-      const res: any = await getReorderAlertsApi({ page: 1, size: 20 });
-      const resData = res?.data ?? res;
-      setReorderAlerts(Array.isArray(resData) ? resData : (Array.isArray(resData?.items) ? resData.items : []));
+      const res: any = await getReorderAlertsApi({ page: 1, size: 500, limit: 500 });
+      const raw = res?.data ?? res;
+      const items = Array.isArray(raw)
+        ? raw
+        : (Array.isArray(raw?.items)
+          ? raw.items
+          : (Array.isArray(raw?.data) ? raw.data : []));
+      setReorderAlerts(items);
     } catch (err) {
       console.error("Failed to load reorder alerts:", err);
     }
@@ -1338,21 +1343,161 @@ export const InventoryPage: React.FC = () => {
     setIsExporting(true);
     setExportDropdownOpen(false);
     try {
-      const res = await exportInventoryItemsApi({ format });
-      const mimeType = format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      const ext = format === 'pdf' ? 'pdf' : 'xlsx';
-      const blob = res instanceof Blob
-        ? res
-        : new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], { type: mimeType });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `inventory_items_export.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-      toast.success(`Inventory items exported as ${format.toUpperCase()} successfully!`);
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      if (format === 'excel') {
+        let backendWorkbook: XLSX.WorkBook | null = null;
+        try {
+          const res = await exportInventoryItemsApi({ format: 'excel' });
+          if (res && res instanceof Blob && res.size > 0) {
+            const arrayBuffer = await res.arrayBuffer();
+            const bytes = new Uint8Array(arrayBuffer);
+            if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+              try {
+                backendWorkbook = XLSX.read(arrayBuffer, { type: 'array' });
+              } catch (e) {
+                console.warn('Failed to parse backend binary workbook:', e);
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('Backend export failed, generating local export:', e);
+        }
+
+        if (backendWorkbook) {
+          XLSX.writeFile(backendWorkbook, `inventory_items_${todayStr}.xlsx`);
+          toast.success('Inventory items exported as EXCEL successfully!');
+          return;
+        }
+
+        const exportData = [
+          ['ID', 'SKU/Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
+          ...items.map((item: any) => [
+            item.id || '-',
+            item.sku || '-',
+            item.name || '-',
+            item.category || '-',
+            item.quantity || 0,
+            item.unit_cost || item.unitPrice || 0,
+            item.unit || '-',
+            item.vendor_name || item.supplier || '-',
+            item.reorder_level || 0,
+            item.expiry_date || '-',
+            Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'
+          ])
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(exportData);
+        ws['!cols'] = [
+          { wch: 10 },
+          { wch: 18 },
+          { wch: 28 },
+          { wch: 20 },
+          { wch: 12 },
+          { wch: 14 },
+          { wch: 12 },
+          { wch: 26 },
+          { wch: 14 },
+          { wch: 15 },
+          { wch: 14 },
+        ];
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Inventory_Export');
+        XLSX.writeFile(workbook, `inventory_items_${todayStr}.xlsx`);
+        toast.success('Inventory items exported as EXCEL (.xlsx) successfully!');
+      } else {
+        // PDF format
+        let pdfBlob: Blob | null = null;
+        try {
+          const res = await exportInventoryItemsApi({ format: 'pdf' });
+          if (res && res instanceof Blob && res.size > 0 && res.type.includes('pdf')) {
+            pdfBlob = res;
+          }
+        } catch (e) {
+          console.warn('Backend PDF export failed:', e);
+        }
+
+        if (pdfBlob) {
+          const url = window.URL.createObjectURL(pdfBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `inventory_items_${todayStr}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          toast.success('Inventory items exported as PDF successfully!');
+          return;
+        }
+
+        // Printable HTML / Print dialog
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Inventory Stock Report</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                  .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
+                  h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
+                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
+                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; }
+                  tr:nth-child(even) { background: #f8fafc; }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <h1>NexaCare 360 - Inventory Stock Report</h1>
+                  <p>Generated on: ${new Date().toLocaleString()}</p>
+                  <p>Total Catalog Items: ${items.length}</p>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>SKU</th>
+                      <th>Item Name</th>
+                      <th>Category</th>
+                      <th>Qty</th>
+                      <th>Unit Cost</th>
+                      <th>Vendor</th>
+                      <th>Expiry</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${items.map((it: any, idx: number) => `
+                      <tr>
+                        <td>${idx + 1}</td>
+                        <td>${it.sku || '-'}</td>
+                        <td><strong>${it.name || '-'}</strong></td>
+                        <td>${it.category || '-'}</td>
+                        <td>${it.quantity || 0} ${it.unit || ''}</td>
+                        <td>Rs. ${it.unit_cost || 0}</td>
+                        <td>${it.vendor_name || it.supplier || '-'}</td>
+                        <td>${it.expiry_date || '-'}</td>
+                        <td>${Number(it.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          setTimeout(() => {
+            try {
+              printWindow.print();
+            } catch { }
+          }, 300);
+          toast.success('Inventory report print preview opened successfully!');
+        }
+      }
     } catch (error: any) {
       console.error('Failed to export inventory items:', error);
       showApiError(error, 'Failed to export inventory. Please try again.');

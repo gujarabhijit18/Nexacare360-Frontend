@@ -1643,6 +1643,8 @@ export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<a
 export declare const updateWarehouseApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const deleteWarehouseApi: (id: number | string) => Promise<ApiResponse<any>>;
 
+export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getLowStockAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
