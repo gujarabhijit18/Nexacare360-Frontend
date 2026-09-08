@@ -805,9 +805,26 @@ export function PharmacyInventoryPage() {
     setShowExportDropdown(false);
     setExportingInventory(true);
     try {
-      const result = await exportInventoryItemsApi({ format });
-      if (result && result instanceof Blob && result.size > 0) {
-        const url = window.URL.createObjectURL(result);
+      let isBinaryExcel = false;
+      let resultBlob: Blob | null = null;
+      try {
+        const result = await exportInventoryItemsApi({ format });
+        if (result && result instanceof Blob && result.size > 0) {
+          const arrayBuffer = await result.slice(0, 4).arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+            isBinaryExcel = true;
+            resultBlob = result;
+          } else if (format === 'pdf' && result.type.includes('pdf')) {
+            resultBlob = result;
+          }
+        }
+      } catch (e) {
+        console.warn('Backend export failed, generating local export:', e);
+      }
+
+      if (resultBlob && (isBinaryExcel || format === 'pdf')) {
+        const url = window.URL.createObjectURL(resultBlob);
         const a = document.createElement('a');
         a.href = url;
         const ext = format === 'excel' ? 'xlsx' : 'pdf';
@@ -819,22 +836,70 @@ export function PharmacyInventoryPage() {
         return;
       }
 
-      // Fallback CSV text export for Excel
-      const headers = "ID,SKU/Code,Item Name,Category,Quantity,Unit Cost (Rs),Unit,Vendor,Reorder Level,Expiry Date\n";
-      const rows = inventoryItems.map((item) => {
-        const vName = item.vendor_name || item.supplier || 'N/A';
-        return `"${item.id}","${item.sku || ''}","${(item.name || '').replace(/"/g, '""')}","${item.category || ''}","${item.quantity || 0}","${item.unit_cost || item.unitPrice || 0}","${item.unit || ''}","${vName}","${item.reorder_level || 0}","${item.expiry_date || ''}"`;
-      }).join('\n');
+      if (format === 'excel') {
+        const exportData = [
+          ['ID', 'SKU/Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor', 'Reorder Level', 'Expiry Date'],
+          ...inventoryItems.map((item) => [
+            item.id || '-',
+            item.sku || '-',
+            item.name || '-',
+            item.category || '-',
+            item.quantity || 0,
+            item.unit_cost || item.unitPrice || 0,
+            item.unit || '-',
+            item.vendor_name || item.supplier || '-',
+            item.reorder_level || 0,
+            item.expiry_date || '-'
+          ])
+        ];
 
-      const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `inventory_items_${new Date().toISOString().split('T')[0]}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
+        const ws = XLSX.utils.aoa_to_sheet(exportData);
+        ws['!cols'] = [
+          { wch: 10 },
+          { wch: 18 },
+          { wch: 28 },
+          { wch: 20 },
+          { wch: 12 },
+          { wch: 14 },
+          { wch: 12 },
+          { wch: 26 },
+          { wch: 14 },
+          { wch: 15 },
+        ];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Inventory_Export');
+        const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        const blob = new Blob([wbout], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `inventory_items_${new Date().toISOString().split('T')[0]}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      } else {
+        const headers = "ID,SKU/Code,Item Name,Category,Quantity,Unit Cost (Rs),Unit,Vendor,Reorder Level,Expiry Date\n";
+        const rows = inventoryItems.map((item) => {
+          const vName = item.vendor_name || item.supplier || 'N/A';
+          return `"${item.id}","${item.sku || ''}","${(item.name || '').replace(/"/g, '""')}","${item.category || ''}","${item.quantity || 0}","${item.unit_cost || item.unitPrice || 0}","${item.unit || ''}","${vName}","${item.reorder_level || 0}","${item.expiry_date || ''}"`;
+        }).join('\n');
+
+        const bom = "\uFEFF";
+        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `inventory_items_${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      }
     } catch (err) {
       console.error('Failed to export inventory items:', err);
     } finally {

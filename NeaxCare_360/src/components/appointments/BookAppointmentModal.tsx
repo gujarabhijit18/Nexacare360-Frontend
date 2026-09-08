@@ -681,11 +681,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       const slots = Array.isArray(res?.data) ? res.data : [];
 
       const dateObj = new Date(form.date);
-      // JS getDay(): 0=Sun, 1=Mon, ..., 6=Sat
-      // API expects: 1=Mon, ..., 7=Sun
-      const dayOfWeek = dateObj.getDay() === 0 ? 7 : dateObj.getDay();
+      // Support both standard 0-indexed (0=Mon...6=Sun) and 1-indexed (1=Mon...7=Sun)
+      const jsDay = dateObj.getDay();
+      const apiDay0 = (jsDay + 6) % 7;
+      const apiDay1 = jsDay === 0 ? 7 : jsDay;
 
-      const daySlots = slots.filter((s: any) => s.day_of_week === dayOfWeek);
+      const daySlots = slots.filter((s: any) => s.day_of_week === apiDay0 || s.day_of_week === apiDay1);
 
       let rawSlots: string[] = [];
       const seen = new Set<string>();

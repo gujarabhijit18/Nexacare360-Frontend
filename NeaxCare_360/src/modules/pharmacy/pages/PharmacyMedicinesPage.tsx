@@ -142,7 +142,7 @@ function parseMedicineIntId(id?: string | number, dbId?: number): number | undef
 }
 
 export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
-  const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
+  const { medicines, loading, error, addMedicine, addBulkMedicines, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [alertFilter, setAlertFilter] = useState<'All' | 'Low Stock' | 'Expiry Alerts'>('All');
@@ -219,62 +219,70 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
   const handleDownloadMedicineTemplate = async () => {
     setDownloadingMedicineTemplate(true);
+    setPageError(null);
     try {
-      const result = await downloadMedicineBulkTemplateApi();
-      if (result) {
-        let fileBlob: Blob;
-        let isExcel = false;
-
-        if (result instanceof Blob) {
-          fileBlob = result;
-          if (
-            fileBlob.type.includes('spreadsheet') ||
-            fileBlob.type.includes('excel') ||
-            fileBlob.type.includes('openxmlformats') ||
-            fileBlob.type.includes('zip')
-          ) {
-            isExcel = true;
-          } else {
-            // Read first 4 bytes to check for ZIP PK magic signature (0x50 0x4B)
+      let workbook: XLSX.WorkBook | null = null;
+      try {
+        const result = await downloadMedicineBulkTemplateApi();
+        if (result instanceof Blob && result.size > 0) {
+          const arrayBuffer = await result.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          // Check for valid zip / xlsx PK signature (0x50, 0x4B)
+          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
             try {
-              const arrayBuffer = await fileBlob.slice(0, 4).arrayBuffer();
-              const bytes = new Uint8Array(arrayBuffer);
-              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-                isExcel = true;
-              }
-            } catch { }
-          }
-        } else if (typeof result === 'string') {
-          const bom = "\uFEFF";
-          const content = result.startsWith(bom) ? result : bom + result;
-          fileBlob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-        } else {
-          fileBlob = result as Blob;
-        }
-
-        // If it's a CSV blob, ensure UTF-8 BOM is prepended for clean rendering in Excel
-        if (!isExcel && fileBlob.type.includes('csv')) {
-          try {
-            const text = await fileBlob.text();
-            const bom = "\uFEFF";
-            if (!text.startsWith(bom)) {
-              fileBlob = new Blob([bom + text], { type: 'text/csv;charset=utf-8;' });
+              workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            } catch (e) {
+              console.warn('Failed to parse backend binary workbook:', e);
             }
-          } catch { }
+          } else {
+            // Might be a CSV text stream
+            const text = new TextDecoder('utf-8').decode(bytes);
+            if (text && !text.trim().startsWith('{') && !text.trim().startsWith('<')) {
+              try {
+                workbook = XLSX.read(text, { type: 'string' });
+              } catch (e) {
+                console.warn('Failed to parse backend CSV template:', e);
+              }
+            }
+          }
         }
-
-        const fileName = isExcel ? 'medicines_bulk_template.xlsx' : 'medicines_bulk_template.csv';
-        const url = window.URL.createObjectURL(fileBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
+      } catch (err) {
+        console.warn('Backend medicine template fetch failed, generating local Excel template:', err);
       }
+
+      // If workbook was not loaded from backend, generate a clean, uncorrupted Excel workbook using SheetJS
+      if (!workbook) {
+        const templateData = [
+          ['name', 'generic_name', 'batch_number', 'category', 'quantity', 'price', 'expiry_date', 'supplier'],
+          ['Paracetamol 500mg', 'Acetaminophen', 'PCM-78909', 'Analgesics', 100, 50.00, '2027-11-30', 'Cipla Supply Chain'],
+          ['Amoxicillin 250mg', 'Amoxicillin', 'AMX-56789', 'Antibiotics', 180, 85.50, '2027-11-20', 'Sun Pharma Logistics'],
+          ['Azithromycin 500mg', 'Azithromycin', 'AZI-12345', 'Antibiotics', 50, 120.00, '2028-05-15', 'Abbott Healthcare Distributors'],
+          ['Cetirizine 10mg', 'Cetirizine HCl', 'CET-99120', 'Antihistamine', 200, 35.00, '2028-01-10', 'Zydus Healthcare Supplies'],
+          ['Pantoprazole 40mg', 'Pantoprazole Sodium', 'PAN-33412', 'Antacids', 150, 95.00, '2027-09-25', 'Medplus Distributors']
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(templateData);
+        ws['!cols'] = [
+          { wch: 25 }, // name
+          { wch: 22 }, // generic_name
+          { wch: 16 }, // batch_number
+          { wch: 18 }, // category
+          { wch: 12 }, // quantity
+          { wch: 12 }, // price
+          { wch: 15 }, // expiry_date
+          { wch: 30 }, // supplier
+        ];
+
+        workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Medicines_Template');
+      }
+
+      const fileName = 'medicines_bulk_template.xlsx';
+      XLSX.writeFile(workbook, fileName);
+      setSuccessMsg('Medicine upload template (.xlsx) downloaded successfully!');
     } catch (err) {
       console.error('Failed to download medicine bulk template:', err);
+      setPageError('Failed to generate medicine template. Please try again.');
     } finally {
       setDownloadingMedicineTemplate(false);
     }
@@ -307,8 +315,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       }
 
       // Read and parse uploaded XLSX / XLS / CSV sheet file using SheetJS (XLSX)
+      // Read and parse uploaded XLSX / XLS / CSV sheet file using SheetJS (XLSX)
       const arrayBuffer = await file.arrayBuffer();
-      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
       const firstSheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[firstSheetName];
       const rawData: any[][] = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
@@ -324,19 +333,53 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         }
 
         if (headerIdx < rawData.length) {
-          const headerRow = rawData[headerIdx].map((h: any) => String(h ?? '').trim().toLowerCase());
-          const findColIdx = (possibleNames: string[]) => {
-            return headerRow.findIndex((h: string) => possibleNames.some((p) => h.includes(p)));
+          const headerRow = rawData[headerIdx].map((h: any) =>
+            String(h ?? '').trim().toLowerCase().replace(/[\s_.-]+/g, '')
+          );
+
+          const findColIdx = (aliases: string[]) => {
+            const cleanAliases = aliases.map((a) => a.toLowerCase().replace(/[\s_.-]+/g, ''));
+            // 1. Exact match
+            const exactIdx = headerRow.findIndex((h) => cleanAliases.includes(h));
+            if (exactIdx >= 0) return exactIdx;
+            // 2. Contains match
+            return headerRow.findIndex((h) => cleanAliases.some((a) => h.includes(a) || a.includes(h)));
           };
 
-          const nameIdx = findColIdx(['name', 'medicine', 'item']);
-          const genIdx = findColIdx(['generic', 'composition', 'formula']);
-          const batchIdx = findColIdx(['batch', 'lot']);
-          const catIdx = findColIdx(['category', 'type']);
-          const qtyIdx = findColIdx(['quantity', 'qty', 'stock', 'count']);
-          const priceIdx = findColIdx(['price', 'cost', 'rate', 'unit_cost']);
-          const expIdx = findColIdx(['expiry', 'exp', 'expiry_date']);
-          const mfgIdx = findColIdx(['manufacturer', 'supplier', 'vendor', 'mfg']);
+          const nameIdx = findColIdx(['name', 'medicinename', 'medicine', 'itemname', 'item', 'productname', 'drugname']);
+          const genIdx = findColIdx(['genericname', 'generic', 'composition', 'formula', 'saltname', 'salt']);
+          const batchIdx = findColIdx(['batchnumber', 'batchno', 'batch', 'lotnumber', 'lotno', 'lot']);
+          const catIdx = findColIdx(['category', 'type', 'medicinetype', 'class']);
+          const qtyIdx = findColIdx(['quantity', 'qty', 'stockquantity', 'stock', 'count', 'units']);
+          const priceIdx = findColIdx(['price', 'unitcost', 'unitprice', 'cost', 'rate', 'mrp', 'priceperunit']);
+          const expIdx = findColIdx(['expirydate', 'expiry', 'expdate', 'exp', 'expirationdate']);
+          const mfgIdx = findColIdx(['supplier', 'manufacturer', 'vendor', 'mfg', 'distributor', 'company']);
+
+          const cleanNum = (val: any, fallback = 0): number => {
+            if (typeof val === 'number' && !isNaN(val)) return val;
+            const str = String(val ?? '').replace(/[^\d.-]/g, '');
+            const n = parseFloat(str);
+            return isNaN(n) ? fallback : n;
+          };
+
+          const cleanDate = (val: any): string => {
+            if (!val || val === '-' || val === 'null' || val === 'undefined') return '2027-12-31';
+            if (val instanceof Date && !isNaN(val.getTime())) {
+              return val.toISOString().split('T')[0];
+            }
+            if (typeof val === 'number' && val > 30000 && val < 60000) {
+              const d = new Date((val - 25569) * 86400 * 1000);
+              return !isNaN(d.getTime()) ? d.toISOString().split('T')[0] : '2027-12-31';
+            }
+            const s = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+            if (/^\d{4}\/\d{2}\/\d{2}$/.test(s)) return s.replace(/\//g, '-');
+            if (/^\d{2}[/-]\d{2}[/-]\d{4}$/.test(s)) {
+              const parts = s.split(/[/-]/);
+              return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+            }
+            return '2027-12-31';
+          };
 
           const startRow = (nameIdx >= 0 || genIdx >= 0 || catIdx >= 0 || priceIdx >= 0) ? headerIdx + 1 : headerIdx;
 
@@ -344,27 +387,26 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             const row = rawData[i];
             if (!row || !Array.isArray(row) || row.every((c: any) => String(c ?? '').trim() === '')) continue;
 
-            const cols = row.map((c: any) => String(c ?? '').trim());
-            const name = (nameIdx >= 0 ? cols[nameIdx] : cols[0]) || '';
-            if (name && name.toLowerCase() !== 'name' && name.toLowerCase() !== 'medicine name' && name.toLowerCase() !== 'medicine') {
-              const genericName = (genIdx >= 0 ? cols[genIdx] : cols[1]) || name;
-              const batchNumber = (batchIdx >= 0 ? cols[batchIdx] : cols[2]) || `PCM-${Math.floor(1000 + Math.random() * 9000)}`;
-              const category = (catIdx >= 0 ? cols[catIdx] : cols[3]) || 'General';
-              const quantity = (qtyIdx >= 0 ? cols[qtyIdx] : cols[4]) || '100';
-              const price = (priceIdx >= 0 ? cols[priceIdx] : cols[5]) || '50';
-              const expiryDate = (expIdx >= 0 ? cols[expIdx] : cols[6]) || '2027-12-31';
-              const supplier = (mfgIdx >= 0 ? cols[mfgIdx] : cols[7]) || '';
+            const nameRaw = String((nameIdx >= 0 ? row[nameIdx] : row[0]) ?? '').trim();
+            if (nameRaw && nameRaw.toLowerCase() !== 'name' && nameRaw.toLowerCase() !== 'medicine name' && nameRaw.toLowerCase() !== 'medicine') {
+              const genericRaw = String((genIdx >= 0 ? row[genIdx] : row[1]) ?? '').trim() || nameRaw;
+              const batchRaw = String((batchIdx >= 0 ? row[batchIdx] : row[2]) ?? '').trim() || `BAT-${Math.floor(1000 + Math.random() * 9000)}-X`;
+              const categoryRaw = String((catIdx >= 0 ? row[catIdx] : row[3]) ?? '').trim() || 'General';
+              const quantityRaw = cleanNum(qtyIdx >= 0 ? row[qtyIdx] : row[4], 100);
+              const priceRaw = cleanNum(priceIdx >= 0 ? row[priceIdx] : row[5], 50);
+              const expiryRaw = cleanDate(expIdx >= 0 ? row[expIdx] : row[6]);
+              const supplierRaw = String((mfgIdx >= 0 ? row[mfgIdx] : row[7]) ?? '').trim();
 
               newRows.push({
                 id: `csv-med-${Date.now()}-${i}`,
-                name: name.trim(),
-                genericName: genericName.trim(),
-                batchNumber: batchNumber.trim(),
-                category: category.trim(),
-                quantity,
-                price,
-                expiryDate,
-                supplier: supplier.trim(),
+                name: nameRaw,
+                genericName: genericRaw,
+                batchNumber: batchRaw,
+                category: categoryRaw,
+                quantity: String(quantityRaw),
+                price: String(priceRaw),
+                expiryDate: expiryRaw,
+                supplier: supplierRaw,
               });
             }
           }
@@ -374,30 +416,26 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       if (newRows.length > 0) {
         setBulkMedicineRows(newRows);
 
-        // Add all uploaded medicines into PharmacyContext store to immediately render them in the medicines table below
-        for (const row of newRows) {
-          const payload: Medicine = {
-            id: `MED-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-            name: row.name.trim(),
-            genericName: row.genericName.trim() || row.name.trim(),
-            barcode: `890${String(Date.now()).slice(-10)}`,
-            category: row.category || 'General',
-            unit: 'Strip',
-            batchNumber: row.batchNumber || `BAT-${Math.floor(1000 + Math.random() * 9000)}-X`,
-            expiryDate: row.expiryDate || '2027-12-31',
-            price: Number(row.price) || 50,
-            quantity: Number(row.quantity) || 100,
-            reorderLevel: 20,
-            supplier: row.supplier ? row.supplier.trim() : '',
-            manufacturer: row.supplier ? row.supplier.trim() : undefined,
-            status: 'In Stock',
-            description: 'Added via bulk medicine upload',
-            isActive: true,
-          };
-          await addMedicine(payload);
-        }
-        await loadAllData();
-        setSuccessMsg(`File uploaded successfully! Added ${newRows.length} medicine(s) to the table below.`);
+        const medicinesToSave: Array<Omit<Medicine, 'status'>> = newRows.map((row, idx) => ({
+          id: `MED-${Date.now()}-${idx}-${Math.floor(1000 + Math.random() * 9000)}`,
+          name: row.name.trim(),
+          genericName: row.genericName.trim() || row.name.trim(),
+          barcode: `890${String(Date.now()).slice(-7)}${String(idx).padStart(3, '0')}`,
+          category: row.category || 'General',
+          unit: 'Strip',
+          batchNumber: row.batchNumber || `BAT-${Math.floor(1000 + Math.random() * 9000)}-X`,
+          expiryDate: row.expiryDate || '2027-12-31',
+          price: Number(row.price) || 50,
+          quantity: Number(row.quantity) || 100,
+          reorderLevel: 20,
+          supplier: row.supplier ? row.supplier.trim() : '',
+          manufacturer: row.supplier ? row.supplier.trim() : undefined,
+          description: 'Added via bulk medicine upload',
+          isActive: true,
+        }));
+
+        await addBulkMedicines(medicinesToSave);
+        setSuccessMsg(`File uploaded successfully! Added/updated ${newRows.length} medicine(s) in the catalog.`);
       } else if (res && (res.success || res.message)) {
         await loadAllData();
         setSuccessMsg('Bulk file uploaded successfully! Medicine list updated in table below.');
@@ -406,7 +444,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       }
     } catch (err: any) {
       console.error('Failed to parse medicine bulk upload file:', err);
-      setBulkMedicineError('Failed to parse uploaded sheet file.');
+      setBulkMedicineError('Failed to parse uploaded sheet file. Please check columns and format.');
     } finally {
       setUploadingMedicineFile(false);
     }
@@ -422,31 +460,27 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
     setBulkMedicineSaving(true);
     try {
-      for (const row of validRows) {
-        const payload: Medicine = {
-          id: `MED-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          name: row.name.trim(),
-          genericName: row.genericName.trim() || row.name.trim(),
-          barcode: `890${String(Date.now()).slice(-10)}`,
-          category: row.category || 'General',
-          unit: 'Strip',
-          batchNumber: row.batchNumber || `BAT-${Math.floor(1000 + Math.random() * 9000)}-X`,
-          expiryDate: row.expiryDate || '2027-12-31',
-          price: Number(row.price) || 50,
-          quantity: Number(row.quantity) || 100,
-          reorderLevel: 20,
-          supplier: row.supplier ? row.supplier.trim() : '',
-          manufacturer: row.supplier ? row.supplier.trim() : undefined,
-          status: 'In Stock',
-          description: 'Added via bulk medicine upload',
-          isActive: true,
-        };
+      const medicinesToSave: Array<Omit<Medicine, 'status'>> = validRows.map((row, idx) => ({
+        id: `MED-${Date.now()}-${idx}-${Math.floor(1000 + Math.random() * 9000)}`,
+        name: row.name.trim(),
+        genericName: row.genericName.trim() || row.name.trim(),
+        barcode: `890${String(Date.now()).slice(-7)}${String(idx).padStart(3, '0')}`,
+        category: row.category || 'General',
+        unit: 'Strip',
+        batchNumber: row.batchNumber || `BAT-${Math.floor(1000 + Math.random() * 9000)}-X`,
+        expiryDate: row.expiryDate || '2027-12-31',
+        price: Number(row.price) || 50,
+        quantity: Number(row.quantity) || 100,
+        reorderLevel: 20,
+        supplier: row.supplier ? row.supplier.trim() : '',
+        manufacturer: row.supplier ? row.supplier.trim() : undefined,
+        description: 'Added via bulk medicine modal',
+        isActive: true,
+      }));
 
-        await addMedicine(payload);
-      }
-
-      await loadAllData();
+      await addBulkMedicines(medicinesToSave);
       setShowBulkMedicineModal(false);
+      setSuccessMsg(`Added ${validRows.length} medicine(s) successfully!`);
     } catch (err) {
       console.error('Failed to save bulk medicines:', err);
       setBulkMedicineError(getApiErrorMessage(err));
@@ -458,38 +492,111 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const handleExportMedicines = async (format: 'excel' | 'pdf') => {
     setShowExportMedicineDropdown(false);
     setExportingMedicines(true);
+    setPageError(null);
     try {
-      const result = await exportMedicinesApi({ format });
-      if (result && result instanceof Blob && result.size > 0) {
-        const url = window.URL.createObjectURL(result);
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      if (format === 'pdf') {
+        let pdfBlob: Blob | null = null;
+        try {
+          const result = await exportMedicinesApi({ format: 'pdf' });
+          if (result && result instanceof Blob && result.size > 0 && result.type.includes('pdf')) {
+            pdfBlob = result;
+          }
+        } catch (e) {
+          console.warn('Backend PDF export failed:', e);
+        }
+
+        if (pdfBlob) {
+          const url = window.URL.createObjectURL(pdfBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `medicines_export_${todayStr}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          setSuccessMsg('Medicines list exported as PDF successfully!');
+          return;
+        }
+
+        const headers = "Medicine Name,Generic Name,Batch Number,Category,Quantity,Price,Expiry Date,Status,Supplier\n";
+        const rows = medicines.map((m) => {
+          return `"${(m.name || '').replace(/"/g, '""')}","${(m.genericName || '').replace(/"/g, '""')}","${m.batchNumber || ''}","${m.category || ''}",${m.quantity || 0},${m.price || 0},"${m.expiryDate || ''}","${m.status || 'In Stock'}","${(m.supplier || m.manufacturer || '').replace(/"/g, '""')}"`;
+        }).join('\n');
+
+        const bom = "\uFEFF";
+        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        const ext = format === 'excel' ? 'xlsx' : 'pdf';
-        a.download = `medicines_export_${new Date().toISOString().split('T')[0]}.${ext}`;
+        a.download = `medicines_export_${todayStr}.csv`;
         document.body.appendChild(a);
         a.click();
         a.remove();
         window.URL.revokeObjectURL(url);
+        setSuccessMsg('Medicines list exported successfully!');
         return;
       }
 
-      // Fallback CSV download if backend doesn't return blob
-      const headers = "Medicine Name,Generic Name,Batch Number,Category,Quantity,Price,Expiry Date,Supplier\n";
-      const rows = medicines.map((m) => {
-        return `"${(m.name || '').replace(/"/g, '""')}","${(m.genericName || '').replace(/"/g, '""')}","${m.batchNumber || ''}","${m.category || ''}",${m.quantity || 0},${m.price || 0},"${m.expiryDate || ''}","${(m.supplier || '').replace(/"/g, '""')}"`;
-      }).join('\n');
+      // Format is EXCEL (.xlsx)
+      let workbook: XLSX.WorkBook | null = null;
+      try {
+        const result = await exportMedicinesApi({ format: 'excel' });
+        if (result && result instanceof Blob && result.size > 0) {
+          const arrayBuffer = await result.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+            try {
+              workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            } catch (e) {
+              console.warn('Failed to parse backend binary workbook:', e);
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Backend export failed, generating local export:', e);
+      }
 
-      const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `medicines_export_${new Date().toISOString().split('T')[0]}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
+      if (!workbook) {
+        const exportData = [
+          ['Medicine Name', 'Generic Name', 'Batch Number', 'Category', 'Quantity', 'Price (₹)', 'Expiry Date', 'Status', 'Supplier / Manufacturer'],
+          ...medicines.map((m) => [
+            m.name || '-',
+            m.genericName || '-',
+            m.batchNumber || '-',
+            m.category || 'General',
+            m.quantity || 0,
+            m.price || 0,
+            m.expiryDate || '-',
+            m.status || 'In Stock',
+            m.supplier || m.manufacturer || '-'
+          ])
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(exportData);
+        ws['!cols'] = [
+          { wch: 28 }, // Medicine Name
+          { wch: 24 }, // Generic Name
+          { wch: 16 }, // Batch Number
+          { wch: 18 }, // Category
+          { wch: 12 }, // Quantity
+          { wch: 14 }, // Price
+          { wch: 16 }, // Expiry Date
+          { wch: 16 }, // Status
+          { wch: 30 }, // Supplier
+        ];
+
+        workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Medicines_Export');
+      }
+
+      const fileName = `medicines_export_${todayStr}.xlsx`;
+      XLSX.writeFile(workbook, fileName);
+      setSuccessMsg('Medicines list exported successfully as Excel (.xlsx)!');
     } catch (err) {
       console.error('Failed to export medicines:', err);
+      setPageError('Failed to export medicines. Please try again.');
     } finally {
       setExportingMedicines(false);
     }
@@ -651,6 +758,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               <RefreshButton />
               <button
                 type="button"
+                onClick={handleOpenBulkMedicineModal}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-bold text-indigo-700 cursor-pointer transition-all"
+              >
+                <Layers size={14} className="text-indigo-600" />
+                Bulk Add
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setEditing(null);
                   setModalOpen(true);
@@ -664,7 +779,15 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           }
         />
       ) : (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={handleOpenBulkMedicineModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-bold text-indigo-700 cursor-pointer transition-all"
+          >
+            <Layers size={14} className="text-indigo-600" />
+            Bulk Add
+          </button>
           <button
             type="button"
             onClick={() => {
