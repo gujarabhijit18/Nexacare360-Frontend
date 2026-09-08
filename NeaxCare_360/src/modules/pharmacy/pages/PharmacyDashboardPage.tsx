@@ -8,8 +8,6 @@ const getPharmacyDashboardSummaryApi = (ApiModule as any).getPharmacyDashboardSu
 const getExpiryAlertsApi = (ApiModule as any).getExpiryAlertsApi || (async () => null);
 const getReorderAlertsApi = (ApiModule as any).getReorderAlertsApi || (ApiModule as any).getLowStockAlertsApi || (async () => null);
 const getLowStockAlertsApi = (ApiModule as any).getLowStockAlertsApi || (ApiModule as any).getReorderAlertsApi || (async () => null);
-const getReorderAlertsApi = (ApiModule as any).getReorderAlertsApi || (ApiModule as any).getLowStockAlertsApi || (async () => null);
-const getLowStockAlertsApi = (ApiModule as any).getLowStockAlertsApi || (ApiModule as any).getReorderAlertsApi || (async () => null);
 
 import {
   DataTable,
@@ -27,10 +25,8 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PharmacyDashboardPage() {
   const { medicines, invoices, prescriptions, purchases, suppliers, expiryAlerts, lowStockAlerts, fetchLowStockAlerts, fetchExpiryAlerts, loadAllData } = usePharmacy();
-  const { medicines, invoices, prescriptions, purchases, suppliers, expiryAlerts, lowStockAlerts, fetchLowStockAlerts, fetchExpiryAlerts, loadAllData } = usePharmacy();
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
   const [expiryApiList, setExpiryApiList] = useState<any[]>([]);
-  const [lowStockApiList, setLowStockApiList] = useState<any[]>([]);
   const [lowStockApiList, setLowStockApiList] = useState<any[]>([]);
   const [timeFilter, setTimeFilter] = useState('overall');
   const [loadingSummary, setLoadingSummary] = useState(false);
@@ -47,13 +43,9 @@ export function PharmacyDashboardPage() {
       if (filter === 'custom' && eDate) params.end_date = eDate;
 
       const [res, expiryRes, lowStockRes]: any[] = await Promise.allSettled([
-      const [res, expiryRes, lowStockRes]: any[] = await Promise.allSettled([
         getPharmacyDashboardApi(params),
         getExpiryAlertsApi({ days: 30 }),
         getReorderAlertsApi({ page: 1, size: 100 }),
-        typeof fetchLowStockAlerts === 'function' ? fetchLowStockAlerts() : Promise.resolve([]),
-        getReorderAlertsApi({ page: 1, size: 100 }),
-        typeof fetchLowStockAlerts === 'function' ? fetchLowStockAlerts() : Promise.resolve([]),
       ]);
 
       if (res.status === 'fulfilled') {
@@ -69,17 +61,6 @@ export function PharmacyDashboardPage() {
           setExpiryApiList(expiryData);
         } else if (expiryData && Array.isArray(expiryData.items)) {
           setExpiryApiList(expiryData.items);
-        }
-      }
-
-      if (lowStockRes && lowStockRes.status === 'fulfilled') {
-        const lowStockData = lowStockRes.value?.data ?? lowStockRes.value;
-        if (Array.isArray(lowStockData)) {
-          setLowStockApiList(lowStockData);
-        } else if (lowStockData && Array.isArray(lowStockData.items)) {
-          setLowStockApiList(lowStockData.items);
-        } else if (lowStockData && Array.isArray(lowStockData.data)) {
-          setLowStockApiList(lowStockData.data);
         }
       }
 
@@ -443,31 +424,6 @@ export function PharmacyDashboardPage() {
       return Array.from(uniqueMap.values());
     }
 
-    const alertSource = lowStockApiList.length > 0 ? lowStockApiList : (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts : []);
-    if (alertSource.length > 0) {
-      const uniqueMap = new Map<string, any>();
-      alertSource.forEach((it: any, idx: number) => {
-        const name = String(it.item_name || it.medicine_name || it.name || '').trim();
-        if (!name) return;
-        const itemId = it.item_id || it.medicine_id || it.id;
-        const key = it.id ? `id-${it.id}` : (itemId ? `med-${itemId}` : (it.sku ? `sku-${it.sku}` : `item-${idx}-${name.toLowerCase()}`));
-        const qty = Number(it.stock_quantity ?? it.current_quantity ?? it.current_stock ?? it.quantity ?? 0);
-        const isOutOfStock = qty <= 0 || (it.status && String(it.status).toLowerCase().includes('out'));
-
-        if (!uniqueMap.has(key)) {
-          uniqueMap.set(key, {
-            id: it.id || itemId || idx + 1,
-            name: name,
-            sku: it.sku || it.barcode || (itemId ? `MED-${itemId}` : `SKU-${key}`),
-            quantity: qty,
-            statusLabel: isOutOfStock ? '0 Left' : `${qty} Left`,
-            isOutOfStock,
-          });
-        }
-      });
-      return Array.from(uniqueMap.values());
-    }
-
     if (dashboardSummary?.low_stock_items && Array.isArray(dashboardSummary.low_stock_items) && dashboardSummary.low_stock_items.length > 0) {
       return dashboardSummary.low_stock_items.map((it: any) => ({
         id: it.id || it.medicine_id,
@@ -491,7 +447,6 @@ export function PharmacyDashboardPage() {
 
     return medicines
       .filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock' || m.quantity <= (m.reorderLevel || 10))
-      .filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock' || m.quantity <= (m.reorderLevel || 10))
       .map((m) => ({
         id: m.id,
         name: m.name,
@@ -501,7 +456,6 @@ export function PharmacyDashboardPage() {
         isOutOfStock: m.status === 'Out of Stock' || m.quantity === 0,
       }));
   }, [lowStockApiList, lowStockAlerts, dashboardSummary, medicines]);
-}, [lowStockApiList, lowStockAlerts, dashboardSummary, medicines]);
 
 const isDateInFilter = (dateStr?: string) => {
   if (!dateStr) return true;
@@ -595,17 +549,9 @@ const statusMix = useMemo(() => {
       ? lowStockApiList.length
       : (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : 0));
 
-
-  const lowStockDerived = lowStockItemsList.length > 0
-    ? lowStockItemsList.length
-    : (lowStockApiList.length > 0
-      ? lowStockApiList.length
-      : (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : 0));
-
   if (apiMix && typeof apiMix === 'object') {
     return {
       in_stock: Number(apiMix.in_stock ?? 0),
-      low_stock: lowStockDerived > 0 ? lowStockDerived : Number(apiMix.low_stock ?? 0),
       low_stock: lowStockDerived > 0 ? lowStockDerived : Number(apiMix.low_stock ?? 0),
       expiring_soon: Number(apiMix.expiring_soon ?? 0),
       out_of_stock: Number(apiMix.out_of_stock ?? 0),
@@ -613,9 +559,6 @@ const statusMix = useMemo(() => {
   }
 
   const inStockCount = medicines.filter((m) => m.status === 'In Stock' || (!m.status && m.quantity > (m.reorderLevel || 10))).length;
-  const lowStockCountVal = lowStockDerived > 0
-    ? lowStockDerived
-    : medicines.filter((m) => m.status === 'Low Stock' || (m.quantity <= (m.reorderLevel || 10) && m.quantity > 0)).length;
   const lowStockCountVal = lowStockDerived > 0
     ? lowStockDerived
     : medicines.filter((m) => m.status === 'Low Stock' || (m.quantity <= (m.reorderLevel || 10) && m.quantity > 0)).length;
@@ -629,7 +572,6 @@ const statusMix = useMemo(() => {
     out_of_stock: outOfStockCount,
   };
 }, [dashboardSummary, medicines, lowStockItemsList, lowStockApiList, lowStockAlerts]);
-  }, [dashboardSummary, medicines, lowStockItemsList, lowStockApiList, lowStockAlerts]);
 
 const healthProgress = useMemo(() => {
   const apiProg = dashboardSummary?.inventory_health_progress;
@@ -639,16 +581,7 @@ const healthProgress = useMemo(() => {
     const expS = Number(apiProg.expiring_soon ?? statusMix.expiring_soon ?? 0);
     const outS = Number(apiProg.out_of_stock ?? statusMix.out_of_stock ?? 0);
     const tot = (inS + derivedLow + expS + outS) || 1;
-    const derivedLow = lowStockItemsList.length > 0 ? lowStockItemsList.length : statusMix.low_stock;
-    const inS = Number(apiProg.in_stock ?? statusMix.in_stock ?? 0);
-    const expS = Number(apiProg.expiring_soon ?? statusMix.expiring_soon ?? 0);
-    const outS = Number(apiProg.out_of_stock ?? statusMix.out_of_stock ?? 0);
-    const tot = (inS + derivedLow + expS + outS) || 1;
     return {
-      in_stock: Number(((inS / tot) * 100).toFixed(2)),
-      low_stock: Number(((derivedLow / tot) * 100).toFixed(2)),
-      expiring_soon: Number(((expS / tot) * 100).toFixed(2)),
-      out_of_stock: Number(((outS / tot) * 100).toFixed(2)),
       in_stock: Number(((inS / tot) * 100).toFixed(2)),
       low_stock: Number(((derivedLow / tot) * 100).toFixed(2)),
       expiring_soon: Number(((expS / tot) * 100).toFixed(2)),
@@ -663,7 +596,6 @@ const healthProgress = useMemo(() => {
     out_of_stock: Number(((statusMix.out_of_stock / total) * 100).toFixed(2)),
   };
 }, [dashboardSummary, statusMix, lowStockItemsList]);
-  }, [dashboardSummary, statusMix, lowStockItemsList]);
 
 const statusMixPercentages = useMemo(() => {
   const total = (statusMix.in_stock + statusMix.low_stock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
