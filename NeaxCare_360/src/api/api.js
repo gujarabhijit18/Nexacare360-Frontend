@@ -2852,28 +2852,39 @@ export const getLowStockAlertsApi = async (params = {}) =>
 
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
-    try {
-      return await api.get("/inventory/reorder-alerts", { params });
-    } catch (err) {
-      return { data: { items: [], total: 0 } };
+    const endpoints = [
+      "/inventory/expiry-alerts",
+      "/pharmacy/medicines/expiry-alerts",
+      "/inventory/reorder-alerts",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params });
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
+      }
     }
+    return { data: { items: [], total: 0 } };
   });
 
 export const getSalesReportsApi = async (params = {}) =>
   getPharmacySalesReportApi(params);
 
-export const getInventoryOverviewApi = async () =>
+export const getInventoryOverviewApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
-      "/inventory/stock-summary",
       "/inventory/dashboard",
+      "/inventory/stock-summary",
       "/inventory/dashboard/stats",
       "/pharmacy/inventory/overview",
       "/pharmacy/dashboard/summary",
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url);
+        const res = await api.get(url, { params });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 422) {
@@ -2884,7 +2895,7 @@ export const getInventoryOverviewApi = async () =>
     return { data: {} };
   });
 
-export const getInventoryDashboardApi = async () =>
+export const getInventoryDashboardApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
       "/inventory/dashboard",
@@ -2895,7 +2906,7 @@ export const getInventoryDashboardApi = async () =>
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url);
+        const res = await api.get(url, { params });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 422) {
@@ -2906,7 +2917,7 @@ export const getInventoryDashboardApi = async () =>
     return { data: {} };
   });
 
-export const getInventoryDashboardStatsApi = async () =>
+export const getInventoryDashboardStatsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
       "/inventory/dashboard/stats",
@@ -2916,7 +2927,7 @@ export const getInventoryDashboardStatsApi = async () =>
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url);
+        const res = await api.get(url, { params });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 422) {
@@ -3680,7 +3691,7 @@ export const getReorderAlertsApi = async (params = {}) =>
     };
   });
 
-export const getStockSummaryApi = async () =>
+export const getStockSummaryApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
       "/inventory/stock-summary",
@@ -3690,7 +3701,7 @@ export const getStockSummaryApi = async () =>
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url);
+        const res = await api.get(url, { params });
         if (res && res.data) return res;
       } catch (err) {
         if (err.response?.status !== 404 && err.response?.status !== 422) {
@@ -3999,6 +4010,150 @@ export const createNurseApi = async (payload) =>
 
 export const listNurseTasksApi = async (nurseId) =>
   handleApiRequest(() => api.get(`/nurses/${nurseId}/tasks`));
+
+// NURSE SHIFTS & SHIFT DETAILS
+export const getNurseShiftDetailsApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const id = nurseId || 1;
+    const endpoints = [
+      `/nurses/${id}/shift-details`,
+      `/nurses/${id}/shift_details`,
+      `/nurses/${id}/shifts`,
+      `/nurses/shift-details`,
+      `/nurses/shift_details`,
+      `/nurses/shifts`,
+    ];
+    let lastError = null;
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params });
+        if (res && res.data !== undefined) return res;
+      } catch (err) {
+        lastError = err;
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          throw err;
+        }
+      }
+    }
+    if (lastError) throw lastError;
+    return { data: null };
+  });
+
+export const listNurseShiftsApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const id = nurseId || 1;
+    const endpoints = [
+      `/nurses/${id}/shifts`,
+      `/nurses/${id}/shift-details`,
+      `/nurses/${id}/shift_details`,
+      `/nurses/shifts`,
+    ];
+    let lastError = null;
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params });
+        if (res && res.data !== undefined) return res;
+      } catch (err) {
+        lastError = err;
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          throw err;
+        }
+      }
+    }
+    if (lastError) throw lastError;
+    return { data: [] };
+  });
+
+export const createNurseShiftApi = async (nurseId, payload) =>
+  handleApiRequest(async () => {
+    const id = nurseId || 1;
+    try {
+      return await api.post(`/nurses/${id}/shifts`, payload);
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 405) {
+        try {
+          return await api.post(`/nurses/shifts`, payload);
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
+export const updateNurseShiftApi = async (nurseId, shiftId, payload) =>
+  handleApiRequest(async () => {
+    const id = nurseId || 1;
+    try {
+      return await api.put(`/nurses/${id}/shifts/${shiftId}`, payload);
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 405) {
+        try {
+          return await api.put(`/nurses/shifts/${shiftId}`, payload);
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
+export const listNurseAttendanceApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const id = nurseId || 1;
+    try {
+      return await api.get(`/nurses/${id}/attendance`, { params });
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 405) {
+        try {
+          return await api.get(`/nurses/attendance`, { params });
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
+export const recordNurseAttendanceApi = async (nurseId, payload) =>
+  handleApiRequest(async () => {
+    const id = nurseId || 1;
+    try {
+      return await api.post(`/nurses/${id}/attendance`, payload);
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 405) {
+        try {
+          return await api.post(`/nurses/attendance`, payload);
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
+export const listNurseHandoverNotesApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const id = nurseId || 1;
+    try {
+      return await api.get(`/nurses/${id}/handover-notes`, { params });
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 405) {
+        try {
+          return await api.get(`/nurses/handover-notes`, { params });
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
+export const createNurseHandoverNoteApi = async (nurseId, payload) =>
+  handleApiRequest(async () => {
+    const id = nurseId || 1;
+    try {
+      return await api.post(`/nurses/${id}/handover-notes`, payload);
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 405) {
+        try {
+          return await api.post(`/nurses/handover-notes`, payload);
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
 
 // TRANSACTION HISTORY
 export const listTransactionHistoriesApi = async (params = {}) => {

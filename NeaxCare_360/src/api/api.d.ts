@@ -2133,6 +2133,165 @@ export declare const createNurseApi: (
   payload: CreateNursePayload
 ) => Promise<ApiResponse<Nurse>>;
 
+export interface NurseShiftDetail {
+  id?: number;
+  nurse_id?: number;
+  shift_name: string;
+  shift_date?: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  notes?: string | null;
+  ward?: string;
+  department?: string;
+  created_at?: string;
+  updated_at?: string;
+  [key: string]: any;
+}
+
+export interface NurseShiftDetailsResponse {
+  shift_name: string;
+  shift_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  notes: string | null;
+  [key: string]: any;
+}
+
+export interface NurseShiftResponse {
+  id: number;
+  nurse_id: number;
+  shift_name: string;
+  shift_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: any;
+}
+
+export interface NurseShiftCreate {
+  shift_name: string;
+  shift_date?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  start_time: string;
+  end_time: string;
+  notes?: string | null;
+}
+
+export interface NurseAttendanceResponse {
+  id: number;
+  nurse_id: number;
+  attendance_date: string;
+  check_in_time: string | null;
+  check_out_time: string | null;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: any;
+}
+
+export interface NurseAttendanceCreate {
+  action: 'check_in' | 'check_out';
+  notes?: string | null;
+}
+
+export interface NurseHandoverNoteResponse {
+  id: number;
+  nurse_id: number;
+  shift_id: number | null;
+  handover_date: string;
+  summary: string;
+  pending_tasks: string | null;
+  patient_updates: string | null;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: any;
+}
+
+export interface NurseHandoverNoteCreate {
+  shift_id?: number | null;
+  handover_date: string;
+  summary: string;
+  pending_tasks?: string | null;
+  patient_updates?: string | null;
+  notes?: string | null;
+}
+
+export declare const getNurseShiftDetailsApi: (
+  nurseId?: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<NurseShiftDetailsResponse | NurseShiftDetail>>;
+
+export declare const listNurseShiftsApi: (
+  nurseId?: number | string,
+  params?: {
+    page?: number;
+    size?: number;
+    start_date?: string;
+    end_date?: string;
+    shift_name?: string;
+    sort_by?: string;
+    sort_order?: 'asc' | 'desc';
+  }
+) => Promise<ApiResponse<{ items: NurseShiftResponse[]; total?: number; page?: number; size?: number } | NurseShiftResponse[]>>;
+
+export declare const createNurseShiftApi: (
+  nurseId: number | string,
+  payload: NurseShiftCreate
+) => Promise<ApiResponse<NurseShiftResponse | NurseShiftResponse[]>>;
+
+export declare const updateNurseShiftApi: (
+  nurseId: number | string,
+  shiftId: number | string,
+  payload: Partial<NurseShiftCreate>
+) => Promise<ApiResponse<NurseShiftResponse>>;
+
+export declare const listNurseAttendanceApi: (
+  nurseId?: number | string,
+  params?: {
+    page?: number;
+    size?: number;
+    start_date?: string;
+    end_date?: string;
+    status?: string;
+    sort_by?: string;
+    sort_order?: 'asc' | 'desc';
+  }
+) => Promise<ApiResponse<{ items: NurseAttendanceResponse[]; total?: number; page?: number; size?: number } | NurseAttendanceResponse[]>>;
+
+export declare const recordNurseAttendanceApi: (
+  nurseId: number | string,
+  payload: NurseAttendanceCreate
+) => Promise<ApiResponse<NurseAttendanceResponse>>;
+
+export declare const listNurseHandoverNotesApi: (
+  nurseId?: number | string,
+  params?: {
+    page?: number;
+    size?: number;
+    start_date?: string;
+    end_date?: string;
+    status?: string;
+    shift_id?: number;
+    sort_by?: string;
+    sort_order?: 'asc' | 'desc';
+  }
+) => Promise<ApiResponse<{ items: NurseHandoverNoteResponse[]; total?: number; page?: number; size?: number } | NurseHandoverNoteResponse[]>>;
+
+export declare const createNurseHandoverNoteApi: (
+  nurseId: number | string,
+  payload: NurseHandoverNoteCreate
+) => Promise<ApiResponse<NurseHandoverNoteResponse>>;
+
+
 export interface Staff {
   id: number;
   full_name: string;

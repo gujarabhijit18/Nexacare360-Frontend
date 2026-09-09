@@ -11,7 +11,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, getLatestTodaySummary } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
@@ -657,13 +657,13 @@ export function TokenQueuePage() {
       const matchesStatus =
         statusFilter === 'All' ||
         t.status === statusFilter ||
-        (statusFilter === 'Waiting' && (tokStatusLower !== 'completed' && tokStatusLower !== 'checked out' && tokStatusLower !== 'checked_out' && tokStatusLower !== 'checked-out' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'canceled' && tokStatusLower !== 'no show' && tokStatusLower !== 'no_show')) ||
+        (statusFilter === 'Waiting' && (tokStatusLower !== 'completed' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'canceled' && tokStatusLower !== 'no show' && tokStatusLower !== 'no_show')) ||
         (statusFilter === 'Pending' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
         (statusFilter === 'Scheduled' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
         (statusFilter === 'Checked In' && (tokStatusLower === 'checked in' || tokStatusLower === 'checked_in' || tokStatusLower === 'checked-in')) ||
         (statusFilter === 'In Consultation' && (tokStatusLower === 'in consultation' || tokStatusLower === 'in_consultation' || tokStatusLower === 'in-progress')) ||
         (statusFilter === 'Confirmed' && (tokStatusLower === 'confirmed' || tokStatusLower === 'confirm')) ||
-        (statusFilter === 'Completed' && (tokStatusLower === 'completed' || tokStatusLower === 'checked out' || tokStatusLower === 'checked_out' || tokStatusLower === 'checked-out')) ||
+        (statusFilter === 'Completed' && tokStatusLower === 'completed') ||
         (statusFilter === 'Cancelled' && (tokStatusLower === 'cancelled' || tokStatusLower === 'canceled' || tokStatusLower === 'no show' || tokStatusLower === 'no_show'));
 
       const matchesDepartment =
@@ -719,9 +719,6 @@ export function TokenQueuePage() {
       const s = (t.status || '').toLowerCase().trim();
       return (
         s !== 'completed' &&
-        s !== 'checked out' &&
-        s !== 'checked_out' &&
-        s !== 'checked-out' &&
         s !== 'cancelled' &&
         s !== 'canceled' &&
         s !== 'no show' &&
@@ -734,7 +731,7 @@ export function TokenQueuePage() {
     }).length;
     const computedCompleted = statsTokens.filter((t) => {
       const s = (t.status || '').toLowerCase().trim();
-      return s === 'completed' || s === 'checked out' || s === 'checked_out' || s === 'checked-out';
+      return s === 'completed';
     }).length;
 
     return {
@@ -931,6 +928,9 @@ export function TokenQueuePage() {
     try {
       const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
       const targetId = cleanApptId || token.appointmentId;
+
+      markTokenCompleted(token.appointmentId);
+      if (cleanApptId) markTokenCompleted(cleanApptId);
 
       let resMessage = 'Token completed successfully';
       try {
@@ -1201,7 +1201,7 @@ export function TokenQueuePage() {
                 className: 'min-w-[170px] whitespace-nowrap',
                 render: (row) => (
                   <div className="flex items-center gap-2 py-1 whitespace-nowrap">
-                    {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
+                    {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && !isAppointmentCheckedOut(row.appointmentId) && (
                       <button
                         type="button"
                         disabled={actionLoading}
@@ -1213,7 +1213,7 @@ export function TokenQueuePage() {
                         Confirm
                       </button>
                     )}
-                    {row.status === 'Confirmed' && (
+                    {(row.status === 'Confirmed' || isAppointmentCheckedOut(row.appointmentId)) && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
                         disabled={actionLoading || !isAppointmentCheckedOut(row.appointmentId)}
