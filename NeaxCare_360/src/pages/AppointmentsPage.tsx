@@ -24,7 +24,16 @@ import {
   Flag,
   Stethoscope
 } from 'lucide-react';
-import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
+import {
+  Appointment,
+  AppointmentBedAllocation,
+  mapApiAppointmentToFrontend,
+  buildAppointmentNameLookups,
+  enrichAppointmentsWithNames,
+  isScheduledApiAppointment,
+  normalizeBedAllocation,
+  hasActiveBedAllocation,
+} from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
@@ -33,6 +42,7 @@ import { BookAppointmentModal } from '@/components/appointments/BookAppointmentM
 import { useToast } from '@/hooks/useToast';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { StatusMessagePopup } from '@/components/ui/StatusMessagePopup';
 import {
   listAppointmentsApi,
   createAppointmentApi,
@@ -54,10 +64,42 @@ import {
   getPatientByIdApi,
   getDoctorByIdApi,
   getDoctorScheduleApi,
-  listPublicDoctorsApi,
   listDepartmentsApi,
+  clearApiCache,
   listFloorsApi,
 } from '../api/api';
+
+function unwrapDoctorPage(res: any) {
+  const data = res?.data ?? res;
+  const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+  return {
+    items,
+    pages: Number(data?.pages) || 1,
+    size: Number(data?.size) || 1000,
+  };
+}
+
+async function fetchAllDoctorsFromListApi(): Promise<any[]> {
+  const firstPage = unwrapDoctorPage(await listDoctorsApi({ page: 1, size: 1000 }));
+  let items = [...firstPage.items];
+
+  if (firstPage.pages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: firstPage.pages - 1 }, (_, index) =>
+        listDoctorsApi({ page: index + 2, size: firstPage.size })
+      )
+    );
+    items = [...items, ...rest.flatMap((res) => unwrapDoctorPage(res).items)];
+  }
+
+  const seen = new Set<string>();
+  return items.filter((doc) => {
+    const id = String(doc?.id ?? '');
+    if (!id || seen.has(id) || doc.is_deleted) return false;
+    seen.add(id);
+    return true;
+  });
+}
 
 export const AppointmentsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -72,6 +114,8 @@ export const AppointmentsPage: React.FC = () => {
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
+  type MetricCardFilter = 'all' | 'today' | 'scheduled' | 'pending' | 'confirmed' | 'in-progress' | 'checked-in' | 'completed' | 'checked-out' | 'cancelled';
+  const [metricCardFilter, setMetricCardFilter] = useState<MetricCardFilter | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showBookModal, setShowBookModal] = useState(false);
   const [highlightedApptId, setHighlightedApptId] = useState<string | null>(null);
@@ -145,85 +189,134 @@ export const AppointmentsPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [selectedDateForPopup, setSelectedDateForPopup] = useState<Date | null>(null);
   const [selectedApptDetails, setSelectedApptDetails] = useState<Appointment | null>(null);
-  const [loadingApptDetails, setLoadingApptDetails] = useState(false);
+  const [bedAllocationChecking, setBedAllocationChecking] = useState(false);
 
-  const handleOpenAppointmentDetails = async (appt: Appointment) => {
-    setSelectedApptDetails(appt);
-    setSelectedDateForPopup(null);
-    setLoadingApptDetails(true);
+  const resolveCachedBedAllocation = useCallback((patientId?: string): AppointmentBedAllocation | null => {
+    if (!patientId) return null;
+    const patient =
+      dbPatients.find((p) => String(p.id) === String(patientId)) ||
+      contextPatients?.find(
+        (p: any) => String(p.id) === String(patientId) || String(p.dbId) === String(patientId)
+      );
+    if (!patient) return null;
+    const bed = normalizeBedAllocation(
+      (patient as any).bed_allocation ?? (patient as any).bedAllocation ?? (patient as any).current_bed
+    );
+    return hasActiveBedAllocation(bed) ? bed : null;
+  }, [dbPatients, contextPatients]);
+
+  const enrichAppointmentWithBed = useCallback((appt: Appointment): Appointment => {
+    const fromAppointment = normalizeBedAllocation(appt.bedAllocation);
+    const bedAllocation = hasActiveBedAllocation(fromAppointment)
+      ? fromAppointment
+      : resolveCachedBedAllocation(appt.patientId);
+    return { ...appt, bedAllocation };
+  }, [resolveCachedBedAllocation]);
+
+  const appointmentNeedsBedLookup = useCallback((appt: Appointment): boolean => {
+    const type = String(appt.appointmentType || appt.type || '').toUpperCase();
+    const requiresAdmission = appt.admissionRecommended || type === 'IPD' || type === 'EMERGENCY';
+    return requiresAdmission && !hasActiveBedAllocation(enrichAppointmentWithBed(appt).bedAllocation);
+  }, [enrichAppointmentWithBed]);
+
+  const resolveAppointmentBedAllocation = useCallback(async (detailed: Appointment): Promise<AppointmentBedAllocation | null> => {
+    let bedAllocation = normalizeBedAllocation(detailed.bedAllocation);
+    if (hasActiveBedAllocation(bedAllocation)) return bedAllocation;
+
+    if (!detailed.patientId) return null;
 
     try {
+      const patientRes: any = await getPatientByIdApi(detailed.patientId);
+      const patient = patientRes?.data ?? patientRes?.patient ?? patientRes;
+      bedAllocation = normalizeBedAllocation(
+        patient?.bed_allocation ?? patient?.bedAllocation ?? patient?.current_bed
+      );
+      if (hasActiveBedAllocation(bedAllocation)) return bedAllocation;
+    } catch (err) {
+      console.warn('Failed to load patient bed allocation:', err);
+    }
+
+    try {
+      const floorsRes: any = await listFloorsApi();
+      const floors = Array.isArray(floorsRes?.data) ? floorsRes.data : floorsRes?.data?.items || floorsRes?.items || floorsRes || [];
+      for (const floor of Array.isArray(floors) ? floors : []) {
+        for (const room of floor.rooms || []) {
+          const bed = (room.beds || []).find((candidate: any) => {
+            const patientId = candidate.patient_id ?? candidate.patient?.id ?? candidate.patient?.patient_id;
+            const patientName = candidate.patient_name || candidate.patient?.name || candidate.patient?.full_name;
+            const samePatient = String(patientId || '') === String(detailed.patientId) ||
+              (patientName && String(patientName).trim().toLowerCase() === detailed.patientName.trim().toLowerCase());
+            return samePatient && String(candidate.status || '').toLowerCase() === 'occupied';
+          });
+          if (bed) {
+            return normalizeBedAllocation({
+              bed_id: bed.id,
+              bed_name: bed.name,
+              bed_type: bed.type,
+              room_id: room.id,
+              room_number: room.number,
+              room_name: room.name,
+              floor_id: floor.id,
+              floor_number: floor.number,
+              floor_name: floor.name,
+              allocation_time: bed.allocation_time,
+              admission_date: bed.admission_date,
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load bed allocation inventory:', err);
+    }
+
+    return null;
+  }, []);
+
+  const loadAppointmentDetails = useCallback(async (appt: Appointment) => {
+    const initial = enrichAppointmentWithBed(appt);
+    setSelectedApptDetails(initial);
+    setSelectedDateForPopup(null);
+
+    if (!appointmentNeedsBedLookup(initial)) return;
+
+    setBedAllocationChecking(true);
+    try {
       const rawId = (appt as any).numericId || appt.id;
+      let detailed = initial;
       if (rawId) {
         const res: any = await getAppointmentByIdApi(rawId);
         if (res?.data || res?.appointment || res?.id) {
           const item = res?.data ?? res?.appointment ?? res;
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          const detailed = mapApiAppointmentToFrontend(item, lookups);
-          let bedAllocation = detailed.bedAllocation;
-          if (!bedAllocation && detailed.patientId) {
-            try {
-              const patientRes: any = await getPatientByIdApi(detailed.patientId);
-              const patient = patientRes?.data ?? patientRes?.patient ?? patientRes;
-              const patientBed = patient?.bed_allocation ?? patient?.bedAllocation ?? patient?.current_bed;
-              if (patientBed && typeof patientBed === 'object') {
-                bedAllocation = patientBed;
-              } else if (typeof patientBed === 'string') {
-                try {
-                  const parsedBed = JSON.parse(patientBed);
-                  if (parsedBed && typeof parsedBed === 'object') bedAllocation = parsedBed;
-                } catch {
-                  // The floors API below remains the source of truth for active assignments.
-                }
-              }
-            } catch (err) {
-              console.warn('Failed to load patient bed allocation:', err);
-            }
-          }
-          if (!bedAllocation && detailed.patientId) {
-            try {
-              const floorsRes: any = await listFloorsApi();
-              const floors = Array.isArray(floorsRes?.data) ? floorsRes.data : floorsRes?.data?.items || floorsRes?.items || floorsRes || [];
-              for (const floor of Array.isArray(floors) ? floors : []) {
-                for (const room of floor.rooms || []) {
-                  const bed = (room.beds || []).find((candidate: any) => {
-                    const patientId = candidate.patient_id ?? candidate.patient?.id ?? candidate.patient?.patient_id;
-                    const patientName = candidate.patient_name || candidate.patient?.name || candidate.patient?.full_name;
-                    const samePatient = String(patientId || '') === String(detailed.patientId) ||
-                      (patientName && String(patientName).trim().toLowerCase() === detailed.patientName.trim().toLowerCase());
-                    return samePatient && String(candidate.status || '').toLowerCase() === 'occupied';
-                  });
-                  if (bed) {
-                    bedAllocation = {
-                      bed_id: bed.id,
-                      bed_name: bed.name,
-                      bed_type: bed.type,
-                      room_id: room.id,
-                      room_number: room.number,
-                      room_name: room.name,
-                      floor_id: floor.id,
-                      floor_number: floor.number,
-                      floor_name: floor.name,
-                      allocation_time: bed.allocation_time,
-                      admission_date: bed.admission_date,
-                    };
-                    break;
-                  }
-                }
-                if (bedAllocation) break;
-              }
-            } catch (err) {
-              console.warn('Failed to load bed allocation inventory:', err);
-            }
-          }
-          setSelectedApptDetails({ ...detailed, bedAllocation });
+          detailed = mapApiAppointmentToFrontend(item, lookups);
         }
       }
+
+      const bedAllocation = await resolveAppointmentBedAllocation(detailed);
+      setSelectedApptDetails((current) =>
+        current && String(current.id) === String(appt.id)
+          ? { ...detailed, bedAllocation }
+          : current
+      );
+
+      if (bedAllocation && detailed.patientId) {
+        setDbPatients((prev) =>
+          prev.map((patient) =>
+            String(patient.id) === String(detailed.patientId)
+              ? { ...patient, bed_allocation: bedAllocation }
+              : patient
+          )
+        );
+      }
     } catch (err) {
-      console.warn('Failed to fetch detailed appointment from API:', err);
+      console.warn('Failed to resolve appointment bed allocation:', err);
     } finally {
-      setLoadingApptDetails(false);
+      setBedAllocationChecking(false);
     }
+  }, [dbPatients, dbDoctors, enrichAppointmentWithBed, appointmentNeedsBedLookup, resolveAppointmentBedAllocation]);
+
+  const handleOpenAppointmentDetails = (appt: Appointment) => {
+    void loadAppointmentDetails(appt);
   };
 
   // Form State for Booking
@@ -263,7 +356,6 @@ export const AppointmentsPage: React.FC = () => {
     expectedLos: '',
     recommendedWard: '',
     notes: '',
-    disposition: '',
   });
 
   const [statusMessage, setStatusMessage] = useState<{
@@ -271,10 +363,21 @@ export const AppointmentsPage: React.FC = () => {
     text: string;
     title?: string;
     subtitle?: string;
+    autoDismiss?: boolean;
   } | null>(null);
 
-  const showStatus = (text: string, type: 'success' | 'error' = 'success') => {
-    setStatusMessage({ type, text });
+  const showStatus = (
+    text: string,
+    type: 'success' | 'error' | 'info' = 'success',
+    options?: { autoDismiss?: boolean; title?: string; subtitle?: string }
+  ) => {
+    setStatusMessage({
+      type,
+      text,
+      title: options?.title,
+      subtitle: options?.subtitle,
+      autoDismiss: options?.autoDismiss ?? type === 'success',
+    });
   };
 
   const getMutationError = (err: any, fallback: string): string => {
@@ -345,6 +448,88 @@ export const AppointmentsPage: React.FC = () => {
     const mm = String(date.getMonth() + 1).padStart(2, '0');
     const dd = String(date.getDate()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const getRawAppointmentStatus = useCallback((item: any): string => {
+    return String(item.appointment_status || item.status || 'Pending').toLowerCase().trim();
+  }, []);
+
+  const matchesRawMetricStatus = useCallback((item: any, filter: MetricCardFilter): boolean => {
+    const statusRaw = getRawAppointmentStatus(item);
+    const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
+    const todayStr = formatDateString(new Date());
+
+    switch (filter) {
+      case 'today':
+        return apptDate === todayStr;
+      case 'pending':
+        return statusRaw === 'pending';
+      case 'confirmed':
+        return statusRaw === 'confirmed' || statusRaw === 'confirm';
+      case 'in-progress':
+        return statusRaw === 'in_progress' || statusRaw === 'in progress';
+      case 'checked-in':
+        return statusRaw === 'checked-in' || statusRaw === 'checkin';
+      case 'checked-out':
+        return statusRaw === 'checked-out' || statusRaw === 'checkout';
+      case 'completed':
+        return statusRaw === 'completed' || statusRaw === 'complete';
+      case 'cancelled':
+        return statusRaw === 'cancelled' || statusRaw === 'cancel';
+      case 'scheduled':
+        return isScheduledApiAppointment(item);
+      default:
+        return true;
+    }
+  }, [getRawAppointmentStatus]);
+
+  const matchesMetricCardFilter = useCallback((appt: Appointment, filter: MetricCardFilter | null): boolean => {
+    if (!filter || filter === 'all') return true;
+    const todayStr = formatDateString(new Date());
+    switch (filter) {
+      case 'today':
+        return appt.date === todayStr;
+      case 'scheduled':
+        return appt.status === 'Scheduled' || appt.status === 'Confirmed';
+      case 'pending':
+        return appt.status === 'Scheduled';
+      case 'confirmed':
+        return appt.status === 'Confirmed';
+      case 'in-progress':
+        return appt.status === 'In-Progress';
+      case 'checked-in':
+        return appt.status === 'Checked-In';
+      case 'completed':
+        return appt.status === 'Completed';
+      case 'checked-out':
+        return appt.status === 'Checked-Out';
+      case 'cancelled':
+        return appt.status === 'Cancelled';
+      default:
+        return true;
+    }
+  }, []);
+
+  const handleMetricCardClick = (filter: MetricCardFilter) => {
+    if (filter === 'all') {
+      if (metricCardFilter === null && viewType === 'list') return;
+      setMetricCardFilter(null);
+      setStatusFilter('All');
+      setViewType('list');
+      setPage(1);
+      setSearch('');
+      return;
+    }
+    if (metricCardFilter === filter && viewType === 'list') {
+      setMetricCardFilter(null);
+      setStatusFilter('All');
+      return;
+    }
+    setMetricCardFilter(filter);
+    setStatusFilter('All');
+    setViewType('list');
+    setPage(1);
+    setSearch('');
   };
 
   // Helper to parse slot time (e.g. "09:00 AM" -> 9, "22:00" -> 22)
@@ -461,9 +646,9 @@ export const AppointmentsPage: React.FC = () => {
 
   const loadDropdownData = useCallback(async () => {
     try {
-      const [patientsRes, doctorsRes, departmentsRes] = await Promise.all([
+      const [patientsRes, allDoctors, departmentsRes] = await Promise.all([
         listPatientsApi({ page: 1, size: 1000 }),
-        listDoctorsApi({ page: 1, size: 1000 }),
+        fetchAllDoctorsFromListApi(),
         listDepartmentsApi({ page: 1, size: 1000 }),
       ]);
 
@@ -474,11 +659,9 @@ export const AppointmentsPage: React.FC = () => {
         }
       }
 
-      if (doctorsRes?.success && doctorsRes?.data?.items) {
-        setDbDoctors(doctorsRes.data.items);
-        if (doctorsRes.data.items.length > 0) {
-          setSelectedDoctorId(String(doctorsRes.data.items[0].id));
-        }
+      if (allDoctors.length > 0) {
+        setDbDoctors(allDoctors);
+        setSelectedDoctorId(String(allDoctors[0].id));
       }
 
       if (departmentsRes?.success && (departmentsRes?.data?.items || (departmentsRes as any)?.items)) {
@@ -491,12 +674,30 @@ export const AppointmentsPage: React.FC = () => {
     }
   }, []);
 
+  const refreshDoctorsForBooking = useCallback(async () => {
+    try {
+      clearApiCache('/doctors');
+      const allDoctors = await fetchAllDoctorsFromListApi();
+      if (allDoctors.length > 0) {
+        setDbDoctors(allDoctors);
+      }
+    } catch (err) {
+      console.error('Failed to refresh doctors for book appointment:', err);
+    }
+  }, []);
+
   // Load patients, doctors, and departments once on mount (bulk fetch — avoids N+1 per-ID API calls)
   useEffect(() => {
     if (lookupDataLoadedRef.current) return;
     lookupDataLoadedRef.current = true;
     loadDropdownData();
   }, [loadDropdownData]);
+
+  // Refresh doctor list from GET /doctors when book appointment modal opens
+  useEffect(() => {
+    if (!showBookModal) return;
+    refreshDoctorsForBooking();
+  }, [showBookModal, refreshDoctorsForBooking]);
 
   // Sync temp advanced filter values when the modal opens
   useEffect(() => {
@@ -601,88 +802,208 @@ export const AppointmentsPage: React.FC = () => {
     setError(null);
     try {
       let fetched: Appointment[] = [];
+      const preserveDashboardCounts = metricCardFilter !== null;
+      const syncDashboardCounts = (data: any) => {
+        if (!preserveDashboardCounts) applyApiCounts(data);
+      };
+
+      const apiStatusMap: Record<string, 'completed' | 'cancelled'> = {
+        Completed: 'completed',
+        Cancelled: 'cancelled',
+      };
+
+      const mapScheduledAppointments = (items: any[], lookups: ReturnType<typeof buildAppointmentNameLookups>) =>
+        items
+          .filter(isScheduledApiAppointment)
+          .map((item: any) => mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true }))
+          .sort((a, b) => {
+            const byDate = b.date.localeCompare(a.date);
+            return byDate !== 0 ? byDate : a.time.localeCompare(b.time);
+          });
+
+      const fetchAllAppointmentItems = async (payload: Record<string, any>) => {
+        const fetchSize = 100;
+        const seenIds = new Set<string>();
+        const allItems: any[] = [];
+        let lastData: any = null;
+        let currentPage = 1;
+        let reportedTotal = 0;
+
+        while (currentPage <= 50) {
+          const res = await listAppointmentsApi({ ...payload, page: currentPage, size: fetchSize });
+          if (!res?.success || !res?.data) {
+            return { items: allItems, meta: lastData, success: allItems.length > 0 };
+          }
+
+          lastData = res.data;
+          const batch = Array.isArray(res.data.items)
+            ? res.data.items
+            : (Array.isArray(res.data) ? res.data : []);
+
+          for (const item of batch) {
+            const id = String(item.id ?? item.appointment_id ?? '');
+            if (id && seenIds.has(id)) continue;
+            if (id) seenIds.add(id);
+            allItems.push(item);
+          }
+
+          reportedTotal = Number(
+            res.data.total ??
+            res.data.total_appointments ??
+            reportedTotal
+          );
+
+          if (batch.length === 0) break;
+          if (reportedTotal > 0 && allItems.length >= reportedTotal) break;
+
+          currentPage += 1;
+        }
+
+        return { items: allItems, meta: lastData, success: Boolean(lastData) };
+      };
+
+      const fetchScheduledAppointments = async (payload: Record<string, any>) => {
+        const { items, meta, success } = await fetchAllAppointmentItems(payload);
+        if (!success || !meta) {
+          setError('Failed to fetch scheduled appointments.');
+          return [];
+        }
+
+        syncDashboardCounts(meta);
+        const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+        let scheduledItems = mapScheduledAppointments(items, lookups);
+
+        const mergeScheduledItems = (extraItems: Appointment[]) => {
+          const seenIds = new Set(scheduledItems.map((a) => String(a.id)));
+          for (const item of extraItems) {
+            const id = String(item.id);
+            if (id && seenIds.has(id)) continue;
+            scheduledItems.push(item);
+            if (id) seenIds.add(id);
+          }
+          scheduledItems.sort((a, b) => {
+            const byDate = b.date.localeCompare(a.date);
+            return byDate !== 0 ? byDate : a.time.localeCompare(b.time);
+          });
+        };
+
+        const targetScheduledTotal = meta.total_scheduled ?? scheduledItems.length;
+        if (scheduledItems.length < targetScheduledTotal) {
+          for (const status of ['pending', 'confirmed', 'scheduled']) {
+            const supplement = await fetchAllAppointmentItems({ ...payload, status });
+            mergeScheduledItems(mapScheduledAppointments(supplement.items, lookups));
+            if (scheduledItems.length >= targetScheduledTotal) break;
+          }
+        }
+
+        try {
+          const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
+          if (rawLocal) {
+            const localAppts = JSON.parse(rawLocal);
+            if (Array.isArray(localAppts)) {
+              mergeScheduledItems(
+                localAppts
+                  .filter(isScheduledApiAppointment)
+                  .map((loc: any) => mapApiAppointmentToFrontend(loc, lookups, { preserveScheduledStatus: true }))
+              );
+            }
+          }
+        } catch { }
+
+        const resolvedTotal = scheduledItems.length;
+        setTotalItems(resolvedTotal);
+        setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
+        if (!preserveDashboardCounts) {
+          setScheduledCount(
+            typeof meta.total_scheduled === 'number' && resolvedTotal >= meta.total_scheduled
+              ? meta.total_scheduled
+              : resolvedTotal
+          );
+        }
+        return scheduledItems;
+      };
 
       if (isAdvancedFilterActive) {
-        if (advStatus === 'Scheduled') {
-          const upParams: any = { limit: 500 };
-          if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-            upParams.doctor_id = loggedInDoctorId;
-          }
-          const upRes = await getUpcomingAppointmentsApi(upParams);
-          if (upRes?.success && upRes?.data) {
-            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-            fetched = (upRes.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
-            setTotalItems(fetched.length);
-            setTotalPages(1);
-          }
-        } else {
-          const payload: any = {
-            page: page,
-            size: pageSize,
-          };
-          if (advPatientId) payload.patient_id = parseInt(advPatientId, 10);
-          if (advDoctorId) payload.doctor_id = parseInt(advDoctorId, 10);
-          if (advDepartmentId) payload.department_id = parseInt(advDepartmentId, 10);
-          if (advStatus) {
-            const advStatusMap: Record<string, string> = {
-              'Completed': 'completed',
-              'Cancelled': 'cancelled'
-            };
-            payload.status = advStatusMap[advStatus] || advStatus.toLowerCase();
-          }
-          if (advAppointmentDate) payload.appointment_date = advAppointmentDate;
-          if (customStartDate) payload.start_date = customStartDate;
-          if (customEndDate) payload.end_date = customEndDate;
+        const payload: any = {};
+        if (advPatientId) payload.patient_id = parseInt(advPatientId, 10);
+        if (advDoctorId) payload.doctor_id = parseInt(advDoctorId, 10);
+        if (advDepartmentId) payload.department_id = parseInt(advDepartmentId, 10);
+        if (advAppointmentDate) payload.appointment_date = advAppointmentDate;
+        if (customStartDate) payload.start_date = customStartDate;
+        if (customEndDate) payload.end_date = customEndDate;
+        if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+          payload.doctor_id = loggedInDoctorId;
+        }
 
-          const res = await listAppointmentsApi(payload);
+        if (advStatus === 'Scheduled') {
+          fetched = await fetchScheduledAppointments(payload);
+        } else {
+          const res = await listAppointmentsApi({
+            ...payload,
+            page,
+            size: pageSize,
+            ...(advStatus ? { status: apiStatusMap[advStatus as keyof typeof apiStatusMap] || advStatus.toLowerCase() } : {}),
+          });
           if (res?.success && res?.data) {
-            applyApiCounts(res.data);
+            syncDashboardCounts(res.data);
             const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
             const items = res.data.items || [];
             fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
-            setTotalItems(res.data.total || 0);
-            setTotalPages(res.data.pages || 1);
+            const resolvedTotal = res.data.total || items.length;
+            setTotalItems(resolvedTotal);
+            setTotalPages(res.data.pages || Math.max(1, Math.ceil(resolvedTotal / pageSize)));
           } else {
             setError(res?.message || 'Failed to fetch appointments.');
           }
         }
-      } else if (statusFilter === 'Scheduled') {
-        const payload: any = {
-          limit: currentUser?.role === 'doctor' ? 100 : 500,
-        };
+      } else if (metricCardFilter) {
+        const payload: any = {};
         if (currentUser?.role === 'doctor' && loggedInDoctorId) {
           payload.doctor_id = loggedInDoctorId;
         }
-        const res = await getUpcomingAppointmentsApi(payload);
-        if (res?.success && res?.data) {
-          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
-          setTotalItems(fetched.length);
-          setTotalPages(1);
+
+        if (metricCardFilter === 'scheduled') {
+          fetched = await fetchScheduledAppointments(payload);
         } else {
-          setError(res?.message || 'Failed to fetch scheduled appointments.');
+          const { items, meta, success } = await fetchAllAppointmentItems(payload);
+          if (success && (meta || items.length > 0)) {
+            syncDashboardCounts(meta);
+            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+            const filteredItems = items.filter((item) => matchesRawMetricStatus(item, metricCardFilter));
+            fetched = filteredItems.map((item: any) =>
+              mapApiAppointmentToFrontend(item, lookups, { preserveScheduledStatus: true })
+            );
+            const resolvedTotal = fetched.length;
+            setTotalItems(resolvedTotal);
+            setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
+          } else {
+            setError('Failed to fetch appointments.');
+          }
         }
+      } else if (statusFilter === 'Scheduled') {
+        const payload: any = {};
+        if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+          payload.doctor_id = loggedInDoctorId;
+        }
+        fetched = await fetchScheduledAppointments(payload);
       } else if (statusFilter === 'Completed' || statusFilter === 'Cancelled') {
-        const apiStatusMap: Record<string, string> = {
-          'Completed': 'completed',
-          'Cancelled': 'cancelled'
-        };
         const payload: any = {
-          page: 1,
-          size: 500,
-          status: apiStatusMap[statusFilter]
+          page,
+          size: pageSize,
+          status: apiStatusMap[statusFilter],
         };
         if (currentUser?.role === 'doctor' && loggedInDoctorId) {
           payload.doctor_id = loggedInDoctorId;
         }
         const res = await listAppointmentsApi(payload);
         if (res?.success && res?.data) {
-          applyApiCounts(res.data);
+          syncDashboardCounts(res.data);
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
           const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []);
           fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
-          setTotalItems(res.data.total || items.length);
-          setTotalPages(res.data.pages || 1);
+          const resolvedTotal = res.data.total || items.length;
+          setTotalItems(resolvedTotal);
+          setTotalPages(res.data.pages || Math.max(1, Math.ceil(resolvedTotal / pageSize)));
         } else {
           setError(res?.message || `Failed to fetch ${statusFilter.toLowerCase()} appointments.`);
         }
@@ -696,7 +1017,7 @@ export const AppointmentsPage: React.FC = () => {
         }
         const res = await listAppointmentsApi(payload);
         if (res?.success && res?.data) {
-          applyApiCounts(res.data);
+          syncDashboardCounts(res.data);
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
           const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []);
           fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
@@ -708,22 +1029,24 @@ export const AppointmentsPage: React.FC = () => {
       }
 
       // Merge local appointments from localStorage if present so all created bookings immediately display
-      try {
-        const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
-        if (rawLocal) {
-          const localAppts = JSON.parse(rawLocal);
-          if (Array.isArray(localAppts) && localAppts.length > 0) {
-            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-            const mappedLocal = localAppts.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
-            const seenIds = new Set(fetched.map((a) => String(a.id)));
-            for (const loc of mappedLocal) {
-              if (!seenIds.has(String(loc.id))) {
-                fetched.push(loc);
+      if (!metricCardFilter) {
+        try {
+          const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
+          if (rawLocal) {
+            const localAppts = JSON.parse(rawLocal);
+            if (Array.isArray(localAppts) && localAppts.length > 0) {
+              const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+              const mappedLocal = localAppts.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+              const seenIds = new Set(fetched.map((a) => String(a.id)));
+              for (const loc of mappedLocal) {
+                if (!seenIds.has(String(loc.id))) {
+                  fetched.push(loc);
+                }
               }
             }
           }
-        }
-      } catch { }
+        } catch { }
+      }
 
       setAppointmentsList(fetched);
     } catch (err: any) {
@@ -930,6 +1253,30 @@ export const AppointmentsPage: React.FC = () => {
     }
   }, [location.search]);
 
+  useEffect(() => {
+    const returnApptId = sessionStorage.getItem('nexacare_return_appointment');
+    if (!returnApptId || appointmentsList.length === 0) return;
+
+    sessionStorage.removeItem('nexacare_return_appointment');
+    void loadDropdownData();
+    const existing = appointmentsList.find(
+      (appt) => appt.id === returnApptId || String((appt as any).numericId || '') === returnApptId
+    );
+    void loadAppointmentDetails(existing || {
+      id: returnApptId,
+      patientId: '',
+      patientName: '',
+      doctorName: '',
+      specialty: '',
+      date: '',
+      time: '',
+      status: 'Completed',
+      type: 'IPD',
+      room: '',
+      notes: '',
+    });
+  }, [appointmentsList, loadAppointmentDetails, loadDropdownData]);
+
   // Keep currentMonthDate in sync with selectedDate when in list view
   useEffect(() => {
     if (viewType === 'list') {
@@ -941,13 +1288,17 @@ export const AppointmentsPage: React.FC = () => {
     }
   }, [selectedDate, viewType, currentMonthDate]);
 
+  const usesScheduledClientPagination =
+    statusFilter === 'Scheduled' || (isAdvancedFilterActive && advStatus === 'Scheduled');
+  const usesClientListPagination =
+    metricCardFilter !== null || usesScheduledClientPagination;
+
   useEffect(() => {
     fetchAppointmentsData();
-    fetchCounts();
   }, [
     viewType,
     selectedDate,
-    page,
+    usesClientListPagination ? 'client-list-page' : page,
     pageSize,
     currentWeekStart,
     currentMonthDate,
@@ -960,8 +1311,20 @@ export const AppointmentsPage: React.FC = () => {
     advDepartmentId,
     advStatus,
     advAppointmentDate,
-    statusFilter
+    statusFilter,
+    metricCardFilter
   ]);
+
+  useEffect(() => {
+    fetchCounts();
+  }, [
+    loggedInDoctorId,
+    currentUser?.role,
+  ]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, search, metricCardFilter]);
 
   const triggerClearOrUpdateFilter = (type: string, value: string) => {
     const checkPatient = type === 'patient' ? value : advPatientId;
@@ -1054,7 +1417,9 @@ export const AppointmentsPage: React.FC = () => {
     const item = response?.data ?? response?.appointment ?? response;
     if (item?.id) {
       const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-      setSelectedApptDetails(mapApiAppointmentToFrontend(item, lookups));
+      const detailed = mapApiAppointmentToFrontend(item, lookups);
+      const bedAllocation = await resolveAppointmentBedAllocation(detailed);
+      setSelectedApptDetails({ ...detailed, bedAllocation });
     }
   };
 
@@ -1144,7 +1509,6 @@ export const AppointmentsPage: React.FC = () => {
         expected_los: expectedLos,
         recommended_ward: admissionForm.recommendedWard,
         notes: admissionForm.notes.trim() || undefined,
-        disposition: admissionForm.disposition.trim() || undefined,
       });
       if (!res?.success) throw new Error(res?.message || 'Unable to recommend admission.');
       setShowAdmissionModal(false);
@@ -1468,17 +1832,14 @@ export const AppointmentsPage: React.FC = () => {
     setRescheduleAvailableSlots([]);
 
     try {
-      const [scheduleRes, publicDocsRes] = await Promise.allSettled([
-        getDoctorScheduleApi(rescheduleDoctorId),
-        listPublicDoctorsApi({ date: rescheduleDate })
-      ]);
+      const scheduleRes = await getDoctorScheduleApi(rescheduleDoctorId);
 
       let rawSlots: string[] = [];
       const seen = new Set<string>();
 
-      // 1. Doctor Schedule API slots (working hours & slot duration)
-      if (scheduleRes.status === 'fulfilled' && scheduleRes.value?.data) {
-        const slotsData = Array.isArray(scheduleRes.value.data) ? scheduleRes.value.data : [];
+      // Doctor schedule API slots (working hours & slot duration)
+      if (scheduleRes?.data) {
+        const slotsData = Array.isArray(scheduleRes.data) ? scheduleRes.data : [];
         const dateObj = new Date(rescheduleDate);
         // Support both standard 0-indexed (0=Mon...6=Sun) and 1-indexed (1=Mon...7=Sun)
         const jsDay = dateObj.getDay();
@@ -1512,24 +1873,7 @@ export const AppointmentsPage: React.FC = () => {
         }
       }
 
-      // 2. Public Doctors API slots
-      if (publicDocsRes.status === 'fulfilled' && publicDocsRes.value?.data) {
-        const doctors = Array.isArray(publicDocsRes.value.data) ? publicDocsRes.value.data : [];
-        const matched = doctors.find((d: any) => String(d.id) === String(rescheduleDoctorId));
-        if (matched && Array.isArray(matched.availability_slots)) {
-          for (const raw of matched.availability_slots) {
-            const display = convertRescheduleSlotTo12h(String(raw).trim());
-            if (!display) continue;
-            const key = normalizeRescheduleSlot(display);
-            if (key && !seen.has(key)) {
-              seen.add(key);
-              rawSlots.push(display);
-            }
-          }
-        }
-      }
-
-      // 3. Fallback: If no custom schedule entries set, generate default working slots (09:00 AM - 05:00 PM)
+      // Fallback: If no custom schedule entries set, generate default working slots (09:00 AM - 05:00 PM)
       if (rawSlots.length === 0) {
         const defaultTimes = [
           "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
@@ -1664,11 +2008,16 @@ export const AppointmentsPage: React.FC = () => {
         a.type.toLowerCase().includes(search.toLowerCase()) ||
         a.status.toLowerCase().includes(search.toLowerCase()) ||
         a.room.toLowerCase().includes(search.toLowerCase());
-      const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
+      const matchesFilter =
+        statusFilter === 'All' ||
+        statusFilter === 'Scheduled' ||
+        a.status === statusFilter;
+      // Metric card lists are pre-filtered during fetch using raw API status (matches dashboard counts)
+      const matchesMetric = metricCardFilter ? true : matchesMetricCardFilter(a, metricCardFilter);
 
-      return matchesSearch && matchesFilter;
+      return matchesSearch && matchesFilter && matchesMetric;
     });
-  }, [enrichedAppointments, search, statusFilter, viewType, loggedInDoctorId, dbDoctors, currentUser]);
+  }, [enrichedAppointments, search, statusFilter, metricCardFilter, matchesMetricCardFilter, viewType, loggedInDoctorId, dbDoctors, currentUser]);
 
   const listAppts = useMemo(() => {
     if (isAdvancedFilterActive || statusFilter !== 'All' || viewType === 'list') {
@@ -1678,9 +2027,36 @@ export const AppointmentsPage: React.FC = () => {
     return filteredAppts.filter((appt) => appt.date === cellDateStr);
   }, [filteredAppts, selectedDate, isAdvancedFilterActive, statusFilter, viewType]);
 
+  const usesClientPagination = useMemo(() => {
+    return (
+      Boolean(search.trim()) ||
+      statusFilter === 'Scheduled' ||
+      metricCardFilter !== null ||
+      (isAdvancedFilterActive && advStatus === 'Scheduled')
+    );
+  }, [search, statusFilter, metricCardFilter, isAdvancedFilterActive, advStatus]);
+
+  const paginatedListAppts = useMemo(() => {
+    if (!usesClientPagination) {
+      return listAppts;
+    }
+    const safePage = Math.max(1, Math.min(page, Math.ceil(listAppts.length / pageSize) || 1));
+    const start = (safePage - 1) * pageSize;
+    return listAppts.slice(start, start + pageSize);
+  }, [listAppts, page, pageSize, usesClientPagination]);
+
   const displayTotalItems = useMemo(() => {
-    if (search.trim() || statusFilter !== 'All') {
+    if (search.trim()) {
       return listAppts.length;
+    }
+    if (metricCardFilter) {
+      return listAppts.length;
+    }
+    if (statusFilter === 'Scheduled') {
+      return listAppts.length;
+    }
+    if (statusFilter === 'Completed' || statusFilter === 'Cancelled') {
+      return totalItems || listAppts.length;
     }
     if (isAdvancedFilterActive) {
       return totalItems;
@@ -1689,11 +2065,20 @@ export const AppointmentsPage: React.FC = () => {
       return totalItems || listAppts.length;
     }
     return currentUser?.role === 'doctor' ? listAppts.length : (totalItems || appointmentsList.length);
-  }, [search, statusFilter, isAdvancedFilterActive, viewType, totalItems, listAppts.length, currentUser?.role, appointmentsList.length]);
+  }, [search, metricCardFilter, statusFilter, isAdvancedFilterActive, viewType, totalItems, listAppts.length, currentUser?.role, appointmentsList.length]);
 
   const displayTotalPages = useMemo(() => {
-    if (search.trim() || statusFilter !== 'All') {
+    if (search.trim()) {
       return Math.max(1, Math.ceil(listAppts.length / pageSize));
+    }
+    if (metricCardFilter) {
+      return Math.max(1, Math.ceil(listAppts.length / pageSize));
+    }
+    if (statusFilter === 'Scheduled') {
+      return Math.max(1, Math.ceil(listAppts.length / pageSize));
+    }
+    if (statusFilter === 'Completed' || statusFilter === 'Cancelled') {
+      return totalPages || Math.max(1, Math.ceil((totalItems || listAppts.length) / pageSize));
     }
     if (isAdvancedFilterActive) {
       return totalPages;
@@ -1702,7 +2087,7 @@ export const AppointmentsPage: React.FC = () => {
       return totalPages || 1;
     }
     return currentUser?.role === 'doctor' ? 1 : totalPages;
-  }, [search, statusFilter, isAdvancedFilterActive, viewType, totalPages, listAppts.length, pageSize, currentUser?.role]);
+  }, [search, metricCardFilter, statusFilter, isAdvancedFilterActive, viewType, totalPages, totalItems, listAppts.length, pageSize, currentUser?.role]);
 
   const hours = useMemo(() => {
     const baseHours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
@@ -1763,13 +2148,21 @@ export const AppointmentsPage: React.FC = () => {
   const selectedRequiresAdmission = Boolean(
     selectedApptDetails?.admissionRecommended || isDirectAdmissionType
   );
-  const activeBedAllocation = selectedApptDetails?.bedAllocation;
+  const activeBedAllocation = hasActiveBedAllocation(selectedApptDetails?.bedAllocation)
+    ? selectedApptDetails?.bedAllocation
+    : null;
+  const showAdmissionBedCard = Boolean(
+    selectedApptDetails &&
+    selectedApptDetails.status !== 'Cancelled' &&
+    getAppointmentStepIndex(selectedApptDetails.status) >= 4 &&
+    selectedRequiresAdmission
+  );
 
   return (
-    <ResponsiveLayout className="space-y-6 text-left relative font-sans" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-3 text-left relative font-sans" fullWidth padding="none" noOverflow>
 
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <PageHeader title="Appointments" subtitle="AI-optimized scheduling & physician slots" />
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+        <PageHeader title="Appointment Management" subtitle="AI-optimized scheduling & physician slots" />
         <div className="flex items-center gap-2">
           <RefreshButton
             onRefresh={handleRefresh}
@@ -1812,127 +2205,56 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       </div>
 
-
-
-      {/* 10 Appointment Stats Cards - Sleek, Compact & Modern */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
-        <div className="bg-white border border-slate-200/80 hover:border-indigo-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg shrink-0">
-            <Calendar size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Total Appts</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{totalAppointmentsCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-sky-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-sky-50 text-sky-600 rounded-lg shrink-0">
-            <Clock size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Today&apos;s Appts</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{todayCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-blue-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-blue-50 text-blue-600 rounded-lg shrink-0">
-            <Calendar size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Scheduled</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{scheduledCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-purple-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-purple-50 text-purple-600 rounded-lg shrink-0">
-            <AlertTriangle size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Pending</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{pendingCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-teal-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-teal-50 text-teal-600 rounded-lg shrink-0">
-            <Check size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Confirmed</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{confirmedCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-cyan-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-cyan-50 text-cyan-600 rounded-lg shrink-0">
-            <RefreshCw size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">In Progress</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{inProgressCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-amber-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-amber-50 text-amber-600 rounded-lg shrink-0">
-            <UserCheck size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Checked-In</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{checkedInCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-emerald-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg shrink-0">
-            <Check size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Completed</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{completedCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-emerald-300 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-emerald-100/70 text-emerald-800 rounded-lg shrink-0">
-            <LogOut size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Checked-Out</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{checkedOutCount}</h3>
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200/80 hover:border-rose-200 rounded-xl p-3 shadow-xs hover:shadow-sm transition-all flex items-center gap-2.5">
-          <div className="p-2 bg-rose-50 text-rose-600 rounded-lg shrink-0">
-            <X size={16} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">Cancelled</p>
-            <h3 className="text-base font-extrabold text-slate-900 leading-tight">{cancelledCount}</h3>
-          </div>
-        </div>
+      {/* 10 Appointment Stats Cards - Clickable filters */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+        {([
+          { filter: 'all' as MetricCardFilter, label: 'Total Appts', count: totalAppointmentsCount, icon: Calendar, iconBg: 'bg-indigo-50 text-indigo-600', hoverBorder: 'hover:border-indigo-200', activeBorder: 'border-indigo-400 ring-2 ring-indigo-200' },
+          { filter: 'today' as MetricCardFilter, label: "Today's Appts", count: todayCount, icon: Clock, iconBg: 'bg-sky-50 text-sky-600', hoverBorder: 'hover:border-sky-200', activeBorder: 'border-sky-400 ring-2 ring-sky-200' },
+          { filter: 'scheduled' as MetricCardFilter, label: 'Scheduled', count: scheduledCount, icon: Calendar, iconBg: 'bg-blue-50 text-blue-600', hoverBorder: 'hover:border-blue-200', activeBorder: 'border-blue-400 ring-2 ring-blue-200' },
+          { filter: 'pending' as MetricCardFilter, label: 'Pending', count: pendingCount, icon: AlertTriangle, iconBg: 'bg-purple-50 text-purple-600', hoverBorder: 'hover:border-purple-200', activeBorder: 'border-purple-400 ring-2 ring-purple-200' },
+          { filter: 'confirmed' as MetricCardFilter, label: 'Confirmed', count: confirmedCount, icon: Check, iconBg: 'bg-teal-50 text-teal-600', hoverBorder: 'hover:border-teal-200', activeBorder: 'border-teal-400 ring-2 ring-teal-200' },
+          { filter: 'in-progress' as MetricCardFilter, label: 'In Progress', count: inProgressCount, icon: RefreshCw, iconBg: 'bg-cyan-50 text-cyan-600', hoverBorder: 'hover:border-cyan-200', activeBorder: 'border-cyan-400 ring-2 ring-cyan-200' },
+          { filter: 'checked-in' as MetricCardFilter, label: 'Checked-In', count: checkedInCount, icon: UserCheck, iconBg: 'bg-amber-50 text-amber-600', hoverBorder: 'hover:border-amber-200', activeBorder: 'border-amber-400 ring-2 ring-amber-200' },
+          { filter: 'completed' as MetricCardFilter, label: 'Completed', count: completedCount, icon: Check, iconBg: 'bg-emerald-50 text-emerald-600', hoverBorder: 'hover:border-emerald-200', activeBorder: 'border-emerald-400 ring-2 ring-emerald-200' },
+          { filter: 'checked-out' as MetricCardFilter, label: 'Checked-Out', count: checkedOutCount, icon: LogOut, iconBg: 'bg-emerald-100/70 text-emerald-800', hoverBorder: 'hover:border-emerald-300', activeBorder: 'border-emerald-500 ring-2 ring-emerald-200' },
+          { filter: 'cancelled' as MetricCardFilter, label: 'Cancelled', count: cancelledCount, icon: X, iconBg: 'bg-rose-50 text-rose-600', hoverBorder: 'hover:border-rose-200', activeBorder: 'border-rose-400 ring-2 ring-rose-200' },
+        ]).map(({ filter, label, count, icon: Icon, iconBg, hoverBorder, activeBorder }) => {
+          const isActive = filter === 'all' ? metricCardFilter === null && viewType === 'list' : metricCardFilter === filter;
+          return (
+            <button
+              key={filter}
+              type="button"
+              onClick={() => handleMetricCardClick(filter)}
+              className={`bg-white border rounded-xl p-2.5 shadow-xs hover:shadow-sm transition-all flex items-center gap-2 text-left cursor-pointer w-full ${hoverBorder} ${isActive ? activeBorder : 'border-slate-200/80'}`}
+            >
+              <div className={`p-1.5 rounded-lg shrink-0 ${iconBg}`}>
+                <Icon size={15} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">{label}</p>
+                <h3 className="text-base font-extrabold text-slate-900 leading-tight">{count}</h3>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* View Switcher Controls - Clean Light Theme */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 p-4 border border-slate-200 bg-white shadow-sm rounded-2xl">
+      <div className="flex flex-row flex-nowrap items-center gap-2 xl:gap-3 p-2.5 border border-slate-200 bg-white shadow-sm rounded-2xl overflow-x-auto">
 
         {/* Navigation for Date Ranges — hidden while advanced filter is active or list view */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 shrink-0 min-w-0">
           {isAdvancedFilterActive ? (
             <h3 className="text-sm font-black font-heading text-slate-800">
               All time data
             </h3>
           ) : viewType === 'list' ? (
-            <div className="flex items-center gap-3">
-              <h3 className="text-sm font-black font-heading text-slate-800 whitespace-nowrap hidden sm:block">
+            <div className="flex items-center gap-2 min-w-0">
+              <h3 className="text-xs font-black font-heading text-slate-800 whitespace-nowrap hidden sm:block">
                 All Appointments List
               </h3>
               {/* Search Box shown ONLY when List view is selected */}
-              <div className="relative min-w-[200px] sm:min-w-[280px]">
+              <div className="relative min-w-[160px] sm:min-w-[220px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={15} />
                 <input
                   type="text"
@@ -1954,7 +2276,7 @@ export const AppointmentsPage: React.FC = () => {
             </div>
           ) : (
             <>
-              <div className="flex gap-1">
+              <div className="flex gap-0.5 shrink-0">
                 <button
                   onClick={() => {
                     if (viewType === 'day') {
@@ -1975,7 +2297,7 @@ export const AppointmentsPage: React.FC = () => {
                       setSelectedDate(d);
                     }
                   }}
-                  className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
                 >
                   <ChevronLeft size={14} />
                 </button>
@@ -1990,7 +2312,7 @@ export const AppointmentsPage: React.FC = () => {
                       setCurrentMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
                     }
                   }}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${formatDateString(selectedDate) === formatDateString(new Date())
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-black whitespace-nowrap transition-all cursor-pointer ${formatDateString(selectedDate) === formatDateString(new Date())
                     ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/30'
                     : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold'
                     }`}
@@ -2018,13 +2340,13 @@ export const AppointmentsPage: React.FC = () => {
                       setSelectedDate(d);
                     }
                   }}
-                  className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
                 >
                   <ChevronRight size={14} />
                 </button>
               </div>
 
-              <h3 className="text-sm font-black font-heading text-slate-800 flex items-center gap-2">
+              <h3 className="text-xs font-black font-heading text-slate-800 flex items-center gap-1.5 whitespace-nowrap">
                 {viewType === 'day' ? (
                   <>
                     <span>{selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</span>
@@ -2053,7 +2375,7 @@ export const AppointmentsPage: React.FC = () => {
         </div>
 
         {/* Categories Indicators */}
-        <div className="hidden lg:flex items-center gap-4 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+        <div className="hidden md:flex items-center gap-2 lg:gap-3 shrink-0 text-[9px] lg:text-[10px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-indigo-500" />
             <span>Scheduled</span>
@@ -2069,16 +2391,20 @@ export const AppointmentsPage: React.FC = () => {
         </div>
 
         {/* Status Filter & View Selection Controls */}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-row flex-nowrap items-center gap-1.5 lg:gap-2 ml-auto shrink-0">
           {/* Status Filter Pill Tabs */}
-          <div className="flex gap-1 overflow-x-auto p-1 rounded-xl border bg-slate-50 border-slate-200/80 shadow-xs">
+          <div className="flex gap-0.5 p-0.5 rounded-xl border bg-slate-50 border-slate-200/80 shadow-xs shrink-0">
             {(['All', 'Scheduled', 'Completed', 'Cancelled'] as const).map((tab) => {
               const isActive = statusFilter === tab;
               return (
                 <button
                   key={tab}
-                  onClick={() => setStatusFilter(tab)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer
+                  onClick={() => {
+                    setStatusFilter(tab);
+                    setMetricCardFilter(null);
+                    setPage(1);
+                  }}
+                  className={`px-2 lg:px-2.5 py-1 rounded-lg text-[11px] lg:text-xs font-semibold whitespace-nowrap transition-all cursor-pointer
                     ${isActive
                       ? 'bg-indigo-600 text-white font-bold shadow-xs'
                       : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
@@ -2090,7 +2416,7 @@ export const AppointmentsPage: React.FC = () => {
           </div>
 
           {/* View Selection Buttons (Daily / Week / Month / List) */}
-          <div className="flex gap-1.5 p-1 rounded-xl bg-slate-50 border border-slate-100">
+          <div className="flex gap-0.5 p-0.5 rounded-xl bg-slate-50 border border-slate-100 shrink-0">
             {([
               { id: 'day', label: 'Daily' },
               { id: 'week', label: 'Week' },
@@ -2102,7 +2428,7 @@ export const AppointmentsPage: React.FC = () => {
                 <button
                   key={v.id}
                   onClick={() => setViewType(v.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer
+                  className={`px-2 lg:px-2.5 py-1 rounded-lg text-[11px] lg:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer
                     ${isActive
                       ? 'bg-indigo-600 text-white font-bold shadow-sm'
                       : 'text-slate-400 hover:text-slate-900'}`}
@@ -2460,11 +2786,10 @@ export const AppointmentsPage: React.FC = () => {
                     const cellDateStr = formatDateString(cell.date);
                     const cellAppts = filteredAppts.filter((appt) => appt.date === cellDateStr);
                     if (cellAppts.length === 0) {
-                      setStatusMessage({
-                        type: 'info',
+                      showStatus('There are no appointments scheduled for this date.', 'info', {
+                        autoDismiss: false,
                         title: 'Notice',
                         subtitle: 'No appointments',
-                        text: 'There are no appointments scheduled for this date.'
                       });
                     } else {
                       setSelectedDateForPopup(cell.date);
@@ -2534,9 +2859,34 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* List (Table) View */}
       {viewType === 'list' && (
-        <div className="p-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {metricCardFilter && listAppts.length > 0 && (
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+              <p className="text-xs font-bold text-slate-700">
+                Showing <span className="text-indigo-600">{listAppts.length}</span>{' '}
+                {({
+                  today: "today's",
+                  scheduled: 'scheduled',
+                  pending: 'pending',
+                  confirmed: 'confirmed',
+                  'in-progress': 'in progress',
+                  'checked-in': 'checked-in',
+                  completed: 'completed',
+                  'checked-out': 'checked-out',
+                  cancelled: 'cancelled',
+                  all: '',
+                } as Record<MetricCardFilter, string>)[metricCardFilter]}{' '}
+                appointment{listAppts.length === 1 ? '' : 's'}
+              </p>
+              {displayTotalPages > 1 && (
+                <p className="text-[10px] font-semibold text-slate-400">
+                  Page {page} of {displayTotalPages}
+                </p>
+              )}
+            </div>
+          )}
           {listAppts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+            <div className="flex flex-col items-center justify-center py-12 text-slate-500">
               <Calendar size={48} className="text-slate-300 mb-2" />
               <p className="text-sm font-bold">
                 {search.trim() ? `No appointments found matching "${search}"` : 'No appointments found'}
@@ -2550,47 +2900,45 @@ export const AppointmentsPage: React.FC = () => {
               <table className="w-full text-left text-xs text-slate-600">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-400 text-[10px] uppercase font-bold">
-                    <th className="py-3 px-4">Slot ID</th>
-                    <th className="py-3 px-4">Patient Name</th>
-                    <th className="py-3 px-4">Physician assigned</th>
-                    <th className="py-3 px-4">Timing</th>
-                    <th className="py-3 px-4">Consult Category</th>
-                    <th className="py-3 px-4">Room</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Triage Actions</th>
+                    <th className="py-2.5 px-3">Sr No</th>
+                    <th className="py-2.5 px-3">Patient Name</th>
+                    <th className="py-2.5 px-3">Physician assigned</th>
+                    <th className="py-2.5 px-3">Timing</th>
+                    <th className="py-2.5 px-3">Consult Category</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Triage Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {listAppts.map((appt) => (
+                  {paginatedListAppts.map((appt, index) => (
                     <tr key={appt.id} className={`hover:bg-slate-50/40 transition-colors ${highlightedApptId === appt.id ? 'bg-indigo-50/40 ring-2 ring-inset ring-indigo-500' : ''}`}>
-                      <td className="py-4 px-4 font-mono font-semibold text-slate-400">#{appt.id}</td>
-                      <td className="py-4 px-4">
+                      <td className="py-3 px-3 font-semibold text-slate-500">{(page - 1) * pageSize + index + 1}</td>
+                      <td className="py-3 px-3">
                         <div>
                           <span className="font-bold text-slate-900 block"><ExpandableText text={appt.patientName} maxLength={22} /></span>
                           {appt.symptoms && (
                             <span className="text-[10px] text-rose-500 block mt-0.5 max-w-[200px]" title={appt.symptoms}>
-                              🤒 <ExpandableText text={appt.symptoms} maxLength={20} />
+                              <ExpandableText text={appt.symptoms} maxLength={20} />
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3 px-3">
                         <div>
                           <span className="font-bold text-slate-800"><ExpandableText text={appt.doctorName} maxLength={22} /></span>
                           <span className="text-[9px] text-indigo-500 block font-semibold"><ExpandableText text={appt.specialty} maxLength={20} /></span>
                         </div>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3 px-3">
                         <div>
                           <span className="font-mono font-semibold block text-slate-800">{appt.time}</span>
                           <span className="text-[9px] text-slate-500 block font-mono">{appt.date}</span>
                         </div>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3 px-3">
                         <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 font-semibold text-[10px]">{appt.type}</span>
                       </td>
-                      <td className="py-4 px-4 font-mono font-semibold text-slate-700">{appt.room}</td>
-                      <td className="py-4 px-4">
+                      <td className="py-3 px-3">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border
                           ${(appt.status === 'Completed' || appt.status === 'Checked-Out') ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
                             appt.status === 'Checked-In' ? 'bg-amber-50 border-amber-200 text-amber-700' :
@@ -2599,7 +2947,7 @@ export const AppointmentsPage: React.FC = () => {
                           {appt.status}
                         </span>
                       </td>
-                      <td className="py-4 px-4 text-right">
+                      <td className="py-3 px-3 text-right">
                         <button
                           onClick={() => handleOpenAppointmentDetails(appt)}
                           className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold transition-colors text-[10px] cursor-pointer"
@@ -2612,14 +2960,14 @@ export const AppointmentsPage: React.FC = () => {
                 </tbody>
               </table>
 
-              {displayTotalItems > 0 && (
+              {!loading && displayTotalPages > 1 && (
                 <Pagination
                   page={page}
                   totalPages={displayTotalPages}
                   totalItems={displayTotalItems}
                   pageSize={pageSize}
                   onPageChange={setPage}
-                  className="mt-0 border-t-0 bg-transparent px-0"
+                  className="mt-0 border-t border-slate-100 bg-transparent"
                 />
               )}
             </div>
@@ -2724,7 +3072,7 @@ export const AppointmentsPage: React.FC = () => {
                             </p>
                           )}
                           <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                            {appt.doctorName} • {appt.room}
+                            {appt.doctorName}
                           </p>
                         </div>
                         <ChevronRight size={14} className="text-slate-400 shrink-0" />
@@ -2762,9 +3110,9 @@ export const AppointmentsPage: React.FC = () => {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[390px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-55 shadow-2xl space-y-4"
+              className="fixed left-1/2 top-1/2 z-55 flex w-[92%] max-w-[390px] max-h-[min(90vh,calc(100dvh-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl"
             >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
                 <div className="flex items-center gap-2">
                   <div className="h-8 w-8 rounded-full bg-indigo-500/10 flex items-center justify-center text-indigo-500">
                     <User size={16} />
@@ -2772,11 +3120,6 @@ export const AppointmentsPage: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-1.5">
                       <h4 className="text-xs font-black text-slate-950">{selectedApptDetails.patientName}</h4>
-                      {loadingApptDetails && (
-                        <span title="Loading latest appointment details...">
-                          <Loader2 size={12} className="animate-spin text-indigo-600" />
-                        </span>
-                      )}
                       {selectedApptDetails.date === formatDateString(new Date()) && (
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold bg-emerald-500 text-white animate-pulse">
                           ⚡ Today
@@ -2801,6 +3144,7 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
               </div>
 
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
               <DetailViewBody showClose={false}>
                 <DetailViewGrid>
                   <DetailViewField label="Visit Type" value={selectedApptDetails.type} />
@@ -2822,7 +3166,6 @@ export const AppointmentsPage: React.FC = () => {
                     }
                   />
                   <DetailViewField label="Timing" value={selectedApptDetails.time} variant="mono" />
-                  <DetailViewField label="Room" value={selectedApptDetails.room} variant="mono" />
                   <DetailViewField
                     label="Status"
                     value={selectedApptDetails.status}
@@ -2947,6 +3290,53 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
                 )}
 
+                {showAdmissionBedCard && (
+                  <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-left">
+                    <div className="flex items-center gap-2 text-amber-800 text-xs font-black">
+                      {activeBedAllocation ? <Bed size={14} /> : selectedAppointmentType === 'EMERGENCY' ? <AlertTriangle size={14} /> : <Hospital size={14} />}
+                      {activeBedAllocation ? 'Bed Allocated' : selectedAppointmentType === 'EMERGENCY' ? 'Emergency Admission Required' : 'Admission Required'}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 mt-2 text-[10px] text-amber-900">
+                      <span>Admission: {selectedApptDetails.admissionNumber || 'Pending'}</span>
+                      <span>Ward: {selectedApptDetails.recommendedWard || 'Not assigned'}</span>
+                      <span>Expected LOS: {selectedApptDetails.expectedLos ?? '—'} days</span>
+                      <span>Status: {activeBedAllocation ? 'Bed Assigned' : selectedApptDetails.admissionStatus || 'Recommended'}</span>
+                    </div>
+                    {activeBedAllocation ? (
+                      <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-[10px] text-emerald-900">
+                        <div className="font-black">
+                          {activeBedAllocation.bed_name || 'Assigned bed'}
+                          {activeBedAllocation.bed_type ? ` (${activeBedAllocation.bed_type})` : ''}
+                        </div>
+                        <div className="mt-1">
+                          Room: {activeBedAllocation.room_number || activeBedAllocation.room_name || '—'} · Floor: {activeBedAllocation.floor_name || activeBedAllocation.floor_number || '—'}
+                        </div>
+                        {activeBedAllocation.allocation_time && (
+                          <div className="mt-1">Allocated: {new Date(activeBedAllocation.allocation_time).toLocaleString('en-IN')}</div>
+                        )}
+                      </div>
+                    ) : bedAllocationChecking ? (
+                      <div className="mt-3 rounded-lg border border-amber-200 bg-white/70 px-2.5 py-2 text-[10px] font-semibold text-amber-800">
+                        Checking bed status...
+                      </div>
+                    ) : canConfirmVisit ? (
+                      <button
+                        onClick={() => {
+                          if (selectedApptDetails.patientId) {
+                            sessionStorage.setItem('nexacare_pending_bed_patient', selectedApptDetails.patientId);
+                          }
+                          sessionStorage.setItem('nexacare_pending_bed_appointment', selectedApptDetails.id);
+                          setSelectedApptDetails(null);
+                          navigate('../bed-allocation');
+                        }}
+                        className="mt-3 w-full py-2 rounded-lg bg-amber-700 text-white text-[10px] font-bold flex items-center justify-center gap-1.5"
+                      >
+                        <Bed size={13} /> Go to Bed Allocation
+                      </button>
+                    ) : null}
+                  </div>
+                )}
+
                 <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
                   <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
                   <p className="text-[10px] leading-relaxed font-sans text-slate-600 break-words">
@@ -2985,8 +3375,9 @@ export const AppointmentsPage: React.FC = () => {
                 )}
 
               </DetailViewBody>
+              </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-slate-100 bg-white px-5 py-4">
                 {canConfirmVisit && selectedApptDetails.status !== 'Cancelled' && (
                   <div className="w-full flex flex-col gap-2">
                     {/* Scheduled -> Confirm */}
@@ -3075,40 +3466,6 @@ export const AppointmentsPage: React.FC = () => {
                         </button>
                       )}
 
-                    {getAppointmentStepIndex(selectedApptDetails.status) >= 4 && selectedRequiresAdmission && (
-                      <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-left">
-                        <div className="flex items-center gap-2 text-amber-800 text-xs font-black">
-                          {activeBedAllocation ? <Bed size={14} /> : selectedAppointmentType === 'EMERGENCY' ? <AlertTriangle size={14} /> : <Hospital size={14} />}
-                          {activeBedAllocation ? 'Bed Allocated' : selectedAppointmentType === 'EMERGENCY' ? 'Emergency Admission Required' : 'Admission Required'}
-                        </div>
-                        <div className="grid grid-cols-2 gap-2 mt-2 text-[10px] text-amber-900">
-                          <span>Admission: {selectedApptDetails.admissionNumber || 'Pending'}</span>
-                          <span>Ward: {selectedApptDetails.recommendedWard || 'Not assigned'}</span>
-                          <span>Expected LOS: {selectedApptDetails.expectedLos ?? '—'} days</span>
-                          <span>Status: {activeBedAllocation ? 'Bed Assigned' : selectedApptDetails.admissionStatus || 'Recommended'}</span>
-                        </div>
-                        {activeBedAllocation ? (
-                          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-[10px] text-emerald-900">
-                            <div className="font-black">{activeBedAllocation.bed_name || 'Assigned bed'}{activeBedAllocation.bed_type ? ` (${activeBedAllocation.bed_type})` : ''}</div>
-                            <div className="mt-1">Room: {activeBedAllocation.room_number || activeBedAllocation.room_name || '—'} · Floor: {activeBedAllocation.floor_name || activeBedAllocation.floor_number || '—'}</div>
-                            {activeBedAllocation.allocation_time && <div className="mt-1">Allocated: {new Date(activeBedAllocation.allocation_time).toLocaleString('en-IN')}</div>}
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => {
-                              if (selectedApptDetails.patientId) {
-                                sessionStorage.setItem('nexacare_pending_bed_patient', selectedApptDetails.patientId);
-                              }
-                              setSelectedApptDetails(null);
-                              navigate('../bed-allocation');
-                            }}
-                            className="mt-3 w-full py-2 rounded-lg bg-amber-700 text-white text-[10px] font-bold flex items-center justify-center gap-1.5"
-                          >
-                            <Bed size={13} /> Go to Bed Allocation
-                          </button>
-                        )}
-                      </div>
-                    )}
                   </div>
                 )}
 
@@ -3277,17 +3634,6 @@ export const AppointmentsPage: React.FC = () => {
                     />
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Room Location</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Room 302"
-                      value={room}
-                      onChange={(e) => setRoom(e.target.value)}
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono bg-slate-50 text-slate-900"
-                    />
-                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -3353,9 +3699,6 @@ export const AppointmentsPage: React.FC = () => {
                   <select required value={admissionForm.recommendedWard} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, recommendedWard: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none">
                     <option value="">Select ward</option><option value="General Ward">General Ward</option><option value="ICU">ICU</option><option value="Emergency Ward">Emergency Ward</option><option value="Private Ward">Private Ward</option>
                   </select>
-                </label>
-                <label className="block text-[10px] font-bold text-slate-500">Disposition
-                  <input value={admissionForm.disposition} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, disposition: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" placeholder="e.g. Admit to General Ward" />
                 </label>
                 <label className="block text-[10px] font-bold text-slate-500">Notes
                   <textarea rows={2} value={admissionForm.notes} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, notes: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
@@ -3707,66 +4050,15 @@ export const AppointmentsPage: React.FC = () => {
         onError={(message) => toast.error(message)}
       />
 
-      {/* Success/Error Custom Status Popup Modal */}
-      <AnimatePresence>
-        {statusMessage && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setStatusMessage(null)}
-              className="fixed inset-0 bg-slate-900/40 z-[80] backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-[90] shadow-2xl"
-            >
-              <div className="flex items-center gap-3 mb-4">
-                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${statusMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600' :
-                  statusMessage.type === 'info' ? 'bg-indigo-50 text-indigo-600' : 'bg-rose-50 text-rose-600'
-                  }`}>
-                  {statusMessage.type === 'success' ? (
-                    <Check className="h-5 w-5" />
-                  ) : statusMessage.type === 'info' ? (
-                    <Calendar className="h-5 w-5" />
-                  ) : (
-                    <AlertTriangle className="h-5 w-5" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                    {statusMessage.title || (statusMessage.type === 'success' ? 'Success' : 'Error')}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {statusMessage.subtitle || (statusMessage.type === 'success' ? 'Operation completed.' : 'Operation failed.')}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <p className="text-xs text-slate-700 font-medium">
-                  {statusMessage.text}
-                </p>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setStatusMessage(null)}
-                    className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${statusMessage.type === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20' :
-                      statusMessage.type === 'info' ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/20' :
-                        'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
-                      }`}
-                  >
-                    OK
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+      <StatusMessagePopup
+        open={Boolean(statusMessage)}
+        onClose={() => setStatusMessage(null)}
+        type={statusMessage?.type ?? 'success'}
+        text={statusMessage?.text ?? ''}
+        title={statusMessage?.title}
+        subtitle={statusMessage?.subtitle}
+        autoDismiss={statusMessage?.autoDismiss}
+      />
 
       {/* Advanced Filter Modal */}
       <AnimatePresence>

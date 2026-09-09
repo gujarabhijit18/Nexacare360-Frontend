@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/useToast';
@@ -234,9 +235,9 @@ export function HospitalAdminDashboard() {
     <ResponsiveLayout className="w-full space-y-3 sm:space-y-4" fullWidth padding="none" noOverflow>
       {/* Header Section */}
       <div className="w-full flex flex-col gap-3 pb-3 sm:pb-4 border-b border-white/15">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
-          <div className="flex-1 min-w-0">
-            <h1 className="text-xl xs:text-2xl sm:text-3xl font-bold text-white break-words">Dashboard Overview</h1>
+        <div className="flex flex-col sm:flex-row sm:items-start md:items-center sm:justify-between gap-2 sm:gap-4">
+          <div className="min-w-0 flex-1 [&>div]:!mb-0">
+            <PageHeader title="Dashboard Overview" />
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {lastUpdated && (

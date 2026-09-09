@@ -11,7 +11,7 @@ import {
 import type { User } from '@/data/users';
 import type { Appointment } from '@/data/appointments';
 import {
-  listPublicDoctorsApi,
+  listDoctorsApi,
   listPatientsApi,
   createPatientApi,
   createAppointmentApi,
@@ -88,22 +88,89 @@ function formatDateString(date: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function doctorMatchesDepartment(
+function unwrapDoctorPage(res: any) {
+  const data = res?.data ?? res;
+  const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+  return {
+    items,
+    pages: Number(data?.pages) || 1,
+    size: Number(data?.size) || 1000,
+  };
+}
+
+function enrichDoctorWithDepartment(
   doctor: any,
-  departmentId: string,
   departments: Array<{ department_id: number; department_name: string }>
+) {
+  const dept = departments.find(
+    (d) => String(d.department_id) === String(doctor?.department_id ?? '')
+  );
+  return {
+    ...doctor,
+    department_id: doctor?.department_id ?? dept?.department_id,
+    department: dept?.department_name || doctor?.department || doctor?.department_name || '',
+  };
+}
+
+function doctorBelongsToDepartment(
+  doctor: any,
+  department: { department_id: number; department_name: string }
 ): boolean {
-  if (!departmentId) return true;
-  const deptId = String(departmentId);
-  if (doctor?.department_id != null && String(doctor.department_id) === deptId) {
+  if (doctor?.department_id != null && String(doctor.department_id) === String(department.department_id)) {
     return true;
   }
-  const dept = departments.find((d) => String(d.department_id) === deptId);
-  if (!dept) return false;
+
   const doctorDeptName = String(doctor?.department || doctor?.department_name || '')
     .trim()
     .toLowerCase();
-  return Boolean(doctorDeptName) && doctorDeptName === dept.department_name.trim().toLowerCase();
+  const deptName = department.department_name.trim().toLowerCase();
+  return Boolean(doctorDeptName && deptName && doctorDeptName === deptName);
+}
+
+function mergeDoctorsById(...lists: any[][]): any[] {
+  const byId = new Map<string, any>();
+  lists.flat().forEach((doc) => {
+    if (!doc || doc.id == null) return;
+    byId.set(String(doc.id), doc);
+  });
+  return Array.from(byId.values());
+}
+
+async function fetchAllDoctorsFromApi(): Promise<any[]> {
+  const firstPage = unwrapDoctorPage(await listDoctorsApi({ page: 1, size: 1000 }));
+  let items = [...firstPage.items];
+
+  if (firstPage.pages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: firstPage.pages - 1 }, (_, index) =>
+        listDoctorsApi({ page: index + 2, size: firstPage.size })
+      )
+    );
+    items = [...items, ...rest.flatMap((res) => unwrapDoctorPage(res).items)];
+  }
+
+  const seen = new Set<string>();
+  return items.filter((doc) => {
+    const id = String(doc?.id ?? '');
+    if (!id || seen.has(id) || doc.is_deleted) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+function filterDoctorsForDepartment(
+  doctors: any[],
+  departmentId: string,
+  departments: Array<{ department_id: number; department_name: string }>
+): any[] {
+  const department = departments.find((d) => String(d.department_id) === String(departmentId));
+  if (!department) return [];
+
+  return doctors
+    .filter((doc) => doc && !doc.is_deleted && doc.availability_status !== 'on_leave')
+    .map((doc) => enrichDoctorWithDepartment(doc, departments))
+    .filter((doc) => doctorBelongsToDepartment(doc, department))
+    .sort((a, b) => getDoctorDisplayName(a).localeCompare(getDoctorDisplayName(b)));
 }
 
 function resolveDoctorDepartmentId(
@@ -153,9 +220,19 @@ function mapBookingError(err: unknown): string {
   return 'Something went wrong. Please try again later.';
 }
 
+function getDoctorDisplayName(d: any): string {
+  if (d.first_name || d.last_name) {
+    return `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
+  }
+  const name = String(d.name || '').trim();
+  if (!name) return 'Unknown Doctor';
+  return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+}
+
 function formatDoctorLabel(d: any): string {
-  const name = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
-  return d.specialization ? `${name} (${d.specialization})` : name;
+  const name = getDoctorDisplayName(d);
+  const spec = d.specialization || d.specialty || '';
+  return spec ? `${name} (${spec})` : name;
 }
 
 function formatPatientLabel(p: any): string {
@@ -258,22 +335,17 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   const isDoctorRole = currentUser?.role === 'doctor';
 
   const [form, setForm] = useState(initialForm);
-  const [doctorSearch, setDoctorSearch] = useState('');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
 
-  const [showDoctorDropdown, setShowDoctorDropdown] = useState(false);
-  const [highlightedDoctorIndex, setHighlightedDoctorIndex] = useState<number>(0);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotStatus, setSlotStatus] = useState<SlotStatus>('idle');
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
-  const [dateDoctorsMap, setDateDoctorsMap] = useState<Record<string, any>>({});
-  const [loadingDateDoctors, setLoadingDateDoctors] = useState(false);
+  const [doctorListSource, setDoctorListSource] = useState<any[]>([]);
+  const [loadingDepartmentDoctors, setLoadingDepartmentDoctors] = useState(false);
   const [isBooking, setIsBooking] = useState(false);
   const appointmentsListRef = useRef(appointmentsList);
-  const doctorSearchRef = useRef<HTMLDivElement>(null);
-  const dropdownListRef = useRef<HTMLDivElement>(null);
 
   // Patient Selection Dropdown States
   const [dbPatients, setDbPatients] = useState<any[]>([]);
@@ -440,9 +512,6 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (doctorSearchRef.current && !doctorSearchRef.current.contains(e.target as Node)) {
-        setShowDoctorDropdown(false);
-      }
       if (patientSearchRef.current && !patientSearchRef.current.contains(e.target as Node)) {
         setShowPatientDropdown(false);
       }
@@ -501,112 +570,57 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     setHighlightedPatientIndex(0);
   }, []);
 
-  // Fetch date-specific doctor availability when appointment date changes
+  // Load full doctor list from GET /doctors when modal opens
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setDoctorListSource([]);
+      return;
+    }
+
     let active = true;
 
-    async function fetchDateDoctors() {
-      if (!form.date) {
-        setDateDoctorsMap({});
-        return;
-      }
-      setLoadingDateDoctors(true);
+    async function loadDoctorList() {
+      setLoadingDepartmentDoctors(true);
       try {
-        const params: Record<string, string | number> = { date: form.date };
-        if (form.departmentId) {
-          params.department_id = Number(form.departmentId);
-        }
-        const res = await listPublicDoctorsApi(params);
-        if (res?.data && Array.isArray(res.data) && active) {
-          const map: Record<string, any> = {};
-          res.data.forEach((doc: any) => {
-            map[String(doc.id)] = doc;
-          });
-          setDateDoctorsMap(map);
-        }
+        clearApiCache('/doctors');
+        const fromApi = await fetchAllDoctorsFromApi();
+        if (!active) return;
+        setDoctorListSource(mergeDoctorsById(fromApi, dbDoctors));
       } catch {
-        // Ignore
+        if (active) setDoctorListSource(mergeDoctorsById(dbDoctors));
       } finally {
-        if (active) setLoadingDateDoctors(false);
+        if (active) setLoadingDepartmentDoctors(false);
       }
     }
 
-    fetchDateDoctors();
+    loadDoctorList();
     return () => {
       active = false;
     };
-  }, [form.date, form.departmentId, open]);
+  }, [open, dbDoctors]);
 
   const activeDoctors = useMemo(() => {
-    return dbDoctors.filter((d) => {
-      if (d.is_deleted || d.availability_status === 'on_leave') return false;
-
-      if (form.departmentId && !doctorMatchesDepartment(d, form.departmentId, departments)) {
-        return false;
-      }
-
-      // If a date is selected, filter out doctors with no available slots or on leave on that date
-      if (form.date) {
-        const dateDoc = dateDoctorsMap[String(d.id)];
-        if (dateDoc) {
-          if (dateDoc.availability_status === 'on_leave') return false;
-          if (Array.isArray(dateDoc.availability_slots) && dateDoc.availability_slots.length === 0) return false;
-
-          const doctorName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
-          const freeSlots = (dateDoc.availability_slots || []).filter((rawSlot: string) => {
-            const slot12h = convert24hTo12h(String(rawSlot).trim());
-            if (!slot12h) return false;
-            const isBooked = appointmentsListRef.current.some((appt) => {
-              const sameDoctor =
-                String(appt.doctorId) === String(d.id) ||
-                (doctorName && appt.doctorName.toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim()));
-              return (
-                sameDoctor &&
-                appt.date === form.date &&
-                normalizeTime(appt.time) === normalizeTime(slot12h) &&
-                appt.status !== 'Cancelled'
-              );
-            });
-            return !isBooked;
-          });
-
-          if (freeSlots.length === 0) return false;
-        }
-      }
-
-      return true;
-    });
-  }, [dbDoctors, form.date, form.departmentId, dateDoctorsMap, departments]);
+    if (!form.departmentId) return [];
+    return filterDoctorsForDepartment(doctorListSource, form.departmentId, departments);
+  }, [form.departmentId, doctorListSource, departments]);
 
   // If selected doctor is no longer in activeDoctors (e.g. date/department changed), reset selection
   useEffect(() => {
-    if (form.doctorId && !loadingDateDoctors) {
+    if (form.doctorId && !loadingDepartmentDoctors) {
       const isStillAvailable = activeDoctors.some((d) => String(d.id) === String(form.doctorId));
       if (!isStillAvailable) {
         setForm((prev) => ({ ...prev, doctorId: '', slot: '' }));
-        setDoctorSearch('');
         setSlotStatus('idle');
         setAvailableSlots([]);
       }
     }
-  }, [form.date, form.departmentId, form.doctorId, activeDoctors, loadingDateDoctors]);
+  }, [form.departmentId, form.doctorId, activeDoctors, loadingDepartmentDoctors]);
 
-  const selectedDoctor = useMemo(
-    () => dbDoctors.find((d) => String(d.id) === form.doctorId),
-    [dbDoctors, form.doctorId]
-  );
-
-  const filteredDoctors = useMemo(() => {
-    if (!form.departmentId) return [];
-    const q = doctorSearch.trim().toLowerCase();
-    const selectedLabel = selectedDoctor ? formatDoctorLabel(selectedDoctor).trim().toLowerCase() : '';
-    if (!q || q === selectedLabel) return activeDoctors;
-    return activeDoctors.filter((d) => {
-      const label = formatDoctorLabel(d).toLowerCase();
-      return label.includes(q);
-    });
-  }, [activeDoctors, doctorSearch, form.departmentId, selectedDoctor]);
+  const selectedDoctor = useMemo(() => {
+    const fromActive = activeDoctors.find((d) => String(d.id) === form.doctorId);
+    if (fromActive) return fromActive;
+    return dbDoctors.find((d) => String(d.id) === form.doctorId);
+  }, [activeDoctors, dbDoctors, form.doctorId]);
 
   const todayStr = formatDateString(new Date());
 
@@ -629,7 +643,6 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
   const resetForm = useCallback(() => {
     setForm(initialForm());
-    setDoctorSearch('');
     setSelectedPatientId(null);
     setPatientSearch('');
     setShowPatientDropdown(false);
@@ -665,7 +678,10 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       return;
     }
 
-    const doctor = dbDoctors.find((d) => String(d.id) === form.doctorId);
+    const doctor =
+      activeDoctors.find((d) => String(d.id) === form.doctorId) ||
+      doctorListSource.find((d) => String(d.id) === form.doctorId) ||
+      dbDoctors.find((d) => String(d.id) === form.doctorId);
     if (doctor?.availability_status === 'on_leave') {
       setSlotStatus('on_leave');
       setAvailableSlots([]);
@@ -779,7 +795,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     } finally {
       setLoadingSlots(false);
     }
-  }, [form.doctorId, form.date, dbDoctors, selectedDoctor]);
+  }, [form.doctorId, form.date, activeDoctors, doctorListSource, dbDoctors, selectedDoctor]);
 
   const fetchSlotsRef = useRef(fetchSlots);
   fetchSlotsRef.current = fetchSlots;
@@ -803,47 +819,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   const handleDepartmentChange = (departmentId: string) => {
     const next = { ...form, departmentId, doctorId: '', slot: '' };
     setForm(next);
-    setDoctorSearch('');
-    setShowDoctorDropdown(false);
     setSlotStatus('idle');
     setAvailableSlots([]);
     if (submitAttempted || touchedFields.department || touchedFields.doctor) {
       setFormErrors(validate(next));
     }
   };
-
-  const selectDoctor = useCallback(
-    (d: any) => {
-      handleDoctorChange(String(d.id));
-      setDoctorSearch(formatDoctorLabel(d));
-      setShowDoctorDropdown(false);
-      setHighlightedDoctorIndex(0);
-    },
-    [handleDoctorChange]
-  );
-
-  useEffect(() => {
-    setHighlightedDoctorIndex(0);
-  }, [doctorSearch]);
-
-  useEffect(() => {
-    if (showDoctorDropdown && highlightedDoctorIndex >= 0 && dropdownListRef.current) {
-      const container = dropdownListRef.current;
-      const item = container.children[highlightedDoctorIndex] as HTMLElement;
-      if (item) {
-        const itemTop = item.offsetTop;
-        const itemBottom = itemTop + item.offsetHeight;
-        const containerTop = container.scrollTop;
-        const containerBottom = containerTop + container.clientHeight;
-
-        if (itemTop < containerTop) {
-          container.scrollTop = itemTop;
-        } else if (itemBottom > containerBottom) {
-          container.scrollTop = itemBottom - container.clientHeight;
-        }
-      }
-    }
-  }, [highlightedDoctorIndex, showDoctorDropdown]);
 
   const handleDateChange = (date: string) => {
     const next = { ...form, date, slot: '' };
@@ -1281,7 +1262,14 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Doctor <span className="text-red-500">*</span></label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Doctor <span className="text-red-500">*</span></label>
+                  {form.departmentId && !loadingDepartmentDoctors && activeDoctors.length > 0 && (
+                    <span className="text-[9px] font-medium text-slate-400 whitespace-nowrap">
+                      {activeDoctors.length} doctor{activeDoctors.length !== 1 ? 's' : ''} available
+                    </span>
+                  )}
+                </div>
                 {isDoctorRole ? (
                   <input
                     type="text"
@@ -1294,18 +1282,14 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   <p className="text-[10px] text-slate-400 italic py-2">
                     Select a department to view doctors.
                   </p>
+                ) : loadingDepartmentDoctors ? (
+                  <div className="flex items-center gap-2 py-2 text-xs text-slate-500">
+                    <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                    Loading doctors for this department...
+                  </div>
                 ) : activeDoctors.length === 0 ? (
-                  <div className="py-2 text-xs">
-                    {loadingDateDoctors ? (
-                      <div className="flex items-center gap-2 text-slate-500">
-                        <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                        Checking available doctors...
-                      </div>
-                    ) : (
-                      <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 text-xs font-medium">
-                        No doctors available for this department{form.date ? ` on ${form.date}` : ''}. Please choose another department{form.date ? ' or date' : ''}.
-                      </div>
-                    )}
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 text-xs font-medium">
+                    No doctors available for this department. Please choose another department.
                   </div>
                 ) : (
                   <select
@@ -1317,7 +1301,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   >
                     <option value="">Select a doctor</option>
                     {activeDoctors.map((d) => (
-                      <option key={d.id} value={d.id}>
+                      <option key={d.id} value={String(d.id)}>
                         {formatDoctorLabel(d)}
                       </option>
                     ))}

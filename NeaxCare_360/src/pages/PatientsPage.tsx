@@ -5,6 +5,7 @@ import {
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, LayoutList, Grid, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye,
+  Bed, LogOut, Stethoscope, UserPlus,
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -69,6 +70,7 @@ import type {
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 const GENDERS = ['Male', 'Female', 'Other'] as const;
@@ -129,6 +131,34 @@ function formatBedAllocationLabel(bed?: PatientApi['bed_allocation']): string {
     bed.bed_name,
   ].filter((part) => Boolean(part) && String(part).trim() && String(part) !== 'string');
   return parts.join(' · ');
+}
+
+function hasActiveBedAllocation(patient: PatientApi): boolean {
+  const bed = patient.bed_allocation;
+  if (!bed) return false;
+  if (typeof bed === 'string') {
+    const trimmed = bed.trim();
+    return trimmed.length > 0 && trimmed !== '—';
+  }
+  if (!isBedAllocationObject(bed)) return false;
+  return Boolean(bed.bed_id || bed.bed_name || bed.room_name || bed.room_number);
+}
+
+function wasDischargedToday(patient: PatientApi, todayStr: string): boolean {
+  return (patient.bed_history || []).some((entry) => {
+    const discharged = String(entry.discharged_date || '').split('T')[0];
+    return discharged === todayStr;
+  });
+}
+
+function getPatientsCountSource(
+  allPatientsForCount: PatientApi[],
+  allPatients: PatientApi[],
+  patients: PatientApi[],
+): PatientApi[] {
+  if (allPatientsForCount.length > 0) return allPatientsForCount;
+  if (allPatients.length > 0) return allPatients;
+  return patients;
 }
 
 function normalizePatientRecord(raw: any): PatientApi | null {
@@ -213,7 +243,6 @@ function mapPatientToTableRow(p: PatientApi) {
     risk: '—',
     lastVisit: formatDate(p.created_at),
     bed: formatBedAllocationLabel(p.bed_allocation) || '—',
-    critical: false,
   };
 }
 
@@ -1564,18 +1593,37 @@ export function PatientsPage() {
 
   const todayStr = new Date().toISOString().split('T')[0];
 
+  const countSourcePatients = useMemo(
+    () => getPatientsCountSource(allPatientsForCount, allPatients, patients),
+    [allPatientsForCount, allPatients, patients],
+  );
+
+  const todayDischargeCount = useMemo(() => {
+    return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
+  }, [countSourcePatients, todayStr]);
+
+  const ipdCount = useMemo(() => {
+    return countSourcePatients.filter(hasActiveBedAllocation).length;
+  }, [countSourcePatients]);
+
+  const opdCount = useMemo(() => {
+    return countSourcePatients.filter((p) => p.status === 'active' && !hasActiveBedAllocation(p)).length;
+  }, [countSourcePatients]);
+
+  const newTodayCount = useMemo(() => {
+    return countSourcePatients.filter((p) => String(p.created_at || '').split('T')[0] === todayStr).length;
+  }, [countSourcePatients, todayStr]);
+
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 
   return (
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-slate-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
-      <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-center border-b border-slate-200 pb-3 sm:pb-4 min-w-0">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight break-words">
-            Patient Management
-          </h1>
-          <p className="text-slate-500 text-xs sm:text-sm mt-0.5 break-words">
-            Manage, track and register patient clinical profiles
-          </p>
+      <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
+        <div className="min-w-0 flex-1 [&>div]:!mb-0">
+          <PageHeader
+            title="Patient Management"
+            subtitle="Manage, track and register patient clinical profiles"
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
           <RefreshButton
@@ -1609,7 +1657,7 @@ export function PatientsPage() {
         </div>
       </div>
 
-      <BentoGrid className="sm:grid-cols-2 xl:grid-cols-4">
+      <BentoGrid className="grid-cols-2 md:grid-cols-4 gap-2.5 lg:gap-3">
         <BentoCell>
           <div
             onClick={() => setFilters((f) => ({ ...f, status: 'All' }))}
@@ -1722,19 +1770,58 @@ export function PatientsPage() {
             </div>
           </div>
         </BentoCell>
-        {/* <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
-            <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
-              <Activity size={20} />
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="p-2.5 sm:p-3 bg-rose-50 text-rose-600 rounded-xl shrink-0">
+              <LogOut size={20} />
             </div>
-            <div>
-              <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
-                Cities
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+                Today Discharge
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{cityCount}</h3>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{todayDischargeCount}</h3>
             </div>
           </div>
-        </BentoCell> */}
+        </BentoCell>
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="p-2.5 sm:p-3 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
+              <Bed size={20} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+                IPD
+              </p>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{ipdCount}</h3>
+            </div>
+          </div>
+        </BentoCell>
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="p-2.5 sm:p-3 bg-cyan-50 text-cyan-600 rounded-xl shrink-0">
+              <Stethoscope size={20} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+                OPD
+              </p>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{opdCount}</h3>
+            </div>
+          </div>
+        </BentoCell>
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="p-2.5 sm:p-3 bg-teal-50 text-teal-600 rounded-xl shrink-0">
+              <UserPlus size={20} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+                New Today
+              </p>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{newTodayCount}</h3>
+            </div>
+          </div>
+        </BentoCell>
       </BentoGrid>
 
 
@@ -2005,7 +2092,6 @@ export function PatientsPage() {
                   },
                 ]}
                 data={tableData}
-                aiBadgeKey="critical"
                 hidePagination
               />
               </div>

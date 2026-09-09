@@ -1519,6 +1519,9 @@ export const recommendAppointmentAdmissionApi = async (appointmentId, payload) =
   return handleApiRequest(() => api.post(`/appointments/${appointmentId}/admit`, payload));
 };
 
+export const getPendingAdmissionsApi = async () =>
+  handleApiRequest(() => api.get("/appointments/pending-admissions"));
+
 export const generateAppointmentTokenApi = generateQueueTokenApi;
 
 // BED ALLOCATION (base /api — not /api/v1)

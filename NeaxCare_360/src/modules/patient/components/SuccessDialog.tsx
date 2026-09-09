@@ -1,6 +1,6 @@
+import { useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import type { Appointment } from '../types';
 
 interface SuccessDialogProps {
@@ -10,6 +10,12 @@ interface SuccessDialogProps {
 }
 
 export function SuccessDialog({ open, onClose, appointment }: SuccessDialogProps) {
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(onClose, 1000);
+    return () => clearTimeout(timer);
+  }, [open, onClose]);
+
   if (!appointment) return null;
 
   return (
@@ -31,7 +37,6 @@ export function SuccessDialog({ open, onClose, appointment }: SuccessDialogProps
           <p><strong>Date:</strong> {appointment.date} at {appointment.time}</p>
           <p><strong>Hospital:</strong> {appointment.hospital}</p>
         </div>
-        <Button className="w-full mt-4 bg-indigo-600 hover:bg-indigo-700" onClick={onClose}>Done</Button>
       </DialogContent>
     </Dialog>
   );

@@ -1,7 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
-import { listAppointmentsApi, listFloorsApi, allocateBedApi, transferBedApi } from '@/api/api';
+import {
+  listAppointmentsApi,
+  listFloorsApi,
+  listDoctorsApi,
+  getDoctorByIdApi,
+  getAppointmentByIdApi,
+  allocateBedApi,
+  transferBedApi,
+} from '@/api/api';
 import {
   DoorOpen,
   Plus,
@@ -123,6 +131,181 @@ export function normalizeTriageLevel(val: unknown): TriageConfig {
     return TRIAGE_CONFIG[5];
   }
   return TRIAGE_CONFIG[1]; // Default: Level 1 - Stable
+}
+
+function findPatientOccupiedBed(
+  patientId: string,
+  patientName: string,
+  occupiedBeds: Array<{ floor: any; room: any; bed: any }>
+) {
+  return occupiedBeds.find(({ bed }) => {
+    const bedStatus = String(bed.status || '').toLowerCase();
+    if (bedStatus !== 'occupied') return false;
+    const bedPatientId = bed.patient_id ?? bed.patient?.id ?? bed.patient?.patient_id;
+    const bedPatientName = bed.patient_name ?? bed.patient?.name ?? bed.patient?.full_name;
+    return (
+      String(bedPatientId || '') === patientId ||
+      (bedPatientName && String(bedPatientName).toLowerCase() === String(patientName).toLowerCase())
+    );
+  });
+}
+
+function isCompletedIpdWorkflow(item: Record<string, unknown>): boolean {
+  const appointmentStatus = String(item.appointment_status || '').toLowerCase().replace(/_/g, '-');
+  const queueStatus = String(item.queue_status || '').toLowerCase();
+  const admissionStatus = String(item.admission_status || '').toLowerCase();
+  return (
+    appointmentStatus.includes('complete') ||
+    queueStatus.includes('complete') ||
+    appointmentStatus === 'checked-out' ||
+    admissionStatus.includes('admit')
+  );
+}
+
+function formatDoctorDisplayName(person?: {
+  first_name?: string;
+  last_name?: string;
+  full_name?: string;
+  name?: string;
+}): string {
+  if (!person) return '';
+  const fromParts = `${person.first_name || ''} ${person.last_name || ''}`.trim();
+  const name = fromParts || person.full_name || person.name || '';
+  if (!name) return '';
+  return name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
+}
+
+function formatRawDoctorName(raw: unknown): string {
+  const value = String(raw || '').trim();
+  if (!value || value === '—') return '';
+  return value.toLowerCase().startsWith('dr.') ? value : `Dr. ${value}`;
+}
+
+function indexDoctorsById(doctors: any[]): Record<string, any> {
+  const map: Record<string, any> = {};
+  for (const doctor of doctors) {
+    if (!doctor) continue;
+    map[String(doctor.id)] = doctor;
+    if (doctor.doctor_id != null) map[String(doctor.doctor_id)] = doctor;
+    if (doctor.user_id != null) map[String(doctor.user_id)] = doctor;
+  }
+  return map;
+}
+
+function resolveAppointmentDoctorDetails(
+  item: Record<string, any>,
+  doctorsById: Record<string, { first_name?: string; last_name?: string; specialization?: string; department_name?: string }>
+) {
+  let doctorName = '';
+  if (item.doctor) {
+    doctorName = formatDoctorDisplayName(item.doctor);
+  }
+
+  const alternateNameFields = [
+    item.doctor_name,
+    item.physician_name,
+    item.attending_doctor_name,
+    item.assigned_doctor_name,
+  ];
+  for (const field of alternateNameFields) {
+    if (!doctorName && field) {
+      doctorName = formatRawDoctorName(field);
+      if (doctorName) break;
+    }
+  }
+
+  const doctorId = String(item.doctor_id ?? item.doctor?.id ?? item.physician_id ?? '');
+  const doctorFromLookup = doctorId ? doctorsById[doctorId] : undefined;
+  if (!doctorName && doctorFromLookup) {
+    doctorName = formatDoctorDisplayName(doctorFromLookup);
+  }
+
+  const department =
+    item.doctor?.department_name ||
+    item.department_name ||
+    item.department?.name ||
+    (typeof item.department === 'string' ? item.department : undefined) ||
+    doctorFromLookup?.department_name ||
+    doctorFromLookup?.specialization ||
+    item.doctor?.specialization ||
+    '—';
+
+  return {
+    doctorName: doctorName || '—',
+    department,
+  };
+}
+
+function needsDoctorHydration(item: Record<string, any>, doctorsById: Record<string, any>): boolean {
+  const { doctorName } = resolveAppointmentDoctorDetails(item, doctorsById);
+  return !doctorName || doctorName === '—';
+}
+
+async function hydrateDoctorLookups(
+  appointmentItems: any[],
+  doctorsById: Record<string, any>
+): Promise<Record<string, any>> {
+  const nextDoctorsById = { ...doctorsById };
+  const appointmentDetailsById = new Map<string, any>();
+
+  const doctorIdsToFetch = new Set<string>();
+  for (const item of appointmentItems) {
+    const doctorId = String(item.doctor_id ?? item.doctor?.id ?? '');
+    if (doctorId && needsDoctorHydration(item, nextDoctorsById)) {
+      doctorIdsToFetch.add(doctorId);
+    }
+  }
+
+  const doctorResults = await Promise.allSettled(
+    [...doctorIdsToFetch].map((id) => getDoctorByIdApi(id))
+  );
+  doctorResults.forEach((result) => {
+    if (result.status !== 'fulfilled') return;
+    const doctor = (result.value as any)?.data ?? result.value;
+    if (!doctor?.id) return;
+    nextDoctorsById[String(doctor.id)] = doctor;
+    if (doctor.doctor_id != null) nextDoctorsById[String(doctor.doctor_id)] = doctor;
+    if (doctor.user_id != null) nextDoctorsById[String(doctor.user_id)] = doctor;
+  });
+
+  const appointmentIdsToFetch = new Set<string>();
+  for (const item of appointmentItems) {
+    if (!needsDoctorHydration(item, nextDoctorsById)) continue;
+    const appointmentId = String(item.id ?? '');
+    if (appointmentId) appointmentIdsToFetch.add(appointmentId);
+  }
+
+  const appointmentResults = await Promise.allSettled(
+    [...appointmentIdsToFetch].map((id) => getAppointmentByIdApi(id))
+  );
+  appointmentResults.forEach((result) => {
+    if (result.status !== 'fulfilled') return;
+    const detail = (result.value as any)?.data ?? (result.value as any)?.appointment ?? result.value;
+    if (!detail?.id) return;
+    appointmentDetailsById.set(String(detail.id), detail);
+    if (detail.doctor) {
+      const doctor = detail.doctor;
+      nextDoctorsById[String(doctor.id ?? detail.doctor_id)] = doctor;
+      if (doctor.doctor_id != null) nextDoctorsById[String(doctor.doctor_id)] = doctor;
+      if (doctor.user_id != null) nextDoctorsById[String(doctor.user_id)] = doctor;
+    }
+  });
+
+  return { doctorsById: nextDoctorsById, appointmentDetailsById };
+}
+
+function isActiveIpdWithBed(
+  item: Record<string, unknown>,
+  occupied?: { floor: any; room: any; bed: any }
+): boolean {
+  const type = String(item.appointment_type || '').toUpperCase();
+  if (type !== 'IPD' || !occupied) return false;
+
+  const admissionStatus = String(item.admission_status || '').toLowerCase();
+  const appointmentStatus = String(item.appointment_status || '').toLowerCase();
+  if (admissionStatus.includes('discharge') || appointmentStatus === 'cancelled') return false;
+
+  return isCompletedIpdWorkflow(item);
 }
 
 interface AdmissionRecord {
@@ -321,7 +504,6 @@ export function IpdAdmissionsPage() {
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>(INITIAL_ADMISSIONS);
   const [searchTerm, setSearchTerm] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
   const [conditionFilter, setConditionFilter] = useState('All');
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -372,9 +554,10 @@ export function IpdAdmissionsPage() {
     setLoading(true);
     setApiError(null);
     try {
-      const [appointmentsRes, floorsRes] = await Promise.all([
+      const [appointmentsRes, floorsRes, doctorsRes] = await Promise.all([
         listAppointmentsApi({ page: 1, size: 500 }),
         listFloorsApi(),
+        listDoctorsApi({ page: 1, size: 1000 }),
       ]);
       const appointmentData: any = appointmentsRes?.data ?? appointmentsRes;
       const appointmentItems: any[] = Array.isArray(appointmentData?.items)
@@ -386,6 +569,20 @@ export function IpdAdmissionsPage() {
           ? (floorsRes as any).data.items
           : Array.isArray((floorsRes as any)?.items) ? (floorsRes as any).items : [];
 
+      const doctorItems: any[] = Array.isArray((doctorsRes as any)?.data?.items)
+        ? (doctorsRes as any).data.items
+        : Array.isArray((doctorsRes as any)?.data)
+          ? (doctorsRes as any).data
+          : Array.isArray((doctorsRes as any)?.items)
+            ? (doctorsRes as any).items
+            : [];
+      let doctorsById = indexDoctorsById(doctorItems);
+      const { doctorsById: hydratedDoctorsById, appointmentDetailsById } = await hydrateDoctorLookups(
+        appointmentItems,
+        doctorsById
+      );
+      doctorsById = hydratedDoctorsById;
+
       const occupiedBeds = floors.flatMap((floor: any) =>
         (floor.rooms || []).flatMap((room: any) =>
           (room.beds || []).map((bed: any) => ({ floor, room, bed }))
@@ -393,53 +590,60 @@ export function IpdAdmissionsPage() {
       );
 
       const records = appointmentItems
-        .filter((item) => {
-          const type = String(item.appointment_type || '').toUpperCase();
-          const admissionStatus = String(item.admission_status || '').toLowerCase();
-          const doctorRecommended = item.admission_recommended === true || admissionStatus.includes('recommend') || admissionStatus.includes('pending');
-          return doctorRecommended || type === 'IPD' || type === 'EMERGENCY';
-        })
-        .map((item): AdmissionRecord => {
+        .map((item) => {
           const patientId = String(item.patient_id ?? '');
-          const patientName = item.patient_name || item.patient?.name || item.patient?.full_name || `Patient #${patientId}`;
-          const occupied = occupiedBeds.find(({ bed }: any) => {
-            const bedPatientId = bed.patient_id ?? bed.patient?.id ?? bed.patient?.patient_id;
-            const bedPatientName = bed.patient_name ?? bed.patient?.name ?? bed.patient?.full_name;
-            return String(bedPatientId || '') === patientId ||
-              (bedPatientName && String(bedPatientName).toLowerCase() === String(patientName).toLowerCase());
-          });
-          const status = String(item.admission_status || '').toLowerCase().includes('admit') || occupied
-            ? 'Admitted'
-            : 'Pending';
-          const appointmentDate = String(item.appointment_date || item.created_at || '').split('T')[0];
+          const patientName =
+            item.patient_name ||
+            (item.patient
+              ? `${item.patient.first_name || ''} ${item.patient.last_name || ''}`.trim()
+              : '') ||
+            item.patient?.name ||
+            item.patient?.full_name ||
+            `Patient #${patientId}`;
+          const occupied = findPatientOccupiedBed(patientId, patientName, occupiedBeds);
+          return { item, patientId, patientName, occupied };
+        })
+        .filter(({ item, occupied }) => isActiveIpdWithBed(item, occupied))
+        .map(({ item, patientId, patientName, occupied }): AdmissionRecord => {
+          const mergedItem = {
+            ...item,
+            ...(appointmentDetailsById.get(String(item.id)) || {}),
+          };
+          const appointmentDate = String(mergedItem.appointment_date || mergedItem.created_at || '').split('T')[0];
+          const triageLevel = Number(mergedItem.triage_level);
+          const triageConfig = triageLevel >= 1 && triageLevel <= 5
+            ? TRIAGE_CONFIG[triageLevel as TriageLevel]
+            : normalizeTriageLevel(mergedItem.triage_level || mergedItem.condition);
+          const { doctorName, department } = resolveAppointmentDoctorDetails(mergedItem, doctorsById);
           return {
-            admissionId: String(item.id),
-            admissionNumber: item.admission_number || undefined,
-            bloodGroup: item.patient?.blood_group || item.blood_group,
+            admissionId: String(mergedItem.id),
+            admissionNumber: mergedItem.admission_number || undefined,
+            bloodGroup: mergedItem.patient?.blood_group || mergedItem.blood_group,
             patientName,
-            uhid: item.patient?.patient_code || item.patient_code || patientId,
-            age: Number(item.age ?? item.patient?.age ?? 0),
-            gender: item.patient?.gender || item.gender || '—',
-            doctorName: item.doctor_name || (item.doctor ? `Dr. ${item.doctor.first_name || ''} ${item.doctor.last_name || ''}`.trim() : 'Assigned doctor'),
-            department: item.department_name || item.department?.name || item.department || '—',
-            diagnosis: item.diagnosis || item.symptoms || 'Admission recommended',
+            uhid: mergedItem.patient?.patient_code || mergedItem.patient_code || patientId,
+            age: Number(mergedItem.age ?? mergedItem.patient?.age ?? 0),
+            gender: mergedItem.patient?.gender || mergedItem.gender || '—',
+            doctorName,
+            department,
+            diagnosis: mergedItem.diagnosis || mergedItem.symptoms || '—',
             admissionDate: appointmentDate,
-            expectedLos: Number(item.expected_los ?? 0),
-            ward: occupied?.room?.name || occupied?.floor?.name || item.recommended_ward || 'Awaiting ward',
-            room: occupied?.room?.number || occupied?.room?.name || 'Awaiting room',
-            bed: occupied?.bed?.name || 'Awaiting bed',
-            status,
-            admissionStatus: item.admission_status || (occupied ? 'Admitted' : 'Pending'),
-            condition: Number(item.triage_level) === 1 ? 'Critical' : Number(item.triage_level) === 2 ? 'Guarded' : 'Stable',
+            expectedLos: Number(mergedItem.expected_los ?? 0),
+            ward: occupied?.floor?.name || mergedItem.recommended_ward || '—',
+            room: occupied?.room?.number || occupied?.room?.name || '—',
+            bed: occupied?.bed?.name || '—',
+            status: 'Admitted',
+            admissionStatus: mergedItem.admission_status || 'Admitted',
+            condition: triageConfig.label,
+            triageLevel: triageConfig.level,
             billingStatus: 'Pending',
-            recommendedWard: item.recommended_ward,
-            triageNotes: item.triage_notes,
-            disposition: item.disposition,
+            recommendedWard: mergedItem.recommended_ward,
+            triageNotes: mergedItem.triage_notes,
+            disposition: mergedItem.disposition,
           };
         });
       setAdmissions(records);
     } catch (err: any) {
-      setApiError(err?.message || 'Unable to load admission recommendations.');
+      setApiError(err?.message || 'Unable to load IPD admissions with bed allocation.');
       setAdmissions([]);
     } finally {
       setLoading(false);
@@ -880,22 +1084,13 @@ export function IpdAdmissionsPage() {
     );
   };
 
+  const countByTriageLevel = (level: TriageLevel) =>
+    admissions.filter((a) => normalizeTriageLevel(a.triageLevel || a.condition).level === level).length;
+
   const filteredAdmissions = admissions.filter((a) => {
-    const matchesSearch =
-      a.patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      a.uhid.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      a.admissionId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (a.admissionNumber && a.admissionNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (a.bloodGroup && a.bloodGroup.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (a.recommendedWard && a.recommendedWard.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (a.disposition && a.disposition.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (a.triageNotes && a.triageNotes.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (a.admissionStatus && a.admissionStatus.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      a.doctorName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      a.diagnosis.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch = a.patientName.toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesDept = departmentFilter === 'All' || a.department === departmentFilter;
-    const matchesStatus = statusFilter === 'All' || a.status === statusFilter || a.admissionStatus === statusFilter;
     const matchesCondition =
       conditionFilter === 'All' ||
       String(a.triageLevel) === conditionFilter ||
@@ -903,7 +1098,7 @@ export function IpdAdmissionsPage() {
       normalizeTriageLevel(a.triageLevel || a.condition).level === Number(conditionFilter) ||
       normalizeTriageLevel(a.triageLevel || a.condition).label.toLowerCase() === conditionFilter.toLowerCase();
 
-    return matchesSearch && matchesDept && matchesStatus && matchesCondition;
+    return matchesSearch && matchesDept && matchesCondition;
   });
 
   const matchingPatients = patients.filter((p) =>
@@ -923,7 +1118,7 @@ export function IpdAdmissionsPage() {
               IPD Admissions & Ward Management
             </h1>
             <p className="text-xs text-slate-500 mt-1 font-medium">
-              Inpatient admissions, bed allocations, patient transfers & clinical stay charts
+              Active IPD admissions with completed workflow and allocated beds
             </p>
           </div>
         </div>
@@ -937,7 +1132,7 @@ export function IpdAdmissionsPage() {
               : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
           >
-            Admissions Directory ({admissions.filter((a) => a.status === 'Admitted').length})
+            Admissions Directory ({admissions.length})
           </button>
           <button
             type="button"
@@ -987,97 +1182,54 @@ export function IpdAdmissionsPage() {
 
       {loading && (
         <div className="flex items-center justify-center gap-2 rounded-xl border border-cyan-100 bg-cyan-50 p-4 text-xs font-bold text-cyan-800">
-          <RefreshCw className="h-4 w-4 animate-spin" /> Loading doctor-recommended admissions and live bed assignments...
+          <RefreshCw className="h-4 w-4 animate-spin" /> Loading IPD admissions with allocated beds...
         </div>
       )}
 
-      {/* Bright KPI Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Inpatients</span>
-            <div className="text-2xl font-extrabold text-slate-900 mt-0.5">
-              {admissions.filter((a) => a.status === 'Admitted').length}
-            </div>
-            <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" /> Active Ward Beds
-            </span>
-          </div>
-          <div className="p-3 bg-cyan-50 text-cyan-600 rounded-xl">
-            <Users className="h-5 w-5" />
-          </div>
+      {/* KPI Stats — Total Inpatients + L1–L5 */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Inpatients</span>
+          <div className="text-2xl font-extrabold text-slate-900 mt-1">{admissions.length}</div>
+          <span className="text-[10px] text-cyan-600 font-semibold mt-1 flex items-center gap-1">
+            <Users className="h-3 w-3" /> Active Beds
+          </span>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-emerald-200 shadow-sm flex items-center justify-between bg-emerald-50/20">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">L1/L2 · Stable/Mild</span>
-            <div className="text-2xl font-extrabold text-emerald-600 mt-0.5">
-              {admissions.filter((a) => normalizeTriageLevel(a.triageLevel || a.condition).level <= 2 && a.status === 'Admitted').length}
+        {([1, 2, 3, 4, 5] as TriageLevel[]).map((level) => {
+          const triage = TRIAGE_CONFIG[level];
+          const cardBorder =
+            level === 1 ? 'border-emerald-200 bg-emerald-50/20' :
+            level === 2 ? 'border-sky-200 bg-sky-50/20' :
+            level === 3 ? 'border-amber-200 bg-amber-50/20' :
+            level === 4 ? 'border-orange-200 bg-orange-50/20' :
+            'border-rose-200 bg-rose-50/20';
+          return (
+            <div key={level} className={`p-4 rounded-2xl bg-white border shadow-sm ${cardBorder}`}>
+              <span className={`text-[10px] font-bold uppercase tracking-wider ${triage.textClass}`}>
+                L{level} · {triage.label}
+              </span>
+              <div className={`text-2xl font-extrabold mt-1 ${triage.textClass}`}>
+                {countByTriageLevel(level)}
+              </div>
+              <span className={`text-[10px] font-semibold mt-1 flex items-center gap-1 ${triage.textClass}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${triage.dotClass}`} />
+                {triage.colorName}
+              </span>
             </div>
-            <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
-              <CheckCircle2 className="h-3 w-3" /> Routine Care
-            </span>
-          </div>
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white border border-amber-200 shadow-sm flex items-center justify-between bg-amber-50/20">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-500">L3 · Moderate</span>
-            <div className="text-2xl font-extrabold text-amber-600 mt-0.5">
-              {admissions.filter((a) => normalizeTriageLevel(a.triageLevel || a.condition).level === 3 && a.status === 'Admitted').length}
-            </div>
-            <span className="text-[10px] text-amber-600 font-semibold flex items-center gap-1 mt-0.5">
-              <Clock className="h-3 w-3" /> Timely Care
-            </span>
-          </div>
-          <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
-            <Clock className="h-5 w-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white border border-orange-200 shadow-sm flex items-center justify-between bg-orange-50/20">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-orange-500">L4 · Severe</span>
-            <div className="text-2xl font-extrabold text-orange-600 mt-0.5">
-              {admissions.filter((a) => normalizeTriageLevel(a.triageLevel || a.condition).level === 4 && a.status === 'Admitted').length}
-            </div>
-            <span className="text-[10px] text-orange-600 font-semibold flex items-center gap-1 mt-0.5">
-              <Activity className="h-3 w-3" /> High Risk Vitals
-            </span>
-          </div>
-          <div className="p-3 bg-orange-50 text-orange-600 rounded-xl">
-            <Activity className="h-5 w-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white border border-rose-200 shadow-sm flex items-center justify-between bg-rose-50/20">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-500">L5 · Critical</span>
-            <div className="text-2xl font-extrabold text-rose-600 mt-0.5">
-              {admissions.filter((a) => normalizeTriageLevel(a.triageLevel || a.condition).level === 5 && a.status === 'Admitted').length}
-            </div>
-            <span className="text-[10px] text-rose-600 font-semibold flex items-center gap-1 mt-0.5">
-              <ShieldAlert className="h-3 w-3" /> Immediate Care / ICU
-            </span>
-          </div>
-          <div className="p-3 bg-rose-50 text-rose-600 rounded-xl">
-            <HeartPulse className="h-5 w-5" />
-          </div>
-        </div>
+          );
+        })}
       </div>
 
       {activeTab === 'list' ? (
         <div className="space-y-4">
           {/* Light Mode Filters Bar */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="relative lg:col-span-2">
               <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search patient name, UHID, admission #, doctor..."
+                placeholder="Search by patient name..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 font-medium"
@@ -1091,26 +1243,9 @@ export function IpdAdmissionsPage() {
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
               >
                 <option value="All">All Departments</option>
-                <option value="Cardiology">Cardiology</option>
-                <option value="Orthopedics">Orthopedics</option>
-                <option value="ICU Critical Care">ICU Critical Care</option>
-                <option value="General Surgery">General Surgery</option>
-                <option value="Neurology">Neurology</option>
-              </select>
-            </div>
-
-            <div>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
-              >
-                <option value="All">All Statuses</option>
-                <option value="Admitted">Admitted (Active)</option>
-                <option value="Pending">Pending / Awaiting Bed</option>
-                <option value="Planned">Planned / Scheduled</option>
-                <option value="Under Observation">Under Observation</option>
-                <option value="Discharged">Discharged</option>
+                {[...new Set(admissions.map((a) => a.department).filter((d) => d && d !== '—'))].map((dept) => (
+                  <option key={dept} value={dept}>{dept}</option>
+                ))}
               </select>
             </div>
 
@@ -1136,95 +1271,61 @@ export function IpdAdmissionsPage() {
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-50 uppercase font-bold text-[11px] tracking-wider text-slate-500 border-b border-slate-200">
                   <tr>
-                    <th className="p-3.5 pl-5">Admission #</th>
-                    <th className="p-3.5">Patient Details</th>
-                    <th className="p-3.5">Status & Triage</th>
-                    <th className="p-3.5">Admitting Doctor</th>
-                    <th className="p-3.5">Department</th>
-                    <th className="p-3.5">Diagnosis & Disposition</th>
-                    <th className="p-3.5">Ward & Bed</th>
-                    <th className="p-3.5">Adm. Date</th>
+                    <th className="p-3.5 pl-5 w-12">Sr No</th>
+                    <th className="p-3.5">Patient</th>
+                    <th className="p-3.5">Admission #</th>
+                    <th className="p-3.5">Doctor</th>
+                    <th className="p-3.5">Diagnosis</th>
+                    <th className="p-3.5">Ward / Room / Bed</th>
+                    <th className="p-3.5">Admit Date</th>
+                    <th className="p-3.5">LOS</th>
                     <th className="p-3.5 text-right pr-5">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredAdmissions.map((adm) => (
+                  {filteredAdmissions.map((adm, index) => (
                     <tr key={adm.admissionId} className="hover:bg-slate-50/80 transition">
-                      <td className="p-3.5 pl-5 font-bold text-cyan-600 font-mono">
+                      <td className="p-3.5 pl-5 font-bold text-slate-500">{index + 1}</td>
+                      <td className="p-3.5">
+                        <div className="font-bold text-slate-900">{adm.patientName}</div>
+                        {(adm.age > 0 || (adm.gender && adm.gender !== '—')) && (
+                          <div className="text-[10px] text-slate-500 mt-0.5">
+                            {[adm.age > 0 ? `${adm.age}y` : null, adm.gender !== '—' ? adm.gender : null]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-3.5 font-bold text-cyan-600 font-mono">
                         {adm.admissionNumber || adm.admissionId}
-                        {adm.status && (
-                          <div className="mt-1">
-                            <span className={`inline-flex px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase border ${adm.status === 'Admitted'
-                              ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
-                              : adm.status === 'Pending'
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : adm.status === 'Planned'
-                                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                  : adm.status === 'Under Observation'
-                                    ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                              }`}>
-                              {adm.status}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                      <td className="p-3.5">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                          {adm.patientName}
-                          {adm.bloodGroup && (
-                            <span className="px-1.5 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[10px] font-bold font-mono">
-                              {adm.bloodGroup}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-slate-500 font-mono mt-0.5">{adm.uhid} · {adm.age}y / {adm.gender}</div>
-                      </td>
-                      <td className="p-3.5">
-                        <div className="space-y-1">
-                          {(() => {
-                            const triage = normalizeTriageLevel(adm.triageLevel || adm.condition);
-                            return (
-                              <button
-                                type="button"
-                                title={`Level ${triage.level} - ${triage.label}: ${triage.meaning} (Click to toggle)`}
-                                onClick={() => handleToggleCondition(adm.admissionId)}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-extrabold border cursor-pointer hover:opacity-80 transition shadow-sm ${triage.badgeClass}`}
-                              >
-                                <span className={`h-1.5 w-1.5 rounded-full ${triage.dotClass}`} />
-                                Level {triage.level} · {triage.label}
-                              </button>
-                            );
-                          })()}
-                          {adm.triageNotes && (
-                            <div className="text-[10px] text-slate-500 max-w-[170px] truncate font-medium" title={adm.triageNotes}>
-                              Notes: {adm.triageNotes}
-                            </div>
-                          )}
+                        <div className="mt-1">
+                          <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase border bg-emerald-50 text-emerald-700 border-emerald-200">
+                            Bed Allocated
+                          </span>
                         </div>
                       </td>
-                      <td className="p-3.5 font-semibold text-slate-800">{adm.doctorName}</td>
-                      <td className="p-3.5 text-slate-600">{adm.department}</td>
                       <td className="p-3.5">
-                        <div className="font-medium text-slate-800 max-w-xs truncate" title={adm.diagnosis}>{adm.diagnosis}</div>
-                        {adm.disposition && (
-                          <div className="text-[10px] font-semibold text-cyan-700 bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-100 inline-block mt-0.5">
-                            {adm.disposition}
-                          </div>
-                        )}
+                        <div className="font-semibold text-slate-800">{adm.doctorName}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{adm.department}</div>
                       </td>
                       <td className="p-3.5">
-                        <span className="inline-flex items-center gap-1.5 font-bold text-slate-800">
-                          <Bed className="h-3.5 w-3.5 text-cyan-600" />
-                          {adm.ward} ({adm.bed})
-                        </span>
-                        {adm.recommendedWard && adm.recommendedWard !== adm.ward && (
-                          <div className="text-[10px] text-slate-400 mt-0.5">
-                            Rec: {adm.recommendedWard}
-                          </div>
-                        )}
+                        <div className="font-medium text-slate-800 max-w-[180px] truncate" title={adm.diagnosis}>
+                          {adm.diagnosis}
+                        </div>
                       </td>
-                      <td className="p-3.5 text-slate-500 font-mono text-[11px]">{adm.admissionDate}</td>
+                      <td className="p-3.5">
+                        <div className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+                          <Bed className="h-3.5 w-3.5 text-cyan-600 shrink-0" />
+                          <span>{adm.ward}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          Room {adm.room} · {adm.bed}
+                        </div>
+                      </td>
+                      <td className="p-3.5 text-slate-600 font-mono text-[11px] whitespace-nowrap">{adm.admissionDate}</td>
+                      <td className="p-3.5 text-slate-700 font-semibold whitespace-nowrap">
+                        {adm.expectedLos > 0 ? `${adm.expectedLos} days` : '—'}
+                      </td>
                       <td className="p-3.5 text-right pr-5 space-x-1.5 whitespace-nowrap">
                         <button
                           type="button"
@@ -1234,15 +1335,13 @@ export function IpdAdmissionsPage() {
                           <Eye className="h-3 w-3" /> IPD Chart
                         </button>
 
-                        {adm.status === 'Admitted' && (
-                          <button
-                            type="button"
-                            onClick={() => setTransferModalAdmission(adm)}
-                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center gap-1"
-                          >
-                            <ArrowLeftRight className="h-3 w-3" /> Transfer Bed
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setTransferModalAdmission(adm)}
+                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <ArrowLeftRight className="h-3 w-3" /> Transfer
+                        </button>
 
                         <button
                           type="button"
@@ -1252,15 +1351,13 @@ export function IpdAdmissionsPage() {
                           <Printer className="h-3 w-3" /> Slip
                         </button>
 
-                        {adm.status === 'Admitted' && (
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/${userRole}/discharge/${adm.admissionId}`)}
-                            className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[10px] font-bold shadow-sm transition cursor-pointer inline-flex items-center gap-1"
-                          >
-                            <LogOut className="h-3 w-3" /> Discharge
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/${userRole}/discharge/${adm.admissionId}`)}
+                          className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-[10px] font-bold shadow-sm transition cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <LogOut className="h-3 w-3" /> Discharge
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -1268,8 +1365,8 @@ export function IpdAdmissionsPage() {
                     <tr>
                       <td colSpan={9} className="p-12 text-center">
                         <Bed className="mx-auto h-8 w-8 text-slate-300" />
-                        <p className="mt-2 text-sm font-bold text-slate-600">No doctor-recommended IPD patients found</p>
-                        <p className="mt-1 text-xs text-slate-400">Admission recommendations and bed assignments will appear here from the backend.</p>
+                        <p className="mt-2 text-sm font-bold text-slate-600">No active IPD admissions with allocated beds</p>
+                        <p className="mt-1 text-xs text-slate-400">Only completed IPD admissions with an assigned bed appear in this list.</p>
                       </td>
                     </tr>
                   )}
