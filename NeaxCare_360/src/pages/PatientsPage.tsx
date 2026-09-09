@@ -417,6 +417,7 @@ export function PatientsPage() {
   const [apiActiveCount, setApiActiveCount] = useState<number | null>(null);
   const [apiInactiveCount, setApiInactiveCount] = useState<number | null>(null);
   const [apiCityCount, setApiCityCount] = useState<number | null>(null);
+  const [allPatientsForCount, setAllPatientsForCount] = useState<PatientApi[]>([]);
 
   const applyPatientApiCounts = useCallback((res: any, isUnfiltered: boolean = false) => {
     if (!res) return;
@@ -925,7 +926,7 @@ export function PatientsPage() {
       }));
 
       if (selectedPatientId) {
-        refreshDrawerData(selectedPatientId).catch(() => {});
+        refreshDrawerData(selectedPatientId).catch(() => { });
       }
 
       if (isManualRefresh) {
@@ -964,6 +965,19 @@ export function PatientsPage() {
   useEffect(() => {
     fetchPatients(false);
   }, [fetchPatients]);
+
+  useEffect(() => {
+    const fetchAllForCount = async () => {
+      try {
+        const res = await listPatientsApi({ page: 1, size: 10000, sort_by: 'created_at', sort_order: 'desc' });
+        const paginated = unwrapPaginated(res);
+        setAllPatientsForCount((paginated.items || []).filter((p) => !p.is_deleted));
+      } catch {
+        // silently fail, fallback to paginated counts
+      }
+    };
+    fetchAllForCount();
+  }, []);
 
   const handleApplyDateFilter = () => {
     if (fromDate && toDate && fromDate > toDate) {
@@ -1323,9 +1337,12 @@ export function PatientsPage() {
       setPatients((prev) =>
         prev.map((p) => (p.id === id ? { ...p, ...(updated || {}), status: updated?.status || newStatus } : p))
       );
-      setAllPatients((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, ...(updated || {}), status: updated?.status || newStatus } : p))
-      );
+      setAllPatients((prev) => {
+        const next = prev.map((p) => (p.id === id ? { ...p, ...(updated || {}), status: updated?.status || newStatus } : p));
+        setApiActiveCount(next.filter((p) => p.status === 'active').length);
+        setApiInactiveCount(next.filter((p) => p.status !== 'active').length);
+        return next;
+      });
 
       if (selectedPatientId === id) {
         setPatientDetail((prev) => (prev ? { ...prev, ...(updated || {}), status: updated?.status || newStatus } : null));
@@ -1520,6 +1537,17 @@ export function PatientsPage() {
     return allPatients.filter((p) => p.status !== 'active').length;
   }, [apiInactiveCount, allPatients]);
 
+  const thisMonthCount = useMemo(() => {
+    const now = new Date();
+    const listToUse = allPatientsForCount.length > 0 ? allPatientsForCount : (allPatients.length > 0 ? allPatients : patients);
+    return listToUse.filter((p) => {
+      if (!p.created_at) return false;
+      const d = new Date(p.created_at);
+      if (isNaN(d.getTime())) return false;
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    }).length;
+  }, [allPatientsForCount, allPatients, patients]);
+
   const cityCount = useMemo(() => {
     if (typeof apiCityCount === 'number') {
       return apiCityCount;
@@ -1539,22 +1567,22 @@ export function PatientsPage() {
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 
   return (
-    <ResponsiveLayout className="space-y-6 text-slate-800" fullWidth padding="none" noOverflow>
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Patient Registry Dashboard
+    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-slate-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+      <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-center border-b border-slate-200 pb-3 sm:pb-4 min-w-0">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight break-words">
+            Patient Management
           </h1>
-          <p className="text-slate-500 text-sm mt-0.5">
+          <p className="text-slate-500 text-xs sm:text-sm mt-0.5 break-words">
             Manage, track and register patient clinical profiles
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
           <RefreshButton
             onRefresh={() => fetchPatients(true)}
             loading={loading}
           />
-          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs overflow-x-auto max-w-full">
             {[
               { id: 'table', label: 'List View', icon: LayoutList },
               { id: 'card', label: 'Card View', icon: Grid },
@@ -1566,13 +1594,14 @@ export function PatientsPage() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveView(tab.id as typeof activeView)}
-                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
+                  title={tab.label}
+                  className={`flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 whitespace-nowrap ${active
                     ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
                     : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
                     }`}
                 >
-                  <Icon size={14} />
-                  {tab.label}
+                  <Icon size={14} className="shrink-0" />
+                  <span className="hidden sm:inline">{tab.label}</span>
                 </button>
               );
             })}
@@ -1580,12 +1609,12 @@ export function PatientsPage() {
         </div>
       </div>
 
-      <BentoGrid>
+      <BentoGrid className="sm:grid-cols-2 xl:grid-cols-4">
         <BentoCell>
           <div
             onClick={() => setFilters((f) => ({ ...f, status: 'All' }))}
-            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'All'
-              ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30'
+            className={`relative bg-white border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 ${filters.status === 'All'
+              ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30 pr-20 sm:pr-5'
               : 'border-slate-200 hover:border-blue-300'
               }`}
             role="button"
@@ -1602,23 +1631,23 @@ export function PatientsPage() {
                 Selected
               </span>
             )}
-            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+            <div className={`p-2.5 sm:p-3 rounded-xl transition-colors shrink-0 ${filters.status === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
               }`}>
               <Users size={20} />
             </div>
-            <div>
-              <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
                 Total Patients
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{totalPatients}</h3>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{totalPatients}</h3>
             </div>
           </div>
         </BentoCell>
         <BentoCell>
           <div
             onClick={() => setFilters((f) => ({ ...f, status: 'active' }))}
-            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'active'
-              ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
+            className={`relative bg-white border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 ${filters.status === 'active'
+              ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30 pr-20 sm:pr-5'
               : 'border-slate-200 hover:border-emerald-300'
               }`}
             role="button"
@@ -1635,23 +1664,23 @@ export function PatientsPage() {
                 Selected
               </span>
             )}
-            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
+            <div className={`p-2.5 sm:p-3 rounded-xl transition-colors shrink-0 ${filters.status === 'active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
               }`}>
               <UserCheck size={20} />
             </div>
-            <div>
-              <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
                 Active
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{activeCount}</h3>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{activeCount}</h3>
             </div>
           </div>
         </BentoCell>
         <BentoCell>
           <div
             onClick={() => setFilters((f) => ({ ...f, status: 'inactive' }))}
-            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'inactive'
-              ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30'
+            className={`relative bg-white border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 ${filters.status === 'inactive'
+              ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30 pr-20 sm:pr-5'
               : 'border-slate-200 hover:border-amber-300'
               }`}
             role="button"
@@ -1668,15 +1697,28 @@ export function PatientsPage() {
                 Selected
               </span>
             )}
-            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'inactive' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
+            <div className={`p-2.5 sm:p-3 rounded-xl transition-colors shrink-0 ${filters.status === 'inactive' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
               }`}>
               <ShieldAlert size={20} />
             </div>
-            <div>
-              <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
                 Inactive
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{inactiveCount}</h3>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{inactiveCount}</h3>
+            </div>
+          </div>
+        </BentoCell>
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="p-2.5 sm:p-3 bg-purple-50 text-purple-600 rounded-xl shrink-0">
+              <Calendar size={20} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+                This Month
+              </p>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{thisMonthCount}</h3>
             </div>
           </div>
         </BentoCell>
@@ -1696,21 +1738,20 @@ export function PatientsPage() {
       </BentoGrid>
 
 
-      <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs min-w-0 overflow-x-auto">
+        <div className="flex flex-nowrap items-center gap-2 p-3 sm:p-4 min-w-max xl:min-w-0 w-full">
+          <div className="relative shrink-0 w-[12rem] sm:w-[14rem] md:w-[16rem] lg:flex-1 lg:min-w-[10rem] lg:max-w-[18rem]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
           <Input
-            className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
+            className="w-full h-9 pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 text-xs"
             placeholder="Search by name, code, phone..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
-        </div>
+          </div>
 
-
-
-        <select
-          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
+          <select
+          className="h-9 shrink-0 rounded-xl bg-white border border-slate-200 px-2.5 sm:px-3 text-xs font-medium text-slate-700 min-w-[6.5rem]"
           value={filters.status}
           onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
         >
@@ -1718,8 +1759,8 @@ export function PatientsPage() {
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
         </select>
-        <select
-          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
+          <select
+          className="h-9 shrink-0 rounded-xl bg-white border border-slate-200 px-2.5 sm:px-3 text-xs font-medium text-slate-700 min-w-[6.5rem]"
           value={filters.gender}
           onChange={(e) => setFilters((f) => ({ ...f, gender: e.target.value }))}
         >
@@ -1730,8 +1771,8 @@ export function PatientsPage() {
             </option>
           ))}
         </select>
-        <select
-          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
+          <select
+          className="h-9 shrink-0 rounded-xl bg-white border border-slate-200 px-2.5 sm:px-3 text-xs font-medium text-slate-700 min-w-[6.5rem]"
           value={filters.blood_group}
           onChange={(e) => setFilters((f) => ({ ...f, blood_group: e.target.value }))}
         >
@@ -1741,72 +1782,76 @@ export function PatientsPage() {
               {b}
             </option>
           ))}
-        </select>
+          </select>
 
-        <button
+          <button
           type="button"
           onClick={resetFilters}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:text-slate-900 text-slate-700 font-semibold text-xs px-3.5 py-2 shadow-2xs transition-all cursor-pointer active:scale-95 hover:border-slate-300"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:text-slate-900 text-slate-700 font-semibold text-xs px-3 py-2 shadow-2xs transition-all cursor-pointer active:scale-95 hover:border-slate-300 shrink-0 whitespace-nowrap"
           title="Reset Search and Filters"
         >
-          <RefreshCw size={13} className="text-slate-500" />
+          <RefreshCw size={13} className="text-slate-500 shrink-0" />
           <span>Reset</span>
-        </button>
-        {activeRole !== 'nurse' && (
-          <Button
-            onClick={openAddModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto rounded-xl"
-          >
-            <Plus size={14} className="mr-1" /> Add Patient
-          </Button>
-        )}
+          </button>
 
-        <input
+          <input
           ref={bulkUploadInputRef}
           type="file"
           accept=".csv,.xlsx,.xls"
           className="hidden"
           onChange={handleBulkUploadPatients}
-        />
-        <Button
-          variant="outline"
-          disabled={downloadingTemplate}
-          onClick={handleDownloadBulkTemplate}
-          className="border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs py-2 px-3.5 shadow-2xs rounded-xl"
-        >
-          {downloadingTemplate ? <Loader2 size={14} className="animate-spin mr-1" /> : <Download size={14} className="mr-1" />}
-          Template
-        </Button>
-        <Button
-          variant="outline"
-          disabled={uploadingBulkPatients}
-          onClick={() => bulkUploadInputRef.current?.click()}
-          className="border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs py-2 px-3.5 shadow-2xs rounded-xl"
-        >
-          {uploadingBulkPatients ? <Loader2 size={14} className="animate-spin mr-1" /> : <Upload size={14} className="mr-1" />}
-          Bulk Upload
-        </Button>
-        <Button
-          variant="outline"
-          disabled={exportingPatients}
-          onClick={() => {
-            setExportFormat('excel');
-            setExportStatus(filters.status !== 'All' ? filters.status : '');
-            setShowExportPopup(true);
-          }}
-          className="border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs py-2 px-3.5 shadow-2xs rounded-xl"
-        >
-          {exportingPatients ? <Loader2 size={14} className="animate-spin mr-1" /> : <Download size={14} className="mr-1" />}
-          Export
-        </Button>
+          />
+
+          <div className="flex flex-nowrap items-center gap-2 ml-auto shrink-0">
+          {activeRole !== 'nurse' && (
+            <Button
+              onClick={openAddModal}
+              className="h-9 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs px-3 sm:px-4 shadow-sm rounded-xl whitespace-nowrap"
+            >
+              <Plus size={14} className="mr-1 shrink-0" /> Add Patient
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            disabled={downloadingTemplate}
+            onClick={handleDownloadBulkTemplate}
+            className="h-9 border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+          >
+            {downloadingTemplate ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Download size={14} className="mr-1 shrink-0" />}
+            Template
+          </Button>
+          <Button
+            variant="outline"
+            disabled={uploadingBulkPatients}
+            onClick={() => bulkUploadInputRef.current?.click()}
+            className="h-9 border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+          >
+            {uploadingBulkPatients ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Upload size={14} className="mr-1 shrink-0" />}
+            Bulk Upload
+          </Button>
+          <Button
+            variant="outline"
+            disabled={exportingPatients}
+            onClick={() => {
+              setExportFormat('excel');
+              setExportStatus(filters.status !== 'All' ? filters.status : '');
+              setShowExportPopup(true);
+            }}
+            className="h-9 border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+          >
+            {exportingPatients ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Download size={14} className="mr-1 shrink-0" />}
+            Export
+          </Button>
+          </div>
+        </div>
       </div>
 
       <Dialog open={showExportPopup} onOpenChange={setShowExportPopup}>
-        <DialogContent className="sm:max-w-md p-0">
-          <DialogHeader className="px-6 pt-6 pb-0">
-            <DialogTitle className="text-lg font-bold text-slate-900">Export Patients</DialogTitle>
+        <DialogContent className="w-[min(100%,28rem)] max-w-[calc(100vw-2rem)] sm:max-w-md p-0">
+          <DialogHeader className="px-4 sm:px-6 pt-5 sm:pt-6 pb-0">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900 break-words">Export Patients</DialogTitle>
           </DialogHeader>
-          <div className="px-6 py-4 space-y-4">
+          <div className="px-4 sm:px-6 py-4 space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1.5">Format</label>
               <select
@@ -1831,16 +1876,16 @@ export function PatientsPage() {
               </select>
             </div>
           </div>
-          <div className="px-6 pb-6 flex justify-end gap-2">
+          <div className="px-4 sm:px-6 pb-5 sm:pb-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <DialogClose asChild>
-              <Button variant="outline" className="border-slate-200 text-slate-600 text-xs font-semibold">
+              <Button variant="outline" className="border-slate-200 text-slate-600 text-xs font-semibold w-full sm:w-auto">
                 Cancel
               </Button>
             </DialogClose>
             <Button
               disabled={exportingPatients}
               onClick={() => handleExportPatients(exportFormat, exportStatus)}
-              className="bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold px-5"
+              className="bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold px-5 w-full sm:w-auto"
             >
               {exportingPatients ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <Download size={14} className="mr-1.5" />}
               Export
@@ -1852,9 +1897,9 @@ export function PatientsPage() {
 
 
       {error && (
-        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3">
-          <p className="text-sm text-rose-700">{error}</p>
-          <Button size="sm" variant="outline" onClick={() => fetchPatients(true)} className="border-rose-200 shrink-0">
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+          <p className="text-sm text-rose-700 break-words min-w-0">{error}</p>
+          <Button size="sm" variant="outline" onClick={() => fetchPatients(true)} className="border-rose-200 shrink-0 w-full sm:w-auto">
             <RefreshCw size={14} className="mr-1" /> Retry
           </Button>
         </div>
@@ -1867,9 +1912,10 @@ export function PatientsPage() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.2 }}
+          className="min-w-0 w-full"
         >
           {loading && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5 lg:gap-6">
               {Array.from({ length: 8 }).map((_, i) => (
                 <div
                   key={i}
@@ -1880,7 +1926,8 @@ export function PatientsPage() {
           )}
 
           {!loading && activeView === 'table' && (
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
+              <div className="min-w-0 w-full overflow-x-auto">
               <AISmartTable
                 title=""
                 columns={[
@@ -1925,7 +1972,7 @@ export function PatientsPage() {
                       const numericId = (r as { numericId: number }).numericId;
                       const currentStatus = String(r.status);
                       return (
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <ViewActionButton
                             onClick={() => openPatientDrawer(numericId)}
                             title="View Details"
@@ -1961,6 +2008,7 @@ export function PatientsPage() {
                 aiBadgeKey="critical"
                 hidePagination
               />
+              </div>
               {patients.length === 0 && (
                 <p className="text-center py-12 text-slate-400 italic">
                   {appliedFromDate || appliedToDate
@@ -1974,11 +2022,11 @@ export function PatientsPage() {
           )}
 
           {!loading && activeView === 'card' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5 lg:gap-6 min-w-0">
               {patients.map((patient) => (
                 <div
                   key={patient.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between hover:border-cyan-500/50 hover:shadow-md transition-all"
+                  className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-cyan-500/50 hover:shadow-md transition-all min-w-0"
                 >
                   <div>
                     <div className="flex justify-between items-start">
@@ -2006,19 +2054,19 @@ export function PatientsPage() {
                         );
                       })()}
                     </div>
-                    <div className="mt-3">
-                      <h3 className="font-bold text-slate-800 text-sm">{displayName(patient)}</h3>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
+                    <div className="mt-3 min-w-0">
+                      <h3 className="font-bold text-slate-800 text-sm break-words">{displayName(patient)}</h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5 break-words">
                         {patient.patient_code ?? patient.id} · {ageFromDob(patient.dob)} Yrs ·{' '}
                         {patient.gender}
                       </p>
                     </div>
-                    <div className="space-y-1.5 text-xs text-slate-600 pt-3 mt-3 border-t border-slate-100">
-                      <p className="flex items-center gap-1.5 font-mono">
-                        <Phone size={12} className="text-slate-400" /> {format10DigitPhone(patient.phone)}
+                    <div className="space-y-1.5 text-xs text-slate-600 pt-3 mt-3 border-t border-slate-100 min-w-0">
+                      <p className="flex items-start gap-1.5 font-mono break-all">
+                        <Phone size={12} className="text-slate-400 shrink-0 mt-0.5" /> {format10DigitPhone(patient.phone)}
                       </p>
-                      <p className="flex items-center gap-1.5">
-                        <MapPin size={12} className="text-slate-400" /> {patient.city || '—'}
+                      <p className="flex items-start gap-1.5 break-words">
+                        <MapPin size={12} className="text-slate-400 shrink-0 mt-0.5" /> {patient.city || '—'}
                       </p>
                       {formatBedAllocationLabel(patient.bed_allocation) && (
                         <p className="flex items-center gap-1.5">
@@ -2031,7 +2079,7 @@ export function PatientsPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex justify-end gap-1">
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap justify-end gap-1">
                     <ViewActionButton
                       onClick={() => openPatientDrawer(patient.id)}
                       title="View Details"
@@ -2071,11 +2119,11 @@ export function PatientsPage() {
           )}
 
           {!loading && activeView === 'grid' && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 lg:gap-6 min-w-0">
               {patients.map((patient) => (
                 <div
                   key={patient.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-4 flex gap-4 hover:shadow-xs transition"
+                  className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 flex gap-3 sm:gap-4 hover:shadow-xs transition min-w-0"
                 >
                   <div className="flex flex-col items-center">
                     <img
@@ -2087,10 +2135,10 @@ export function PatientsPage() {
                       {patient.patient_code ?? patient.id}
                     </span>
                   </div>
-                  <div className="flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex justify-between items-start">
-                        <h4 className="font-bold text-slate-800 text-sm">{displayName(patient)}</h4>
+                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                    <div className="min-w-0">
+                      <div className="flex justify-between items-start gap-2">
+                        <h4 className="font-bold text-slate-800 text-sm break-words min-w-0 flex-1">{displayName(patient)}</h4>
                         {(() => {
                           const isActive = patient.status === 'active';
                           return (
@@ -2110,7 +2158,7 @@ export function PatientsPage() {
                           );
                         })()}
                       </div>
-                      <p className="text-[10px] text-slate-400">
+                      <p className="text-[10px] text-slate-400 break-words">
                         {patient.gender} · {patient.blood_group || '—'}
                         {formatBedAllocationLabel(patient.bed_allocation)
                           ? ` · ${formatBedAllocationLabel(patient.bed_allocation)}`
@@ -2160,21 +2208,23 @@ export function PatientsPage() {
       </AnimatePresence>
 
       {!loading && pagination.total > 0 && (
-        <Pagination
-          page={pagination.page}
-          totalPages={pagination.pages}
-          totalItems={pagination.total}
-          pageSize={pagination.size}
-          onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
-          onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
-        />
+        <div className="min-w-0 w-full overflow-x-auto">
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.pages}
+            totalItems={pagination.total}
+            pageSize={pagination.size}
+            onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
+            onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
+          />
+        </div>
       )}
 
       <Sheet open={selectedPatientId != null} onOpenChange={(open) => { if (!open) setSelectedPatientId(null); }}>
-        <SheetContent side="right" className="w-full max-w-lg p-0 flex flex-col gap-0">
-          <SheetHeader>
-            <SheetTitle>Patient Details</SheetTitle>
-            <div className="flex gap-2 items-center">
+        <SheetContent side="right" className="w-full max-w-lg sm:max-w-xl p-0 flex flex-col gap-0 min-w-0">
+          <SheetHeader className="flex-col items-stretch gap-3 sm:flex-row sm:items-center px-4 sm:px-6 py-3 sm:py-4">
+            <SheetTitle className="min-w-0 break-words text-base sm:text-lg">Patient Details</SheetTitle>
+            <div className="flex flex-wrap gap-2 items-center justify-end min-w-0">
               {selectedPatient && (
                 <Button
                   size="sm"
@@ -2197,9 +2247,11 @@ export function PatientsPage() {
                       setLoadingAppointments(false);
                     }
                   }}
-                  className={`border-cyan-200 text-cyan-700 hover:bg-cyan-50 ${showAppointmentsView ? 'bg-cyan-100' : ''}`}
+                  className={`border-cyan-200 text-cyan-700 hover:bg-cyan-50 text-xs ${showAppointmentsView ? 'bg-cyan-100' : ''}`}
                 >
-                  <Calendar size={12} className="mr-1" /> {showAppointmentsView ? 'Back to Details' : 'View Appointments'}
+                  <Calendar size={12} className="mr-1 shrink-0" />
+                  <span className="hidden sm:inline">{showAppointmentsView ? 'Back to Details' : 'View Appointments'}</span>
+                  <span className="sm:hidden">{showAppointmentsView ? 'Back' : 'Appts'}</span>
                 </Button>
               )}
               {selectedPatient && activeRole !== 'nurse' && (
@@ -2224,7 +2276,7 @@ export function PatientsPage() {
               <SheetCloseButton />
             </div>
           </SheetHeader>
-          <SheetBody className="flex flex-col gap-5">
+          <SheetBody className="flex flex-col gap-5 px-4 sm:px-6 min-w-0">
 
             {drawerLoading && (
               <div className="flex justify-center py-12 gap-2 text-slate-400">
@@ -2235,15 +2287,15 @@ export function PatientsPage() {
 
             {!drawerLoading && selectedPatient && !showAppointmentsView && (
               <DetailViewBody showClose={false}>
-                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-slate-50 p-3 sm:p-4 rounded-2xl border border-slate-100 min-w-0">
                   <img
                     src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(selectedPatient))}&background=e0f2fe&color=0369a1`}
                     alt=""
-                    className="h-14 w-14 rounded-xl border border-slate-200"
+                    className="h-14 w-14 rounded-xl border border-slate-200 shrink-0"
                   />
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900">{displayName(selectedPatient)}</h2>
-                    <p className="text-xs text-slate-500">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900 break-words">{displayName(selectedPatient)}</h2>
+                    <p className="text-xs text-slate-500 break-words">
                       {selectedPatient.patient_code ?? `#${selectedPatient.id}`} · Age{' '}
                       {ageFromDob(selectedPatient.dob)} · {selectedPatient.gender}
                     </p>
@@ -2265,7 +2317,7 @@ export function PatientsPage() {
 
                 {/* Personal Info */}
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Personal Information</p>
-                <DetailViewGrid>
+                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <DetailViewField
                     label="Status"
                     value={selectedPatient.status}
@@ -2281,7 +2333,7 @@ export function PatientsPage() {
 
                 {/* Contact Info */}
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Contact</p>
-                <DetailViewGrid>
+                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <DetailViewField label="Phone" value={format10DigitPhone(selectedPatient.phone)} variant="mono" />
                   <DetailViewField label="Email" value={selectedPatient.email} />
                   <DetailViewField
@@ -2293,7 +2345,7 @@ export function PatientsPage() {
 
                 {/* Emergency Contact */}
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Emergency Contact</p>
-                <DetailViewGrid>
+                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <DetailViewField
                     label="Name"
                     value={
@@ -2315,7 +2367,7 @@ export function PatientsPage() {
 
                 {/* Clinical Info */}
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Clinical Information</p>
-                <DetailViewGrid>
+                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <DetailViewField label="Diagnosis" value={selectedPatient.diagnosis} fullWidth />
                   <DetailViewField label="Allergies" value={selectedPatient.allergies || 'None recorded'} fullWidth />
                   <DetailViewField label="Medical History" value={selectedPatient.medical_history} fullWidth />
@@ -2325,7 +2377,7 @@ export function PatientsPage() {
 
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Bed Allocation</p>
                 {isBedAllocationObject(selectedPatient.bed_allocation) ? (
-                  <DetailViewGrid>
+                  <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                     <DetailViewField label="Bed" value={selectedPatient.bed_allocation.bed_name} />
                     <DetailViewField label="Bed Type" value={selectedPatient.bed_allocation.bed_type} />
                     <DetailViewField
@@ -2358,7 +2410,7 @@ export function PatientsPage() {
                     />
                   </DetailViewGrid>
                 ) : (
-                  <DetailViewGrid>
+                  <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                     <DetailViewField
                       label="Bed Allocation"
                       value={formatBedAllocationLabel(selectedPatient.bed_allocation) || undefined}
@@ -2376,7 +2428,7 @@ export function PatientsPage() {
                           key={`${entry.bed_name || 'bed'}-${entry.admitted_date || index}`}
                           className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs"
                         >
-                          <p className="font-semibold text-slate-800">
+                          <p className="font-semibold text-slate-800 break-words">
                             {[entry.floor_name, entry.room_name, entry.bed_name].filter(Boolean).join(' · ') || 'Bed stay'}
                           </p>
                           <p className="text-slate-500 mt-0.5">
@@ -2390,7 +2442,7 @@ export function PatientsPage() {
 
                 {/* Insurance */}
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Insurance</p>
-                <DetailViewGrid>
+                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <DetailViewField
                     label="Provider"
                     value={selectedPatient.insurance_provider}
@@ -2406,7 +2458,7 @@ export function PatientsPage() {
                 {(selectedPatient.guardian_patient_id || selectedPatient.relationship_to_guardian) && (
                   <>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Guardian</p>
-                    <DetailViewGrid>
+                    <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <DetailViewField label="Guardian Patient ID" value={selectedPatient.guardian_patient_id ? String(selectedPatient.guardian_patient_id) : undefined} variant="mono" />
                       <DetailViewField label="Relationship" value={selectedPatient.relationship_to_guardian} />
                     </DetailViewGrid>
@@ -2415,7 +2467,7 @@ export function PatientsPage() {
 
                 {/* Timestamps */}
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Record Info</p>
-                <DetailViewGrid>
+                <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <DetailViewField label="Registered" value={formatDetailDate(selectedPatient.created_at)} variant="mono" />
                   <DetailViewField label="Last Updated" value={formatDetailDate(selectedPatient.updated_at || selectedPatient.created_at)} variant="mono" />
                 </DetailViewGrid>
@@ -2469,11 +2521,11 @@ export function PatientsPage() {
                   </div>
                 )}
 
-                <div className="space-y-3 pt-2">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                      <FileText size={13} className="text-indigo-600" />
-                      <span>Patient Documents</span>
+                <div className="space-y-3 pt-2 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 min-w-0">
+                    <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5 flex-wrap min-w-0">
+                      <FileText size={13} className="text-indigo-600 shrink-0" />
+                      <span className="break-words">Patient Documents</span>
                       {documents.length > 0 && (
                         <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-extrabold border border-indigo-100">
                           {documents.length}
@@ -2492,12 +2544,12 @@ export function PatientsPage() {
                       type="button"
                       disabled={documentUploading}
                       onClick={() => documentInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold text-xs px-3.5 py-1.5 shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold text-xs px-3.5 py-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50 w-full sm:w-auto shrink-0"
                     >
                       {documentUploading ? (
                         <>
-                          <Loader2 size={13} className="animate-spin text-white" />
-                          <span>Uploading... {uploadProgress}%</span>
+                          <Loader2 size={13} className="animate-spin text-white shrink-0" />
+                          <span className="break-words">Uploading... {uploadProgress}%</span>
                         </>
                       ) : (
                         <>
@@ -2563,7 +2615,7 @@ export function PatientsPage() {
                                 <span>{formatDate(doc.created_at ?? doc.uploaded_at)}</span>
                               </p>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-stretch sm:self-center justify-end">
                               <Button
                                 type="button"
                                 size="sm"
@@ -2630,7 +2682,7 @@ export function PatientsPage() {
                       {familyMembers.map((fm, i) => (
                         <div
                           key={fm.id ?? i}
-                          className="flex items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-100 shadow-sm"
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-100 shadow-sm min-w-0"
                         >
                           <div className="flex items-start gap-3 min-w-0 flex-1">
                             <div className="h-9 w-9 rounded-full bg-cyan-50 border border-cyan-100 flex items-center justify-center text-[10px] font-bold text-cyan-700 shrink-0">
@@ -2667,7 +2719,7 @@ export function PatientsPage() {
                               variant="outline"
                               disabled={deletingFamilyMemberId === fm.id}
                               onClick={() => handleDeleteFamilyMember(fm.id!)}
-                              className="h-7 px-2 text-[10px] border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 shrink-0"
+                              className="h-7 px-2 text-[10px] border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 shrink-0 self-end sm:self-center"
                               title="Delete Family Member"
                             >
                               {deletingFamilyMemberId === fm.id ? (
@@ -2783,10 +2835,10 @@ export function PatientsPage() {
             )}
             {!drawerLoading && selectedPatient && showAppointmentsView && (
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                    <Calendar size={14} className="text-cyan-600" />
-                    Appointment History — {displayName(selectedPatient)}
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-800 flex items-start gap-2 break-words">
+                    <Calendar size={14} className="text-cyan-600 shrink-0 mt-0.5" />
+                    <span>Appointment History — {displayName(selectedPatient)}</span>
                   </h3>
                 </div>
                 {loadingAppointments ? (
@@ -2858,18 +2910,18 @@ export function PatientsPage() {
       </Sheet>
 
       <Sheet open={showModal} onOpenChange={(open) => { if (!open) setShowModal(false); }}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>
-              <User className="text-cyan-600 inline mr-2" size={20} />
+        <SheetContent className="w-full min-w-0">
+          <SheetHeader className="flex-col items-stretch gap-3 sm:flex-row sm:items-center px-4 sm:px-6 py-3 sm:py-4">
+            <SheetTitle className="min-w-0 text-base sm:text-lg break-words">
+              <User className="text-cyan-600 inline mr-2 shrink-0" size={20} />
               {modalMode === 'add' ? 'Register New Patient' : 'Update Patient Record'}
             </SheetTitle>
-            <SheetCloseButton />
+            <SheetCloseButton className="self-end sm:self-center shrink-0" />
           </SheetHeader>
 
-          <SheetBody>
-            <form noValidate onSubmit={handleSubmit} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <SheetBody className="px-4 sm:px-6 min-w-0">
+            <form noValidate onSubmit={handleSubmit} className="space-y-4 text-xs min-w-0">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 min-w-0">
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
                     First Name <span className="text-rose-600">*</span>
@@ -3146,10 +3198,10 @@ export function PatientsPage() {
                 />
                 <div
                   onClick={() => consentFormInputRef.current?.click()}
-                  className="flex items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 cursor-pointer hover:border-cyan-400 hover:bg-cyan-50/30 transition-all"
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 sm:px-4 py-3 cursor-pointer hover:border-cyan-400 hover:bg-cyan-50/30 transition-all min-w-0"
                 >
-                  <Upload size={16} className="text-slate-400" />
-                  <span className="text-xs text-slate-600">
+                  <Upload size={16} className="text-slate-400 shrink-0" />
+                  <span className="text-xs text-slate-600 min-w-0 flex-1 break-all">
                     {consentFormFile ? (
                       <span className="font-semibold text-cyan-700">{consentFormFile.name}</span>
                     ) : (
@@ -3160,7 +3212,7 @@ export function PatientsPage() {
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); setConsentFormFile(null); if (consentFormInputRef.current) consentFormInputRef.current.value = ''; }}
-                      className="ml-auto text-rose-500 hover:text-rose-700 text-xs font-semibold"
+                      className="text-rose-500 hover:text-rose-700 text-xs font-semibold shrink-0"
                     >
                       Remove
                     </button>
@@ -3168,19 +3220,20 @@ export function PatientsPage() {
                 </div>
               </div>
 
-              <div className="flex gap-3 justify-end pt-4 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 sm:justify-end pt-4 border-t border-slate-100">
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={() => setShowModal(false)}
                   disabled={submitting}
+                  className="w-full sm:w-auto"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold w-full sm:w-auto"
                 >
                   {submitting ? (
                     <>

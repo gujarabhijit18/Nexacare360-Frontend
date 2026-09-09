@@ -114,6 +114,7 @@ interface AwaitingAdmission {
   patientName: string;
   appointmentType: string;
   doctorName: string;
+  diagnosis?: string | null;
   admissionNumber?: string | null;
   admissionReason?: string | null;
   recommendedWard?: string | null;
@@ -122,6 +123,36 @@ interface AwaitingAdmission {
   admissionStatus?: string | null;
   appointmentDate?: string;
   appointmentTime?: string;
+}
+
+function isDoctorSuggestedAdmission(item: Record<string, unknown>): boolean {
+  if (item.admission_recommended === true) return true;
+  const admissionStatus = String(item.admission_status || '').toLowerCase();
+  return admissionStatus.includes('recommend') || admissionStatus.includes('pending');
+}
+
+function mapAppointmentToAwaitingAdmission(item: Record<string, unknown>): AwaitingAdmission {
+  return {
+    id: String(item.id),
+    appointmentNumber: String(item.appointment_number || `#${item.id}`),
+    patientId: String(item.patient_id ?? ''),
+    patientName: String(item.patient_name || `Patient #${item.patient_id}`),
+    appointmentType: String(item.appointment_type || 'IPD').toUpperCase(),
+    doctorName:
+      String(item.doctor_name || '') ||
+      (item.doctor
+        ? `Dr. ${(item.doctor as { first_name?: string; last_name?: string }).first_name || ''} ${(item.doctor as { first_name?: string; last_name?: string }).last_name || ''}`.trim()
+        : 'Assigned doctor'),
+    diagnosis: (item.diagnosis as string | null | undefined) ?? null,
+    admissionNumber: (item.admission_number as string | null | undefined) ?? null,
+    admissionReason: (item.admission_reason as string | null | undefined) ?? null,
+    recommendedWard: (item.recommended_ward as string | null | undefined) ?? null,
+    expectedLos: (item.expected_los as number | null | undefined) ?? null,
+    triageLevel: (item.triage_level as number | null | undefined) ?? null,
+    admissionStatus: (item.admission_status as string | null | undefined) ?? null,
+    appointmentDate: (item.appointment_date as string | undefined) ?? undefined,
+    appointmentTime: (item.appointment_time as string | undefined) ?? undefined,
+  };
 }
 
 type FloorFormErrors = {
@@ -344,6 +375,52 @@ function mapApiLogToLog(log: BedActivityLogApi | any): ActivityLog {
   };
 }
 
+function resolveBedPlacement(
+  floorList: Floor[],
+  floorId?: string,
+  roomId?: string,
+  bedId?: string,
+): { floor?: Floor; room?: Room; bed?: Bed } {
+  if (!floorId || !roomId || !bedId) return {};
+  const floor = floorList.find((f) => String(f.id) === String(floorId));
+  const room = floor?.rooms.find((r) => String(r.id) === String(roomId));
+  const bed = room?.beds.find((b) => String(b.id) === String(bedId));
+  return { floor, room, bed };
+}
+
+function formatFloorLabel(floor: Floor): string {
+  const typeSuffix = floor.type && floor.type !== 'General' ? ` · ${floor.type}` : '';
+  return `Floor ${floor.number} — ${floor.name}${typeSuffix}`;
+}
+
+function formatRoomLabel(room: Room): string {
+  const numberLabel = room.number ? `Room ${room.number}` : 'Room';
+  const name = (room.name || '').trim();
+  if (!name || name === room.number || name === `Room ${room.number}`) {
+    return numberLabel;
+  }
+  return `${numberLabel} — ${name}`;
+}
+
+function placementMatchesRecommendedWard(
+  floor: Floor,
+  room?: Room,
+  recommendedWard?: string | null,
+): boolean {
+  const ward = (recommendedWard || '').trim().toLowerCase();
+  if (!ward) return false;
+
+  const floorHaystack = [floor.name, floor.type, String(floor.number)].join(' ').toLowerCase();
+  if (floorHaystack.includes(ward) || ward.includes(floor.name.toLowerCase())) return true;
+
+  if (room) {
+    const roomHaystack = [room.name, room.type, String(room.number)].join(' ').toLowerCase();
+    if (roomHaystack.includes(ward) || ward.includes(room.name.toLowerCase())) return true;
+  }
+
+  return false;
+}
+
 function getAllocatedPatientIds(floorList: Floor[]): Set<string> {
   const ids = new Set<string>();
   floorList.forEach((f) =>
@@ -455,31 +532,22 @@ export function BedAllocationPage() {
 
   const refreshAdmissionQueue = useCallback(async (floorList: Floor[]) => {
     const res = await listAppointmentsApi({ page: 1, size: 500 });
-    const rawItems = unwrapList<any>(res);
+    const rawItems = unwrapList<Record<string, unknown>>(res);
     const allocatedPatientIds = getAllocatedPatientIds(floorList);
-    setAwaitingAdmissions(rawItems
+    const doctorSuggested = rawItems
       .filter((item) => {
-        const type = String(item.appointment_type || '').toUpperCase();
-        const status = String(item.appointment_status || '').toLowerCase();
         const patientId = String(item.patient_id ?? '');
-        return !allocatedPatientIds.has(patientId) && status !== 'cancelled' && (Boolean(item.admission_recommended) || type === 'IPD' || type === 'EMERGENCY') && !String(item.admission_status || '').toLowerCase().includes('admitted');
+        const appointmentStatus = String(item.appointment_status || '').toLowerCase();
+        const admissionStatus = String(item.admission_status || '').toLowerCase();
+        if (!patientId || allocatedPatientIds.has(patientId)) return false;
+        if (appointmentStatus === 'cancelled') return false;
+        if (admissionStatus.includes('admitted')) return false;
+        return isDoctorSuggestedAdmission(item);
       })
-      .map((item) => ({
-        id: String(item.id),
-        appointmentNumber: item.appointment_number || `#${item.id}`,
-        patientId: String(item.patient_id ?? ''),
-        patientName: item.patient_name || `Patient #${item.patient_id}`,
-        appointmentType: String(item.appointment_type || 'IPD').toUpperCase(),
-        doctorName: item.doctor_name || (item.doctor ? `Dr. ${item.doctor.first_name || ''} ${item.doctor.last_name || ''}`.trim() : 'Assigned doctor'),
-        admissionNumber: item.admission_number,
-        admissionReason: item.admission_reason,
-        recommendedWard: item.recommended_ward,
-        expectedLos: item.expected_los,
-        triageLevel: item.triage_level,
-        admissionStatus: item.admission_status,
-        appointmentDate: item.appointment_date,
-        appointmentTime: item.appointment_time,
-      })));
+      .map(mapAppointmentToAwaitingAdmission)
+      .sort((a, b) => String(b.appointmentDate || '').localeCompare(String(a.appointmentDate || '')));
+
+    setAwaitingAdmissions(doctorSuggested);
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -556,7 +624,10 @@ export function BedAllocationPage() {
   const [floorModal, setFloorModal] = useState<{ open: boolean; mode: 'add' | 'edit'; floorId?: string } | null>(null);
   const [roomModal, setRoomModal] = useState<{ open: boolean; mode: 'add' | 'edit'; floorId: string; roomId?: string } | null>(null);
   const [bedModal, setBedModal] = useState<{ open: boolean; mode: 'add' | 'edit'; floorId: string; roomId: string; bedId?: string } | null>(null);
-  const [allocationModal, setAllocationModal] = useState<{ open: boolean; floorId: string; roomId: string; bedId: string } | null>(null);
+  const [allocationModalOpen, setAllocationModalOpen] = useState(false);
+  const [allocationFloorId, setAllocationFloorId] = useState('');
+  const [allocationRoomId, setAllocationRoomId] = useState('');
+  const [allocationBedId, setAllocationBedId] = useState('');
   const [transferModal, setTransferModal] = useState<{ open: boolean; sourceFloorId: string; sourceRoomId: string; sourceBedId: string } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'floor' | 'room' | 'bed'; floorId: string; roomId?: string; bedId?: string; title: string } | null>(null);
   const [releaseConfirm, setReleaseConfirm] = useState<{ floorId: string; roomId: string; bedId: string; patientName: string } | null>(null);
@@ -565,24 +636,27 @@ export function BedAllocationPage() {
     existingDevice?: IcuDevice | null;
   } | null>(null);
 
-  // Complete the appointment-to-bed handoff by opening the first real vacant bed.
+  const closeAllocationModal = useCallback(() => {
+    setAllocationModalOpen(false);
+    setAllocationFloorId('');
+    setAllocationRoomId('');
+    setAllocationBedId('');
+  }, []);
+
+  // Open allocation modal for doctor-recommended patient without auto-selecting a bed.
   useEffect(() => {
-    if (!pendingPatientId || loading || allocationModal) return;
-    const availableBed = floors
-      .flatMap((floor) => floor.rooms.flatMap((room) => room.beds.map((bed) => ({ floor, room, bed }))))
-      .find(({ bed }) => bed.status === 'Available');
-    if (!availableBed) return;
+    if (!pendingPatientId || loading || allocationModalOpen) return;
+    const admission = awaitingAdmissions.find((item) => item.patientId === pendingPatientId);
 
     setSelectedPatientId(pendingPatientId);
-    setAllocationModal({
-      open: true,
-      floorId: availableBed.floor.id,
-      roomId: availableBed.room.id,
-      bedId: availableBed.bed.id,
-    });
+    setAllocationNotes(admission?.admissionReason || '');
+    setAllocationFloorId('');
+    setAllocationRoomId('');
+    setAllocationBedId('');
+    setAllocationModalOpen(true);
     sessionStorage.removeItem('nexacare_pending_bed_patient');
     setPendingPatientId('');
-  }, [pendingPatientId, loading, floors, allocationModal]);
+  }, [pendingPatientId, loading, allocationModalOpen, awaitingAdmissions]);
 
   const { devicesByBedMap } = useIcuDeviceMap();
 
@@ -613,6 +687,68 @@ export function BedAllocationPage() {
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [admissionDate, setAdmissionDate] = useState(new Date().toISOString().split('T')[0]);
   const [allocationNotes, setAllocationNotes] = useState('');
+
+  const selectedAdmissionReferral = useMemo(
+    () => awaitingAdmissions.find((item) => item.patientId === selectedPatientId),
+    [awaitingAdmissions, selectedPatientId],
+  );
+
+  const allocationPlacement = useMemo(
+    () => resolveBedPlacement(floors, allocationFloorId, allocationRoomId, allocationBedId),
+    [floors, allocationFloorId, allocationRoomId, allocationBedId],
+  );
+
+  const suggestedWard = selectedAdmissionReferral?.recommendedWard;
+
+  const allocationFloorOptions = useMemo(
+    () =>
+      [...floors].sort((a, b) => {
+        const aSuggested = placementMatchesRecommendedWard(a, undefined, suggestedWard);
+        const bSuggested = placementMatchesRecommendedWard(b, undefined, suggestedWard);
+        if (aSuggested !== bSuggested) return aSuggested ? -1 : 1;
+        return a.number - b.number;
+      }),
+    [floors, suggestedWard],
+  );
+
+  const allocationRoomOptions = useMemo(() => {
+    const floor = floors.find((f) => f.id === allocationFloorId);
+    if (!floor) return [];
+    return [...floor.rooms].sort((a, b) => {
+      const aSuggested = placementMatchesRecommendedWard(floor, a, suggestedWard);
+      const bSuggested = placementMatchesRecommendedWard(floor, b, suggestedWard);
+      if (aSuggested !== bSuggested) return aSuggested ? -1 : 1;
+      return String(a.number).localeCompare(String(b.number));
+    });
+  }, [floors, allocationFloorId, suggestedWard]);
+
+  const allocationBedOptions = useMemo(() => {
+    const floor = floors.find((f) => f.id === allocationFloorId);
+    const room = floor?.rooms.find((r) => r.id === allocationRoomId);
+    if (!room) return [];
+    return room.beds.filter((bed) => bed.status === 'Available');
+  }, [floors, allocationFloorId, allocationRoomId]);
+
+  const doctorSuggestedPatients = useMemo((): PatientInfo[] => {
+    const patientById = new Map(patients.map((p) => [p.id, p]));
+    const seen = new Set<string>();
+
+    return awaitingAdmissions.reduce<PatientInfo[]>((acc, item) => {
+      if (!item.patientId || seen.has(item.patientId)) return acc;
+      seen.add(item.patientId);
+
+      const existing = patientById.get(item.patientId);
+      acc.push(
+        existing ?? {
+          id: item.patientId,
+          name: item.patientName,
+          age: 0,
+          disease: item.diagnosis || item.admissionReason || 'Doctor suggested IPD',
+        },
+      );
+      return acc;
+    }, []);
+  }, [patients, awaitingAdmissions]);
 
   // Transfer Fields
   const [targetFloorId, setTargetFloorId] = useState('');
@@ -987,14 +1123,18 @@ export function BedAllocationPage() {
   // --- BED ALLOCATION LOGIC ---
 
   // Allocate Bed
-  const openAllocationModal = async (floorId: string, roomId: string, bedId: string) => {
+  const openAllocationModal = async (prefill?: { floorId: string; roomId: string; bedId: string }) => {
     const handoffPatientId = pendingPatientId || sessionStorage.getItem('nexacare_pending_bed_patient') || '';
+    const admission = awaitingAdmissions.find((item) => item.patientId === handoffPatientId);
     setSelectedPatientId(handoffPatientId);
     sessionStorage.removeItem('nexacare_pending_bed_patient');
     setPendingPatientId('');
     setAdmissionDate(new Date().toISOString().split('T')[0]);
-    setAllocationNotes('');
-    setAllocationModal({ open: true, floorId, roomId, bedId });
+    setAllocationNotes(admission?.admissionReason || '');
+    setAllocationFloorId(prefill?.floorId || '');
+    setAllocationRoomId(prefill?.roomId || '');
+    setAllocationBedId(prefill?.bedId || '');
+    setAllocationModalOpen(true);
     try {
       await refreshPatients(floors);
     } catch {
@@ -1022,14 +1162,20 @@ export function BedAllocationPage() {
   const handleAllocationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPatientId) return addToast('Please select a patient', 'error');
-    if (!allocationModal) return;
+    if (!allocationFloorId || !allocationRoomId || !allocationBedId) {
+      return addToast('Please manually select floor, room, and bed', 'error');
+    }
 
-    const patient = patients.find((p) => p.id === selectedPatientId);
-    if (!patient) return;
+    const patient = doctorSuggestedPatients.find((p) => p.id === selectedPatientId);
+    if (!patient) return addToast('Please select a doctor-recommended patient', 'error');
 
     const allocatedIds = getAllocatedPatientIds(floors);
     if (allocatedIds.has(selectedPatientId)) {
       return addToast(`${patient.name} is already assigned to a bed! Transfer them instead.`, 'error');
+    }
+
+    if (!allocationPlacement.bed || allocationPlacement.bed.status !== 'Available') {
+      return addToast('Selected bed is not available. Please choose another bed.', 'error');
     }
 
     setSubmitting(true);
@@ -1043,10 +1189,10 @@ export function BedAllocationPage() {
         notes: allocationNotes.trim() || undefined,
       };
       console.log('[BedAllocation - AllocateBed] Request payload:', payload);
-      const res = checkResponse(await allocateBedApi(allocationModal.bedId, payload));
+      const res = checkResponse(await allocateBedApi(allocationBedId, payload));
       console.log('[BedAllocation - AllocateBed] API response:', res);
       addToast(res?.message ?? `Successfully allocated ${patient.name} to bed`);
-      setAllocationModal(null);
+      closeAllocationModal();
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - AllocateBed] Error response:', err);
@@ -1431,36 +1577,99 @@ export function BedAllocationPage() {
         </div>
       </div>
 
-      {awaitingAdmissions.length > 0 && (
-        <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div>
-              <h2 className="text-sm font-black text-amber-950 flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Patients Awaiting Bed Allocation</h2>
-              <p className="text-[10px] text-amber-800 mt-1">Admission queue is sourced from appointment and admission status.</p>
-            </div>
-            <span className="rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-black text-white">{awaitingAdmissions.length}</span>
+      <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-black text-amber-950 flex items-center gap-2">
+              <BadgeCheck className="h-4 w-4 shrink-0" />
+              Doctor Recommended — Awaiting Bed Allocation
+            </h2>
+            <p className="text-[10px] text-amber-800 mt-1 break-words">
+              Only patients with doctor-suggested IPD admission are listed here.
+            </p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
-              <thead><tr className="border-b border-amber-200 text-[9px] uppercase tracking-wider text-amber-800">
-                <th className="py-2 pr-3">Patient / ID</th><th className="py-2 pr-3">Appointment</th><th className="py-2 pr-3">Type</th><th className="py-2 pr-3">Doctor</th><th className="py-2 pr-3">Ward / LOS</th><th className="py-2">Action</th>
-              </tr></thead>
+          <span className="rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-black text-white shrink-0 self-start sm:self-center">
+            {awaitingAdmissions.length}
+          </span>
+        </div>
+
+        {awaitingAdmissions.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-8 text-center">
+            <Hospital className="h-8 w-8 text-amber-300 mx-auto mb-2" />
+            <p className="text-sm font-bold text-amber-950">No doctor-recommended patients waiting for beds</p>
+            <p className="text-xs text-amber-700 mt-1 max-w-xl mx-auto">
+              Patients appear here after a doctor recommends IPD admission from the appointment workflow.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto min-w-0">
+            <table className="w-full min-w-[980px] text-left">
+              <thead>
+                <tr className="border-b border-amber-200 text-[9px] uppercase tracking-wider text-amber-800">
+                  <th className="py-2 pr-3">Patient / ID</th>
+                  <th className="py-2 pr-3">Appointment</th>
+                  <th className="py-2 pr-3">Suggested By</th>
+                  <th className="py-2 pr-3">Diagnosis / Reason</th>
+                  <th className="py-2 pr-3">Recommended Ward</th>
+                  <th className="py-2 pr-3">LOS</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2">Action</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-amber-100">
                 {awaitingAdmissions.map((item) => (
                   <tr key={item.id} className="text-[10px] text-amber-950">
-                    <td className="py-2.5 pr-3"><div className="font-black">{item.patientName}</div><div className="text-amber-700">ID: {item.patientId}</div></td>
-                    <td className="py-2.5 pr-3 font-bold">{item.appointmentNumber}</td>
-                    <td className="py-2.5 pr-3"><span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-1 font-black"><Hospital className="h-3 w-3" /> {item.appointmentType}</span></td>
-                    <td className="py-2.5 pr-3">{item.doctorName}</td>
-                    <td className="py-2.5 pr-3">{item.recommendedWard || 'Any suitable ward'} · {item.expectedLos ?? '—'} days</td>
-                    <td className="py-2.5"><button onClick={() => { sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId); setPendingPatientId(item.patientId); document.getElementById('bed-inventory')?.scrollIntoView({ behavior: 'smooth' }); }} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 font-bold text-white hover:bg-amber-800"><Bed className="h-3 w-3" /> Allocate Bed</button></td>
+                    <td className="py-2.5 pr-3 min-w-[8rem]">
+                      <div className="font-black break-words">{item.patientName}</div>
+                      <div className="text-amber-700">ID: {item.patientId}</div>
+                    </td>
+                    <td className="py-2.5 pr-3 font-bold whitespace-nowrap">
+                      <div>{item.appointmentNumber}</div>
+                      {(item.appointmentDate || item.appointmentTime) && (
+                        <div className="text-[9px] font-medium text-amber-700 mt-0.5">
+                          {item.appointmentDate || '—'}{item.appointmentTime ? ` · ${item.appointmentTime}` : ''}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 min-w-[7rem] break-words">{item.doctorName}</td>
+                    <td className="py-2.5 pr-3 min-w-[10rem]">
+                      <div className="font-semibold break-words">{item.diagnosis || '—'}</div>
+                      {item.admissionReason && (
+                        <div className="text-[9px] text-amber-700 mt-0.5 break-words">{item.admissionReason}</div>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 min-w-[7rem] break-words">
+                      {item.recommendedWard || 'Any suitable ward'}
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      {item.expectedLos != null ? `${item.expectedLos} days` : '—'}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-1 font-black whitespace-nowrap">
+                        <Hospital className="h-3 w-3 shrink-0" />
+                        {item.admissionStatus || item.appointmentType || 'Recommended'}
+                      </span>
+                    </td>
+                    <td className="py-2.5">
+                      <button
+                        onClick={() => {
+                          sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId);
+                          setPendingPatientId(item.patientId);
+                          document.getElementById('bed-inventory')?.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 font-bold text-white hover:bg-amber-800 whitespace-nowrap"
+                      >
+                        <Bed className="h-3 w-3 shrink-0" />
+                        Allocate Bed
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* --- DASHBOARD TAB NAVIGATION --- */}
       <div className="flex flex-col sm:flex-row bg-slate-100 p-1.5 rounded-2xl border border-slate-200/60 shadow-inner w-full sm:w-fit gap-1 sm:gap-0">
@@ -1961,7 +2170,7 @@ export function BedAllocationPage() {
                                                 <div className="flex gap-1.5">
                                                   {(bed.status === 'Available' || bed.status === 'Reserved') ? (
                                                     <button
-                                                      onClick={() => openAllocationModal(floor.id, room.id, bed.id)}
+                                                      onClick={() => openAllocationModal({ floorId: floor.id, roomId: room.id, bedId: bed.id })}
                                                       className={`px-3.5 py-2 text-white rounded-xl font-bold text-xs transition-all cursor-pointer shadow-sm ${bed.status === 'Reserved'
                                                         ? 'bg-amber-500 hover:bg-amber-600 hover:shadow'
                                                         : 'bg-emerald-500 hover:bg-emerald-600 hover:shadow'
@@ -2535,7 +2744,7 @@ export function BedAllocationPage() {
       </Sheet>
 
       {/* 4. Bed Allocation Sheet */}
-      <Sheet open={!!allocationModal} onOpenChange={(open) => { if (!open) setAllocationModal(null); }}>
+      <Sheet open={allocationModalOpen} onOpenChange={(open) => { if (!open) closeAllocationModal(); }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
@@ -2546,31 +2755,138 @@ export function BedAllocationPage() {
           </SheetHeader>
           <SheetBody>
             <form onSubmit={handleAllocationSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Target Location</label>
-                <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold text-slate-600">
-                  {(() => {
-                    const fl = floors.find(f => f.rooms.some(r => r.beds.some(b => b.id === allocationModal?.bedId)));
-                    const rm = fl?.rooms.find(r => r.id === allocationModal?.roomId);
-                    const bd = rm?.beds.find(b => b.id === allocationModal?.bedId);
-                    return <span>{bd?.name ?? `Bed #${allocationModal?.bedId}`} &mdash; Room {rm?.number} {rm?.name ?? allocationModal?.roomId}</span>;
-                  })()}
+              {selectedAdmissionReferral && (
+                <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl space-y-1 text-xs text-amber-950">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Doctor IPD Referral</p>
+                  <p className="break-words">
+                    <span className="font-bold">Doctor:</span> {selectedAdmissionReferral.doctorName}
+                  </p>
+                  {selectedAdmissionReferral.diagnosis && (
+                    <p className="break-words">
+                      <span className="font-bold">Diagnosis:</span> {selectedAdmissionReferral.diagnosis}
+                    </p>
+                  )}
+                  {selectedAdmissionReferral.recommendedWard && (
+                    <p className="break-words">
+                      <span className="font-bold">Suggested Ward:</span> {selectedAdmissionReferral.recommendedWard}
+                    </p>
+                  )}
                 </div>
+              )}
+
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Target Location (Manual Select)</label>
+                  {suggestedWard && (
+                    <p className="text-[10px] text-emerald-700 font-medium mb-2 break-words">
+                      Floors and rooms matching doctor suggested ward &quot;{suggestedWard}&quot; are listed first.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 block mb-1">Floor</label>
+                  <select
+                    value={allocationFloorId}
+                    onChange={(e) => {
+                      setAllocationFloorId(e.target.value);
+                      setAllocationRoomId('');
+                      setAllocationBedId('');
+                    }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                  >
+                    <option value="">-- Select Floor --</option>
+                    {allocationFloorOptions.map((floor) => {
+                      const suggested = placementMatchesRecommendedWard(floor, undefined, suggestedWard);
+                      return (
+                        <option key={floor.id} value={floor.id}>
+                          {formatFloorLabel(floor)}{suggested ? ' (Suggested ward)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 block mb-1">Room</label>
+                  <select
+                    value={allocationRoomId}
+                    onChange={(e) => {
+                      setAllocationRoomId(e.target.value);
+                      setAllocationBedId('');
+                    }}
+                    disabled={!allocationFloorId}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
+                  >
+                    <option value="">-- Select Room --</option>
+                    {allocationRoomOptions.map((room) => {
+                      const floor = floors.find((f) => f.id === allocationFloorId);
+                      const suggested = floor ? placementMatchesRecommendedWard(floor, room, suggestedWard) : false;
+                      return (
+                        <option key={room.id} value={room.id}>
+                          {formatRoomLabel(room)} · {room.type}{suggested ? ' (Suggested ward)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 block mb-1">Bed (Available Only)</label>
+                  <select
+                    value={allocationBedId}
+                    onChange={(e) => setAllocationBedId(e.target.value)}
+                    disabled={!allocationRoomId}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
+                  >
+                    <option value="">-- Select Available Bed --</option>
+                    {allocationBedOptions.map((bed) => (
+                      <option key={bed.id} value={bed.id}>
+                        {bed.name} · {bed.type}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {allocationPlacement.bed && (
+                  <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-600 space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Selected Placement</p>
+                    {allocationPlacement.floor && <p className="break-words"><span className="font-bold text-slate-700">Floor:</span> {formatFloorLabel(allocationPlacement.floor)}</p>}
+                    {allocationPlacement.room && <p className="break-words"><span className="font-bold text-slate-700">Room:</span> {formatRoomLabel(allocationPlacement.room)} · {allocationPlacement.room.type}</p>}
+                    <p className="break-words">
+                      <span className="font-bold text-slate-700">Bed:</span> {allocationPlacement.bed.name} · {allocationPlacement.bed.type}
+                      <span className="ml-1 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        {allocationPlacement.bed.status}
+                      </span>
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div>
-                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Select Patient</label>
+                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Select Patient (Doctor Recommended)</label>
                 <select
                   value={selectedPatientId}
-                  onChange={(e) => setSelectedPatientId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedPatientId(e.target.value);
+                    setAllocationFloorId('');
+                    setAllocationRoomId('');
+                    setAllocationBedId('');
+                  }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
                 >
-                  <option value="">-- Choose Patient --</option>
-                  {patients.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.disease})
-                    </option>
-                  ))}
+                  <option value="">
+                    {doctorSuggestedPatients.length > 0 ? '-- Choose Doctor-Recommended Patient --' : 'No doctor-recommended patients available'}
+                  </option>
+                  {doctorSuggestedPatients.map((p) => {
+                    const referral = awaitingAdmissions.find((item) => item.patientId === p.id);
+                    const wardLabel = referral?.recommendedWard ? ` · ${referral.recommendedWard}` : '';
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.disease}){wardLabel}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -2605,7 +2921,7 @@ export function BedAllocationPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAllocationModal(null)}
+                  onClick={closeAllocationModal}
                   disabled={submitting}
                   className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >

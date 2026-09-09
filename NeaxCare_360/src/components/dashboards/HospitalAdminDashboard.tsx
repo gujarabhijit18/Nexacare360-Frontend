@@ -1,18 +1,37 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { Users, UserCheck, Calendar, CalendarCheck, TrendingUp, Building2 } from 'lucide-react';
 import { getAdminDashboardApi, getApiErrorMessage } from '@/api/api';
 import { cn } from '@/lib/utils';
 import { GlassCard } from '@/components/cards/GlassCard';
+import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/useToast';
 
-const kpiIconColorMap = {
-  blue: 'text-blue-600 bg-blue-50 border-blue-200',
-  cyan: 'text-cyan-600 bg-cyan-50 border-cyan-200',
-  emerald: 'text-emerald-600 bg-emerald-50 border-emerald-200',
-  rose: 'text-rose-600 bg-rose-50 border-rose-200',
+const kpiThemeMap = {
+  blue: {
+    icon: 'bg-blue-50 text-blue-600',
+    hover: 'hover:border-blue-300',
+  },
+  emerald: {
+    icon: 'bg-emerald-50 text-emerald-600',
+    hover: 'hover:border-emerald-300',
+  },
+  amber: {
+    icon: 'bg-amber-50 text-amber-600',
+    hover: 'hover:border-amber-300',
+  },
+  cyan: {
+    icon: 'bg-cyan-50 text-cyan-600',
+    hover: 'hover:border-cyan-300',
+  },
+  purple: {
+    icon: 'bg-purple-50 text-purple-600',
+    hover: 'hover:border-purple-300',
+  },
 } as const;
 
 interface DepartmentStatistic {
@@ -40,28 +59,42 @@ function AdminKpiStatCard({
   value,
   icon: Icon,
   color = 'blue',
+  onClick,
 }: {
   title: string;
   value: string;
   icon: LucideIcon;
-  color?: keyof typeof kpiIconColorMap;
+  color?: keyof typeof kpiThemeMap;
+  onClick: () => void;
 }) {
+  const theme = kpiThemeMap[color];
+
   return (
-    <GlassCard className="relative w-full min-w-0 min-h-[70px] h-full p-1.5 sm:p-2 border border-white/10 hover:border-white/20 transition-colors flex flex-col justify-between" hover={false}>
-      <div className="flex justify-between items-start gap-1.5 min-w-0">
-        <div className="flex-1 min-w-0">
-          <p className="text-[8px] sm:text-[9px] font-semibold uppercase tracking-wider text-slate-500 truncate">
-            {title}
-          </p>
-          <h3 className="text-sm sm:text-base font-bold tracking-tight text-black mt-0.5 break-words">
-            {value}
-          </h3>
-        </div>
-        <div className={cn('p-1 sm:p-1.5 rounded-md border flex-shrink-0', kpiIconColorMap[color])}>
-          <Icon size={14} className="sm:w-4 sm:h-4" />
-        </div>
+    <div
+      onClick={onClick}
+      className={cn(
+        'relative bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none',
+        theme.hover,
+      )}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+    >
+      <div className={cn('p-3 rounded-xl flex-shrink-0', theme.icon)}>
+        <Icon size={20} />
       </div>
-    </GlassCard>
+      <div className="min-w-0">
+        <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
+          {title}
+        </p>
+        <h3 className="text-xl font-bold text-slate-900 mt-0.5 break-words">{value}</h3>
+      </div>
+    </div>
   );
 }
 
@@ -75,11 +108,24 @@ function getDepartmentValue(item: DepartmentStatistic) {
 }
 
 export function HospitalAdminDashboard() {
+  const navigate = useNavigate();
+  const { activeRole } = useApp();
+  const role = activeRole || 'admin';
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const { toast } = useToast();
+
+  const goTo = (page: string) => navigate(`/${role}/${page}`);
+
+  const goToAppointments = (filter: 'all' | 'today' = 'all') => {
+    const params = new URLSearchParams({ view: 'list' });
+    if (filter === 'today') {
+      params.set('filter', 'today');
+    }
+    navigate(`/${role}/appointments?${params.toString()}`);
+  };
 
   const fetchDashboard = useCallback(async (isManualRefresh = false) => {
     setLoading(true);
@@ -148,31 +194,38 @@ export function HospitalAdminDashboard() {
           title: 'Total Patients',
           value: String(dashboard.total_patients ?? 0),
           icon: Users,
-          color: 'rose' as const,
+          color: 'blue' as const,
+          page: 'patients',
         },
         {
           title: 'Total Doctors',
           value: String(dashboard.total_doctors ?? 0),
           icon: UserCheck,
-          color: 'blue' as const,
+          color: 'emerald' as const,
+          page: 'doctor-management',
         },
         {
-          title: 'Total Appointments',
+          title: 'Appointments',
           value: String(dashboard.total_appointments ?? 0),
           icon: Calendar,
-          color: 'cyan' as const,
+          color: 'amber' as const,
+          page: 'appointments',
+          appointmentList: 'all' as const,
         },
         {
           title: "Today's Appointments",
           value: String(dashboard.today_appointments ?? 0),
           icon: CalendarCheck,
-          color: 'blue' as const,
+          color: 'cyan' as const,
+          page: 'appointments',
+          appointmentList: 'today' as const,
         },
         {
           title: 'Revenue Summary',
           value: `Rs. ${(dashboard.revenue_summary ?? 0).toLocaleString()}`,
           icon: TrendingUp,
-          color: 'emerald' as const,
+          color: 'purple' as const,
+          page: 'reports',
         },
       ]
     : [];
@@ -206,14 +259,19 @@ export function HospitalAdminDashboard() {
 
       {/* Loading State */}
       {loading && (
-        <div className="w-full min-w-0 grid grid-cols-5 gap-1.5 sm:gap-2">
+        <BentoGrid className="lg:grid-cols-5">
           {Array.from({ length: 5 }).map((_, index) => (
-            <GlassCard key={index} className="min-w-0 min-h-[70px] animate-pulse border border-white/10" hover={false}>
-              <div className="h-2 w-14 bg-slate-200 rounded mb-1.5" />
-              <div className="h-5 w-10 bg-slate-200 rounded" />
-            </GlassCard>
+            <BentoCell key={index}>
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 animate-pulse">
+                <div className="h-11 w-11 rounded-xl bg-slate-100" />
+                <div className="flex-1">
+                  <div className="h-3 w-24 bg-slate-100 rounded mb-2" />
+                  <div className="h-6 w-12 bg-slate-100 rounded" />
+                </div>
+              </div>
+            </BentoCell>
           ))}
-        </div>
+        </BentoGrid>
       )}
 
       {/* Error State */}
@@ -226,12 +284,25 @@ export function HospitalAdminDashboard() {
       {/* Main Content */}
       {!loading && !error && dashboard && (
         <div className="w-full space-y-3 sm:space-y-4">
-          {/* KPI Cards Grid */}
-          <div className="w-full min-w-0 grid grid-cols-5 gap-1.5 sm:gap-2">
+          <BentoGrid className="lg:grid-cols-5">
             {metrics.map((metric) => (
-              <AdminKpiStatCard key={metric.title} {...metric} />
+              <BentoCell key={metric.title}>
+                <AdminKpiStatCard
+                  title={metric.title}
+                  value={metric.value}
+                  icon={metric.icon}
+                  color={metric.color}
+                  onClick={() => {
+                    if ('appointmentList' in metric && metric.appointmentList) {
+                      goToAppointments(metric.appointmentList);
+                    } else {
+                      goTo(metric.page);
+                    }
+                  }}
+                />
+              </BentoCell>
             ))}
-          </div>
+          </BentoGrid>
 
           {/* Department Statistics Table */}
           <div className="w-full">

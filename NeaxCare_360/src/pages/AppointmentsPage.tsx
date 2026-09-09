@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -61,6 +61,7 @@ import {
 
 export const AppointmentsPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { currentUser, activeRole, refreshAppointments, patients: contextPatients, appointments: contextAppointments } = useApp();
   const canConfirmVisit = ['admin', 'doctor', 'receptionist', 'reception', 'staff'].includes(
     (currentUser?.role || activeRole || '').toLowerCase()
@@ -909,6 +910,25 @@ export const AppointmentsPage: React.FC = () => {
       setIsRefreshing(false);
     }
   }, [isRefreshing, loadDropdownData, refreshAppointments]);
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(location.search);
+    const view = searchParams.get('view');
+    const filter = searchParams.get('filter');
+
+    if (view === 'list') {
+      setViewType('list');
+    }
+
+    if (filter === 'today') {
+      const todayStr = formatDateString(new Date());
+      setAdvAppointmentDate(todayStr);
+      setTempAppointmentDate(todayStr);
+      setIsAdvancedFilterActive(true);
+      setSelectedDate(new Date());
+      setPage(1);
+    }
+  }, [location.search]);
 
   // Keep currentMonthDate in sync with selectedDate when in list view
   useEffect(() => {
