@@ -261,6 +261,7 @@ export declare const handleGlobalSessionExpiration: () => void;
 export declare const listDoctorsApi: (params?: {
   page?: number;
   size?: number;
+  department_id?: number;
 }) => Promise<ApiResponse<PaginatedDoctors>>;
 
 export declare const searchDoctorsApi: (params?: {
@@ -915,6 +916,48 @@ export declare const recommendAppointmentAdmissionApi: (
   success?: boolean;
   message?: string;
   data?: Record<string, unknown>;
+}>;
+
+export interface PendingAdmissionPatient {
+  id?: number;
+  patient_code?: string;
+  first_name?: string;
+  last_name?: string;
+  gender?: string;
+  age?: number;
+  phone?: string;
+}
+
+export interface PendingAdmissionDoctor {
+  id?: number;
+  first_name?: string;
+  last_name?: string;
+  specialization?: string;
+  department_name?: string;
+}
+
+export interface PendingAdmission {
+  appointment_id: number;
+  admission_number?: string | null;
+  patient_id: number;
+  appointment_number?: string | null;
+  appointment_date?: string | null;
+  appointment_status?: string | null;
+  admission_status?: string | null;
+  admission_recommended?: boolean;
+  admission_reason?: string | null;
+  expected_los?: number | null;
+  recommended_ward?: string | null;
+  diagnosis?: string | null;
+  patient?: PendingAdmissionPatient | null;
+  doctor?: PendingAdmissionDoctor | null;
+  created_at?: string;
+}
+
+export declare const getPendingAdmissionsApi: () => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: PendingAdmission[];
 }>;
 
 export declare const getCurrentQueueApi: (params?: Record<string, any>) => Promise<{
@@ -2972,6 +3015,27 @@ export declare const updateProfileApi: (
 ) => Promise<ApiResponse<any>>;
 export declare const getUserPreferencesApi: (userId?: string | number) => Promise<ApiResponse<any>>;
 export declare const updateUserPreferencesApi: (userId?: string | number, payload?: Record<string, any>) => Promise<ApiResponse<any>>;
+
+// Admin Dashboard
+export interface AdminDashboardData {
+  total_patients?: number;
+  total_doctors?: number;
+  total_appointments?: number;
+  today_appointments?: number;
+  revenue_summary?: number;
+  department_statistics?: Array<{
+    department?: string;
+    department_name?: string;
+    name?: string;
+    count?: number;
+    total?: number;
+    appointments?: number;
+    patients?: number;
+    [key: string]: any;
+  }>;
+}
+
+export declare const getAdminDashboardApi: () => Promise<ApiResponse<AdminDashboardData>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

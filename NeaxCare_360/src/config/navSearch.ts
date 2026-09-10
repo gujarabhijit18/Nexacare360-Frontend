@@ -24,6 +24,7 @@ export const PAGE_LABELS: Record<PageId, string> = {
   'admissions-new': 'New IPD Admission',
   ipd: 'IPD Treatment Chart',
   discharge: 'Discharge Management',
+  'discharge-clearances': 'Discharge Clearances',
   housekeeping: 'Housekeeping Queue',
   emergency: 'ED Emergency Triage',
   'radiology-orders': 'Radiology Orders',

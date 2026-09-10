@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Bed, BedDouble, ArrowRight, Layers, Home, Search, Filter, Download, Plus, Edit2, Trash2,
+  Bed, Layers, Home, Search, Filter, Download, Plus, Edit2, Trash2,
   ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, Wrench,
   Info, UserPlus, UserMinus, Move, X, Hospital,
   TrendingUp, Activity, BadgeCheck, Clock, Loader2
@@ -11,7 +12,7 @@ import {
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend
 } from 'recharts';
 import {
-  listAppointmentsApi,
+  getPendingAdmissionsApi,
   listPatientsApi,
   getApiErrorMessage,
   listFloorsApi,
@@ -39,6 +40,7 @@ import type {
   BedAnalyticsSummary,
   BedIcuAnalytics,
   Patient as ApiPatient,
+  PendingAdmission,
 } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
@@ -114,6 +116,7 @@ interface AwaitingAdmission {
   patientName: string;
   appointmentType: string;
   doctorName: string;
+  diagnosis?: string | null;
   admissionNumber?: string | null;
   admissionReason?: string | null;
   recommendedWard?: string | null;
@@ -122,6 +125,35 @@ interface AwaitingAdmission {
   admissionStatus?: string | null;
   appointmentDate?: string;
   appointmentTime?: string;
+}
+
+function mapPendingAdmissionToAwaitingAdmission(item: PendingAdmission): AwaitingAdmission {
+  const patient = item.patient;
+  const doctor = item.doctor;
+  const patientName = patient
+    ? `${patient.first_name || ''} ${patient.last_name || ''}`.trim()
+    : `Patient #${item.patient_id}`;
+  const doctorName = doctor
+    ? `Dr. ${doctor.first_name || ''} ${doctor.last_name || ''}`.trim()
+    : 'Assigned doctor';
+
+  return {
+    id: String(item.appointment_id),
+    appointmentNumber: String(item.appointment_number || `#${item.appointment_id}`),
+    patientId: String(item.patient_id ?? patient?.id ?? ''),
+    patientName: patientName || `Patient #${item.patient_id}`,
+    appointmentType: 'IPD',
+    doctorName: doctorName || 'Assigned doctor',
+    diagnosis: item.diagnosis ?? null,
+    admissionNumber: item.admission_number ?? null,
+    admissionReason: item.admission_reason ?? null,
+    recommendedWard: item.recommended_ward ?? null,
+    expectedLos: item.expected_los ?? null,
+    triageLevel: null,
+    admissionStatus: item.admission_status ?? (item.admission_recommended ? 'Recommended' : null),
+    appointmentDate: item.appointment_date ?? undefined,
+    appointmentTime: undefined,
+  };
 }
 
 type FloorFormErrors = {
@@ -344,6 +376,52 @@ function mapApiLogToLog(log: BedActivityLogApi | any): ActivityLog {
   };
 }
 
+function resolveBedPlacement(
+  floorList: Floor[],
+  floorId?: string,
+  roomId?: string,
+  bedId?: string,
+): { floor?: Floor; room?: Room; bed?: Bed } {
+  if (!floorId || !roomId || !bedId) return {};
+  const floor = floorList.find((f) => String(f.id) === String(floorId));
+  const room = floor?.rooms.find((r) => String(r.id) === String(roomId));
+  const bed = room?.beds.find((b) => String(b.id) === String(bedId));
+  return { floor, room, bed };
+}
+
+function formatFloorLabel(floor: Floor): string {
+  const typeSuffix = floor.type && floor.type !== 'General' ? ` · ${floor.type}` : '';
+  return `Floor ${floor.number} — ${floor.name}${typeSuffix}`;
+}
+
+function formatRoomLabel(room: Room): string {
+  const numberLabel = room.number ? `Room ${room.number}` : 'Room';
+  const name = (room.name || '').trim();
+  if (!name || name === room.number || name === `Room ${room.number}`) {
+    return numberLabel;
+  }
+  return `${numberLabel} — ${name}`;
+}
+
+function placementMatchesRecommendedWard(
+  floor: Floor,
+  room?: Room,
+  recommendedWard?: string | null,
+): boolean {
+  const ward = (recommendedWard || '').trim().toLowerCase();
+  if (!ward) return false;
+
+  const floorHaystack = [floor.name, floor.type, String(floor.number)].join(' ').toLowerCase();
+  if (floorHaystack.includes(ward) || ward.includes(floor.name.toLowerCase())) return true;
+
+  if (room) {
+    const roomHaystack = [room.name, room.type, String(room.number)].join(' ').toLowerCase();
+    if (roomHaystack.includes(ward) || ward.includes(room.name.toLowerCase())) return true;
+  }
+
+  return false;
+}
+
 function getAllocatedPatientIds(floorList: Floor[]): Set<string> {
   const ids = new Set<string>();
   floorList.forEach((f) =>
@@ -358,6 +436,7 @@ function getAllocatedPatientIds(floorList: Floor[]): Set<string> {
 
 
 export function BedAllocationPage() {
+  const navigate = useNavigate();
   const [floors, setFloors] = useState<Floor[]>([]);
   const [patients, setPatients] = useState<PatientInfo[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
@@ -454,32 +533,18 @@ export function BedAllocationPage() {
   }, []);
 
   const refreshAdmissionQueue = useCallback(async (floorList: Floor[]) => {
-    const res = await listAppointmentsApi({ page: 1, size: 500 });
-    const rawItems = unwrapList<any>(res);
+    const res = await getPendingAdmissionsApi();
+    const rawItems = unwrapList<PendingAdmission>(res);
     const allocatedPatientIds = getAllocatedPatientIds(floorList);
-    setAwaitingAdmissions(rawItems
+    const pendingAdmissions = rawItems
       .filter((item) => {
-        const type = String(item.appointment_type || '').toUpperCase();
-        const status = String(item.appointment_status || '').toLowerCase();
-        const patientId = String(item.patient_id ?? '');
-        return !allocatedPatientIds.has(patientId) && status !== 'cancelled' && (Boolean(item.admission_recommended) || type === 'IPD' || type === 'EMERGENCY') && !String(item.admission_status || '').toLowerCase().includes('admitted');
+        const patientId = String(item.patient_id ?? item.patient?.id ?? '');
+        return Boolean(patientId) && !allocatedPatientIds.has(patientId);
       })
-      .map((item) => ({
-        id: String(item.id),
-        appointmentNumber: item.appointment_number || `#${item.id}`,
-        patientId: String(item.patient_id ?? ''),
-        patientName: item.patient_name || `Patient #${item.patient_id}`,
-        appointmentType: String(item.appointment_type || 'IPD').toUpperCase(),
-        doctorName: item.doctor_name || (item.doctor ? `Dr. ${item.doctor.first_name || ''} ${item.doctor.last_name || ''}`.trim() : 'Assigned doctor'),
-        admissionNumber: item.admission_number,
-        admissionReason: item.admission_reason,
-        recommendedWard: item.recommended_ward,
-        expectedLos: item.expected_los,
-        triageLevel: item.triage_level,
-        admissionStatus: item.admission_status,
-        appointmentDate: item.appointment_date,
-        appointmentTime: item.appointment_time,
-      })));
+      .map(mapPendingAdmissionToAwaitingAdmission)
+      .sort((a, b) => String(b.appointmentDate || '').localeCompare(String(a.appointmentDate || '')));
+
+    setAwaitingAdmissions(pendingAdmissions);
   }, []);
 
   const refreshAll = useCallback(async () => {
@@ -556,7 +621,10 @@ export function BedAllocationPage() {
   const [floorModal, setFloorModal] = useState<{ open: boolean; mode: 'add' | 'edit'; floorId?: string } | null>(null);
   const [roomModal, setRoomModal] = useState<{ open: boolean; mode: 'add' | 'edit'; floorId: string; roomId?: string } | null>(null);
   const [bedModal, setBedModal] = useState<{ open: boolean; mode: 'add' | 'edit'; floorId: string; roomId: string; bedId?: string } | null>(null);
-  const [allocationModal, setAllocationModal] = useState<{ open: boolean; floorId: string; roomId: string; bedId: string } | null>(null);
+  const [allocationModalOpen, setAllocationModalOpen] = useState(false);
+  const [allocationFloorId, setAllocationFloorId] = useState('');
+  const [allocationRoomId, setAllocationRoomId] = useState('');
+  const [allocationBedId, setAllocationBedId] = useState('');
   const [transferModal, setTransferModal] = useState<{ open: boolean; sourceFloorId: string; sourceRoomId: string; sourceBedId: string } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'floor' | 'room' | 'bed'; floorId: string; roomId?: string; bedId?: string; title: string } | null>(null);
   const [releaseConfirm, setReleaseConfirm] = useState<{ floorId: string; roomId: string; bedId: string; patientName: string } | null>(null);
@@ -565,24 +633,27 @@ export function BedAllocationPage() {
     existingDevice?: IcuDevice | null;
   } | null>(null);
 
-  // Complete the appointment-to-bed handoff by opening the first real vacant bed.
+  const closeAllocationModal = useCallback(() => {
+    setAllocationModalOpen(false);
+    setAllocationFloorId('');
+    setAllocationRoomId('');
+    setAllocationBedId('');
+  }, []);
+
+  // Open allocation modal for doctor-recommended patient without auto-selecting a bed.
   useEffect(() => {
-    if (!pendingPatientId || loading || allocationModal) return;
-    const availableBed = floors
-      .flatMap((floor) => floor.rooms.flatMap((room) => room.beds.map((bed) => ({ floor, room, bed }))))
-      .find(({ bed }) => bed.status === 'Available');
-    if (!availableBed) return;
+    if (!pendingPatientId || loading || allocationModalOpen) return;
+    const admission = awaitingAdmissions.find((item) => item.patientId === pendingPatientId);
 
     setSelectedPatientId(pendingPatientId);
-    setAllocationModal({
-      open: true,
-      floorId: availableBed.floor.id,
-      roomId: availableBed.room.id,
-      bedId: availableBed.bed.id,
-    });
+    setAllocationNotes(admission?.admissionReason || '');
+    setAllocationFloorId('');
+    setAllocationRoomId('');
+    setAllocationBedId('');
+    setAllocationModalOpen(true);
     sessionStorage.removeItem('nexacare_pending_bed_patient');
     setPendingPatientId('');
-  }, [pendingPatientId, loading, floors, allocationModal]);
+  }, [pendingPatientId, loading, allocationModalOpen, awaitingAdmissions]);
 
   const { devicesByBedMap } = useIcuDeviceMap();
 
@@ -613,6 +684,68 @@ export function BedAllocationPage() {
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [admissionDate, setAdmissionDate] = useState(new Date().toISOString().split('T')[0]);
   const [allocationNotes, setAllocationNotes] = useState('');
+
+  const selectedAdmissionReferral = useMemo(
+    () => awaitingAdmissions.find((item) => item.patientId === selectedPatientId),
+    [awaitingAdmissions, selectedPatientId],
+  );
+
+  const allocationPlacement = useMemo(
+    () => resolveBedPlacement(floors, allocationFloorId, allocationRoomId, allocationBedId),
+    [floors, allocationFloorId, allocationRoomId, allocationBedId],
+  );
+
+  const suggestedWard = selectedAdmissionReferral?.recommendedWard;
+
+  const allocationFloorOptions = useMemo(
+    () =>
+      [...floors].sort((a, b) => {
+        const aSuggested = placementMatchesRecommendedWard(a, undefined, suggestedWard);
+        const bSuggested = placementMatchesRecommendedWard(b, undefined, suggestedWard);
+        if (aSuggested !== bSuggested) return aSuggested ? -1 : 1;
+        return a.number - b.number;
+      }),
+    [floors, suggestedWard],
+  );
+
+  const allocationRoomOptions = useMemo(() => {
+    const floor = floors.find((f) => f.id === allocationFloorId);
+    if (!floor) return [];
+    return [...floor.rooms].sort((a, b) => {
+      const aSuggested = placementMatchesRecommendedWard(floor, a, suggestedWard);
+      const bSuggested = placementMatchesRecommendedWard(floor, b, suggestedWard);
+      if (aSuggested !== bSuggested) return aSuggested ? -1 : 1;
+      return String(a.number).localeCompare(String(b.number));
+    });
+  }, [floors, allocationFloorId, suggestedWard]);
+
+  const allocationBedOptions = useMemo(() => {
+    const floor = floors.find((f) => f.id === allocationFloorId);
+    const room = floor?.rooms.find((r) => r.id === allocationRoomId);
+    if (!room) return [];
+    return room.beds.filter((bed) => bed.status === 'Available');
+  }, [floors, allocationFloorId, allocationRoomId]);
+
+  const doctorSuggestedPatients = useMemo((): PatientInfo[] => {
+    const patientById = new Map(patients.map((p) => [p.id, p]));
+    const seen = new Set<string>();
+
+    return awaitingAdmissions.reduce<PatientInfo[]>((acc, item) => {
+      if (!item.patientId || seen.has(item.patientId)) return acc;
+      seen.add(item.patientId);
+
+      const existing = patientById.get(item.patientId);
+      acc.push(
+        existing ?? {
+          id: item.patientId,
+          name: item.patientName,
+          age: 0,
+          disease: item.diagnosis || item.admissionReason || 'Doctor suggested IPD',
+        },
+      );
+      return acc;
+    }, []);
+  }, [patients, awaitingAdmissions]);
 
   // Transfer Fields
   const [targetFloorId, setTargetFloorId] = useState('');
@@ -987,14 +1120,21 @@ export function BedAllocationPage() {
   // --- BED ALLOCATION LOGIC ---
 
   // Allocate Bed
-  const openAllocationModal = async (floorId: string, roomId: string, bedId: string) => {
+  const openAllocationModal = async (prefill?: { floorId: string; roomId: string; bedId: string }) => {
     const handoffPatientId = pendingPatientId || sessionStorage.getItem('nexacare_pending_bed_patient') || '';
+    const admission = awaitingAdmissions.find((item) => item.patientId === handoffPatientId);
     setSelectedPatientId(handoffPatientId);
+    if (admission?.id) {
+      sessionStorage.setItem('nexacare_pending_bed_appointment', admission.id);
+    }
     sessionStorage.removeItem('nexacare_pending_bed_patient');
     setPendingPatientId('');
     setAdmissionDate(new Date().toISOString().split('T')[0]);
-    setAllocationNotes('');
-    setAllocationModal({ open: true, floorId, roomId, bedId });
+    setAllocationNotes(admission?.admissionReason || '');
+    setAllocationFloorId(prefill?.floorId || '');
+    setAllocationRoomId(prefill?.roomId || '');
+    setAllocationBedId(prefill?.bedId || '');
+    setAllocationModalOpen(true);
     try {
       await refreshPatients(floors);
     } catch {
@@ -1022,14 +1162,20 @@ export function BedAllocationPage() {
   const handleAllocationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPatientId) return addToast('Please select a patient', 'error');
-    if (!allocationModal) return;
+    if (!allocationFloorId || !allocationRoomId || !allocationBedId) {
+      return addToast('Please manually select floor, room, and bed', 'error');
+    }
 
-    const patient = patients.find((p) => p.id === selectedPatientId);
-    if (!patient) return;
+    const patient = doctorSuggestedPatients.find((p) => p.id === selectedPatientId);
+    if (!patient) return addToast('Please select a doctor-recommended patient', 'error');
 
     const allocatedIds = getAllocatedPatientIds(floors);
     if (allocatedIds.has(selectedPatientId)) {
       return addToast(`${patient.name} is already assigned to a bed! Transfer them instead.`, 'error');
+    }
+
+    if (!allocationPlacement.bed || allocationPlacement.bed.status !== 'Available') {
+      return addToast('Selected bed is not available. Please choose another bed.', 'error');
     }
 
     setSubmitting(true);
@@ -1043,11 +1189,19 @@ export function BedAllocationPage() {
         notes: allocationNotes.trim() || undefined,
       };
       console.log('[BedAllocation - AllocateBed] Request payload:', payload);
-      const res = checkResponse(await allocateBedApi(allocationModal.bedId, payload));
+      const res = checkResponse(await allocateBedApi(allocationBedId, payload));
       console.log('[BedAllocation - AllocateBed] API response:', res);
       addToast(res?.message ?? `Successfully allocated ${patient.name} to bed`);
-      setAllocationModal(null);
+      const returnApptId = sessionStorage.getItem('nexacare_pending_bed_appointment');
+      if (returnApptId) {
+        sessionStorage.setItem('nexacare_return_appointment', returnApptId);
+        sessionStorage.removeItem('nexacare_pending_bed_appointment');
+      }
+      closeAllocationModal();
       await refreshAfterMutation();
+      if (returnApptId) {
+        navigate('../appointments');
+      }
     } catch (err) {
       console.error('[BedAllocation - AllocateBed] Error response:', err);
       showApiError(err);
@@ -1258,34 +1412,34 @@ export function BedAllocationPage() {
   };
 
   return (
-    <ResponsiveLayout className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800 pb-16" fullWidth padding="none">
+    <ResponsiveLayout className="w-full min-w-0 max-w-[1600px] 2xl:max-w-[1800px] mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 text-slate-800 pb-12 sm:pb-16" fullWidth padding="none">
       {/* --- HEADER SECTION --- */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-5">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4 sm:pb-5 min-w-0">
+        <div className="space-y-1 min-w-0 flex-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight break-words">
             Bed Allocation Management
           </h1>
-          <p className="text-slate-500 text-sm mt-0.5">
+          <p className="text-slate-500 text-xs sm:text-sm mt-0.5 break-words">
             Configure Floors, Rooms, Beds & monitor live patient room placements for NexaCare Multi Speciality Hospital
           </p>
         </div>
 
         {/* Top actions */}
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 flex-wrap">
           <RefreshButton
             onRefresh={refreshAll}
             loading={loading}
           />
           <button
             onClick={() => openFloorModal('add')}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex-1 sm:flex-none min-w-0"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4 shrink-0" />
             Add Floor
           </button>
           <button
             onClick={exportToCSV}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer"
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer flex-1 sm:flex-none min-w-0"
           >
             <Download className="h-4 w-4 text-slate-400" />
             Export Data
@@ -1294,14 +1448,14 @@ export function BedAllocationPage() {
       </div>
 
       {loading && (
-        <div className="bg-slate-50 border border-slate-200 rounded-3xl p-5 text-center text-sm text-slate-500 font-bold flex items-center justify-center gap-3 shadow-inner animate-pulse">
-          <Loader2 className="h-5 w-5 text-[#5B2D6E] animate-spin" />
-          <span>Loading floors, beds, analytics, and activity logs...</span>
+        <div className="bg-slate-50 border border-slate-200 rounded-3xl p-4 sm:p-5 text-center text-xs sm:text-sm text-slate-500 font-bold flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 shadow-inner animate-pulse min-w-0">
+          <Loader2 className="h-5 w-5 text-[#5B2D6E] animate-spin shrink-0" />
+          <span className="break-words">Loading floors, beds, analytics, and activity logs...</span>
         </div>
       )}
 
       {/* --- KPI STAT CARDS --- */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-4 min-w-0">
         {/* Floors */}
         <div className="group bg-white border border-slate-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
           <div className="absolute top-0 left-0 w-1.5 h-full bg-[#5B2D6E]" />
@@ -1309,10 +1463,10 @@ export function BedAllocationPage() {
             <div className="p-2.5 sm:p-3 bg-purple-50 text-[#5B2D6E] rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
               <Layers className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-slate-900 leading-none">{kpis.totalFloors}</h3>
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 leading-none tabular-nums">{kpis.totalFloors}</h3>
           </div>
           <div className="mt-3">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug">
+            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug break-words">
               Total Floors
             </span>
           </div>
@@ -1325,10 +1479,10 @@ export function BedAllocationPage() {
             <div className="p-2.5 sm:p-3 bg-blue-50 text-blue-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
               <Home className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-slate-900 leading-none">{kpis.totalRooms}</h3>
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 leading-none tabular-nums">{kpis.totalRooms}</h3>
           </div>
           <div className="mt-3">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug">
+            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug break-words">
               Total Rooms
             </span>
           </div>
@@ -1341,10 +1495,10 @@ export function BedAllocationPage() {
             <div className="p-2.5 sm:p-3 bg-indigo-50 text-indigo-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
               <Bed className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-slate-900 leading-none">{kpis.totalBeds}</h3>
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-900 leading-none tabular-nums">{kpis.totalBeds}</h3>
           </div>
           <div className="mt-3">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug">
+            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug break-words">
               Total Beds
             </span>
           </div>
@@ -1357,10 +1511,10 @@ export function BedAllocationPage() {
             <div className="p-2.5 sm:p-3 bg-rose-50 text-rose-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
               <Activity className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-rose-600 leading-none">{kpis.occupied}</h3>
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-rose-600 leading-none tabular-nums">{kpis.occupied}</h3>
           </div>
           <div className="mt-3">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug">
+            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug break-words">
               Occupied
             </span>
           </div>
@@ -1373,10 +1527,10 @@ export function BedAllocationPage() {
             <div className="p-2.5 sm:p-3 bg-emerald-50 text-emerald-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
               <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-emerald-600 leading-none">{kpis.available}</h3>
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-emerald-600 leading-none tabular-nums">{kpis.available}</h3>
           </div>
           <div className="mt-3">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug">
+            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug break-words">
               Available
             </span>
           </div>
@@ -1389,10 +1543,10 @@ export function BedAllocationPage() {
             <div className="p-2.5 sm:p-3 bg-amber-50 text-amber-500 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
               <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-amber-600 leading-none">{kpis.reserved}</h3>
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-amber-600 leading-none tabular-nums">{kpis.reserved}</h3>
           </div>
           <div className="mt-3">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug">
+            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug break-words">
               Reserved
             </span>
           </div>
@@ -1405,10 +1559,10 @@ export function BedAllocationPage() {
             <div className="p-2.5 sm:p-3 bg-slate-50 text-slate-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
               <Wrench className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-slate-700 leading-none">{kpis.maintClean}</h3>
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-slate-700 leading-none tabular-nums">{kpis.maintClean}</h3>
           </div>
           <div className="mt-3">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug">
+            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug break-words">
               Maint / Clean
             </span>
           </div>
@@ -1421,52 +1575,121 @@ export function BedAllocationPage() {
             <div className="p-2.5 sm:p-3 bg-teal-50 text-teal-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
               <TrendingUp className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <h3 className="text-2xl sm:text-3xl font-black text-teal-600 leading-none">{kpis.utilizationPercentage}%</h3>
+            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-teal-600 leading-none tabular-nums">{kpis.utilizationPercentage}%</h3>
           </div>
           <div className="mt-3">
-            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug">
+            <span className="text-xs sm:text-sm text-slate-500 font-bold tracking-wide block leading-snug break-words">
               Utilization
             </span>
           </div>
         </div>
       </div>
 
-      {awaitingAdmissions.length > 0 && (
-        <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <div>
-              <h2 className="text-sm font-black text-amber-950 flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> Patients Awaiting Bed Allocation</h2>
-              <p className="text-[10px] text-amber-800 mt-1">Admission queue is sourced from appointment and admission status.</p>
-            </div>
-            <span className="rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-black text-white">{awaitingAdmissions.length}</span>
+      <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-black text-amber-950 flex items-center gap-2 flex-wrap break-words">
+              <BadgeCheck className="h-4 w-4 shrink-0" />
+              Pending Admissions — Awaiting Bed Allocation
+            </h2>
+            <p className="text-[10px] text-amber-800 mt-1 break-words">
+              Live list from pending admissions API — doctor-recommended and admitted patients waiting for bed assignment.
+            </p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left">
-              <thead><tr className="border-b border-amber-200 text-[9px] uppercase tracking-wider text-amber-800">
-                <th className="py-2 pr-3">Patient / ID</th><th className="py-2 pr-3">Appointment</th><th className="py-2 pr-3">Type</th><th className="py-2 pr-3">Doctor</th><th className="py-2 pr-3">Ward / LOS</th><th className="py-2">Action</th>
-              </tr></thead>
+          <span className="rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-black text-white shrink-0 self-start sm:self-center">
+            {awaitingAdmissions.length}
+          </span>
+        </div>
+
+        {awaitingAdmissions.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-8 text-center">
+            <Hospital className="h-8 w-8 text-amber-300 mx-auto mb-2" />
+            <p className="text-sm font-bold text-amber-950">No pending admissions waiting for beds</p>
+            <p className="text-xs text-amber-700 mt-1 max-w-xl mx-auto">
+              Patients appear here when the pending admissions API returns active admit/recommend cases without a bed yet.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto min-w-0 -mx-1 px-1 rounded-xl">
+            <table className="w-full min-w-[720px] sm:min-w-[980px] text-left">
+              <thead>
+                <tr className="border-b border-amber-200 text-[9px] uppercase tracking-wider text-amber-800">
+                  <th className="py-2 pr-3">Patient / ID</th>
+                  <th className="py-2 pr-3">Appointment</th>
+                  <th className="py-2 pr-3">Suggested By</th>
+                  <th className="py-2 pr-3">Diagnosis / Reason</th>
+                  <th className="py-2 pr-3">Recommended Ward</th>
+                  <th className="py-2 pr-3">LOS</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2">Action</th>
+                </tr>
+              </thead>
               <tbody className="divide-y divide-amber-100">
                 {awaitingAdmissions.map((item) => (
                   <tr key={item.id} className="text-[10px] text-amber-950">
-                    <td className="py-2.5 pr-3"><div className="font-black">{item.patientName}</div><div className="text-amber-700">ID: {item.patientId}</div></td>
-                    <td className="py-2.5 pr-3 font-bold">{item.appointmentNumber}</td>
-                    <td className="py-2.5 pr-3"><span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-1 font-black"><Hospital className="h-3 w-3" /> {item.appointmentType}</span></td>
-                    <td className="py-2.5 pr-3">{item.doctorName}</td>
-                    <td className="py-2.5 pr-3">{item.recommendedWard || 'Any suitable ward'} · {item.expectedLos ?? '—'} days</td>
-                    <td className="py-2.5"><button onClick={() => { sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId); setPendingPatientId(item.patientId); document.getElementById('bed-inventory')?.scrollIntoView({ behavior: 'smooth' }); }} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 font-bold text-white hover:bg-amber-800"><Bed className="h-3 w-3" /> Allocate Bed</button></td>
+                    <td className="py-2.5 pr-3 min-w-[8rem]">
+                      <div className="font-black break-words">{item.patientName}</div>
+                      <div className="text-amber-700">ID: {item.patientId}</div>
+                    </td>
+                    <td className="py-2.5 pr-3 font-bold whitespace-nowrap">
+                      <div>{item.appointmentNumber}</div>
+                      {item.admissionNumber && (
+                        <div className="text-[9px] font-semibold text-amber-800 mt-0.5">
+                          Adm: {item.admissionNumber}
+                        </div>
+                      )}
+                      {item.appointmentDate && (
+                        <div className="text-[9px] font-medium text-amber-700 mt-0.5">
+                          {item.appointmentDate}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 min-w-[7rem] break-words">{item.doctorName}</td>
+                    <td className="py-2.5 pr-3 min-w-[10rem]">
+                      <div className="font-semibold break-words">{item.diagnosis || '—'}</div>
+                      {item.admissionReason && (
+                        <div className="text-[9px] text-amber-700 mt-0.5 break-words">{item.admissionReason}</div>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 min-w-[7rem] break-words">
+                      {item.recommendedWard || 'Any suitable ward'}
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      {item.expectedLos != null ? `${item.expectedLos} days` : '—'}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-1 font-black whitespace-nowrap">
+                        <Hospital className="h-3 w-3 shrink-0" />
+                        {item.admissionStatus || item.appointmentType || 'Recommended'}
+                      </span>
+                    </td>
+                    <td className="py-2.5">
+                      <button
+                        onClick={() => {
+                          sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId);
+                          sessionStorage.setItem('nexacare_pending_bed_appointment', item.id);
+                          setPendingPatientId(item.patientId);
+                          document.getElementById('bed-inventory')?.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 font-bold text-white hover:bg-amber-800 whitespace-nowrap"
+                      >
+                        <Bed className="h-3 w-3 shrink-0" />
+                        Allocate Bed
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       {/* --- DASHBOARD TAB NAVIGATION --- */}
-      <div className="flex flex-col sm:flex-row bg-slate-100 p-1.5 rounded-2xl border border-slate-200/60 shadow-inner w-full sm:w-fit gap-1 sm:gap-0">
+      <div className="grid grid-cols-2 sm:flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200/60 shadow-inner w-full sm:w-fit gap-1.5 sm:gap-0 min-w-0">
         <button
           onClick={() => setActiveTab('infrastructure')}
-          className={`flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'infrastructure'
+          className={`flex w-full items-center justify-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'infrastructure'
             ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
             : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
             }`}
@@ -1476,7 +1699,7 @@ export function BedAllocationPage() {
         </button>
         <button
           onClick={() => setActiveTab('analytics')}
-          className={`flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'analytics'
+          className={`flex w-full items-center justify-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'analytics'
             ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
             : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
             }`}
@@ -1488,15 +1711,15 @@ export function BedAllocationPage() {
 
       {/* --- ANALYTICS VIEW --- */}
       {activeTab === 'analytics' && (
-        <div className="w-full">
-          <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm flex flex-col relative overflow-hidden">
+        <div className="w-full min-w-0">
+          <div className="bg-white border border-slate-100 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col relative overflow-hidden min-w-0">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500" />
-            <div>
-              <h3 className="text-lg font-black text-slate-800 leading-none">Activity Logs</h3>
-              <p className="text-slate-400 text-xs mt-1.5 font-medium">Live audit timeline of bed operations</p>
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-lg font-black text-slate-800 leading-tight break-words">Activity Logs</h3>
+              <p className="text-slate-400 text-xs mt-1.5 font-medium break-words">Live audit timeline of bed operations</p>
             </div>
-            <div className="mt-6 flex-1 overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[800px]">
+            <div className="mt-4 sm:mt-6 flex-1 overflow-x-auto min-w-0 -mx-1 px-1">
+              <table className="w-full text-left border-collapse min-w-[640px] sm:min-w-[800px]">
                 <thead>
                   <tr className="border-b border-slate-200">
                     <th className="py-3 px-4 text-[11px] font-extrabold text-slate-500 uppercase tracking-wider w-40">Type</th>
@@ -1524,8 +1747,8 @@ export function BedAllocationPage() {
                           {log.type}
                         </div>
                       </td>
-                      <td className="py-3 px-4">
-                        <p className="text-[13px] font-bold text-slate-700 leading-relaxed">{log.message}</p>
+                      <td className="py-3 px-4 min-w-[10rem]">
+                        <p className="text-[13px] font-bold text-slate-700 leading-relaxed break-words">{log.message}</p>
                       </td>
                       <td className="py-3 px-4">
                         <span className="text-[12px] font-bold text-slate-600">{log.floorId ?? '-'}</span>
@@ -1563,7 +1786,7 @@ export function BedAllocationPage() {
 
       {/* --- INFRASTRUCTURE VIEW --- */}
       {activeTab === 'infrastructure' && (
-        <div id="bed-inventory" className="w-full space-y-6">
+        <div id="bed-inventory" className="w-full min-w-0 space-y-4 sm:space-y-6">
 
           {/* Search/Filter Bar */}
           <div className="bg-white border border-slate-100 p-4 sm:p-5 rounded-2xl shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-4">
@@ -1578,9 +1801,9 @@ export function BedAllocationPage() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto">
+            <div className="flex flex-wrap items-stretch sm:items-center gap-2 sm:gap-3 w-full xl:w-auto min-w-0">
               {/* Status Filter */}
-              <div className="flex-1 sm:flex-none flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner min-w-[130px]">
+              <div className="flex-1 min-w-0 sm:flex-none flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner sm:min-w-[130px]">
                 <Filter className="h-4 w-4 text-slate-400 shrink-0" />
                 <select
                   value={statusFilter}
@@ -1597,7 +1820,7 @@ export function BedAllocationPage() {
               </div>
 
               {/* Room Type Filter */}
-              <div className="flex-1 sm:flex-none flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner min-w-[130px]">
+              <div className="flex-1 min-w-0 sm:flex-none flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner sm:min-w-[130px]">
                 <Filter className="h-4 w-4 text-slate-400 shrink-0" />
                 <select
                   value={roomTypeFilter}
@@ -1631,20 +1854,20 @@ export function BedAllocationPage() {
           </div>
 
           {/* Tree Hierarchy Structure - Floors list */}
-          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 px-1">
-            <span className="text-xs font-black text-slate-400 uppercase tracking-widest">
+          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 px-1 min-w-0">
+            <span className="text-xs font-black text-slate-400 uppercase tracking-widest break-words">
               Floor Directory
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
               <button
                 onClick={expandAllFloors}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer hover:shadow"
+                className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer hover:shadow min-w-0"
               >
                 Expand All
               </button>
               <button
                 onClick={collapseAllFloors}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer hover:shadow"
+                className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer hover:shadow min-w-0"
               >
                 Collapse All
               </button>
@@ -1688,8 +1911,8 @@ export function BedAllocationPage() {
                 return (
                   <div key={floor.id} className="bg-white border border-slate-100 rounded-3xl shadow-sm overflow-hidden transition-all duration-300 hover:shadow-md">
                     {/* Floor Header card */}
-                    <div className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/40">
-                      <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/40 min-w-0">
+                      <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
                         <button
                           onClick={() => toggleFloor(floor.id)}
                           className="p-2 rounded-xl hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors shrink-0"
@@ -1708,11 +1931,11 @@ export function BedAllocationPage() {
                       </div>
 
                       {/* Floor statistics & Quick actions */}
-                      <div className="flex items-center gap-4 flex-wrap md:self-center">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 flex-wrap w-full xl:w-auto min-w-0">
                         {/* occupancy progress bar */}
-                        <div className="flex items-center gap-3 text-xs font-bold text-slate-500 shrink-0">
-                          <span>Occupancy:</span>
-                          <div className="w-28 bg-slate-200 h-3 rounded-full overflow-hidden shadow-inner">
+                        <div className="flex items-center gap-2 sm:gap-3 text-xs font-bold text-slate-500 w-full sm:w-auto min-w-0">
+                          <span className="shrink-0">Occupancy:</span>
+                          <div className="flex-1 sm:flex-none sm:w-28 min-w-[4rem] bg-slate-200 h-3 rounded-full overflow-hidden shadow-inner">
                             <div
                               className={`h-full rounded-full transition-all duration-500 ${fRate > 80 ? 'bg-rose-500' : fRate > 50 ? 'bg-amber-500' : 'bg-emerald-500'
                                 }`}
@@ -1725,15 +1948,15 @@ export function BedAllocationPage() {
                         <div className="h-4 w-px bg-slate-200 hidden sm:block" />
 
                         {/* Counters */}
-                        <div className="text-xs font-bold text-slate-500 shrink-0 flex items-center gap-3">
+                        <div className="text-xs font-bold text-slate-500 shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>Rooms: <strong className="text-slate-800">{floor.rooms.length}</strong></span>
                           <span>Beds: <strong className="text-slate-800">{fBeds}</strong></span>
                         </div>
 
-                        <div className="h-4 w-px bg-slate-200" />
+                        <div className="h-px sm:h-4 w-full sm:w-px bg-slate-200 shrink-0" />
 
                         {/* Controls */}
-                        <div className="flex items-center gap-2 bg-slate-100/60 p-1 rounded-xl">
+                        <div className="flex items-center gap-2 bg-slate-100/60 p-1 rounded-xl self-start sm:self-center shrink-0">
                           <button
                             onClick={() => openRoomModal('add', floor.id)}
                             className="p-2 rounded-lg hover:bg-white hover:text-[#5B2D6E] text-[#5B2D6E] hover:shadow-xs transition-all"
@@ -1773,19 +1996,19 @@ export function BedAllocationPage() {
                               No rooms exist on this floor. Click "+" to register rooms.
                             </div>
                           ) : (
-                            <div className="p-5 space-y-6">
+                            <div className="p-3 sm:p-5 space-y-4 sm:space-y-6 min-w-0">
                               {floor.rooms.map(room => {
                                 // Compute room occupancy rate
                                 const rTotal = room.beds.length;
                                 const rOccupied = room.beds.filter(b => b.status === 'Occupied').length;
                                 const rRate = rTotal > 0 ? Math.round((rOccupied / rTotal) * 100) : 0; return (
-                                  <div key={room.id} className="border border-slate-100 rounded-2xl p-5 space-y-4 hover:border-slate-200 transition-all duration-300 bg-slate-50/10">
+                                  <div key={room.id} className="border border-slate-100 rounded-2xl p-3 sm:p-5 space-y-4 hover:border-slate-200 transition-all duration-300 bg-slate-50/10 min-w-0 overflow-hidden">
 
                                     {/* Room header details */}
-                                    <div className="flex flex-wrap items-center justify-between gap-4">
-                                      <div>
-                                        <div className="flex items-center gap-2.5">
-                                          <span className="text-base font-black text-slate-800">{room.number} - {room.name}</span>
+                                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 min-w-0">
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
+                                          <span className="text-sm sm:text-base font-black text-slate-800 break-words">{room.number} - {room.name}</span>
                                           <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-lg border ${room.type === 'ICU' ? 'bg-rose-50 text-rose-600 border-rose-100' :
                                             room.type === 'Deluxe' ? 'bg-purple-50 text-purple-650 border-purple-100' :
                                               'bg-slate-50 text-slate-600 border-slate-200'
@@ -1796,9 +2019,9 @@ export function BedAllocationPage() {
                                         <p className="text-xs text-slate-400 font-bold mt-1"><ExpandableText text={room.description || 'No description provided'} maxLength={50} /></p>
                                       </div>
 
-                                      <div className="flex items-center gap-3.5">
+                                      <div className="flex flex-wrap items-center gap-2 sm:gap-3.5 w-full lg:w-auto shrink-0">
                                         {/* occupancy bar */}
-                                        <div className="w-20 bg-slate-100 h-2.5 rounded-full overflow-hidden shadow-inner hidden sm:block">
+                                        <div className="flex-1 sm:flex-none sm:w-20 min-w-[3rem] bg-slate-100 h-2.5 rounded-full overflow-hidden shadow-inner">
                                           <div className="h-full bg-indigo-500 rounded-full transition-all duration-500" style={{ width: `${rRate}%` }} />
                                         </div>
 
@@ -1806,10 +2029,10 @@ export function BedAllocationPage() {
                                           Beds: <strong className="text-slate-800">{rOccupied}/{rTotal}</strong>
                                         </span>
 
-                                        <div className="h-3 w-px bg-slate-200" />
+                                        <div className="hidden sm:block h-3 w-px bg-slate-200 shrink-0" />
 
                                         {/* Room CRUD quick buttons */}
-                                        <div className="flex items-center gap-1.5 bg-slate-100/60 p-0.5 rounded-lg">
+                                        <div className="flex items-center gap-1.5 bg-slate-100/60 p-0.5 rounded-lg shrink-0">
                                           <button
                                             onClick={() => openBedModal('add', floor.id, room.id)}
                                             className="p-1.5 rounded-md hover:bg-white hover:text-[#5B2D6E] text-[#5B2D6E] transition-all"
@@ -1841,7 +2064,7 @@ export function BedAllocationPage() {
                                         No beds added to this room.
                                       </div>
                                     ) : (
-                                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-4 min-w-0">
                                         {room.beds.map(bed => {
                                           const hasPat = !!bed.patient;
                                           const connectedDevices = devicesByBedMap.get(bed.id) ?? [];
@@ -1874,18 +2097,18 @@ export function BedAllocationPage() {
                                           }
 
                                           return (
-                                            <div key={bed.id} className={`border rounded-2xl p-5 flex flex-col justify-between space-y-4 transition-all duration-300 min-w-0 min-h-[200px] overflow-hidden ${statusColor}`}>
+                                            <div key={bed.id} className={`border rounded-2xl p-3 sm:p-5 flex flex-col justify-between space-y-3 sm:space-y-4 transition-all duration-300 min-w-0 min-h-0 sm:min-h-[200px] overflow-hidden ${statusColor}`}>
 
                                               {/* Bed Identity Details */}
-                                              <div className="flex items-center justify-between gap-2 min-w-0">
-                                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between min-w-0">
+                                                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 flex-wrap">
                                                   <Bed className="h-5 w-5 text-slate-500 shrink-0" />
-                                                  <span className="text-base font-black text-slate-800 truncate" title={bed.name}>{bed.name}</span>
+                                                  <span className="text-sm sm:text-base font-black text-slate-800 break-words min-w-0" title={bed.name}>{bed.name}</span>
                                                   <span className="text-xs text-slate-500 font-bold font-mono shrink-0">({bed.type})</span>
                                                 </div>
-                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
                                                   {/* Status Badge */}
-                                                  <span className={`text-xs font-black uppercase px-2.5 py-1 rounded-lg border flex items-center gap-1.5 shrink-0 ${badgeCls}`}>
+                                                  <span className={`text-[10px] sm:text-xs font-black uppercase px-2 sm:px-2.5 py-1 rounded-lg border flex items-center gap-1 sm:gap-1.5 shrink-0 max-w-full ${badgeCls}`}>
                                                     <span className={`h-2 w-2 rounded-full ${dotColor} animate-pulse`} />
                                                     {bed.status}
                                                   </span>
@@ -1930,10 +2153,10 @@ export function BedAllocationPage() {
                                               )}
 
                                               {/* Bed Quick Actions Button Grid */}
-                                              <div className="flex items-center justify-between border-t border-slate-100 pt-3.5 text-sm">
+                                              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-slate-100 pt-3 sm:pt-3.5 text-sm min-w-0">
 
                                                 {/* Bed Controls Add Device / Edit / Delete */}
-                                                <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg">
+                                                <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg self-start shrink-0">
                                                   <button
                                                     onClick={() => openDeviceModal(floor, room, bed)}
                                                     className="p-1.5 rounded hover:bg-white text-[#5B2D6E] hover:text-[#4a2459] transition-all"
@@ -1958,11 +2181,11 @@ export function BedAllocationPage() {
                                                 </div>
 
                                                 {/* Allocation controls */}
-                                                <div className="flex gap-1.5">
+                                                <div className="flex flex-col sm:flex-row flex-wrap gap-1.5 w-full sm:w-auto">
                                                   {(bed.status === 'Available' || bed.status === 'Reserved') ? (
                                                     <button
-                                                      onClick={() => openAllocationModal(floor.id, room.id, bed.id)}
-                                                      className={`px-3.5 py-2 text-white rounded-xl font-bold text-xs transition-all cursor-pointer shadow-sm ${bed.status === 'Reserved'
+                                                      onClick={() => openAllocationModal({ floorId: floor.id, roomId: room.id, bedId: bed.id })}
+                                                      className={`w-full sm:w-auto px-3.5 py-2 text-white rounded-xl font-bold text-xs transition-all cursor-pointer shadow-sm text-center ${bed.status === 'Reserved'
                                                         ? 'bg-amber-500 hover:bg-amber-600 hover:shadow'
                                                         : 'bg-emerald-500 hover:bg-emerald-600 hover:shadow'
                                                         }`}
@@ -1970,21 +2193,19 @@ export function BedAllocationPage() {
                                                       Allocate
                                                     </button>
                                                   ) : bed.status === 'Occupied' ? (
-                                                    <div className="flex items-center gap-1.5">
+                                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 w-full sm:w-auto">
                                                       <button
                                                         onClick={() => openTransferModal(floor.id, room.id, bed.id)}
-                                                        className="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl transition-all"
+                                                        className="w-full sm:w-auto px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 shadow-sm hover:shadow"
                                                         title="Transfer Patient to Another Bed"
-                                                        aria-label="Transfer Patient to Another Bed"
+                                                        aria-label="Bed Transfer"
                                                       >
-                                                        <span className="flex items-center gap-0.5" aria-hidden="true">
-                                                          <BedDouble className="h-3.5 w-3.5" />
-                                                          <ArrowRight className="h-3 w-3" />
-                                                        </span>
+                                                        <Move className="h-3.5 w-3.5 shrink-0" />
+                                                        Bed Transfer
                                                       </button>
                                                       <button
                                                         onClick={() => triggerReleaseConfirm(floor.id, room.id, bed.id, bed.patient?.name || '')}
-                                                        className="px-3.5 py-2 bg-rose-500 hover:bg-rose-650 text-white rounded-xl font-bold text-xs transition-all shadow-sm hover:shadow"
+                                                        className="w-full sm:w-auto px-3.5 py-2 bg-rose-500 hover:bg-rose-650 text-white rounded-xl font-bold text-xs transition-all shadow-sm hover:shadow text-center"
                                                       >
                                                         Release
                                                       </button>
@@ -2004,7 +2225,7 @@ export function BedAllocationPage() {
                                                           showApiError(err);
                                                         }
                                                       }}
-                                                      className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-all"
+                                                      className="w-full sm:w-auto px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-all text-center"
                                                     >
                                                       Make Vacant
                                                     </button>
@@ -2092,7 +2313,7 @@ export function BedAllocationPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">
                     Floor Number <span className="text-red-500">*</span>
@@ -2204,7 +2425,7 @@ export function BedAllocationPage() {
                       {floorRoomsDraft.map((draft, idx) => (
                         <div key={idx} className="border border-slate-200 rounded-xl p-3 space-y-3 bg-slate-50/50">
                           <p className="text-xs font-black text-slate-700">Room {idx + 1}</p>
-                          <div className="grid grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                               <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
                                 Room Number <span className="text-red-500">*</span>
@@ -2331,11 +2552,11 @@ export function BedAllocationPage() {
                 </>
               )}
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Save Floor
@@ -2344,7 +2565,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={() => setFloorModal(null)}
                   disabled={submitting}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2366,7 +2587,7 @@ export function BedAllocationPage() {
           </SheetHeader>
           <SheetBody>
             <form onSubmit={handleRoomSubmit} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Room Number</label>
                   <input
@@ -2429,11 +2650,11 @@ export function BedAllocationPage() {
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Save Room
@@ -2442,7 +2663,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={() => setRoomModal(null)}
                   disabled={submitting}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2475,7 +2696,7 @@ export function BedAllocationPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Bed Type</label>
                   <select
@@ -2511,11 +2732,11 @@ export function BedAllocationPage() {
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Save Bed
@@ -2524,7 +2745,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={() => setBedModal(null)}
                   disabled={submitting}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2535,7 +2756,7 @@ export function BedAllocationPage() {
       </Sheet>
 
       {/* 4. Bed Allocation Sheet */}
-      <Sheet open={!!allocationModal} onOpenChange={(open) => { if (!open) setAllocationModal(null); }}>
+      <Sheet open={allocationModalOpen} onOpenChange={(open) => { if (!open) closeAllocationModal(); }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
@@ -2546,31 +2767,138 @@ export function BedAllocationPage() {
           </SheetHeader>
           <SheetBody>
             <form onSubmit={handleAllocationSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Target Location</label>
-                <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold text-slate-600">
-                  {(() => {
-                    const fl = floors.find(f => f.rooms.some(r => r.beds.some(b => b.id === allocationModal?.bedId)));
-                    const rm = fl?.rooms.find(r => r.id === allocationModal?.roomId);
-                    const bd = rm?.beds.find(b => b.id === allocationModal?.bedId);
-                    return <span>{bd?.name ?? `Bed #${allocationModal?.bedId}`} &mdash; Room {rm?.number} {rm?.name ?? allocationModal?.roomId}</span>;
-                  })()}
+              {selectedAdmissionReferral && (
+                <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl space-y-1 text-xs text-amber-950">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Doctor IPD Referral</p>
+                  <p className="break-words">
+                    <span className="font-bold">Doctor:</span> {selectedAdmissionReferral.doctorName}
+                  </p>
+                  {selectedAdmissionReferral.diagnosis && (
+                    <p className="break-words">
+                      <span className="font-bold">Diagnosis:</span> {selectedAdmissionReferral.diagnosis}
+                    </p>
+                  )}
+                  {selectedAdmissionReferral.recommendedWard && (
+                    <p className="break-words">
+                      <span className="font-bold">Suggested Ward:</span> {selectedAdmissionReferral.recommendedWard}
+                    </p>
+                  )}
                 </div>
+              )}
+
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Target Location (Manual Select)</label>
+                  {suggestedWard && (
+                    <p className="text-[10px] text-emerald-700 font-medium mb-2 break-words">
+                      Floors and rooms matching doctor suggested ward &quot;{suggestedWard}&quot; are listed first.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 block mb-1">Floor</label>
+                  <select
+                    value={allocationFloorId}
+                    onChange={(e) => {
+                      setAllocationFloorId(e.target.value);
+                      setAllocationRoomId('');
+                      setAllocationBedId('');
+                    }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                  >
+                    <option value="">-- Select Floor --</option>
+                    {allocationFloorOptions.map((floor) => {
+                      const suggested = placementMatchesRecommendedWard(floor, undefined, suggestedWard);
+                      return (
+                        <option key={floor.id} value={floor.id}>
+                          {formatFloorLabel(floor)}{suggested ? ' (Suggested ward)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 block mb-1">Room</label>
+                  <select
+                    value={allocationRoomId}
+                    onChange={(e) => {
+                      setAllocationRoomId(e.target.value);
+                      setAllocationBedId('');
+                    }}
+                    disabled={!allocationFloorId}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
+                  >
+                    <option value="">-- Select Room --</option>
+                    {allocationRoomOptions.map((room) => {
+                      const floor = floors.find((f) => f.id === allocationFloorId);
+                      const suggested = floor ? placementMatchesRecommendedWard(floor, room, suggestedWard) : false;
+                      return (
+                        <option key={room.id} value={room.id}>
+                          {formatRoomLabel(room)} · {room.type}{suggested ? ' (Suggested ward)' : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-500 block mb-1">Bed (Available Only)</label>
+                  <select
+                    value={allocationBedId}
+                    onChange={(e) => setAllocationBedId(e.target.value)}
+                    disabled={!allocationRoomId}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
+                  >
+                    <option value="">-- Select Available Bed --</option>
+                    {allocationBedOptions.map((bed) => (
+                      <option key={bed.id} value={bed.id}>
+                        {bed.name} · {bed.type}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {allocationPlacement.bed && (
+                  <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs text-slate-600 space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Selected Placement</p>
+                    {allocationPlacement.floor && <p className="break-words"><span className="font-bold text-slate-700">Floor:</span> {formatFloorLabel(allocationPlacement.floor)}</p>}
+                    {allocationPlacement.room && <p className="break-words"><span className="font-bold text-slate-700">Room:</span> {formatRoomLabel(allocationPlacement.room)} · {allocationPlacement.room.type}</p>}
+                    <p className="break-words">
+                      <span className="font-bold text-slate-700">Bed:</span> {allocationPlacement.bed.name} · {allocationPlacement.bed.type}
+                      <span className="ml-1 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                        {allocationPlacement.bed.status}
+                      </span>
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div>
-                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Select Patient</label>
+                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Select Patient (Doctor Recommended)</label>
                 <select
                   value={selectedPatientId}
-                  onChange={(e) => setSelectedPatientId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedPatientId(e.target.value);
+                    setAllocationFloorId('');
+                    setAllocationRoomId('');
+                    setAllocationBedId('');
+                  }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
                 >
-                  <option value="">-- Choose Patient --</option>
-                  {patients.map(p => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.disease})
-                    </option>
-                  ))}
+                  <option value="">
+                    {doctorSuggestedPatients.length > 0 ? '-- Choose Doctor-Recommended Patient --' : 'No doctor-recommended patients available'}
+                  </option>
+                  {doctorSuggestedPatients.map((p) => {
+                    const referral = awaitingAdmissions.find((item) => item.patientId === p.id);
+                    const wardLabel = referral?.recommendedWard ? ` · ${referral.recommendedWard}` : '';
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.disease}){wardLabel}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -2594,20 +2922,20 @@ export function BedAllocationPage() {
                 />
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Confirm Allocation
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAllocationModal(null)}
+                  onClick={closeAllocationModal}
                   disabled={submitting}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2694,11 +3022,11 @@ export function BedAllocationPage() {
                 </select>
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-750 text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-750 text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Confirm Transfer
@@ -2707,7 +3035,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={() => setTransferModal(null)}
                   disabled={submitting}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2719,14 +3047,14 @@ export function BedAllocationPage() {
 
       {/* 6. Release Confirmation Modal */}
       {releaseConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-202 p-6 shadow-2xl space-y-4 text-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+          <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto">
             <div className="mx-auto h-12 w-12 rounded-full bg-rose-50 flex items-center justify-center text-rose-500">
               <AlertTriangle className="h-6 w-6" />
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-extrabold text-slate-900">Release Patient</h3>
-              <p className="text-slate-500 text-xs font-semibold px-2">
+              <p className="text-slate-500 text-xs font-semibold px-1 sm:px-2 break-words">
                 Are you sure you want to release <strong>{releaseConfirm.patientName}</strong> from bed{' '}
                 <strong>
                   {(() => {
@@ -2744,11 +3072,11 @@ export function BedAllocationPage() {
                 Patient will be returned to the waiting registry for outpatient checkup or recovery!
               </span>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-col-reverse sm:flex-row gap-2">
               <button
                 onClick={executeRelease}
                 disabled={submitting}
-                className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full sm:flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {submitting && <Loader2 className="animate-spin h-3.5 w-3.5" />}
                 Confirm Release
@@ -2756,7 +3084,7 @@ export function BedAllocationPage() {
               <button
                 onClick={() => setReleaseConfirm(null)}
                 disabled={submitting}
-                className="flex-1 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-500 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full sm:flex-1 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-500 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -2767,22 +3095,22 @@ export function BedAllocationPage() {
 
       {/* 7. Generic Delete Confirmation Modal */}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-202 p-6 shadow-2xl space-y-4 text-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+          <div className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto">
             <div className="mx-auto h-12 w-12 rounded-full bg-rose-50 flex items-center justify-center text-rose-500">
               <AlertTriangle className="h-6 w-6" />
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-extrabold text-slate-900 uppercase">Confirm Deletion</h3>
-              <p className="text-slate-500 text-xs font-semibold px-2">
+              <p className="text-slate-500 text-xs font-semibold px-1 sm:px-2 break-words">
                 Are you absolutely sure you want to delete {deleteConfirm.title}? This action is irreversible.
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-col-reverse sm:flex-row gap-2">
               <button
                 onClick={executeDelete}
                 disabled={submitting}
-                className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full sm:flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {submitting && <Loader2 className="animate-spin h-3.5 w-3.5" />}
                 Delete Now
@@ -2790,7 +3118,7 @@ export function BedAllocationPage() {
               <button
                 onClick={() => setDeleteConfirm(null)}
                 disabled={submitting}
-                className="flex-1 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-500 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full sm:flex-1 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-500 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>

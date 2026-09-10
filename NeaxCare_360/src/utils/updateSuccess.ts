@@ -14,3 +14,5 @@ export const showUpdateSuccessToast = (
 
 export { SuccessPopup } from '@/components/ui/SuccessPopup';
 export type { SuccessPopupProps } from '@/components/ui/SuccessPopup';
+export { StatusMessagePopup } from '@/components/ui/StatusMessagePopup';
+export type { StatusMessagePopupProps } from '@/components/ui/StatusMessagePopup';
