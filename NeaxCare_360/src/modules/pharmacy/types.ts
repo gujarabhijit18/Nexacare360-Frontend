@@ -186,6 +186,17 @@ export interface ExpiryAlertItem {
   expiry_date: string;
   stock_quantity: number;
   days_until_expiry: number;
+  batch_number?: string;
+  unit_price?: number;
+  price?: number;
+}
+
+export interface PharmacyExpirySummary {
+  total_medicines: number;
+  expired_medicines: number;
+  expiring_30_days: number;
+  expiring_60_days: number;
+  expiring_90_days: number;
 }
 
 export interface TopMedicineSale {

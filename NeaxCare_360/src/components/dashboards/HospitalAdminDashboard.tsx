@@ -135,7 +135,7 @@ export function HospitalAdminDashboard() {
       console.log('Fetching admin dashboard...');
       const response = await getAdminDashboardApi();
       console.log('Admin dashboard response:', response);
-      
+
       if (response?.success && response?.data) {
         setDashboard(response.data);
         setLastUpdated(new Date());
@@ -167,22 +167,10 @@ export function HospitalAdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const loadDashboard = async () => {
-      if (isMounted) {
-        await fetchDashboard(false);
-      }
-    };
-
-    loadDashboard();
-
-    return () => {
-      isMounted = false;
-    };
+    fetchDashboard(false);
   }, [fetchDashboard]);
 
   const handleRefresh = useCallback(() => {
@@ -191,44 +179,44 @@ export function HospitalAdminDashboard() {
 
   const metrics = dashboard
     ? [
-        {
-          title: 'Total Patients',
-          value: String(dashboard.total_patients ?? 0),
-          icon: Users,
-          color: 'blue' as const,
-          page: 'patients',
-        },
-        {
-          title: 'Total Doctors',
-          value: String(dashboard.total_doctors ?? 0),
-          icon: UserCheck,
-          color: 'emerald' as const,
-          page: 'doctor-management',
-        },
-        {
-          title: 'Appointments',
-          value: String(dashboard.total_appointments ?? 0),
-          icon: Calendar,
-          color: 'amber' as const,
-          page: 'appointments',
-          appointmentList: 'all' as const,
-        },
-        {
-          title: "Today's Appointments",
-          value: String(dashboard.today_appointments ?? 0),
-          icon: CalendarCheck,
-          color: 'cyan' as const,
-          page: 'appointments',
-          appointmentList: 'today' as const,
-        },
-        {
-          title: 'Revenue Summary',
-          value: `Rs. ${(dashboard.revenue_summary ?? 0).toLocaleString()}`,
-          icon: TrendingUp,
-          color: 'purple' as const,
-          page: 'reports',
-        },
-      ]
+      {
+        title: 'Total Patients',
+        value: String(dashboard.total_patients ?? 0),
+        icon: Users,
+        color: 'blue' as const,
+        page: 'patients',
+      },
+      {
+        title: 'Total Doctors',
+        value: String(dashboard.total_doctors ?? 0),
+        icon: UserCheck,
+        color: 'emerald' as const,
+        page: 'doctor-management',
+      },
+      {
+        title: 'Appointments',
+        value: String(dashboard.total_appointments ?? 0),
+        icon: Calendar,
+        color: 'amber' as const,
+        page: 'appointments',
+        appointmentList: 'all' as const,
+      },
+      {
+        title: "Today's Appointments",
+        value: String(dashboard.today_appointments ?? 0),
+        icon: CalendarCheck,
+        color: 'cyan' as const,
+        page: 'appointments',
+        appointmentList: 'today' as const,
+      },
+      {
+        title: 'Revenue Summary',
+        value: `Rs. ${(dashboard.revenue_summary ?? 0).toLocaleString()}`,
+        icon: TrendingUp,
+        color: 'purple' as const,
+        page: 'reports',
+      },
+    ]
     : [];
 
   return (

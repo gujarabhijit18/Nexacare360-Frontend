@@ -2820,9 +2820,13 @@ export const downloadPharmacyInvoiceApi = async (id) => {
 export const getLowStockAlertsApi = async (params = {}) =>
   getReorderAlertsApi(params);
 
+export const getPharmacyExpiryAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/expiry-alerts", { params }));
+
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
+      "/pharmacy/expiry-alerts",
       "/inventory/expiry-alerts",
       "/pharmacy/medicines/expiry-alerts",
       "/inventory/reorder-alerts",
@@ -2840,8 +2844,7 @@ export const getExpiryAlertsApi = async (params = {}) =>
     return { data: { items: [], total: 0 } };
   });
 
-export const getSalesReportsApi = async (params = {}) =>
-  getPharmacySalesReportApi(params);
+export const getSalesReportsApi = (params) => getPharmacySalesReportApi(params);
 
 export const getInventoryOverviewApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -4034,7 +4037,7 @@ export const createNurseShiftApi = async (nurseId, payload) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.post(`/nurses/shifts`, payload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4049,7 +4052,7 @@ export const updateNurseShiftApi = async (nurseId, shiftId, payload) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.put(`/nurses/shifts/${shiftId}`, payload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4064,7 +4067,7 @@ export const listNurseAttendanceApi = async (nurseId, params = {}) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.get(`/nurses/attendance`, { params });
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4079,7 +4082,7 @@ export const recordNurseAttendanceApi = async (nurseId, payload) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.post(`/nurses/attendance`, payload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4094,7 +4097,7 @@ export const listNurseHandoverNotesApi = async (nurseId, params = {}) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.get(`/nurses/handover-notes`, { params });
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4109,7 +4112,7 @@ export const createNurseHandoverNoteApi = async (nurseId, payload) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.post(`/nurses/handover-notes`, payload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4445,7 +4448,7 @@ export const getPharmacyInventoryReportApi = async (params = {}) =>
 
 const sanitizePharmacySalesReportParams = (params = {}) => {
   const queryParams = {};
-  if (params.period && ['daily', 'monthly', 'yearly'].includes(String(params.period).toLowerCase())) {
+  if (params.period && ['daily', 'weekly', 'monthly', 'yearly'].includes(String(params.period).toLowerCase())) {
     queryParams.period = String(params.period).toLowerCase();
   }
   if (params.start_date && typeof params.start_date === 'string' && params.start_date.trim()) {
@@ -4465,13 +4468,25 @@ const sanitizePharmacySalesReportParams = (params = {}) => {
 
 export const getPharmacySalesReportApi = async (params = {}) => {
   const cleanParams = sanitizePharmacySalesReportParams(params);
-  try {
-    const response = await api.get("/reports/pharmacy/sales", { params: cleanParams });
-    return response.data;
-  } catch (err) {
-    console.warn("Pharmacy sales report API returned error, activating client fallback:", err.response?.status || err.message);
-    return { success: false, data: null, error: getApiErrorMessage(err) };
+  const endpoints = [
+    "/pharmacy/sales-reports",
+    "/reports/pharmacy/sales",
+    "/pharmacy/reports/sales",
+    "/pharmacy/sales",
+  ];
+  for (const url of endpoints) {
+    try {
+      const response = await api.get(url, { params: cleanParams });
+      if (response && response.data) {
+        return response.data;
+      }
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 422) {
+        console.warn(`[API] ${url} error:`, err.response?.status || err.message);
+      }
+    }
   }
+  return { success: false, data: null };
 };
 
 export const downloadPharmacySalesReportApi = async (params = {}) => {
@@ -4489,8 +4504,11 @@ export const downloadPharmacySalesReportApi = async (params = {}) => {
   }
 };
 
-export const getPharmacyExpiryReportApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/reports/pharmacy/expiry", { params }));
+export const getPharmacyExpiryReportApi = async (params = {}) => {
+  const queryParams = { ...params };
+  if (queryParams.format === 'excel') queryParams.format = 'csv';
+  return handleApiRequest(() => api.get("/reports/pharmacy/expiry", { params: queryParams }));
+};
 
 export const downloadPharmacyExpiryReportApi = async (params = {}) => {
   const queryParams = { download: true };
@@ -4500,6 +4518,12 @@ export const downloadPharmacyExpiryReportApi = async (params = {}) => {
   }
   if (params.end_date && typeof params.end_date === 'string' && params.end_date.trim()) {
     queryParams.end_date = params.end_date.trim();
+  }
+  if (params.period && typeof params.period === 'string' && params.period.trim()) {
+    queryParams.period = params.period.trim();
+  }
+  if (params.days !== undefined && params.days !== null && params.days !== '') {
+    queryParams.days = Number(params.days);
   }
   if (params.format) {
     queryParams.format = params.format === 'excel' ? 'csv' : params.format;

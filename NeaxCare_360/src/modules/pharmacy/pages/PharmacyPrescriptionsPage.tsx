@@ -9,6 +9,8 @@ import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { ExpandableText } from '@/components/ui/expandable-text';
+import { demoPatients } from '@/data/patients';
+import { demoDoctors } from '@/data/doctors';
 
 export function PharmacyPrescriptionsPage() {
   const { medicines, prescriptions, patients, doctors, getPrescription, loadAllData, loading } = usePharmacy();
@@ -18,41 +20,130 @@ export function PharmacyPrescriptionsPage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
 
-  const getPatientDisplayName = (row: { patientId?: string; patientName: string }) => {
-    const matched = patients.find((p: any) =>
-      (row.patientId && (String(p.id) === String(row.patientId) || String(p.patient_id) === String(row.patientId) || String(p.user_id) === String(row.patientId))) ||
-      (p.patient_code && (p.patient_code.toLowerCase() === row.patientName.toLowerCase() || p.patient_code.replace(/^PAT-?/i, '').toLowerCase() === row.patientName.replace(/^PAT-?/i, '').toLowerCase())) ||
-      (row.patientName.startsWith('PAT-') && String(p.id) === row.patientName.replace(/^PAT-?/i, '')) ||
-      (row.patientName.startsWith('Patient #') && String(p.id) === row.patientName.replace(/\D/g, ''))
-    );
-    return matched
-      ? (matched.name || `${matched.first_name || ''} ${matched.last_name || ''}`.trim() || matched.user?.name || row.patientName)
-      : row.patientName;
+  const getPatientDisplayName = (row: any) => {
+    if (!row) return 'Patient';
+
+    const rawName = String(
+      row.patientName ||
+      row.patient_name ||
+      row.patient_full_name ||
+      (row.patient && typeof row.patient === 'object' ? (row.patient.name || row.patient.full_name || `${row.patient.first_name || ''} ${row.patient.last_name || ''}`.trim() || row.patient.user?.name) : '') ||
+      (row.appointment && typeof row.appointment === 'object' ? (row.appointment.patient_name || row.appointment.patientName) : '') ||
+      ''
+    ).trim();
+
+    const isIdPattern = !rawName ||
+      /^(PAT-?|Patient\s*#?|\d+$)/i.test(rawName) ||
+      rawName.toLowerCase() === 'patient';
+
+    const rawId = String(row.patientId || row.patient_id || row.patient?.id || '').trim();
+    const cleanId = rawId.replace(/\D/g, '') || rawName.replace(/\D/g, '');
+    const code = String(row.patient_code || (rawName.toUpperCase().startsWith('PAT-') ? rawName : '')).toLowerCase().trim();
+    const cleanCode = code.replace(/^pat-?/i, '');
+
+    const matched = patients.find((p: any) => {
+      if (!p) return false;
+      const pId = String(p.id ?? p.patient_id ?? p.user_id ?? p.user?.id ?? '').trim();
+      const cleanPId = pId.replace(/\D/g, '');
+      const pCode = String(p.patient_code ?? p.code ?? p.patientCode ?? '').toLowerCase().trim();
+      const cleanPCode = pCode.replace(/^pat-?/i, '');
+
+      if (rawId && (pId === rawId || cleanPId === cleanId)) return true;
+      if (cleanId && cleanPId && cleanPId === cleanId) return true;
+      if (code && pCode && (pCode === code || cleanPCode === cleanCode)) return true;
+      if (cleanCode && cleanPCode && cleanPCode === cleanCode) return true;
+      return false;
+    });
+
+    if (matched) {
+      const name = matched.name ||
+        matched.full_name ||
+        matched.patient_name ||
+        `${matched.first_name || ''} ${matched.last_name || ''}`.trim() ||
+        matched.user?.name ||
+        matched.user?.full_name ||
+        `${matched.user?.first_name || ''} ${matched.user?.last_name || ''}`.trim();
+      if (name && !/^(PAT-?|Patient\s*#?|\d+$)/i.test(name)) return name;
+    }
+
+    const demoMatch = demoPatients.find((p: any) => {
+      const pId = String(p.id).trim();
+      const cleanPId = pId.replace(/\D/g, '');
+      if (rawId && (pId === rawId || cleanPId === cleanId)) return true;
+      if (cleanId && cleanPId && cleanPId === cleanId) return true;
+      return false;
+    });
+    if (demoMatch?.name) return demoMatch.name;
+
+    if (rawName && !isIdPattern) {
+      return rawName;
+    }
+
+    return cleanId ? `Patient #${cleanId}` : (rawName || 'Patient');
   };
 
-  const getDoctorDisplayName = (row: { doctorId?: string; doctorName: string }) => {
-    const matched = doctors.find((d: any) =>
-      (row.doctorId && (String(d.id) === String(row.doctorId) || String(d.doctor_id) === String(row.doctorId) || String(d.user_id) === String(row.doctorId) || String(d.user?.id) === String(row.doctorId))) ||
-      (row.doctorName.includes('#') && (
-        String(d.id) === row.doctorName.replace(/\D/g, '') ||
-        String(d.doctor_id) === row.doctorName.replace(/\D/g, '') ||
-        String(d.user_id) === row.doctorName.replace(/\D/g, '') ||
-        String(d.user?.id) === row.doctorName.replace(/\D/g, '')
-      )) ||
-      (row.doctorName.startsWith('DOC-') && (
-        String(d.id) === row.doctorName.replace(/^DOC-?/i, '') ||
-        String(d.doctor_id) === row.doctorName.replace(/^DOC-?/i, '') ||
-        String(d.user_id) === row.doctorName.replace(/^DOC-?/i, '') ||
-        String(d.user?.id) === row.doctorName.replace(/^DOC-?/i, '')
-      ))
-    );
-    let displayName = matched
-      ? (matched.name || `${matched.first_name || ''} ${matched.last_name || ''}`.trim() || matched.user?.name || row.doctorName)
-      : row.doctorName;
-    if (displayName && !displayName.startsWith('Dr.') && !displayName.startsWith('Doctor #')) {
-      displayName = `Dr. ${displayName}`;
+  const getDoctorDisplayName = (row: any) => {
+    if (!row) return 'Dr. Attending Physician';
+
+    const rawName = String(
+      row.doctorName ||
+      row.doctor_name ||
+      row.doctor_full_name ||
+      row.prescribed_by_name ||
+      (row.doctor && typeof row.doctor === 'object' ? (row.doctor.name || row.doctor.full_name || `${row.doctor.first_name || ''} ${row.doctor.last_name || ''}`.trim() || row.doctor.user?.name) : '') ||
+      (row.appointment && typeof row.appointment === 'object' ? (row.appointment.doctor_name || row.appointment.doctorName) : '') ||
+      ''
+    ).trim();
+
+    const isIdPattern = !rawName ||
+      /^(Dr\.\s*)?(Doctor\s*#?|DOC-?|\d+$)/i.test(rawName) ||
+      rawName.toLowerCase() === 'doctor';
+
+    const rawId = String(row.doctorId || row.doctor_id || row.doctor?.id || row.prescribed_by || '').trim();
+    const cleanId = rawId.replace(/\D/g, '') || rawName.replace(/\D/g, '');
+
+    const matched = doctors.find((d: any) => {
+      if (!d) return false;
+      const dId = String(d.id ?? d.doctor_id ?? d.user_id ?? d.user?.id ?? '').trim();
+      const cleanDId = dId.replace(/\D/g, '');
+      if (rawId && (dId === rawId || cleanDId === cleanId)) return true;
+      if (cleanId && cleanDId && cleanDId === cleanId) return true;
+      return false;
+    });
+
+    if (matched) {
+      let name = matched.name ||
+        matched.full_name ||
+        matched.doctor_name ||
+        `${matched.first_name || ''} ${matched.last_name || ''}`.trim() ||
+        matched.user?.name ||
+        matched.user?.full_name ||
+        `${matched.user?.first_name || ''} ${matched.user?.last_name || ''}`.trim();
+      if (name && !/^(Dr\.\s*)?(Doctor\s*#?|DOC-?|\d+$)/i.test(name)) {
+        if (!name.startsWith('Dr.') && !name.startsWith('Doctor #')) {
+          name = `Dr. ${name}`;
+        }
+        return name;
+      }
     }
-    return displayName;
+
+    const demoMatch = demoDoctors.find((d: any) => {
+      const dId = String(d.id).trim();
+      const cleanDId = dId.replace(/\D/g, '');
+      if (rawId && (dId === rawId || cleanDId === cleanId)) return true;
+      if (cleanId && cleanDId && cleanDId === cleanId) return true;
+      return false;
+    });
+    if (demoMatch?.name) {
+      const name = demoMatch.name;
+      return name.startsWith('Dr.') ? name : `Dr. ${name}`;
+    }
+
+    if (rawName && !isIdPattern) {
+      return rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
+    }
+
+    return cleanId ? `Dr. Doctor #${cleanId}` : (rawName || 'Dr. Attending Physician');
   };
 
   const handleViewDetails = async (row: Prescription) => {

@@ -104,9 +104,9 @@ export function DoctorDashboard() {
     return value;
   };
 
-  const todayPatients = dashboardData ? String(dashboardData.today_patients) : '0';
+  const todayPatients = dashboardData ? String(dashboardData.today_patients ?? 0) : '0';
   const upcomingCount = dashboardData ? String(dashboardData.upcoming_appointments?.length || 0) : '0';
-  const completedCount = dashboardData ? String(dashboardData.completed_consultations) : '0';
+  const completedCount = dashboardData ? String(dashboardData.completed_consultations ?? 0) : '0';
   const pendingLabCount = dashboardData ? String(dashboardData.pending_lab_reports?.count ?? 0) : '0';
   const appointmentsList = dashboardData?.upcoming_appointments || [];
   const pendingLabReportsList = dashboardData?.pending_lab_reports?.recent || [];
@@ -216,13 +216,12 @@ export function DoctorDashboard() {
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${
-                              a.appointment_status?.toLowerCase() === 'completed'
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${a.appointment_status?.toLowerCase() === 'completed'
                                 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                                 : a.appointment_status?.toLowerCase() === 'cancelled'
-                                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            }`}
+                                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                                  : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              }`}
                           >
                             {a.appointment_status}
                           </span>
@@ -325,26 +324,24 @@ export function DoctorDashboard() {
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border uppercase ${
-                              ['urgent', 'high', 'stat', 'critical'].includes(item.priority?.toLowerCase())
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border uppercase ${['urgent', 'high', 'stat', 'critical'].includes(item.priority?.toLowerCase())
                                 ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold'
                                 : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                            }`}
+                              }`}
                           >
                             {item.priority || 'Normal'}
                           </span>
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${
-                              item.status?.toLowerCase() === 'completed'
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${item.status?.toLowerCase() === 'completed'
                                 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                                 : item.status?.toLowerCase() === 'sample_collected'
-                                ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                                : item.status?.toLowerCase() === 'in_progress'
-                                ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                                : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                            }`}
+                                  ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                                  : item.status?.toLowerCase() === 'in_progress'
+                                    ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              }`}
                           >
                             {item.status ? item.status.replace(/_/g, ' ') : 'Pending'}
                           </span>
@@ -435,15 +432,14 @@ export function DoctorDashboard() {
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${
-                              p.status?.toLowerCase() === 'dispensed'
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${p.status?.toLowerCase() === 'dispensed'
                                 ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                                 : p.status?.toLowerCase() === 'cancelled'
-                                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                : p.status?.toLowerCase() === 'pending'
-                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                                : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                            }`}
+                                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                                  : p.status?.toLowerCase() === 'pending'
+                                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                    : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                              }`}
                           >
                             {p.status || 'Active'}
                           </span>
@@ -490,13 +486,12 @@ export function DoctorDashboard() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span
-                    className={`text-xs px-2.5 py-1 rounded-full font-medium border ${
-                      selectedAppointment.appointment_status?.toLowerCase() === 'completed'
+                    className={`text-xs px-2.5 py-1 rounded-full font-medium border ${selectedAppointment.appointment_status?.toLowerCase() === 'completed'
                         ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                         : selectedAppointment.appointment_status?.toLowerCase() === 'cancelled'
-                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                        : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                    }`}
+                          ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      }`}
                   >
                     Status: {selectedAppointment.appointment_status}
                   </span>
@@ -506,11 +501,10 @@ export function DoctorDashboard() {
                     </span>
                   )}
                   <span
-                    className={`text-xs px-2 py-1 rounded border ${
-                      selectedAppointment.reminder_sent
+                    className={`text-xs px-2 py-1 rounded border ${selectedAppointment.reminder_sent
                         ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
                         : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
-                    }`}
+                      }`}
                   >
                     Reminder: {selectedAppointment.reminder_sent ? 'Sent' : 'Not Sent'}
                   </span>
@@ -610,22 +604,20 @@ export function DoctorDashboard() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span
-                    className={`text-xs px-2.5 py-1 rounded-full font-medium border uppercase ${
-                      ['urgent', 'high', 'stat', 'critical'].includes(selectedPendingReport.priority?.toLowerCase())
+                    className={`text-xs px-2.5 py-1 rounded-full font-medium border uppercase ${['urgent', 'high', 'stat', 'critical'].includes(selectedPendingReport.priority?.toLowerCase())
                         ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold'
                         : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                    }`}
+                      }`}
                   >
                     Priority: {selectedPendingReport.priority || 'Normal'}
                   </span>
                   <span
-                    className={`text-xs px-2.5 py-1 rounded-full font-medium border ${
-                      selectedPendingReport.status?.toLowerCase() === 'completed'
+                    className={`text-xs px-2.5 py-1 rounded-full font-medium border ${selectedPendingReport.status?.toLowerCase() === 'completed'
                         ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                         : selectedPendingReport.status?.toLowerCase() === 'sample_collected'
-                        ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                        : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                    }`}
+                          ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      }`}
                   >
                     Status: {selectedPendingReport.status ? selectedPendingReport.status.replace(/_/g, ' ') : 'Pending'}
                   </span>

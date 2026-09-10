@@ -551,13 +551,11 @@ export function PharmacySuppliersPage() {
         a.remove();
         window.URL.revokeObjectURL(url);
         setSuccessMsg('Suppliers list exported as CSV successfully!');
-        return;
-      }
-
-      if (format === 'pdf') {
+      } else if (format === 'pdf') {
         let pdfBlob: Blob | null = null;
         try {
-          const result = await exportSuppliersApi({ format: 'pdf' });
+          const timeoutPromise = new Promise<null>((res) => setTimeout(() => res(null), 1200));
+          const result = await Promise.race([exportSuppliersApi({ format: 'pdf' }), timeoutPromise]);
           if (result && result instanceof Blob && result.size > 0 && result.type.includes('pdf')) {
             pdfBlob = result;
           }
@@ -575,127 +573,126 @@ export function PharmacySuppliersPage() {
           a.remove();
           window.URL.revokeObjectURL(url);
           setSuccessMsg('Suppliers list exported as PDF successfully!');
-          return;
-        }
-
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.document.write(`
-            <!DOCTYPE html>
-            <html>
-              <head>
-                <title>NexaCare 360 - Pharmacy Suppliers List</title>
-                <style>
-                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
-                  .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
-                  h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
-                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
-                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
-                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
-                  td { padding: 6px; border: 1px solid #e2e8f0; }
-                  tr:nth-child(even) { background: #f8fafc; }
-                </style>
-              </head>
-              <body>
-                <div class="header">
-                  <h1>NexaCare 360 - Pharmacy Registered Suppliers</h1>
-                  <p>Generated on: ${new Date().toLocaleString()}</p>
-                  <p>Total Registered Suppliers: ${suppliers.length}</p>
-                </div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Supplier Name</th>
-                      <th>Contact Person</th>
-                      <th>Phone</th>
-                      <th>Email</th>
-                      <th>GST Number</th>
-                      <th>Total Orders</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${suppliers.map((s, idx) => `
+        } else {
+          const printWindow = window.open('', '_blank');
+          if (printWindow) {
+            printWindow.document.write(`
+              <!DOCTYPE html>
+              <html>
+                <head>
+                  <title>NexaCare 360 - Pharmacy Suppliers List</title>
+                  <style>
+                    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                    .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
+                    h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
+                    p { margin: 2px 0; font-size: 12px; color: #64748b; }
+                    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+                    th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
+                    td { padding: 6px; border: 1px solid #e2e8f0; }
+                    tr:nth-child(even) { background: #f8fafc; }
+                  </style>
+                </head>
+                <body>
+                  <div class="header">
+                    <h1>NexaCare 360 - Pharmacy Registered Suppliers</h1>
+                    <p>Generated on: ${new Date().toLocaleString()}</p>
+                    <p>Total Registered Suppliers: ${suppliers.length}</p>
+                  </div>
+                  <table>
+                    <thead>
                       <tr>
-                        <td>${idx + 1}</td>
-                        <td><strong>${s.name || '-'}</strong></td>
-                        <td>${s.contactPerson || '-'}</td>
-                        <td>${s.contact || '-'}</td>
-                        <td>${s.email || '-'}</td>
-                        <td>${s.gstNumber || '-'}</td>
-                        <td>${s.totalOrders || 0}</td>
-                        <td>${s.status || 'Active'}</td>
+                        <th>#</th>
+                        <th>Supplier Name</th>
+                        <th>Contact Person</th>
+                        <th>Phone</th>
+                        <th>Email</th>
+                        <th>GST Number</th>
+                        <th>Total Orders</th>
+                        <th>Status</th>
                       </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </body>
-            </html>
-          `);
-          printWindow.document.close();
-          setTimeout(() => {
-            try {
-              printWindow.print();
-            } catch {}
-          }, 350);
-          setSuccessMsg('Suppliers report print preview opened successfully!');
-          return;
-        }
-      }
-
-      // Format is EXCEL (.xlsx)
-      let workbook: XLSX.WorkBook | null = null;
-      try {
-        const result = await exportSuppliersApi({ format: 'excel' });
-        if (result && result instanceof Blob && result.size > 0) {
-          const arrayBuffer = await result.arrayBuffer();
-          const bytes = new Uint8Array(arrayBuffer);
-          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-            try {
-              workbook = XLSX.read(arrayBuffer, { type: 'array' });
-            } catch (e) {
-              console.warn('Failed to parse backend Excel workbook:', e);
-            }
+                    </thead>
+                    <tbody>
+                      ${suppliers.map((s, idx) => `
+                        <tr>
+                          <td>${idx + 1}</td>
+                          <td><strong>${s.name || '-'}</strong></td>
+                          <td>${s.contactPerson || '-'}</td>
+                          <td>${s.contact || '-'}</td>
+                          <td>${s.email || '-'}</td>
+                          <td>${s.gstNumber || '-'}</td>
+                          <td>${s.totalOrders || 0}</td>
+                          <td>${s.status || 'Active'}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </body>
+              </html>
+            `);
+            printWindow.document.close();
+            setTimeout(() => {
+              try {
+                printWindow.print();
+              } catch {}
+            }, 350);
+            setSuccessMsg('Suppliers report print preview opened successfully!');
           }
         }
-      } catch (e) {
-        console.warn('Backend export failed, generating local export:', e);
+      } else {
+        // Format is EXCEL (.xlsx)
+        let workbook: XLSX.WorkBook | null = null;
+        try {
+          const timeoutPromise = new Promise<null>((res) => setTimeout(() => res(null), 1200));
+          const result = await Promise.race([exportSuppliersApi({ format: 'excel' }), timeoutPromise]);
+          if (result && result instanceof Blob && result.size > 0) {
+            const arrayBuffer = await result.arrayBuffer();
+            const bytes = new Uint8Array(arrayBuffer);
+            if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+              try {
+                workbook = XLSX.read(arrayBuffer, { type: 'array' });
+              } catch (e) {
+                console.warn('Failed to parse backend Excel workbook:', e);
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('Backend export failed, generating local export:', e);
+        }
+
+        if (!workbook) {
+          const exportData = [
+            ['Supplier Name', 'Contact Person', 'Contact Phone', 'Email', 'Address', 'GST Number', 'Total Orders', 'Status'],
+            ...suppliers.map((s) => [
+              s.name || '-',
+              s.contactPerson || '-',
+              s.contact || '-',
+              s.email || '-',
+              s.address || '-',
+              s.gstNumber || '-',
+              s.totalOrders || 0,
+              s.status || 'Active'
+            ])
+          ];
+
+          const ws = XLSX.utils.aoa_to_sheet(exportData);
+          ws['!cols'] = [
+            { wch: 30 },
+            { wch: 22 },
+            { wch: 16 },
+            { wch: 28 },
+            { wch: 38 },
+            { wch: 20 },
+            { wch: 14 },
+            { wch: 12 },
+          ];
+          workbook = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(workbook, ws, 'Suppliers_Export');
+        }
+
+        const fileName = `suppliers_export_${todayStr}.xlsx`;
+        XLSX.writeFile(workbook, fileName);
+        setSuccessMsg('Suppliers list exported successfully as Excel (.xlsx)!');
       }
-
-      if (!workbook) {
-        const exportData = [
-          ['Supplier Name', 'Contact Person', 'Contact Phone', 'Email', 'Address', 'GST Number', 'Total Orders', 'Status'],
-          ...suppliers.map((s) => [
-            s.name || '-',
-            s.contactPerson || '-',
-            s.contact || '-',
-            s.email || '-',
-            s.address || '-',
-            s.gstNumber || '-',
-            s.totalOrders || 0,
-            s.status || 'Active'
-          ])
-        ];
-
-        const ws = XLSX.utils.aoa_to_sheet(exportData);
-        ws['!cols'] = [
-          { wch: 30 },
-          { wch: 22 },
-          { wch: 16 },
-          { wch: 28 },
-          { wch: 38 },
-          { wch: 20 },
-          { wch: 14 },
-          { wch: 12 },
-        ];
-        workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, ws, 'Suppliers_Export');
-      }
-
-      const fileName = `suppliers_export_${todayStr}.xlsx`;
-      XLSX.writeFile(workbook, fileName);
-      setSuccessMsg('Suppliers list exported successfully as Excel (.xlsx)!');
     } catch (err) {
       console.error('Failed to export suppliers:', err);
       setPageError('Failed to export suppliers. Please try again.');
@@ -805,14 +802,6 @@ export function PharmacySuppliersPage() {
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               Sync
-            </button>
-            <button
-              type="button"
-              onClick={handleOpenBulkSupplierModal}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-bold text-indigo-200 cursor-pointer transition-all"
-            >
-              <Layers size={14} className="text-indigo-400" />
-              Bulk Add Suppliers
             </button>
             <button
               type="button"

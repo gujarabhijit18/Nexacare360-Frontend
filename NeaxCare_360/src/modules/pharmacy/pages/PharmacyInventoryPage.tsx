@@ -76,6 +76,7 @@ export function PharmacyInventoryPage() {
   const { toast } = useToast();
   const {
     medicines,
+    updateMedicine,
     suppliers,
     invoices,
     stockMovements,
@@ -490,6 +491,9 @@ export function PharmacyInventoryPage() {
       setShowItemModal(false);
       resetItemForm();
       loadInventoryItems();
+      loadStockSummary();
+      fetchLowStockAlerts();
+      loadAllData();
     } catch (err) {
       console.error('Failed to save inventory item:', err);
     }
@@ -658,6 +662,9 @@ export function PharmacyInventoryPage() {
       setShowBulkItemModal(false);
       setBulkItemsRows([]);
       loadInventoryItems();
+      loadStockSummary();
+      fetchLowStockAlerts();
+      loadAllData();
     } catch {
       setBulkError('An error occurred while saving bulk items. Please try again.');
     } finally {
@@ -1040,6 +1047,10 @@ export function PharmacyInventoryPage() {
       try {
         await deleteInventoryItemApi(id);
         setInventoryItems((prev) => prev.filter((item) => String(item.id) !== String(id)));
+        loadInventoryItems();
+        loadStockSummary();
+        fetchLowStockAlerts();
+        loadAllData();
       } catch (err) {
         console.error('Failed to delete item:', err);
       }
@@ -1132,9 +1143,24 @@ export function PharmacyInventoryPage() {
       setShowRestockModal(false);
       setRestockItem(null);
 
-      // 4. Refresh only item list and summary
+      // 4. Update matching medicine in context and refresh data
+      const matchMed = medicines.find(
+        (m) =>
+          String(m.id) === String(restockItem.id) ||
+          String(m.name).toLowerCase().trim() === String(restockItem.name).toLowerCase().trim()
+      );
+      if (matchMed && updateMedicine) {
+        updateMedicine({
+          ...matchMed,
+          quantity: newTotalQty,
+          status: newTotalQty <= (matchMed.reorderLevel || 10) ? (newTotalQty <= 0 ? 'Out of Stock' : 'Low Stock') : 'In Stock',
+        }).catch(() => { });
+      }
+
       loadInventoryItems();
       loadStockSummary();
+      fetchLowStockAlerts();
+      loadAllData();
     } catch (err) {
       console.error('Failed to restock item:', err);
     } finally {
@@ -1618,25 +1644,20 @@ export function PharmacyInventoryPage() {
     loadStockSummary();
     loadConsumptionReports(selectedPeriod);
     loadDashboardStats();
+    fetchSalesReport(selectedPeriod);
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'dashboard') {
-      loadStockSummary();
-      loadDashboardStats();
-      loadInventoryItems();
-      loadWarehouses();
-      loadVendors();
-      loadReorderAlerts();
-      fetchLowStockAlerts();
-      fetchExpiryAlerts();
-    } else if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
+    if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
       setActiveTab('inventory-items');
       if (activeTab === 'low-stock') {
         setShowLowStockOnly(true);
       }
     }
-  }, [activeTab]);
+    if (activeTab === 'sales-report') {
+      fetchSalesReport(selectedPeriod);
+    }
+  }, [activeTab, selectedPeriod]);
 
   const handleRefreshOverview = async () => {
     setIsRefreshing(true);
@@ -1933,8 +1954,11 @@ export function PharmacyInventoryPage() {
     suppliers,
   ]);
 
-  // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
+  // Active sales report dynamically fetched from API or computed from live stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {
+    if (salesReport) {
+      return salesReport;
+    }
     if (Array.isArray(apiConsumptionReport) && apiConsumptionReport.length > 0) {
       const totalRev = apiConsumptionReport.reduce((sum, item) => sum + Number(item.total_cost || item.total_revenue || item.total_amount || 0), 0);
       const topMeds = apiConsumptionReport.map((item) => ({
@@ -1949,25 +1973,8 @@ export function PharmacyInventoryPage() {
         top_medicines: topMeds,
       };
     }
-    if (salesReport && (salesReport.total_sales > 0 || (salesReport.top_medicines && salesReport.top_medicines.length > 0))) {
-      return salesReport;
-    }
-    const liveSales = invoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
-    const liveCount = invoices.length;
 
     const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
-    invoices.forEach((inv) => {
-      if (Array.isArray(inv.items)) {
-        inv.items.forEach((item) => {
-          const name = String(item.medicineName || `Medicine #${item.medicineId}`);
-          const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
-          existing.quantity_sold += Number(item.quantity || 1);
-          existing.total_revenue += Number(item.totalPrice || (item as any).lineTotal || (Number(item.quantity || 1) * Number(item.unitPrice || 0)));
-          medMap.set(name, existing);
-        });
-      }
-    });
-
     transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').forEach((tx) => {
       const foundItem = inventoryItems.find(i => String(i.id) === String(tx.item_id));
       const name = String(foundItem?.name || tx.item_name || `Item #${tx.item_id}`);
@@ -1983,11 +1990,11 @@ export function PharmacyInventoryPage() {
 
     return {
       period: selectedPeriod,
-      total_sales: liveSales > 0 ? liveSales : Array.from(medMap.values()).reduce((sum, m) => sum + m.total_revenue, 0),
-      invoice_count: liveCount > 0 ? liveCount : transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').length,
+      total_sales: Array.from(medMap.values()).reduce((sum, m) => sum + m.total_revenue, 0),
+      invoice_count: transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').length,
       top_medicines: topMeds,
     };
-  }, [apiConsumptionReport, salesReport, invoices, transactions, inventoryItems, selectedPeriod]);
+  }, [apiConsumptionReport, salesReport, transactions, inventoryItems, selectedPeriod]);
 
   // Dynamic Most Selling Medicines derived from API or transactions
   const dynamicMostSellingMedicines: MostSellingMedicine[] = useMemo(() => {
@@ -2003,17 +2010,8 @@ export function PharmacyInventoryPage() {
         total_sold_quantity: Number(m.quantity_sold ?? m.quantity ?? 0),
       }));
     }
-    if (inventoryItems.length > 0) {
-      return inventoryItems.slice(0, 5).map((item, idx) => ({
-        medicine_id: Number(item.id || idx + 1),
-        name: String(item.name || `Item #${idx + 1}`),
-        generic_name: String(item.category || 'General'),
-        sku: String(item.sku || `SKU-${item.id}`),
-        total_sold_quantity: Math.max(15, 130 - idx * 22),
-      }));
-    }
     return [];
-  }, [inventoryOverview, activeSalesReport, inventoryItems]);
+  }, [inventoryOverview, activeSalesReport]);
 
   // Dynamic Date-wise deductions grouped by date
   const dynamicDateWiseMedicines = useMemo(() => {
@@ -2219,25 +2217,11 @@ export function PharmacyInventoryPage() {
         title="Inventory Management"
         subtitle="Track stock movement, threshold alerts and expiry pipeline"
         action={
-          <div className="flex items-center gap-2">
-            <RefreshButton
-              onClick={handleRefreshOverview}
-              onRefresh={handleRefreshOverview}
-              loading={isRefreshing || loading}
-              isRefreshing={isRefreshing || loading}
-              title="Refetch Inventory API Data"
-            />
-            <button
-              type="button"
-              onClick={handleRefreshOverview}
-              disabled={isRefreshing || loading}
-              title="Refetch Inventory Dashboard API"
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 font-semibold text-xs shadow-xs cursor-pointer transition-all disabled:opacity-50"
-            >
-              <RefreshCw size={13} className={isRefreshing || loading ? 'animate-spin text-indigo-600' : 'text-indigo-600'} />
-              <span>{isRefreshing ? 'Refetching...' : 'Refetch API'}</span>
-            </button>
-          </div>
+          <RefreshButton
+            onClick={handleRefreshOverview}
+            loading={isRefreshing || loading}
+            title="Refresh Inventory Data"
+          />
         }
       />
 
@@ -2263,8 +2247,8 @@ export function PharmacyInventoryPage() {
               setInventorySubView('items');
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'inventory-items'
-                ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
-                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
           >
             <Package size={16} />
@@ -2310,17 +2294,6 @@ export function PharmacyInventoryPage() {
                 <h3 className="text-xs font-bold text-slate-900">Inventory Dashboard Overview</h3>
                 <p className="text-[11px] text-slate-500">Live synchronized with warehouse ledger & reorder alerts</p>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleRefreshOverview}
-                disabled={isRefreshing || loading}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-600 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm cursor-pointer transition-all disabled:opacity-50"
-              >
-                <RefreshCw size={12} className={isRefreshing || loading ? 'animate-spin' : ''} />
-                <span>{isRefreshing ? 'Refetching Dashboard...' : 'Refetch Dashboard API'}</span>
-              </button>
             </div>
           </div>
 
@@ -2650,9 +2623,8 @@ export function PharmacyInventoryPage() {
               onClick={() => {
                 setInventorySubView('alerts');
               }}
-              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${
-                inventorySubView === 'alerts' ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/50' : 'border-amber-100 bg-amber-50/20'
-              }`}
+              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${inventorySubView === 'alerts' ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/50' : 'border-amber-100 bg-amber-50/20'
+                }`}
               title="Click to view low stock alerts"
             >
               <div>
@@ -2676,9 +2648,8 @@ export function PharmacyInventoryPage() {
                 setTxTypeFilter('INWARD');
                 setSelectedItemTxFilter(null);
               }}
-              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-purple-300 ${
-                inventorySubView === 'movements' ? 'border-purple-300 ring-2 ring-purple-500/30 bg-purple-50/40' : 'border-purple-100 bg-purple-50/20'
-              }`}
+              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-purple-300 ${inventorySubView === 'movements' ? 'border-purple-300 ring-2 ring-purple-500/30 bg-purple-50/40' : 'border-purple-100 bg-purple-50/20'
+                }`}
               title="Click to view Inward Stock Transactions"
             >
               <div>
@@ -2825,11 +2796,10 @@ export function PharmacyInventoryPage() {
                   setInventorySubView('items');
                   setShowLowStockOnly(false);
                 }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  inventorySubView === 'items' && !showLowStockOnly
-                    ? 'bg-teal-600 text-white shadow-xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && !showLowStockOnly
+                  ? 'bg-teal-600 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
               >
                 <Package size={14} />
                 Items Catalog & Restock ({combinedInventoryItems.length || inventoryItems.length})
@@ -2841,11 +2811,10 @@ export function PharmacyInventoryPage() {
                   setInventorySubView('movements');
                   setSelectedItemTxFilter(null);
                 }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  inventorySubView === 'movements' || inventorySubView === 'transactions'
-                    ? 'bg-purple-600 text-white shadow-xs'
-                    : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
-                }`}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'movements' || inventorySubView === 'transactions'
+                  ? 'bg-purple-600 text-white shadow-xs'
+                  : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
+                  }`}
               >
                 <Receipt size={14} />
                 Stock Movement Ledger ({transactions.length})
@@ -2856,11 +2825,10 @@ export function PharmacyInventoryPage() {
                 onClick={() => {
                   setInventorySubView('alerts');
                 }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  inventorySubView === 'alerts'
-                    ? 'bg-amber-500 text-white shadow-xs'
-                    : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
-                }`}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'alerts'
+                  ? 'bg-amber-500 text-white shadow-xs'
+                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
+                  }`}
               >
                 <AlertTriangle size={14} />
                 Low Stock Alerts ({activeLowStockAlerts.length})
@@ -2869,44 +2837,18 @@ export function PharmacyInventoryPage() {
 
             <div className="flex items-center gap-2">
               {inventorySubView === 'items' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleOpenBulkItemModal}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
-                  >
-                    <Layers size={14} />
-                    Add Bulk Items
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setItemModalMode('add');
-                      resetItemForm();
-                      loadVendors();
-                      setShowItemModal(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
-                  >
-                    <Plus size={14} />
-                    Add Inventory Item
-                  </button>
-                </>
-              )}
-
-              {(inventorySubView === 'movements' || inventorySubView === 'transactions') && (
                 <button
                   type="button"
                   onClick={() => {
-                    resetTxForm();
-                    setTxModalMode('add');
-                    setShowTxModal(true);
+                    setItemModalMode('add');
+                    resetItemForm();
+                    loadVendors();
+                    setShowItemModal(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
                 >
                   <Plus size={14} />
-                  Create Stock Transaction
+                  Add Inventory Item
                 </button>
               )}
 
@@ -3526,9 +3468,8 @@ export function PharmacyInventoryPage() {
                       render: (row: any) => {
                         const qty = Number(row.stock_quantity ?? row.current_quantity ?? row.quantity ?? 0);
                         return (
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${
-                            qty === 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300'
-                          }`}>
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${qty === 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300'
+                            }`}>
                             <AlertTriangle size={11} />
                             {qty} units
                           </span>

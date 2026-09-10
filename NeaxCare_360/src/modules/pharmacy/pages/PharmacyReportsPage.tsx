@@ -6,6 +6,7 @@ import {
   Award,
   RefreshCw,
   AlertCircle,
+  AlertTriangle,
   Package,
   Clock,
   DollarSign,
@@ -17,6 +18,11 @@ import {
   Layers,
   CheckCircle2,
   Calendar,
+  Search,
+  Filter,
+  FileSpreadsheet,
+  FileText,
+  TrendingDown,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -29,6 +35,7 @@ const apiAny = ApiModule as any;
 const getPharmacyInventoryReportApi = apiAny.getPharmacyInventoryReportApi || apiAny.get_pharmacy_inventory_api_v1_reports_pharmacy_inventory_get || (async () => null);
 const getPharmacySalesReportApi = apiAny.getPharmacySalesReportApi || apiAny.get_pharmacy_sales_api_v1_reports_pharmacy_sales_get || apiAny.getSalesReportsApi || (async () => null);
 const getPharmacyExpiryReportApi = apiAny.getPharmacyExpiryReportApi || apiAny.get_pharmacy_expiry_api_v1_reports_pharmacy_expiry_get || (async () => null);
+const getPharmacyExpiryAlertsApi = apiAny.getPharmacyExpiryAlertsApi || apiAny.get_pharmacy_expiry_alerts_api_v1_pharmacy_expiry_alerts_get || apiAny.getExpiryAlertsApi || (async () => null);
 const getPharmacyProfitLossReportApi = apiAny.getPharmacyProfitLossReportApi || apiAny.get_pharmacy_profit_loss_api_v1_reports_pharmacy_profit_loss_get || (async () => null);
 const downloadPharmacySalesReportApi = apiAny.downloadPharmacySalesReportApi || apiAny.get_pharmacy_sales_api_v1_reports_pharmacy_sales_get || (async () => null);
 const downloadPharmacyProfitLossReportApi = apiAny.downloadPharmacyProfitLossReportApi || apiAny.get_pharmacy_profit_loss_api_v1_reports_pharmacy_profit_loss_get || (async () => null);
@@ -56,7 +63,13 @@ export function PharmacyReportsPage() {
   const [salesApiData, setSalesApiData] = useState<any>(null);
   const [inventoryApiData, setInventoryApiData] = useState<any>(null);
   const [expiryApiData, setExpiryApiData] = useState<any>(null);
+  const [expiryAlertsList, setExpiryAlertsList] = useState<any[]>([]);
   const [profitLossApiData, setProfitLossApiData] = useState<any>(null);
+
+  // Expiry-specific filters
+  const [expiryDaysFilter, setExpiryDaysFilter] = useState<'30' | '60' | '90' | '180' | '365' | 'all' | 'expired'>('30');
+  const [expirySearchQuery, setExpirySearchQuery] = useState<string>('');
+  const [expiryStatusFilter, setExpiryStatusFilter] = useState<'all' | 'expired' | 'expiring_soon'>('all');
 
   const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'excel' | 'csv'>('pdf');
   const [downloading, setDownloading] = useState(false);
@@ -67,18 +80,28 @@ export function PharmacyReportsPage() {
     setApiError(null);
 
     const params: Record<string, any> = {};
-    if (selectedPeriod && ['daily', 'monthly', 'yearly'].includes(selectedPeriod)) {
+    if (selectedPeriod && ['daily', 'weekly', 'monthly', 'yearly'].includes(selectedPeriod)) {
       params.period = selectedPeriod;
     }
     if (startDate && startDate.trim()) params.start_date = startDate.trim();
     if (endDate && endDate.trim()) params.end_date = endDate.trim();
 
+    const expiryParams: Record<string, any> = { format: 'json' };
+    if (expiryDaysFilter && expiryDaysFilter !== 'all' && expiryDaysFilter !== 'expired') {
+      expiryParams.days = Number(expiryDaysFilter);
+    }
+    if (startDate && startDate.trim()) expiryParams.start_date = startDate.trim();
+    if (endDate && endDate.trim()) expiryParams.end_date = endDate.trim();
+
     try {
-      const [salesRes, invRes, expiryRes, plRes] = await Promise.allSettled([
+      const [salesRes, invRes, expiryRes, plRes, expiryAlertsRes] = await Promise.allSettled([
         getPharmacySalesReportApi(params),
         getPharmacyInventoryReportApi(params),
-        getPharmacyExpiryReportApi(params),
+        getPharmacyExpiryReportApi(expiryParams),
         getPharmacyProfitLossReportApi(params),
+        getPharmacyExpiryAlertsApi({
+          days: expiryDaysFilter === 'all' || expiryDaysFilter === 'expired' ? 365 : Number(expiryDaysFilter),
+        }),
       ]);
 
       if (salesRes.status === 'fulfilled' && salesRes.value) {
@@ -92,6 +115,11 @@ export function PharmacyReportsPage() {
       if (expiryRes.status === 'fulfilled' && expiryRes.value) {
         const val = expiryRes.value;
         setExpiryApiData(val.data || val);
+      }
+      if (expiryAlertsRes.status === 'fulfilled' && expiryAlertsRes.value) {
+        const val = expiryAlertsRes.value;
+        const items = Array.isArray(val?.data) ? val.data : (Array.isArray(val) ? val : (val?.items || []));
+        setExpiryAlertsList(items);
       }
       if (plRes.status === 'fulfilled' && plRes.value) {
         const val = plRes.value;
@@ -108,13 +136,13 @@ export function PharmacyReportsPage() {
   useEffect(() => {
     fetchSalesReport(selectedPeriod);
     fetchAllPharmacyReports();
-  }, [selectedPeriod, selectedReportType, startDate, endDate]);
+  }, [selectedPeriod, selectedReportType, startDate, endDate, expiryDaysFilter]);
 
 
 
   // Active Sales Report calculation
   const activeReport: SalesReportData = useMemo(() => {
-    if (salesApiData && (salesApiData.total_sales > 0 || (salesApiData.top_medicines && salesApiData.top_medicines.length > 0))) {
+    if (salesApiData) {
       return {
         period: salesApiData.period || selectedPeriod,
         total_sales: Number(salesApiData.total_sales ?? salesApiData.totalSales ?? 0),
@@ -122,7 +150,7 @@ export function PharmacyReportsPage() {
         top_medicines: salesApiData.top_medicines || salesApiData.topMedicines || [],
       };
     }
-    if (salesReport && (salesReport.total_sales > 0 || (salesReport.top_medicines && salesReport.top_medicines.length > 0))) {
+    if (salesReport) {
       return salesReport;
     }
 
@@ -293,24 +321,175 @@ export function PharmacyReportsPage() {
     };
   }, [inventoryApiData, medicines, lowStockAlerts]);
 
-  // Expiry Pipeline & Expiration Risk (API > Medicines)
+  // Expiry Pipeline & Expiration Risk (API > Alerts > Medicines)
   const liveExpiryRows = useMemo(() => {
-    if (expiryApiData?.expired_items && Array.isArray(expiryApiData.expired_items) && expiryApiData.expired_items.length > 0) {
-      return expiryApiData.expired_items;
+    let combinedItems: any[] = [];
+
+    if (Array.isArray(expiryAlertsList) && expiryAlertsList.length > 0) {
+      combinedItems = expiryAlertsList.map((item: any) => {
+        const matchedMed = medicines.find(
+          (m) =>
+            String(m.id) === String(item.medicine_id) ||
+            String((m as any).dbId) === String(item.medicine_id) ||
+            m.name?.toLowerCase() === item.name?.toLowerCase()
+        );
+        const daysLeft = item.days_until_expiry !== undefined ? Number(item.days_until_expiry) : null;
+        let derivedStatus = 'Expiring Soon';
+        if (daysLeft !== null) {
+          if (daysLeft <= 0) derivedStatus = 'Expired';
+          else if (daysLeft <= 30) derivedStatus = 'Expiring Soon';
+          else if (daysLeft <= 60) derivedStatus = 'Expiring (<60d)';
+          else derivedStatus = 'Expiring Soon';
+        }
+        return {
+          id: item.medicine_id || matchedMed?.id || `EXP-${item.sku || Math.random()}`,
+          medicine_id: item.medicine_id || matchedMed?.dbId || matchedMed?.id,
+          name: item.name || matchedMed?.name || 'Medicine',
+          sku: item.sku || matchedMed?.barcode || `SKU-${item.medicine_id}`,
+          batchNumber: item.batch_number || matchedMed?.batchNumber || 'BATCH-LIVE',
+          expiryDate: item.expiry_date || matchedMed?.expiryDate || '—',
+          quantity: Number(item.stock_quantity ?? matchedMed?.quantity ?? 0),
+          price: Number(item.unit_price ?? item.price ?? matchedMed?.price ?? 15),
+          days_until_expiry: daysLeft,
+          status: item.status || derivedStatus,
+        };
+      });
+    } else if (expiryApiData?.expired_items && Array.isArray(expiryApiData.expired_items) && expiryApiData.expired_items.length > 0) {
+      combinedItems = expiryApiData.expired_items.map((it: any) => ({
+        ...it,
+        quantity: Number(it.quantity ?? it.stock_quantity ?? 0),
+        price: Number(it.price ?? it.unit_price ?? 15),
+        batchNumber: it.batchNumber || it.batch_number || it.batch || '—',
+        expiryDate: it.expiryDate || it.expiry_date || '—',
+      }));
+    } else {
+      combinedItems = medicines
+        .filter((m) => {
+          if (m.status === 'Expired' || m.status === 'Expiring Soon') return true;
+          if (m.expiryDate) {
+            const expTime = new Date(m.expiryDate).getTime();
+            const nowTime = new Date().getTime();
+            const days = Math.ceil((expTime - nowTime) / (1000 * 60 * 60 * 24));
+            return days <= (expiryDaysFilter === 'all' ? 365 : Number(expiryDaysFilter));
+          }
+          return false;
+        })
+        .map((m) => {
+          const expTime = m.expiryDate ? new Date(m.expiryDate).getTime() : 0;
+          const nowTime = new Date().getTime();
+          const daysLeft = expTime > 0 ? Math.ceil((expTime - nowTime) / (1000 * 60 * 60 * 24)) : 0;
+          return {
+            id: m.id,
+            medicine_id: m.dbId || m.id,
+            name: m.name,
+            sku: m.barcode || `MED-${m.id}`,
+            batchNumber: m.batchNumber || 'BATCH-STD',
+            expiryDate: m.expiryDate,
+            quantity: Number(m.quantity || 0),
+            price: Number(m.price || 0),
+            days_until_expiry: daysLeft,
+            status: m.status || (daysLeft <= 0 ? 'Expired' : 'Expiring Soon'),
+          };
+        });
     }
-    return medicines.filter((m) => m.status === 'Expired' || m.status === 'Expiring Soon');
-  }, [expiryApiData, medicines]);
+
+    return combinedItems.filter((row: any) => {
+      const days = Number(row.days_until_expiry ?? 0);
+      if (expiryDaysFilter === 'expired' && (days > 0 && row.status !== 'Expired')) return false;
+      if (expiryDaysFilter === '30' && (days > 30 || days < 0)) return false;
+      if (expiryDaysFilter === '60' && days > 60) return false;
+      if (expiryDaysFilter === '90' && days > 90) return false;
+      if (expiryDaysFilter === '180' && days > 180) return false;
+
+      if (expiryStatusFilter === 'expired' && (days > 0 && row.status !== 'Expired')) return false;
+      if (expiryStatusFilter === 'expiring_soon' && (days <= 0 || row.status === 'Expired')) return false;
+
+      if (expirySearchQuery.trim()) {
+        const q = expirySearchQuery.toLowerCase().trim();
+        const nameMatch = String(row.name || '').toLowerCase().includes(q);
+        const skuMatch = String(row.sku || '').toLowerCase().includes(q);
+        const batchMatch = String(row.batchNumber || '').toLowerCase().includes(q);
+        if (!nameMatch && !skuMatch && !batchMatch) return false;
+      }
+
+      return true;
+    });
+  }, [expiryAlertsList, expiryApiData, medicines, expiryDaysFilter, expiryStatusFilter, expirySearchQuery]);
+
+  // Expiry Metrics Calculation
+  const expiryMetrics = useMemo(() => {
+    const totalMeds = Number(expiryApiData?.total_medicines ?? medicines.length);
+    const expiredMeds = Number(
+      expiryApiData?.expired_medicines ?? medicines.filter((m) => m.status === 'Expired').length
+    );
+    const expiring30 = Number(
+      expiryApiData?.expiring_30_days ??
+      medicines.filter((m) => {
+        if (!m.expiryDate) return false;
+        const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+        return diff > 0 && diff <= 30;
+      }).length
+    );
+    const expiring60 = Number(
+      expiryApiData?.expiring_60_days ??
+      medicines.filter((m) => {
+        if (!m.expiryDate) return false;
+        const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+        return diff > 30 && diff <= 60;
+      }).length
+    );
+    const expiring90 = Number(
+      expiryApiData?.expiring_90_days ??
+      medicines.filter((m) => {
+        if (!m.expiryDate) return false;
+        const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+        return diff > 60 && diff <= 90;
+      }).length
+    );
+
+    const calculatedWastage = liveExpiryRows
+      .filter((r) => Number(r.days_until_expiry ?? 0) <= 0 || r.status === 'Expired')
+      .reduce((sum, r) => sum + (Number(r.price || 15) * Number(r.quantity || 1)), 0);
+
+    const liveWastage = Number(expiryApiData?.wastage_valuation ?? expiryApiData?.wastageValuation ?? calculatedWastage);
+
+    return {
+      totalMeds,
+      expiredMeds,
+      expiring30,
+      expiring60,
+      expiring90,
+      wastageLoss: liveWastage,
+    };
+  }, [expiryApiData, medicines, liveExpiryRows]);
+
+  const expiryRiskChartData = useMemo(() => {
+    const safeCount = Math.max(0, expiryMetrics.totalMeds - (expiryMetrics.expiredMeds + expiryMetrics.expiring30 + expiryMetrics.expiring60 + expiryMetrics.expiring90));
+    return [
+      { name: 'Expired', value: expiryMetrics.expiredMeds, color: '#e11d48' },
+      { name: '≤ 30 Days (Critical)', value: expiryMetrics.expiring30, color: '#f97316' },
+      { name: '31–60 Days', value: expiryMetrics.expiring60, color: '#eab308' },
+      { name: '61–90 Days', value: expiryMetrics.expiring90, color: '#3b82f6' },
+      { name: 'Safe (>90 Days)', value: safeCount, color: '#10b981' },
+    ].filter((d) => d.value > 0);
+  }, [expiryMetrics]);
+
+  const expiryTimelineChartData = useMemo(() => [
+    { label: 'Expired', count: expiryMetrics.expiredMeds },
+    { label: '≤ 30 Days', count: expiryMetrics.expiring30 },
+    { label: '31–60 Days', count: expiryMetrics.expiring60 },
+    { label: '61–90 Days', count: expiryMetrics.expiring90 },
+    { label: '> 90 Days', count: Math.max(0, expiryMetrics.totalMeds - (expiryMetrics.expiredMeds + expiryMetrics.expiring30 + expiryMetrics.expiring60 + expiryMetrics.expiring90)) },
+  ], [expiryMetrics]);
 
   // Profit & Loss calculation (API > Calculated)
   const dynamicSales = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
   const totalSalesVal = Number(profitLossApiData?.total_sales ?? activeReport.total_sales ?? dynamicSales);
   const totalCostVal = Number(profitLossApiData?.total_cost ?? profitLossApiData?.totalCost ?? (totalSalesVal * 0.3));
-  const liveWastageVal = Number(expiryApiData?.wastage_valuation ?? expiryApiData?.wastageValuation ?? medicines
-    .filter((m) => m.status === 'Expired')
-    .reduce((sum, m) => sum + (Number(m.price || 0) * Number(m.quantity || 0)), 0));
+  const liveWastageVal = expiryMetrics.wastageLoss;
 
   const netProfit = Number(profitLossApiData?.gross_profit ?? profitLossApiData?.grossProfit ?? profitLossApiData?.net_profit ?? profitLossApiData?.netProfit ?? Math.max(0, Math.round(totalSalesVal * 0.35) - liveWastageVal));
-  
+
   const netMarginStr = profitLossApiData?.net_margin_percentage != null
     ? `${profitLossApiData.net_margin_percentage}%`
     : (totalSalesVal > 0 ? `${((netProfit / totalSalesVal) * 100).toFixed(1)}%` : '0.0%');
@@ -323,16 +502,20 @@ export function PharmacyReportsPage() {
     { key: 'all', label: 'All Reports (Combined)', icon: LayoutDashboard },
   ];
 
-  const handleDownloadReport = async () => {
+  const handleDownloadReport = async (overrideFormat?: 'pdf' | 'excel' | 'csv') => {
+    const activeFormat = overrideFormat || downloadFormat;
     setDownloading(true);
     try {
       const params: Record<string, any> = {
-        format: downloadFormat === 'excel' ? 'excel' : downloadFormat,
-        download: true
+        format: activeFormat === 'excel' ? 'excel' : activeFormat,
+        download: true,
       };
       if (selectedPeriod && selectedPeriod !== 'all') params.period = selectedPeriod;
       if (startDate && startDate.trim()) params.start_date = startDate.trim();
       if (endDate && endDate.trim()) params.end_date = endDate.trim();
+      if (selectedReportType === 'expiry') {
+        params.days = expiryDaysFilter === 'all' || expiryDaysFilter === 'expired' ? 365 : Number(expiryDaysFilter);
+      }
 
       let freshData: any = null;
       try {
@@ -341,12 +524,12 @@ export function PharmacyReportsPage() {
           if (blobData instanceof Blob || (blobData && blobData.size > 0 && typeof blobData.arrayBuffer === 'function')) {
             if (blobData.type && blobData.type.includes('application/json')) {
               const text = await blobData.text();
-              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch {}
+              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch { }
             } else {
               const fileURL = URL.createObjectURL(blobData);
               const a = document.createElement('a');
               a.href = fileURL;
-              const ext = downloadFormat === 'excel' ? 'xlsx' : (downloadFormat === 'pdf' ? 'pdf' : 'csv');
+              const ext = activeFormat === 'excel' ? 'xlsx' : (activeFormat === 'pdf' ? 'pdf' : 'csv');
               a.download = `Pharmacy_Sales_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
               document.body.appendChild(a);
               a.click();
@@ -363,12 +546,12 @@ export function PharmacyReportsPage() {
           if (blobData instanceof Blob || (blobData && blobData.size > 0 && typeof blobData.arrayBuffer === 'function')) {
             if (blobData.type && blobData.type.includes('application/json')) {
               const text = await blobData.text();
-              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch {}
+              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch { }
             } else {
               const fileURL = URL.createObjectURL(blobData);
               const a = document.createElement('a');
               a.href = fileURL;
-              const ext = downloadFormat === 'excel' ? 'xlsx' : (downloadFormat === 'pdf' ? 'pdf' : 'csv');
+              const ext = activeFormat === 'excel' ? 'xlsx' : (activeFormat === 'pdf' ? 'pdf' : 'csv');
               a.download = `Pharmacy_Expiry_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
               document.body.appendChild(a);
               a.click();
@@ -385,12 +568,12 @@ export function PharmacyReportsPage() {
           if (blobData instanceof Blob || (blobData && blobData.size > 0 && typeof blobData.arrayBuffer === 'function')) {
             if (blobData.type && blobData.type.includes('application/json')) {
               const text = await blobData.text();
-              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch {}
+              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch { }
             } else {
               const fileURL = URL.createObjectURL(blobData);
               const a = document.createElement('a');
               a.href = fileURL;
-              const ext = downloadFormat === 'excel' ? 'xlsx' : (downloadFormat === 'pdf' ? 'pdf' : 'csv');
+              const ext = activeFormat === 'excel' ? 'xlsx' : (activeFormat === 'pdf' ? 'pdf' : 'csv');
               a.download = `Pharmacy_Profit_Loss_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
               document.body.appendChild(a);
               a.click();
@@ -414,7 +597,7 @@ export function PharmacyReportsPage() {
             const fileURL = URL.createObjectURL(res);
             const a = document.createElement('a');
             a.href = fileURL;
-            a.download = `Pharmacy_${selectedReportType}_Report_${new Date().toISOString().slice(0, 10)}.${downloadFormat === 'pdf' ? 'pdf' : (downloadFormat === 'excel' ? 'xlsx' : 'csv')}`;
+            a.download = `Pharmacy_${selectedReportType}_Report_${new Date().toISOString().slice(0, 10)}.${activeFormat === 'pdf' ? 'pdf' : (activeFormat === 'excel' ? 'xlsx' : 'csv')}`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -433,9 +616,9 @@ export function PharmacyReportsPage() {
       if (downloadFormat === 'pdf') {
         const title = selectedReportType === 'sales' ? 'Sales Report'
           : selectedReportType === 'inventory' ? 'Inventory Report'
-          : selectedReportType === 'expiry' ? 'Expiry Report'
-          : selectedReportType === 'profit_loss' ? 'Profit & Loss Report'
-          : 'All Pharmacy Reports';
+            : selectedReportType === 'expiry' ? 'Expiry Report'
+              : selectedReportType === 'profit_loss' ? 'Profit & Loss Report'
+                : 'All Pharmacy Reports';
 
         let htmlContent = `
           <div style="margin-bottom:20px; padding:15px; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0;">
@@ -510,24 +693,68 @@ export function PharmacyReportsPage() {
 
         if (selectedReportType === 'expiry' || selectedReportType === 'all') {
           htmlContent += `
-            <h2 style="color:#4338ca; border-bottom:2px solid #e2e8f0; padding-bottom:6px;">Expiry Report</h2>
-            <p><strong>Total Expired Wastage Valuation Loss:</strong> Rs. ${liveWastageVal.toLocaleString()}</p>
-            <table style="width:100%; border-collapse:collapse; margin-bottom:20px;">
+            <h2 style="color:#e11d48; border-bottom:2px solid #e2e8f0; padding-bottom:6px; margin-top:24px;">Pharmacy Expiry Intelligence & Risk Pipeline</h2>
+            <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; margin-bottom:18px;">
+              <div style="background:#fff1f2; padding:10px; border-radius:8px; border:1px solid #fecdd3;">
+                <p style="margin:0; font-size:11px; color:#be123c; font-weight:bold; text-transform:uppercase;">Expired Stock Count</p>
+                <h3 style="margin:4px 0 0 0; font-size:18px; color:#881337;">${expiryMetrics.expiredMeds} items</h3>
+              </div>
+              <div style="background:#fff7ed; padding:10px; border-radius:8px; border:1px solid #fed7aa;">
+                <p style="margin:0; font-size:11px; color:#c2410c; font-weight:bold; text-transform:uppercase;">Expiring within 30 Days</p>
+                <h3 style="margin:4px 0 0 0; font-size:18px; color:#7c2d12;">${expiryMetrics.expiring30} items</h3>
+              </div>
+              <div style="background:#fefce8; padding:10px; border-radius:8px; border:1px solid #fef08a;">
+                <p style="margin:0; font-size:11px; color:#a16207; font-weight:bold; text-transform:uppercase;">Expiring 31-60 Days</p>
+                <h3 style="margin:4px 0 0 0; font-size:18px; color:#713f12;">${expiryMetrics.expiring60} items</h3>
+              </div>
+              <div style="background:#eff6ff; padding:10px; border-radius:8px; border:1px solid #bfdbfe;">
+                <p style="margin:0; font-size:11px; color:#1d4ed8; font-weight:bold; text-transform:uppercase;">Expiring 61-90 Days</p>
+                <h3 style="margin:4px 0 0 0; font-size:18px; color:#1e3a8a;">${expiryMetrics.expiring90} items</h3>
+              </div>
+              <div style="background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #cbd5e1;">
+                <p style="margin:0; font-size:11px; color:#475569; font-weight:bold; text-transform:uppercase;">Total Registered Medicines</p>
+                <h3 style="margin:4px 0 0 0; font-size:18px; color:#0f172a;">${expiryMetrics.totalMeds} items</h3>
+              </div>
+              <div style="background:#fdf2f8; padding:10px; border-radius:8px; border:1px solid #fbcfe8;">
+                <p style="margin:0; font-size:11px; color:#be185d; font-weight:bold; text-transform:uppercase;">Wastage Loss Valuation</p>
+                <h3 style="margin:4px 0 0 0; font-size:18px; color:#831843;">Rs. ${expiryMetrics.wastageLoss.toLocaleString()}</h3>
+              </div>
+            </div>
+
+            <h3 style="color:#0f172a; margin-bottom:8px;">Filtered Expiry Risk Item Details (${liveExpiryRows.length} items logged)</h3>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:20px; font-size:12px;">
               <thead>
-                <tr style="background:#f1f5f9;">
-                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Medicine Name</th>
-                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Status</th>
-                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Batch / Details</th>
+                <tr style="background:#f1f5f9; text-align:left;">
+                  <th style="border:1px solid #cbd5e1; padding:8px;">Medicine Name</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px;">SKU / Batch</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px;">Expiry Date</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px;">Days Left</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px;">Quantity</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px;">Est. Wastage</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px;">Urgency Status</th>
                 </tr>
               </thead>
               <tbody>
-                ${liveExpiryRows.map((m: any) => `
-                  <tr>
-                    <td style="border:1px solid #cbd5e1; padding:8px;">${m.name || m.medicine_name || `Item #${m.id || ''}`}</td>
-                    <td style="border:1px solid #cbd5e1; padding:8px;">${m.status || m.expiry_status || 'Expired'}</td>
-                    <td style="border:1px solid #cbd5e1; padding:8px;">${m.batchNumber || m.batch_number || m.expiryDate || '—'}</td>
-                  </tr>
-                `).join('')}
+                ${liveExpiryRows.map((m: any) => {
+            const days = m.days_until_expiry !== undefined ? m.days_until_expiry : '-';
+            const isExp = days !== '-' && Number(days) <= 0;
+            const isCrit = days !== '-' && Number(days) > 0 && Number(days) <= 30;
+            const rowBg = isExp ? '#fff1f2' : (isCrit ? '#fff7ed' : '#ffffff');
+            const lossVal = (Number(m.price || 15) * Number(m.quantity || 1)).toLocaleString();
+            return `
+                    <tr style="background:${rowBg};">
+                      <td style="border:1px solid #cbd5e1; padding:8px; font-weight:bold;">${m.name || m.medicine_name || `Item #${m.id || ''}`}</td>
+                      <td style="border:1px solid #cbd5e1; padding:8px; font-family:monospace;">${m.sku || m.batchNumber || m.batch_number || '—'}</td>
+                      <td style="border:1px solid #cbd5e1; padding:8px; font-family:monospace;">${m.expiryDate || '—'}</td>
+                      <td style="border:1px solid #cbd5e1; padding:8px; font-weight:bold; color:${isExp ? '#e11d48' : (isCrit ? '#c2410c' : '#0f172a')};">
+                        ${days <= 0 ? 'Expired' : `${days} days`}
+                      </td>
+                      <td style="border:1px solid #cbd5e1; padding:8px; font-family:monospace;">${m.quantity ?? 0} units</td>
+                      <td style="border:1px solid #cbd5e1; padding:8px; font-family:monospace;">Rs. ${lossVal}</td>
+                      <td style="border:1px solid #cbd5e1; padding:8px;">${m.status || (isExp ? 'Expired' : 'Expiring Soon')}</td>
+                    </tr>
+                  `;
+          }).join('')}
               </tbody>
             </table>
           `;
@@ -650,19 +877,52 @@ export function PharmacyReportsPage() {
 
         if (selectedReportType === 'expiry' || selectedReportType === 'all') {
           excelTables += `
-            <h3>Expiry Report</h3>
-            <p><b>Total Wastage Valuation Loss:</b> Rs. ${liveWastageVal.toLocaleString()}</p>
+            <h3>Pharmacy Expiry Summary Metrics</h3>
+            <table border="1">
+              <tr style="background-color:#fee2e2; font-weight:bold;">
+                <th>Total Registered Medicines</th>
+                <th>Expired Medicines</th>
+                <th>Expiring in ≤30 Days</th>
+                <th>Expiring in 31-60 Days</th>
+                <th>Expiring in 61-90 Days</th>
+                <th>Wastage Loss Valuation (Rs)</th>
+              </tr>
+              <tr>
+                <td>${expiryMetrics.totalMeds}</td>
+                <td>${expiryMetrics.expiredMeds}</td>
+                <td>${expiryMetrics.expiring30}</td>
+                <td>${expiryMetrics.expiring60}</td>
+                <td>${expiryMetrics.expiring90}</td>
+                <td>Rs. ${expiryMetrics.wastageLoss.toLocaleString()}</td>
+              </tr>
+            </table>
+            <br/>
+            <h4>Filtered Expiry Risk Pipeline Items (${liveExpiryRows.length} Items)</h4>
             <table border="1">
               <tr style="background-color:#f1f5f9; font-weight:bold;">
+                <th>Medicine ID</th>
                 <th>Medicine Name</th>
-                <th>Status</th>
-                <th>Batch / Details</th>
+                <th>SKU / Code</th>
+                <th>Batch Number</th>
+                <th>Expiry Date</th>
+                <th>Days Left</th>
+                <th>Stock Quantity</th>
+                <th>Unit Cost (Rs)</th>
+                <th>Wastage Loss (Rs)</th>
+                <th>Urgency Status</th>
               </tr>
               ${liveExpiryRows.map((m: any) => `
                 <tr>
+                  <td>${m.medicine_id || m.id}</td>
                   <td>${m.name || m.medicine_name || `Item #${m.id || ''}`}</td>
-                  <td>${m.status || m.expiry_status || 'Expired'}</td>
-                  <td>${m.batchNumber || m.batch_number || m.expiryDate || '—'}</td>
+                  <td>${m.sku || '—'}</td>
+                  <td>${m.batchNumber || m.batch_number || '—'}</td>
+                  <td>${m.expiryDate || '—'}</td>
+                  <td>${m.days_until_expiry !== undefined ? m.days_until_expiry : '—'}</td>
+                  <td>${m.quantity ?? 0}</td>
+                  <td>${Number(m.price || 15).toFixed(2)}</td>
+                  <td>${(Number(m.price || 15) * Number(m.quantity || 1)).toFixed(2)}</td>
+                  <td>${m.status || (Number(m.days_until_expiry ?? 0) <= 0 ? 'Expired' : 'Expiring Soon')}</td>
                 </tr>
               `).join('')}
             </table>
@@ -749,13 +1009,25 @@ export function PharmacyReportsPage() {
 
         if (selectedReportType === 'expiry' || selectedReportType === 'all') {
           csvLines.push('=== PHARMACY EXPIRY REPORT ===');
-          csvLines.push(`Total Wastage Valuation Loss (Rs),${liveWastageVal}`);
-          csvLines.push('Item / Medicine Name,Status,Batch / Details');
+          csvLines.push(`Total Registered Medicines,${expiryMetrics.totalMeds}`);
+          csvLines.push(`Expired Medicines,${expiryMetrics.expiredMeds}`);
+          csvLines.push(`Expiring in 30 Days,${expiryMetrics.expiring30}`);
+          csvLines.push(`Expiring in 60 Days,${expiryMetrics.expiring60}`);
+          csvLines.push(`Expiring in 90 Days,${expiryMetrics.expiring90}`);
+          csvLines.push(`Total Wastage Valuation Loss (Rs),${expiryMetrics.wastageLoss}`);
+          csvLines.push('');
+          csvLines.push('Medicine ID,Medicine Name,SKU / Code,Batch Number,Expiry Date,Days Until Expiry,Stock Quantity,Unit Cost (Rs),Wastage Loss (Rs),Urgency Status');
           liveExpiryRows.forEach((m: any) => {
             const name = m.name || m.medicine_name || `Item #${m.id || ''}`;
-            const st = m.status || m.expiry_status || 'Expired';
-            const batch = m.batchNumber || m.batch_number || m.expiryDate || '';
-            csvLines.push(`"${name}","${st}","${batch}"`);
+            const sku = m.sku || '';
+            const batch = m.batchNumber || m.batch_number || '';
+            const expDate = m.expiryDate || '';
+            const daysLeft = m.days_until_expiry !== undefined ? m.days_until_expiry : '';
+            const qty = m.quantity ?? 0;
+            const price = Number(m.price || 15);
+            const wastage = (price * Number(qty)).toFixed(2);
+            const st = m.status || (Number(daysLeft) <= 0 ? 'Expired' : 'Expiring Soon');
+            csvLines.push(`"${m.medicine_id || m.id}","${name}","${sku}","${batch}","${expDate}",${daysLeft},${qty},${price},${wastage},"${st}"`);
           });
           csvLines.push('');
         }
@@ -871,7 +1143,7 @@ export function PharmacyReportsPage() {
             </button>
           )}
           <button
-            onClick={handleDownloadReport}
+            onClick={() => handleDownloadReport()}
             disabled={downloading}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer transition-all"
           >
@@ -894,11 +1166,10 @@ export function PharmacyReportsPage() {
             <button
               key={tab.key}
               onClick={() => setSelectedReportType(tab.key as any)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                isActive
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${isActive
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200 scale-[1.02]'
                   : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 shadow-2xs'
-              }`}
+                }`}
             >
               <Icon size={15} className={isActive ? 'text-white' : 'text-slate-400'} />
               <span>{tab.label}</span>
@@ -1113,59 +1384,356 @@ export function PharmacyReportsPage() {
       {/* ========================================================================= */}
       {(selectedReportType === 'expiry' || selectedReportType === 'all') && (
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
+          {/* Expiry Header Bar with Title, Subtitle, and Export Actions */}
+          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-slate-100 pb-4">
             <div>
               <div className="flex items-center gap-2">
-                <Clock size={18} className="text-rose-600" />
-                <h3 className="text-base font-bold text-slate-900">Expiry Pipeline & Expiration Risk</h3>
+                <div className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
+                  <Clock size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Pharmacy Expiry Intelligence & Risk Pipeline</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Real-time shelf-life tracking, FEFO batch prioritization, and backend expiry alerts integration
+                  </p>
+                </div>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">Monitoring batch shelf-life & expired stock valuation</p>
             </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="exp-period-select" className="text-xs text-slate-600 font-semibold">
-                Period:
-              </label>
-              <select
-                id="exp-period-select"
-                value={selectedPeriod}
-                onChange={(e) => setSelectedPeriod(e.target.value as any)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
+
+            {/* Quick Export Action Buttons for PDF & Excel */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleDownloadReport('pdf')}
+                disabled={downloading}
+                title="Download / Print PDF Expiry Report"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-xs font-bold shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
               >
-                <option value="all">All</option>
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-                <option value="yearly">Yearly</option>
+                <FileText size={13} />
+                <span>Export PDF</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleDownloadReport('excel')}
+                disabled={downloading}
+                title="Download Excel Spreadsheet (.xlsx)"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 text-xs font-bold shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+              >
+                <FileSpreadsheet size={13} />
+                <span>Export Excel</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleDownloadReport('csv')}
+                disabled={downloading}
+                title="Download CSV File"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-xs font-bold shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+              >
+                <Download size={13} />
+                <span>Export CSV</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fetchAllPharmacyReports()}
+                disabled={apiLoading}
+                title="Refresh Expiry Data from Server"
+                className="p-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+              >
+                <RefreshCw size={14} className={apiLoading ? 'animate-spin text-indigo-600' : ''} />
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Backend Filter Bar for Expiry Pipeline */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-slate-50/80 p-3.5 rounded-2xl border border-slate-200">
+            {/* Days Filter Pills (Matches backend /pharmacy/expiry-alerts?days=...) */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Threshold:</span>
+              {[
+                { key: '30', label: '≤ 30 Days (Urgent)', count: expiryMetrics.expiring30 },
+                { key: '60', label: '≤ 60 Days', count: expiryMetrics.expiring60 },
+                { key: '90', label: '≤ 90 Days', count: expiryMetrics.expiring90 },
+                { key: '180', label: '≤ 180 Days' },
+                { key: '365', label: '1 Year Pipeline' },
+                { key: 'expired', label: 'Expired Only', count: expiryMetrics.expiredMeds },
+                { key: 'all', label: 'All Alerts' },
+              ].map((f) => {
+                const isActive = expiryDaysFilter === f.key;
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setExpiryDaysFilter(f.key as any)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${isActive
+                        ? 'bg-rose-600 text-white shadow-xs scale-[1.02]'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 shadow-2xs'
+                      }`}
+                  >
+                    <span>{f.label}</span>
+                    {f.count !== undefined && f.count > 0 && (
+                      <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold ${isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                        {f.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick Search & Status Filter */}
+            <div className="flex items-center gap-2 w-full lg:w-auto">
+              <div className="relative flex-1 lg:w-60">
+                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={expirySearchQuery}
+                  onChange={(e) => setExpirySearchQuery(e.target.value)}
+                  placeholder="Search medicine, SKU, batch..."
+                  className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-rose-500 focus:outline-none shadow-2xs font-medium"
+                />
+                {expirySearchQuery && (
+                  <button
+                    onClick={() => setExpirySearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-600"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+
+              <select
+                value={expiryStatusFilter}
+                onChange={(e) => setExpiryStatusFilter(e.target.value as any)}
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer"
+              >
+                <option value="all">All Statuses</option>
+                <option value="expired">Expired Only</option>
+                <option value="expiring_soon">Expiring Soon</option>
               </select>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-4">
-              <p className="text-[10px] uppercase text-rose-700 font-bold">Wastage Valuation Loss</p>
-              <h4 className="text-2xl text-rose-900 font-extrabold mt-1 font-mono">Rs. {liveWastageVal.toLocaleString()}</h4>
+          {/* 6 Summary Metric KPI Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between text-slate-500">
+                <p className="text-[10px] uppercase font-bold tracking-wider">Total Medicines</p>
+                <Package size={14} />
+              </div>
+              <h4 className="text-xl text-slate-900 font-extrabold mt-1 font-mono">{expiryMetrics.totalMeds}</h4>
+              <p className="text-[10px] text-slate-400 mt-0.5">Cataloged items</p>
             </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-              <p className="text-[10px] uppercase text-amber-700 font-bold">Expiring Soon Items</p>
-              <h4 className="text-2xl text-amber-900 font-extrabold mt-1 font-mono">{inventoryCounts.expiringSoon}</h4>
+
+            <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between text-rose-700">
+                <p className="text-[10px] uppercase font-bold tracking-wider">Expired Stock</p>
+                <AlertTriangle size={14} />
+              </div>
+              <h4 className="text-xl text-rose-900 font-extrabold mt-1 font-mono">{expiryMetrics.expiredMeds}</h4>
+              <p className="text-[10px] text-rose-600 font-medium mt-0.5">Needs immediate disposal</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-[10px] uppercase text-slate-500 font-bold">Expired Medicines</p>
-              <h4 className="text-2xl text-slate-900 font-extrabold mt-1 font-mono">{inventoryCounts.expired}</h4>
+
+            <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between text-orange-700">
+                <p className="text-[10px] uppercase font-bold tracking-wider">≤ 30 Days (Urgent)</p>
+                <Clock size={14} />
+              </div>
+              <h4 className="text-xl text-orange-900 font-extrabold mt-1 font-mono">{expiryMetrics.expiring30}</h4>
+              <p className="text-[10px] text-orange-600 font-medium mt-0.5">FEFO priority dispatch</p>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between text-amber-700">
+                <p className="text-[10px] uppercase font-bold tracking-wider">31–60 Days</p>
+                <AlertCircle size={14} />
+              </div>
+              <h4 className="text-xl text-amber-900 font-extrabold mt-1 font-mono">{expiryMetrics.expiring60}</h4>
+              <p className="text-[10px] text-amber-600 font-medium mt-0.5">Near expiry watch</p>
+            </div>
+
+            <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between text-sky-700">
+                <p className="text-[10px] uppercase font-bold tracking-wider">61–90 Days</p>
+                <Layers size={14} />
+              </div>
+              <h4 className="text-xl text-sky-900 font-extrabold mt-1 font-mono">{expiryMetrics.expiring90}</h4>
+              <p className="text-[10px] text-sky-600 font-medium mt-0.5">Medium-term buffer</p>
+            </div>
+
+            <div className="rounded-xl border border-purple-200 bg-purple-50/70 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between text-purple-700">
+                <p className="text-[10px] uppercase font-bold tracking-wider">Wastage Loss</p>
+                <DollarSign size={14} />
+              </div>
+              <h4 className="text-xl text-purple-900 font-extrabold mt-1 font-mono">
+                Rs. {expiryMetrics.wastageLoss.toLocaleString()}
+              </h4>
+              <p className="text-[10px] text-purple-600 font-medium mt-0.5">Expired batch value</p>
             </div>
           </div>
 
-          <DataTable
-            rows={liveExpiryRows}
-            columns={[
-              { key: 'name', header: 'Medicine', render: (row: any) => <span className="font-semibold text-slate-900">{row.name || row.medicine_name}</span> },
-              { key: 'batch', header: 'Batch Number', render: (row: any) => <span className="font-mono text-slate-600">{row.batchNumber || row.batch_number || row.batch || '—'}</span> },
-              { key: 'expiry', header: 'Expiry Date', render: (row: any) => <span className="font-mono text-slate-600">{row.expiryDate || row.expiry_date}</span> },
-              { key: 'qty', header: 'Quantity', render: (row: any) => <span className="font-mono font-bold text-slate-800">{row.quantity ?? row.qty ?? 0}</span> },
-              { key: 'status', header: 'Status', render: (row: any) => <StatusBadge status={row.status || 'Expiring Soon'} /> },
-            ]}
-            emptyText="No expired or expiring soon medicines found."
-          />
+          {/* Expiry Risk Analytics Charts */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 pt-1">
+            <ReportChart
+              title="Shelf-Life Risk Breakdown"
+              type="pie"
+              data={expiryRiskChartData}
+              pieNameKey="name"
+              pieValueKey="value"
+            />
+            <ReportChart
+              title="Expiry Timeline Distribution (Items Count)"
+              type="bar"
+              data={expiryTimelineChartData}
+              xKey="label"
+              yKey="count"
+            />
+          </div>
+
+          {/* Detailed Expiry Items Table */}
+          <div className="space-y-3 pt-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldAlert size={16} className="text-rose-600" />
+                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Monitored Expiry Pipeline Items ({liveExpiryRows.length})
+                </h4>
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium">
+                Active Threshold: <span className="font-bold text-rose-600">{expiryDaysFilter === 'all' ? 'All (365 Days)' : (expiryDaysFilter === 'expired' ? 'Expired Only' : `≤ ${expiryDaysFilter} Days`)}</span>
+              </div>
+            </div>
+
+            <DataTable
+              rows={liveExpiryRows}
+              columns={[
+                {
+                  key: 'name',
+                  header: 'Medicine Name & ID',
+                  className: 'min-w-[220px]',
+                  render: (row: any) => (
+                    <div className="space-y-0.5">
+                      <span className="font-bold text-slate-900 block">{row.name || row.medicine_name || `Medicine #${row.medicine_id || row.id}`}</span>
+                      <span className="font-mono text-[10px] text-slate-400 block">ID: {row.medicine_id || row.id}</span>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'sku',
+                  header: 'SKU / Batch',
+                  className: 'w-36',
+                  render: (row: any) => (
+                    <div className="space-y-0.5">
+                      <span className="font-mono text-xs font-semibold text-slate-700 block">{row.sku || '—'}</span>
+                      <span className="font-mono text-[10px] text-slate-400 block">Batch: {row.batchNumber || row.batch_number || '—'}</span>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'expiry',
+                  header: 'Expiry Date',
+                  className: 'w-32',
+                  render: (row: any) => (
+                    <div className="flex items-center gap-1.5">
+                      <Calendar size={12} className="text-slate-400" />
+                      <span className="font-mono text-xs font-semibold text-slate-800">{row.expiryDate || row.expiry_date || '—'}</span>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'days_left',
+                  header: 'Days Until Expiry',
+                  className: 'w-36',
+                  render: (row: any) => {
+                    const days = row.days_until_expiry !== undefined ? Number(row.days_until_expiry) : null;
+                    if (days === null) {
+                      return <span className="font-mono text-xs text-slate-500">—</span>;
+                    }
+                    if (days <= 0) {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300 font-mono">
+                          <AlertTriangle size={11} />
+                          Expired ({Math.abs(days)}d ago)
+                        </span>
+                      );
+                    }
+                    if (days <= 30) {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-orange-100 text-orange-800 border border-orange-300 font-mono">
+                          <Clock size={11} />
+                          {days} days left
+                        </span>
+                      );
+                    }
+                    if (days <= 60) {
+                      return (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 font-mono">
+                          {days} days left
+                        </span>
+                      );
+                    }
+                    return (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800 border border-sky-300 font-mono">
+                        {days} days left
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'quantity',
+                  header: 'Stock Qty',
+                  className: 'w-24',
+                  render: (row: any) => (
+                    <span className="font-mono text-xs font-bold text-slate-800">
+                      {row.quantity ?? row.stock_quantity ?? row.qty ?? 0} units
+                    </span>
+                  ),
+                },
+                {
+                  key: 'wastage',
+                  header: 'Est. Wastage Loss',
+                  className: 'w-32',
+                  render: (row: any) => {
+                    const price = Number(row.price || row.unit_price || 15);
+                    const qty = Number(row.quantity ?? row.stock_quantity ?? row.qty ?? 1);
+                    const totalLoss = price * qty;
+                    return (
+                      <span className="font-mono text-xs font-bold text-rose-700">
+                        Rs. {totalLoss.toLocaleString()}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'status',
+                  header: 'Urgency / FEFO Action',
+                  className: 'w-40 text-right',
+                  render: (row: any) => {
+                    const days = row.days_until_expiry !== undefined ? Number(row.days_until_expiry) : null;
+                    if (days !== null && days <= 0) {
+                      return (
+                        <span className="inline-flex px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-rose-600 text-white shadow-2xs uppercase tracking-wider">
+                          Dispose Immediately
+                        </span>
+                      );
+                    }
+                    if (days !== null && days <= 30) {
+                      return (
+                        <span className="inline-flex px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-orange-500 text-white shadow-2xs uppercase tracking-wider">
+                          FEFO: Dispense First
+                        </span>
+                      );
+                    }
+                    return <StatusBadge status={row.status || 'Expiring Soon'} />;
+                  },
+                },
+              ]}
+              emptyText="No expired or expiring medicines found for the selected filter."
+            />
+          </div>
         </div>
       )}
 

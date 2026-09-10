@@ -286,7 +286,7 @@ export function PharmacyBillingPage() {
   const [loadingDetails, setLoadingDetails] = useState(false);
 
   useEffect(() => {
-    loadAllData();
+    // Context handles loading data on page navigation
   }, []);
 
   const handleStartEdit = (invoice: Invoice) => {

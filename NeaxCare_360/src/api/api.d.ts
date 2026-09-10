@@ -229,7 +229,7 @@ export interface CreatePatientPayload {
   relationship_to_guardian?: string;
 }
 
-export interface UpdatePatientPayload extends Partial<CreatePatientPayload> {}
+export interface UpdatePatientPayload extends Partial<CreatePatientPayload> { }
 
 export declare const getApiErrorMessage: (error: unknown) => string;
 
@@ -1697,6 +1697,7 @@ export declare const getConsumptionReportsApi: (params?: Record<string, any>) =>
 export declare const getPharmacyInventoryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacySalesReportApi: (params?: Record<string, any>) => Promise<any>;
+export declare const getPharmacyExpiryAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
@@ -2996,6 +2997,10 @@ export declare const getPharmacySalesReportApi: (params?: Record<string, any>) =
 export declare const downloadPharmacySalesReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
+export declare const getPharmacyExpiryAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getExpiryAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getLowStockAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;

@@ -382,11 +382,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       key={tab.id}
                       type="button"
                       onClick={() => setViewType(tab.id as 'list' | 'grid')}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                        active
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
                           ? 'bg-indigo-600 text-white shadow-sm'
                           : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                      }`}
+                        }`}
                     >
                       <Icon size={14} />
                       {tab.label}
@@ -412,11 +411,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   key={tab.id}
                   type="button"
                   onClick={() => setViewType(tab.id as 'list' | 'grid')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    active
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                  }`}
+                    }`}
                 >
                   <Icon size={14} />
                   {tab.label}

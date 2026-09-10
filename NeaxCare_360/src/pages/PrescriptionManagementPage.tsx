@@ -1828,7 +1828,11 @@ export function PrescriptionManagementPage() {
               <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
                 <DetailViewBody onClose={() => setShowViewModal(false)}>
                   <DetailViewGrid>
-                    <DetailViewField label="Patient Name" value={selectedPrescription.patientName} fullWidth />
+                    <DetailViewField
+                      label="Patient Name"
+                      value={patientsMap[String(selectedPrescription.patient_id || selectedPrescription.patientId)] || selectedPrescription.patientName || 'Patient'}
+                      fullWidth
+                    />
                     <DetailViewField
                       label="Prescription Number"
                       value={selectedPrescription.prescription_number || selectedPrescription.id}
@@ -1843,13 +1847,11 @@ export function PrescriptionManagementPage() {
                       value={selectedPrescription.date || (selectedPrescription.created_at ? selectedPrescription.created_at.split('T')[0] : '')}
                       variant="mono"
                     />
-                    {selectedPrescription.doctor_id && (
-                      <DetailViewField
-                        label="Doctor"
-                        value={doctorsMap[String(selectedPrescription.doctor_id)] || `Doctor #${selectedPrescription.doctor_id}`}
-                        fullWidth
-                      />
-                    )}
+                    <DetailViewField
+                      label="Doctor Name"
+                      value={doctorsMap[String(selectedPrescription.doctor_id || selectedPrescription.doctorId || selectedPrescription.prescribed_by)] || selectedPrescription.doctorName || 'Dr. Attending Physician'}
+                      fullWidth
+                    />
                   </DetailViewGrid>
 
                   {selectedPrescription.instructions && (
