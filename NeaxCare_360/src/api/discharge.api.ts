@@ -13,6 +13,7 @@ import {
   ClearPaymentPayload,
   FinalBillListItem,
   FinalBillListResponse,
+  FinalBillsApiData,
   FinalBillsParams,
 } from '@/types/discharge';
 
@@ -77,7 +78,7 @@ export const getActiveDischargesApi = (): Promise<
 // 3. GET /api/v1/discharge/final-bills
 export const getFinalBillsApi = (
   params: FinalBillsParams
-): Promise<ApiResponse<FinalBillListResponse>> =>
+): Promise<ApiResponse<FinalBillsApiData>> =>
   handleApiResponse(() =>
     dischargeApi.get('/discharge/final-bills', { params })
   );
@@ -90,7 +91,7 @@ export const getDischargeByIdApi = (
 
 // 5. GET /api/v1/discharge/by-appointment/{appointment_id}
 export const getDischargeByAppointmentIdApi = (
-  appointmentId: number
+  appointmentId: number | string
 ): Promise<ApiResponse<ActiveDischarge>> =>
   handleApiResponse(() =>
     dischargeApi.get(`/discharge/by-appointment/${appointmentId}`)
@@ -163,3 +164,24 @@ export const getGatePassApi = (
   handleApiResponse(() =>
     dischargeApi.get(`/discharge/${dischargeId}/gate-pass`)
   );
+
+// 14. GET /api/v1/discharge/{discharge_id}/gate-pass/download
+export const downloadGatePassApi = async (dischargeId: number): Promise<Blob> => {
+  const token = getApiAccessToken();
+  const response = await dischargeApi.get(`/discharge/${dischargeId}/gate-pass/download`, {
+    responseType: 'blob',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  const blob = response.data as Blob;
+  const type = blob.type || '';
+  if (type.includes('json')) {
+    const text = await blob.text();
+    try {
+      const parsed = JSON.parse(text) as { message?: string };
+      throw new Error(parsed.message || 'Failed to download gate pass');
+    } catch {
+      throw new Error('Failed to download gate pass');
+    }
+  }
+  return blob;
+};

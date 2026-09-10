@@ -16,6 +16,7 @@ import { DoctorManagementPage } from '@/pages/DoctorManagementPage';
 import { StaffManagementPage } from '@/pages/StaffManagementPage';
 import { DepartmentManagementPage } from '@/pages/DepartmentManagementPage';
 import { BedAllocationPage } from '@/pages/BedAllocationPage';
+import { RoomChargesSetupPage } from '@/pages/RoomChargesSetupPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { ConfirmVisitListPage } from '@/pages/ConfirmVisitListPage';
 import { BillingPage } from '@/pages/BillingPage';
@@ -229,6 +230,7 @@ export function AppRoutes() {
         <Route path="department-management" element={<DepartmentManagementPage />} />
         <Route path="staff-management" element={<StaffManagementPage />} />
         <Route path="bed-allocation" element={<BedAllocationPage />} />
+        <Route path="room-charges-setup" element={<RoomChargesSetupPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="confirm-visit-list" element={<ConfirmVisitListPage />} />
         <Route path="billing" element={<BillingPage />} />

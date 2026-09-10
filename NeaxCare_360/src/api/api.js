@@ -1593,6 +1593,21 @@ export const getBedAnalyticsSummaryApi = async () =>
 export const getBedIcuAnalyticsApi = async () =>
   handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
 
+// ROOM TARIFF MASTER
+export const listRoomTariffsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/tariffs/rooms", { params }));
+
+export const getRoomTariffByIdApi = async (tariffId) =>
+  handleApiRequest(() => api.get(`/tariffs/rooms/${tariffId}`));
+
+export const createRoomTariffApi = async (payload) =>
+  handleApiRequest(() => api.post("/tariffs/rooms", payload));
+
+export const updateRoomTariffApi = async (tariffId, payload) =>
+  handleApiRequest(() => api.put(`/tariffs/rooms/${tariffId}`, payload));
+
+export const deleteRoomTariffApi = async (tariffId) =>
+  handleApiRequest(() => api.delete(`/tariffs/rooms/${tariffId}`));
 
 // BILLING & PAYMENTS
 export const createBillApi = async (payload) =>

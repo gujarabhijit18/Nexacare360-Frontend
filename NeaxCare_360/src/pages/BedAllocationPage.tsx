@@ -5,7 +5,7 @@ import {
   Bed, Layers, Home, Search, Filter, Download, Plus, Edit2, Trash2,
   ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, Wrench,
   Info, UserPlus, UserMinus, Move, X, Hospital,
-  TrendingUp, Activity, BadgeCheck, Clock, Loader2
+  TrendingUp, Activity, BadgeCheck, Clock, Loader2, IndianRupee
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
@@ -31,6 +31,7 @@ import {
   listBedActivityLogsApi,
   getBedAnalyticsSummaryApi,
   getBedIcuAnalyticsApi,
+  listRoomTariffsApi,
 } from '@/api/api';
 import type {
   BedApiFloor,
@@ -43,6 +44,8 @@ import type {
   PendingAdmission,
 } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -71,7 +74,7 @@ export interface PatientInfo {
 
 export type BedStatus = 'Available' | 'Occupied' | 'Reserved' | 'Cleaning' | 'Maintenance';
 export type BedType = 'General' | 'ICU' | 'Ventilator' | 'Deluxe';
-export type RoomType = 'General' | 'ICU' | 'Emergency' | 'Deluxe' | 'Private' | 'Semi-Private';
+export type RoomType = 'General' | 'General Ward' | 'ICU' | 'Emergency' | 'Deluxe' | 'Private' | 'Semi-Private' | 'Special' | string;
 
 export interface Bed {
   id: string;
@@ -107,6 +110,7 @@ interface FloorRoomDraft {
   name: string;
   description: string;
   bedCount: number;
+  type: string;
 }
 
 interface AwaitingAdmission {
@@ -160,7 +164,7 @@ type FloorFormErrors = {
   floorName?: string;
   floorNum?: string;
   description?: string;
-  rooms?: Partial<Record<number, { number?: string; name?: string; bedCount?: string }>>;
+  rooms?: Partial<Record<number, { number?: string; name?: string; bedCount?: string; type?: string }>>;
 };
 
 const FLOOR_DESCRIPTION_MAX = 250;
@@ -195,11 +199,12 @@ function validateFloorDescription(value: string): string {
   return '';
 }
 
-const EMPTY_ROOM_DRAFT = (): FloorRoomDraft => ({
+const EMPTY_ROOM_DRAFT = (defaultRoomType = 'General'): FloorRoomDraft => ({
   number: '',
   name: '',
   description: '',
-  bedCount: 2
+  bedCount: 2,
+  type: defaultRoomType,
 });
 
 const floorTypeToRoomType = (floorType: string): RoomType => {
@@ -209,11 +214,19 @@ const floorTypeToRoomType = (floorType: string): RoomType => {
   return 'General';
 };
 
+const roomTypeToBedType = (roomType: string): BedType => {
+  const t = roomType.toLowerCase();
+  if (t.includes('icu')) return 'ICU';
+  if (t.includes('ventilator')) return 'Ventilator';
+  if (t.includes('deluxe')) return 'Deluxe';
+  return 'General';
+};
+
 const generateBedsForRoom = (roomNumber: string, bedCount: number, roomType: RoomType): Bed[] =>
   Array.from({ length: bedCount }).map((_, idx) => ({
     id: `bed-${roomNumber}-${String.fromCharCode(65 + idx)}1`,
     name: `Bed ${String.fromCharCode(65 + idx)}${idx + 1}`,
-    type: roomType === 'ICU' ? 'ICU' : 'General',
+    type: roomTypeToBedType(roomType),
     status: 'Available' as BedStatus
   }));
 
@@ -283,8 +296,10 @@ function normalizeBedType(type?: string): BedType {
 }
 
 function normalizeRoomType(type?: string): RoomType {
-  const valid: RoomType[] = ['General', 'ICU', 'Emergency', 'Deluxe', 'Private', 'Semi-Private'];
-  return valid.includes(type as RoomType) ? (type as RoomType) : 'General';
+  const valid: RoomType[] = ['General', 'General Ward', 'ICU', 'Emergency', 'Deluxe', 'Private', 'Semi-Private', 'Special'];
+  if (type && valid.includes(type as RoomType)) return type as RoomType;
+  if (type) return type as RoomType;
+  return 'General';
 }
 
 function mapApiPatientToInfo(p: ApiPatient): PatientInfo {
@@ -437,6 +452,7 @@ function getAllocatedPatientIds(floorList: Floor[]): Set<string> {
 
 export function BedAllocationPage() {
   const navigate = useNavigate();
+  const { activeRole } = useApp();
   const [floors, setFloors] = useState<Floor[]>([]);
   const [patients, setPatients] = useState<PatientInfo[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
@@ -445,6 +461,7 @@ export function BedAllocationPage() {
   const [analyticsSummary, setAnalyticsSummary] = useState<BedAnalyticsSummary | null>(null);
   const [icuAnalytics, setIcuAnalytics] = useState<BedIcuAnalytics | null>(null);
   const [awaitingAdmissions, setAwaitingAdmissions] = useState<AwaitingAdmission[]>([]);
+  const [availableRoomTypes, setAvailableRoomTypes] = useState<string[]>([]);
   const [pendingPatientId, setPendingPatientId] = useState(() =>
     sessionStorage.getItem('nexacare_pending_bed_patient') || ''
   );
@@ -577,6 +594,32 @@ export function BedAllocationPage() {
     refreshAll();
   }, [refreshAll]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const fetchRoomTariffTypes = async () => {
+      try {
+        const res: any = await listRoomTariffsApi({ active_only: true });
+        const data: any = res?.data ?? res;
+        const list: any[] = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : [];
+        const types = [
+          ...new Set(
+            list
+              .filter((t: any) => t?.is_active !== false)
+              .map((t: any) => String(t?.room_type ?? '').trim())
+              .filter((rt) => rt && rt.toLowerCase() !== 'string')
+          ),
+        ] as string[];
+        if (!cancelled) {
+          setAvailableRoomTypes(types);
+        }
+      } catch {
+        // keep default fallback types
+      }
+    };
+    fetchRoomTariffTypes();
+    return () => { cancelled = true; };
+  }, []);
+
   // --- KPI CALCULATIONS ---
   const kpis = useMemo(() => {
     let totalRooms = 0;
@@ -633,12 +676,21 @@ export function BedAllocationPage() {
     existingDevice?: IcuDevice | null;
   } | null>(null);
 
+  const clearBedAllocationHandoff = useCallback(() => {
+    sessionStorage.removeItem('nexacare_pending_bed_patient');
+    sessionStorage.removeItem('nexacare_pending_bed_appointment');
+    sessionStorage.removeItem('nexacare_return_appointment');
+  }, []);
+
   const closeAllocationModal = useCallback(() => {
     setAllocationModalOpen(false);
     setAllocationFloorId('');
     setAllocationRoomId('');
     setAllocationBedId('');
-  }, []);
+    setSelectedPatientId('');
+    setAllocationNotes('');
+    clearBedAllocationHandoff();
+  }, [clearBedAllocationHandoff]);
 
   // Open allocation modal for doctor-recommended patient without auto-selecting a bed.
   useEffect(() => {
@@ -670,9 +722,10 @@ export function BedAllocationPage() {
   // Room Fields
   const [roomName, setRoomName] = useState('');
   const [roomNum, setRoomNum] = useState('');
-  const [roomType, setRoomType] = useState<RoomType>('General');
+  const [roomType, setRoomType] = useState<string>('General');
   const [roomCapacity, setRoomCapacity] = useState(2);
   const [roomDesc, setRoomDesc] = useState('');
+  const [roomFormErrors, setRoomFormErrors] = useState<{ roomNum?: string; roomName?: string }>({});
 
   // Bed Fields
   const [bedName, setBedName] = useState('');
@@ -757,9 +810,13 @@ export function BedAllocationPage() {
   const handleFloorRoomCountChange = (count: number) => {
     const safeCount = Math.max(0, count);
     setFloorRoomCount(safeCount);
+    const defaultRoomType = availableRoomTypes[0] || 'General';
     setFloorRoomsDraft(prev => {
       if (safeCount <= prev.length) return prev.slice(0, safeCount);
-      return [...prev, ...Array.from({ length: safeCount - prev.length }, () => EMPTY_ROOM_DRAFT())];
+      return [
+        ...prev,
+        ...Array.from({ length: safeCount - prev.length }, () => EMPTY_ROOM_DRAFT(defaultRoomType)),
+      ];
     });
   };
 
@@ -796,13 +853,19 @@ export function BedAllocationPage() {
       errors.description = descriptionError;
     }
 
+    if (floorModal?.mode === 'add' && floorRoomsDraft.length > 0 && availableRoomTypes.length === 0) {
+      addToast('Configure active room types in Room Charges Setup before adding rooms.', 'error');
+      return;
+    }
+
     if (floorModal?.mode === 'add') {
       const roomErrors: NonNullable<FloorFormErrors['rooms']> = {};
       for (let i = 0; i < floorRoomsDraft.length; i++) {
         const draft = floorRoomsDraft[i];
-        const re: { number?: string; name?: string; bedCount?: string } = {};
+        const re: { number?: string; name?: string; bedCount?: string; type?: string } = {};
         if (!draft.number.trim()) re.number = 'Room number is required.';
         if (!draft.name.trim()) re.name = 'Room name is required.';
+        if (!draft.type?.trim()) re.type = 'Room type is required.';
         if (draft.bedCount < 1) re.bedCount = 'At least 1 bed is required.';
         if (Object.keys(re).length > 0) roomErrors[i] = re;
       }
@@ -830,7 +893,10 @@ export function BedAllocationPage() {
     const payload = {
       number: Number(floorNum),
       name: floorName.trim(),
-      type: floorType,
+      type:
+        floorModal?.mode === 'add'
+          ? (floorRoomsDraft[0]?.type?.trim() || 'General')
+          : floorType,
       description: normalizedDescription || undefined,
     };
     console.log('[BedAllocation - FloorSubmit] Request payload:', payload);
@@ -846,13 +912,13 @@ export function BedAllocationPage() {
         if (!floorId) throw new Error('Floor created but ID missing');
         createdFloorId = String(floorId);
 
-        const roomType = floorTypeToRoomType(floorType);
         let totalBeds = 0;
         for (const draft of floorRoomsDraft) {
+          const draftRoomType = draft.type?.trim() || availableRoomTypes[0] || 'General';
           const roomPayload = {
             number: Number(draft.number.trim()) || Date.now(),
             name: draft.name.trim(),
-            type: roomType,
+            type: draftRoomType,
             capacity: draft.bedCount,
             description: draft.description.trim() || undefined,
           };
@@ -869,7 +935,7 @@ export function BedAllocationPage() {
             await checkResponse(
               await createBedApi(roomId, {
                 name: `Bed ${String.fromCharCode(65 + b)}${b + 1}`,
-                type: roomType === 'ICU' ? 'ICU' : 'General',
+                type: roomTypeToBedType(draftRoomType),
                 status: 'Available',
               })
             );
@@ -928,7 +994,15 @@ export function BedAllocationPage() {
   // Room Submit
   const handleRoomSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!roomNum.trim() || !roomName.trim()) return addToast('Room number and name are required', 'error');
+    const errs: { roomNum?: string; roomName?: string } = {};
+    if (!roomNum.trim()) errs.roomNum = 'Room number is required';
+    if (!roomName.trim()) errs.roomName = 'Room name is required';
+    if (Object.keys(errs).length > 0) {
+      setRoomFormErrors(errs);
+      addToast('Please fill all required fields', 'error');
+      return;
+    }
+    setRoomFormErrors({});
 
     setSubmitting(true);
     try {
@@ -943,7 +1017,29 @@ export function BedAllocationPage() {
         console.log('[BedAllocation - CreateRoom] Request payload:', payload);
         const roomRes = checkResponse(await createRoomApi(roomModal.floorId, payload));
         console.log('[BedAllocation - CreateRoom] API response:', roomRes);
-        addToast(`Room ${roomNum} added under Floor`);
+        const createdRoom = unwrapObject<BedApiRoom>(roomRes);
+        const roomId = createdRoom?.id;
+        const capacity = Math.max(1, Number(roomCapacity) || 1);
+        const autoBedType = roomTypeToBedType(roomType);
+        let bedsCreated = 0;
+        if (roomId) {
+          const existingBeds = createdRoom?.beds?.length ?? 0;
+          for (let b = existingBeds; b < capacity; b++) {
+            await checkResponse(
+              await createBedApi(roomId, {
+                name: `Bed ${String.fromCharCode(65 + b)}${b + 1}`,
+                type: autoBedType,
+                status: 'Available',
+              })
+            );
+            bedsCreated++;
+          }
+        }
+        addToast(
+          bedsCreated > 0
+            ? `Room ${roomNum} added with ${bedsCreated} bed(s) (${autoBedType})`
+            : `Room ${roomNum} added under Floor`
+        );
       } else if (roomModal?.mode === 'edit' && roomModal.roomId) {
         const payload = {
           name: roomName.trim(),
@@ -969,10 +1065,11 @@ export function BedAllocationPage() {
 
   // Open Room Modal
   const openRoomModal = (mode: 'add' | 'edit', floorId: string, roomId?: string) => {
+    setRoomFormErrors({});
     if (mode === 'add') {
       setRoomName('');
       setRoomNum('');
-      setRoomType('General');
+      setRoomType(availableRoomTypes[0] || 'General');
       setRoomCapacity(2);
       setRoomDesc('');
       setRoomModal({ open: true, mode, floorId });
@@ -995,9 +1092,17 @@ export function BedAllocationPage() {
     e.preventDefault();
     if (!bedName.trim()) return addToast('Bed label is required', 'error');
 
+    const autoBedType = (() => {
+      if (bedModal?.mode === 'add') {
+        const room = floors.find((f) => f.id === bedModal.floorId)?.rooms.find((r) => r.id === bedModal.roomId);
+        return roomTypeToBedType(room?.type || 'General');
+      }
+      return bedType;
+    })();
+
     const payload = {
       name: bedName.trim(),
-      type: bedType,
+      type: autoBedType,
       status: bedStatus,
     };
     setSubmitting(true);
@@ -1027,7 +1132,8 @@ export function BedAllocationPage() {
   const openBedModal = (mode: 'add' | 'edit', floorId: string, roomId: string, bedId?: string) => {
     if (mode === 'add') {
       setBedName('');
-      setBedType('General');
+      const room = floors.find((f) => f.id === floorId)?.rooms.find((r) => r.id === roomId);
+      setBedType(roomTypeToBedType(room?.type || 'General'));
       setBedStatus('Available');
       setBedHasAssignedPatient(false);
       setBedModal({ open: true, mode, floorId, roomId });
@@ -1191,17 +1297,18 @@ export function BedAllocationPage() {
       console.log('[BedAllocation - AllocateBed] Request payload:', payload);
       const res = checkResponse(await allocateBedApi(allocationBedId, payload));
       console.log('[BedAllocation - AllocateBed] API response:', res);
-      addToast(res?.message ?? `Successfully allocated ${patient.name} to bed`);
-      const returnApptId = sessionStorage.getItem('nexacare_pending_bed_appointment');
-      if (returnApptId) {
-        sessionStorage.setItem('nexacare_return_appointment', returnApptId);
-        sessionStorage.removeItem('nexacare_pending_bed_appointment');
-      }
+      const bedLabel = allocationPlacement.bed?.name || 'selected bed';
+      const roomLabel = allocationPlacement.room ? formatRoomLabel(allocationPlacement.room) : '';
+      const floorLabel = allocationPlacement.floor ? formatFloorLabel(allocationPlacement.floor) : '';
+      const locationLabel = [floorLabel, roomLabel, bedLabel].filter(Boolean).join(' · ');
+      addToast(
+        res?.message ??
+          `Successfully allocated ${patient.name} to ${locationLabel || bedLabel}`
+      );
+      clearBedAllocationHandoff();
       closeAllocationModal();
       await refreshAfterMutation();
-      if (returnApptId) {
-        navigate('../appointments');
-      }
+      document.getElementById('bed-inventory')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
       console.error('[BedAllocation - AllocateBed] Error response:', err);
       showApiError(err);
@@ -1414,22 +1521,25 @@ export function BedAllocationPage() {
   return (
     <ResponsiveLayout className="w-full min-w-0 max-w-[1600px] 2xl:max-w-[1800px] mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 text-slate-800 pb-12 sm:pb-16" fullWidth padding="none">
       {/* --- HEADER SECTION --- */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4 sm:pb-5 min-w-0">
-        <div className="space-y-1 min-w-0 flex-1">
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight break-words">
-            Bed Allocation Management
-          </h1>
-          <p className="text-slate-500 text-xs sm:text-sm mt-0.5 break-words">
-            Configure Floors, Rooms, Beds & monitor live patient room placements for NexaCare Multi Speciality Hospital
-          </p>
+      <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
+        <div className="min-w-0 flex-1 [&>div]:!mb-0">
+          <PageHeader
+            title="Bed Allocation Management"
+            subtitle="Configure Floors, Rooms, Beds & monitor live patient room placements for NexaCare Multi Speciality Hospital"
+          />
         </div>
-
-        {/* Top actions */}
-        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
           <RefreshButton
             onRefresh={refreshAll}
             loading={loading}
           />
+          <button
+            onClick={() => navigate(`/${activeRole}/room-charges-setup`)}
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer flex-1 sm:flex-none min-w-0"
+          >
+            <IndianRupee className="h-4 w-4 text-slate-400 shrink-0" />
+            Room Charges Setup
+          </button>
           <button
             onClick={() => openFloorModal('add')}
             className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex-1 sm:flex-none min-w-0"
@@ -1610,101 +1720,136 @@ export function BedAllocationPage() {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto min-w-0 -mx-1 px-1 rounded-xl">
-            <table className="w-full min-w-[720px] sm:min-w-[980px] text-left">
-              <thead>
-                <tr className="border-b border-amber-200 text-[9px] uppercase tracking-wider text-amber-800">
-                  <th className="py-2 pr-3">Patient / ID</th>
-                  <th className="py-2 pr-3">Appointment</th>
-                  <th className="py-2 pr-3">Suggested By</th>
-                  <th className="py-2 pr-3">Diagnosis / Reason</th>
-                  <th className="py-2 pr-3">Recommended Ward</th>
-                  <th className="py-2 pr-3">LOS</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-amber-100">
-                {awaitingAdmissions.map((item) => (
-                  <tr key={item.id} className="text-[10px] text-amber-950">
-                    <td className="py-2.5 pr-3 min-w-[8rem]">
-                      <div className="font-black break-words">{item.patientName}</div>
-                      <div className="text-amber-700">ID: {item.patientId}</div>
-                    </td>
-                    <td className="py-2.5 pr-3 font-bold whitespace-nowrap">
-                      <div>{item.appointmentNumber}</div>
-                      {item.admissionNumber && (
-                        <div className="text-[9px] font-semibold text-amber-800 mt-0.5">
-                          Adm: {item.admissionNumber}
-                        </div>
-                      )}
-                      {item.appointmentDate && (
-                        <div className="text-[9px] font-medium text-amber-700 mt-0.5">
-                          {item.appointmentDate}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-2.5 pr-3 min-w-[7rem] break-words">{item.doctorName}</td>
-                    <td className="py-2.5 pr-3 min-w-[10rem]">
-                      <div className="font-semibold break-words">{item.diagnosis || '—'}</div>
-                      {item.admissionReason && (
-                        <div className="text-[9px] text-amber-700 mt-0.5 break-words">{item.admissionReason}</div>
-                      )}
-                    </td>
-                    <td className="py-2.5 pr-3 min-w-[7rem] break-words">
-                      {item.recommendedWard || 'Any suitable ward'}
-                    </td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">
-                      {item.expectedLos != null ? `${item.expectedLos} days` : '—'}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-1 font-black whitespace-nowrap">
-                        <Hospital className="h-3 w-3 shrink-0" />
-                        {item.admissionStatus || item.appointmentType || 'Recommended'}
-                      </span>
-                    </td>
-                    <td className="py-2.5">
-                      <button
-                        onClick={() => {
-                          sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId);
-                          sessionStorage.setItem('nexacare_pending_bed_appointment', item.id);
-                          setPendingPatientId(item.patientId);
-                          document.getElementById('bed-inventory')?.scrollIntoView({ behavior: 'smooth' });
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 font-bold text-white hover:bg-amber-800 whitespace-nowrap"
-                      >
-                        <Bed className="h-3 w-3 shrink-0" />
-                        Allocate Bed
-                      </button>
-                    </td>
+          <div className="rounded-xl border border-amber-200 bg-white/80 overflow-hidden min-w-0">
+            {awaitingAdmissions.length > 5 && (
+              <p className="px-3 py-2 text-[10px] font-semibold text-amber-800 border-b border-amber-100 bg-amber-50/80">
+                Showing {awaitingAdmissions.length} pending admissions — scroll to view all
+              </p>
+            )}
+            <div className="overflow-x-auto overflow-y-auto max-h-[min(26rem,62vh)] overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#d97706_#fffbeb]">
+              <table className="w-full min-w-[920px] text-left border-collapse">
+                <thead className="sticky top-0 z-10">
+                  <tr className="border-b-2 border-amber-200 bg-amber-100/90">
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider text-center w-14 bg-amber-100/90">
+                      Sr. No.
+                    </th>
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[8rem]">
+                      Patient
+                    </th>
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[9rem]">
+                      Appointment
+                    </th>
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[7rem]">
+                      Suggested By
+                    </th>
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[10rem]">
+                      Diagnosis / Reason
+                    </th>
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[6.5rem]">
+                      Ward
+                    </th>
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 w-16 text-center">
+                      LOS
+                    </th>
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[7rem]">
+                      Status
+                    </th>
+                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 w-28 text-center">
+                      Action
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {awaitingAdmissions.map((item, index) => (
+                    <tr
+                      key={item.id}
+                      className={`align-top border-b border-amber-100 text-[11px] text-amber-950 transition-colors hover:bg-amber-50/80 ${
+                        index % 2 === 1 ? 'bg-amber-50/25' : 'bg-white'
+                      }`}
+                    >
+                      <td className="py-3 px-3 text-center font-extrabold text-amber-800 tabular-nums">
+                        {index + 1}
+                      </td>
+                      <td className="py-3 px-3 font-bold text-amber-950 break-words leading-snug">
+                        {item.patientName}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-amber-950">{item.appointmentNumber}</div>
+                        {item.admissionNumber && (
+                          <div className="text-[10px] font-semibold text-amber-800 mt-0.5">
+                            Adm: {item.admissionNumber}
+                          </div>
+                        )}
+                        {item.appointmentDate && (
+                          <div className="text-[10px] font-medium text-amber-700 mt-0.5">
+                            {item.appointmentDate}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-medium break-words">{item.doctorName}</td>
+                      <td className="py-3 px-3">
+                        <div className="font-semibold break-words">{item.diagnosis || '—'}</div>
+                        {item.admissionReason && (
+                          <div className="text-[10px] text-amber-700 mt-0.5 break-words line-clamp-2">
+                            {item.admissionReason}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-medium break-words">
+                        {item.recommendedWard || 'Any suitable ward'}
+                      </td>
+                      <td className="py-3 px-3 text-center font-semibold whitespace-nowrap">
+                        {item.expectedLos != null ? `${item.expectedLos}d` : '—'}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-1 text-[10px] font-bold whitespace-nowrap">
+                          <Hospital className="h-3 w-3 shrink-0" />
+                          {item.admissionStatus || item.appointmentType || 'Recommended'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId);
+                            sessionStorage.setItem('nexacare_pending_bed_appointment', item.id);
+                            setPendingPatientId(item.patientId);
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-amber-800 whitespace-nowrap"
+                        >
+                          <Bed className="h-3 w-3 shrink-0" />
+                          Allocate
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>
 
       {/* --- DASHBOARD TAB NAVIGATION --- */}
-      <div className="grid grid-cols-2 sm:flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200/60 shadow-inner w-full sm:w-fit gap-1.5 sm:gap-0 min-w-0">
+      <div className="inline-flex w-full sm:w-auto bg-[#F1F5F9] p-1  rounded-2xl border border-slate-200/70 shadow-sm gap-1 min-w-0">
         <button
           onClick={() => setActiveTab('infrastructure')}
-          className={`flex w-full items-center justify-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'infrastructure'
-            ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
-            : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
+          className={`flex flex-1 sm:flex-none items-center justify-center gap-2 px-5 sm:px-7 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold tracking-wide transition-all duration-200 cursor-pointer whitespace-nowrap ${activeTab === 'infrastructure'
+            ? 'bg-white text-[#5B2D6E] shadow-sm border border-slate-200/60'
+            : 'text-slate-500 hover:text-slate-700'
             }`}
         >
-          <Layers className="h-4 w-4 shrink-0" />
+          <Layers className={`h-4 w-4 shrink-0 ${activeTab === 'infrastructure' ? 'text-[#5B2D6E]' : 'text-slate-400'}`} />
           Hospital Infrastructure Tree
         </button>
         <button
           onClick={() => setActiveTab('analytics')}
-          className={`flex w-full items-center justify-center gap-2 px-3 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'analytics'
-            ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
-            : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
+          className={`flex flex-1 sm:flex-none items-center justify-center gap-2 px-5 sm:px-7 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold tracking-wide transition-all duration-200 cursor-pointer whitespace-nowrap ${activeTab === 'analytics'
+            ? 'bg-white text-[#5B2D6E] shadow-sm border border-slate-200/60'
+            : 'text-slate-500 hover:text-slate-700'
             }`}
         >
-          <TrendingUp className="h-4 w-4 shrink-0" />
+          <TrendingUp className={`h-4 w-4 shrink-0 ${activeTab === 'analytics' ? 'text-[#5B2D6E]' : 'text-slate-400'}`} />
           Activity Logs
         </button>
       </div>
@@ -1828,12 +1973,9 @@ export function BedAllocationPage() {
                   className="w-full border-none bg-transparent py-0.5 text-xs font-bold text-slate-600 focus:outline-none cursor-pointer"
                 >
                   <option value="All">All Room Types</option>
-                  <option value="General">General</option>
-                  <option value="ICU">ICU</option>
-                  <option value="Emergency">Emergency</option>
-                  <option value="Deluxe">Deluxe</option>
-                  <option value="Private">Private</option>
-                  <option value="Semi-Private">Semi-Private</option>
+                  {availableRoomTypes.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
                 </select>
               </div>
 
@@ -2338,20 +2480,20 @@ export function BedAllocationPage() {
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.floorNum}</p>
                   )}
                 </div>
-                <div>
-                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Floor Type</label>
-                  <select
-                    value={floorType}
-                    onChange={(e) => setFloorType(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
-                  >
-                    <option value="General">General</option>
-                    <option value="ICU">ICU</option>
-                    <option value="Emergency">Emergency</option>
-                    <option value="Deluxe">Deluxe</option>
-                    <option value="Surgery">Surgery</option>
-                  </select>
-                </div>
+                {floorModal?.mode === 'edit' && (
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Floor Type</label>
+                    <select
+                      value={floorType}
+                      onChange={(e) => setFloorType(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    >
+                      {(availableRoomTypes.length > 0 ? availableRoomTypes : ['General']).map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -2419,6 +2561,12 @@ export function BedAllocationPage() {
                     />
                     <span className="text-[10px] text-slate-400 font-semibold block mt-1">Set how many rooms to create on this floor</span>
                   </div>
+
+                  {floorRoomCount > 0 && availableRoomTypes.length === 0 && (
+                    <p className="text-[10px] text-amber-700 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      Add active room tariffs in Room Charges Setup to select room types manually.
+                    </p>
+                  )}
 
                   {floorRoomsDraft.length > 0 && (
                     <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
@@ -2498,6 +2646,45 @@ export function BedAllocationPage() {
                             </div>
                           </div>
                           <div>
+                            <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                              Room Type (Manual) <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                              value={draft.type}
+                              onChange={(e) => {
+                                updateFloorRoomDraft(idx, 'type', e.target.value);
+                                if (floorFormErrors.rooms?.[idx]?.type) {
+                                  setFloorFormErrors((prev) => {
+                                    const next = { ...prev, rooms: { ...prev.rooms } };
+                                    if (next.rooms?.[idx]) {
+                                      const roomErr = { ...next.rooms[idx] };
+                                      delete roomErr.type;
+                                      if (Object.keys(roomErr).length === 0) delete next.rooms![idx];
+                                      else next.rooms![idx] = roomErr;
+                                    }
+                                    return next;
+                                  });
+                                }
+                              }}
+                              disabled={availableRoomTypes.length === 0}
+                              className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.type ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-[#5B2D6E]'}`}
+                            >
+                              {availableRoomTypes.length === 0 ? (
+                                <option value="">No types — configure Room Charges Setup</option>
+                              ) : (
+                                availableRoomTypes.map((t) => (
+                                  <option key={t} value={t}>{t}</option>
+                                ))
+                              )}
+                            </select>
+                            {floorFormErrors.rooms?.[idx]?.type && (
+                              <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.type}</p>
+                            )}
+                            <span className="text-[10px] text-slate-400 font-semibold block mt-1">
+                              Types are loaded from Room Charges Setup
+                            </span>
+                          </div>
+                          <div>
                             <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Description</label>
                             <textarea
                               placeholder="Room facilities and details..."
@@ -2543,7 +2730,9 @@ export function BedAllocationPage() {
                             {floorFormErrors.rooms?.[idx]?.bedCount && (
                               <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.bedCount}</p>
                             )}
-                            <span className="text-[10px] text-slate-400 font-semibold block mt-1">Beds will be auto-generated for this room</span>
+                            <span className="text-[10px] text-slate-400 font-semibold block mt-1">
+                              Beds auto-generated with type: {roomTypeToBedType(draft.type || 'General')} (from room type)
+                            </span>
                           </div>
                         </div>
                       ))}
@@ -2589,41 +2778,51 @@ export function BedAllocationPage() {
             <form onSubmit={handleRoomSubmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Room Number</label>
+                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Room Number <span className="text-red-500">*</span></label>
                   <input
                     type="text"
                     placeholder="e.g. 101, ICU-2"
                     value={roomNum}
-                    onChange={(e) => setRoomNum(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    onChange={(e) => {
+                      setRoomNum(e.target.value);
+                      if (roomFormErrors.roomNum) setRoomFormErrors((prev) => { const n = { ...prev }; delete n.roomNum; return n; });
+                    }}
+                    className={`w-full bg-slate-50 border rounded-xl px-3 py-2 text-sm focus:outline-none ${roomFormErrors.roomNum ? 'border-red-500 focus:border-red-500' : 'border-slate-200'}`}
                   />
+                  {roomFormErrors.roomNum && <p className="text-[11px] text-red-600 font-medium mt-1">{roomFormErrors.roomNum}</p>}
                 </div>
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Room Type</label>
                   <select
                     value={roomType}
-                    onChange={(e) => setRoomType(e.target.value as RoomType)}
+                    onChange={(e) => setRoomType(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    disabled={availableRoomTypes.length === 0}
                   >
-                    <option value="General">General</option>
-                    <option value="ICU">ICU</option>
-                    <option value="Emergency">Emergency</option>
-                    <option value="Deluxe">Deluxe</option>
-                    <option value="Private">Private</option>
-                    <option value="Semi-Private">Semi-Private</option>
+                    {availableRoomTypes.length === 0 ? (
+                      <option value="General">Configure types in Room Charges Setup</option>
+                    ) : (
+                      availableRoomTypes.map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))
+                    )}
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Room Name/Label</label>
+                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Room Name/Label <span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   placeholder="e.g. Isolation Ward A, Suite Room"
                   value={roomName}
-                  onChange={(e) => setRoomName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                  onChange={(e) => {
+                    setRoomName(e.target.value);
+                    if (roomFormErrors.roomName) setRoomFormErrors((prev) => { const n = { ...prev }; delete n.roomName; return n; });
+                  }}
+                  className={`w-full bg-slate-50 border rounded-xl px-3 py-2 text-sm focus:outline-none ${roomFormErrors.roomName ? 'border-red-500 focus:border-red-500' : 'border-slate-200'}`}
                 />
+                {roomFormErrors.roomName && <p className="text-[11px] text-red-600 font-medium mt-1">{roomFormErrors.roomName}</p>}
               </div>
 
               {roomModal?.mode === 'add' && (
@@ -2636,7 +2835,9 @@ export function BedAllocationPage() {
                     onChange={(e) => setRoomCapacity(Number(e.target.value))}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
                   />
-                  <span className="text-[10px] text-slate-400 font-semibold block mt-1">This will automatically generate beds inside the room</span>
+                  <span className="text-[10px] text-slate-400 font-semibold block mt-1">
+                    Beds auto-generated with type: {roomTypeToBedType(roomType)} (from selected room type)
+                  </span>
                 </div>
               )}
 
@@ -2697,19 +2898,33 @@ export function BedAllocationPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Bed Type</label>
-                  <select
-                    value={bedType}
-                    onChange={(e) => setBedType(e.target.value as BedType)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
-                  >
-                    <option value="General">General</option>
-                    <option value="ICU">ICU</option>
-                    <option value="Ventilator">Ventilator</option>
-                    <option value="Deluxe">Deluxe</option>
-                  </select>
-                </div>
+                {bedModal?.mode === 'add' ? (
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Bed Type <span className="normal-case text-[10px] text-emerald-600 font-bold">(Auto from Room)</span></label>
+                    <div className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-700 flex items-center justify-between">
+                      <span>{(() => {
+                        const room = floors.find((f) => f.id === bedModal.floorId)?.rooms.find((r) => r.id === bedModal.roomId);
+                        return roomTypeToBedType(room?.type || 'General');
+                      })()}</span>
+                      <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-black">Auto</span>
+                    </div>
+                    <p className="text-[10px] text-slate-400 font-medium mt-1">Matches room type: {floors.find((f) => f.id === bedModal.floorId)?.rooms.find((r) => r.id === bedModal.roomId)?.type || 'General'}</p>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Bed Type</label>
+                    <select
+                      value={bedType}
+                      onChange={(e) => setBedType(e.target.value as BedType)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    >
+                      <option value="General">General</option>
+                      <option value="ICU">ICU</option>
+                      <option value="Ventilator">Ventilator</option>
+                      <option value="Deluxe">Deluxe</option>
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Initial Status</label>
                   <select
