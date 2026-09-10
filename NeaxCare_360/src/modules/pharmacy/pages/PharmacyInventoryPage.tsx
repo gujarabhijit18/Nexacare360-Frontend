@@ -2262,15 +2262,9 @@ export function PharmacyInventoryPage() {
               setActiveTab('inventory-items');
               setInventorySubView('items');
             }}
-<<<<<<< HEAD
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'inventory-items'
                 ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-=======
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'inventory-items' || activeTab === 'stock-transactions'
-              ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
->>>>>>> 561849e8cec7459f8fb4dae231897bb9292865c5
               }`}
           >
             <Package size={16} />
@@ -2279,33 +2273,6 @@ export function PharmacyInventoryPage() {
 
           <button
             type="button"
-<<<<<<< HEAD
-=======
-            onClick={() => setActiveTab('stock-transactions')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'stock-transactions'
-              ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-          >
-            <Receipt size={16} />
-            Stock Transactions ({transactions.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('sales-report')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'stock-transactions'
-              ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-          >
-            <Receipt size={16} />
-            Stock Transactions ({transactions.length})
-          </button>
-
-          <button
-            type="button"
->>>>>>> 561849e8cec7459f8fb4dae231897bb9292865c5
             onClick={() => setActiveTab('sales-report')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'sales-report'
               ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
@@ -2858,18 +2825,11 @@ export function PharmacyInventoryPage() {
                   setInventorySubView('items');
                   setShowLowStockOnly(false);
                 }}
-<<<<<<< HEAD
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  inventorySubView === 'items'
+                  inventorySubView === 'items' && !showLowStockOnly
                     ? 'bg-teal-600 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
-=======
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && !showLowStockOnly
-                  ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
->>>>>>> 561849e8cec7459f8fb4dae231897bb9292865c5
               >
                 <Package size={14} />
                 Items Catalog & Restock ({combinedInventoryItems.length || inventoryItems.length})
@@ -2877,7 +2837,6 @@ export function PharmacyInventoryPage() {
 
               <button
                 type="button"
-<<<<<<< HEAD
                 onClick={() => {
                   setInventorySubView('movements');
                   setSelectedItemTxFilter(null);
@@ -2887,13 +2846,6 @@ export function PharmacyInventoryPage() {
                     ? 'bg-purple-600 text-white shadow-xs'
                     : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
                 }`}
-=======
-                onClick={() => setInventorySubView('transactions')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'transactions'
-                  ? 'bg-purple-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
->>>>>>> 561849e8cec7459f8fb4dae231897bb9292865c5
               >
                 <Receipt size={14} />
                 Stock Movement Ledger ({transactions.length})
@@ -2904,18 +2856,11 @@ export function PharmacyInventoryPage() {
                 onClick={() => {
                   setInventorySubView('alerts');
                 }}
-<<<<<<< HEAD
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   inventorySubView === 'alerts'
                     ? 'bg-amber-500 text-white shadow-xs'
                     : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
                 }`}
-=======
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && showLowStockOnly
-                  ? 'bg-amber-500 text-white shadow-xs'
-                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
-                  }`}
->>>>>>> 561849e8cec7459f8fb4dae231897bb9292865c5
               >
                 <AlertTriangle size={14} />
                 Low Stock Alerts ({activeLowStockAlerts.length})

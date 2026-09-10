@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
   User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
-  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert
+  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert,
+  Heart, FlaskConical, Pill, Calculator, UsersRound
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { GlassCard } from '@/components/cards/GlassCard';
@@ -125,6 +126,7 @@ export function StaffManagementPage() {
     active_staff: 0,
     inactive_staff: 0,
   });
+  const [allStaffForCount, setAllStaffForCount] = useState<Staff[]>([]);
 
   const [pagination, setPagination] = useState({
     page: 1,
@@ -205,6 +207,16 @@ export function StaffManagementPage() {
     }
   }, []);
 
+  const fetchAllStaffForCount = useCallback(async () => {
+    try {
+      const res = await listStaffApi({ page: 1, size: 500 });
+      const paginated = unwrapStaffPaginated(res);
+      setAllStaffForCount(paginated.items);
+    } catch (err) {
+      console.error('Failed to fetch all staff for role count', err);
+    }
+  }, []);
+
   // API Call: Fetch Staff List
   const fetchStaff = useCallback(async () => {
     setLoading(true);
@@ -251,7 +263,8 @@ export function StaffManagementPage() {
   useEffect(() => {
     fetchDepartments();
     fetchStats();
-  }, [fetchDepartments, fetchStats]);
+    fetchAllStaffForCount();
+  }, [fetchDepartments, fetchStats, fetchAllStaffForCount]);
 
   useEffect(() => {
     fetchStaff();
@@ -276,6 +289,34 @@ export function StaffManagementPage() {
       );
     });
   }, [staffList, roleFilter]);
+
+  const roleCounts = useMemo(() => {
+    const source = allStaffForCount.length > 0 ? allStaffForCount : staffList;
+    const counts: Record<string, number> = {
+      Nurse: 0,
+      Receptionist: 0,
+      Accountant: 0,
+      Pharmacist: 0,
+      'Lab Technician': 0,
+    };
+    const isRoleMatch = (staffRole: string, targetRole: string) => {
+      const targetLower = targetRole.toLowerCase();
+      const targetDisplayLower = (ROLE_DISPLAY_NAMES[targetRole] || targetRole).toLowerCase();
+      const dbLower = (staffRole || '').toLowerCase();
+      const dbDisplayLower = (ROLE_DISPLAY_NAMES[staffRole] || staffRole || '').toLowerCase();
+      return dbLower === targetLower || dbLower === targetDisplayLower || dbDisplayLower === targetLower || dbDisplayLower === targetDisplayLower;
+    };
+    for (const s of source) {
+      if (!s.role_name) continue;
+      for (const role of STAFF_ROLES as unknown as string[]) {
+        if (isRoleMatch(s.role_name, role)) {
+          counts[ROLE_DISPLAY_NAMES[role] || role] = (counts[ROLE_DISPLAY_NAMES[role] || role] || 0) + 1;
+          break;
+        }
+      }
+    }
+    return counts;
+  }, [allStaffForCount, staffList]);
 
   // Form field validations
   const getPhoneError = (number: string): string | undefined => {
@@ -313,6 +354,7 @@ export function StaffManagementPage() {
       const res = await updateStaffStatusApi(staff.id, { status: newStatus });
       showToast(res?.message || 'Status updated successfully', 'success');
       fetchStats();
+      fetchAllStaffForCount();
     } catch (err) {
       // Revert status on failure
       setStaffList((prev) =>
@@ -430,6 +472,7 @@ export function StaffManagementPage() {
       setShowStaffModal(false);
       fetchStaff();
       fetchStats();
+      fetchAllStaffForCount();
       if (selectedStaff && selectedStaff.id === editingStaffId) {
         // Update currently viewed staff details drawer
         const updatedDetail = await getStaffByIdApi(editingStaffId);
@@ -463,6 +506,7 @@ export function StaffManagementPage() {
       showToast(res?.message || 'Staff deleted successfully', 'success');
       fetchStaff();
       fetchStats();
+      fetchAllStaffForCount();
       if (selectedStaff?.id === deleteConfirm.id) {
         setSelectedStaff(null);
       }
@@ -674,6 +718,159 @@ export function StaffManagementPage() {
           </div>
         </BentoCell>
       </BentoGrid>
+
+      {/* Role Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div
+          onClick={() => setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'))}
+          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Nurse'
+            ? 'border-sky-500 ring-2 ring-sky-500/20 bg-sky-50/30'
+            : 'border-slate-200 hover:border-sky-300'
+            }`}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'));
+            }
+          }}
+        >
+          {roleFilter === 'Nurse' && (
+            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-700 border border-sky-200 shadow-2xs">
+              Selected
+            </span>
+          )}
+          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Nurse' ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-600'
+            }`}>
+            <Heart size={20} />
+          </div>
+          <div>
+            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Nurse</p>
+            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Nurse'] ?? 0}</h3>
+          </div>
+        </div>
+
+        <div
+          onClick={() => setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'))}
+          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Receptionist'
+            ? 'border-violet-500 ring-2 ring-violet-500/20 bg-violet-50/30'
+            : 'border-slate-200 hover:border-violet-300'
+            }`}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'));
+            }
+          }}
+        >
+          {roleFilter === 'Receptionist' && (
+            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-700 border border-violet-200 shadow-2xs">
+              Selected
+            </span>
+          )}
+          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Receptionist' ? 'bg-violet-600 text-white' : 'bg-violet-50 text-violet-600'
+            }`}>
+            <UsersRound size={20} />
+          </div>
+          <div>
+            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Receptionist</p>
+            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Receptionist'] ?? 0}</h3>
+          </div>
+        </div>
+
+        <div
+          onClick={() => setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'))}
+          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Accountant'
+            ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30'
+            : 'border-slate-200 hover:border-amber-300'
+            }`}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'));
+            }
+          }}
+        >
+          {roleFilter === 'Accountant' && (
+            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 shadow-2xs">
+              Selected
+            </span>
+          )}
+          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Accountant' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
+            }`}>
+            <Calculator size={20} />
+          </div>
+          <div>
+            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Accountant</p>
+            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Accountant'] ?? 0}</h3>
+          </div>
+        </div>
+
+        <div
+          onClick={() => setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'))}
+          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Pharmacist'
+            ? 'border-teal-500 ring-2 ring-teal-500/20 bg-teal-50/30'
+            : 'border-slate-200 hover:border-teal-300'
+            }`}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'));
+            }
+          }}
+        >
+          {roleFilter === 'Pharmacist' && (
+            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-700 border border-teal-200 shadow-2xs">
+              Selected
+            </span>
+          )}
+          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Pharmacist' ? 'bg-teal-600 text-white' : 'bg-teal-50 text-teal-600'
+            }`}>
+            <Pill size={20} />
+          </div>
+          <div>
+            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Pharmacist</p>
+            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Pharmacist'] ?? 0}</h3>
+          </div>
+        </div>
+
+        <div
+          onClick={() => setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'))}
+          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Lab Technician'
+            ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/30'
+            : 'border-slate-200 hover:border-indigo-300'
+            }`}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'));
+            }
+          }}
+        >
+          {roleFilter === 'Lab Technician' && (
+            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200 shadow-2xs">
+              Selected
+            </span>
+          )}
+          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Lab Technician' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'
+            }`}>
+            <FlaskConical size={20} />
+          </div>
+          <div>
+            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Lab Technician</p>
+            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Lab Technician'] ?? 0}</h3>
+          </div>
+        </div>
+      </div>
       {/* Filters Bar */}
       <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         {/* Search */}

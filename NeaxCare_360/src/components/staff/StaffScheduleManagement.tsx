@@ -721,7 +721,7 @@ export function StaffScheduleManagement({
                                                 openEditModal(staff.id, slot);
                                               }
                                             }}
-                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200 bg-white text-cyan-600 shadow-sm transition-colors hover:bg-cyan-50 hover:border-cyan-300"
+                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200 bg-white text-cyan-600 shadow-sm transition-all duration-200 opacity-0 group-hover/slot:opacity-100 hover:bg-cyan-50 hover:border-cyan-300"
                                           >
                                             <Pencil size={10} />
                                           </button>
@@ -732,7 +732,7 @@ export function StaffScheduleManagement({
                                               e.stopPropagation();
                                               requestRemoveSlot(staff.id, slot, DAY_FULL_NAMES[d]);
                                             }}
-                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition-colors hover:bg-rose-50 hover:border-rose-300"
+                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition-all duration-200 opacity-0 group-hover/slot:opacity-100 hover:bg-rose-50 hover:border-rose-300"
                                           >
                                             <Trash2 size={10} />
                                           </button>

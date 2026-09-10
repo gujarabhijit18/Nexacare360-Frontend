@@ -11,7 +11,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, getLatestTodaySummary } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
@@ -657,7 +657,7 @@ export function TokenQueuePage() {
       const matchesStatus =
         statusFilter === 'All' ||
         t.status === statusFilter ||
-        (statusFilter === 'Waiting' && (tokStatusLower !== 'completed' && tokStatusLower !== 'checked out' && tokStatusLower !== 'checked_out' && tokStatusLower !== 'checked-out' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'canceled' && tokStatusLower !== 'no show' && tokStatusLower !== 'no_show')) ||
+        (statusFilter === 'Waiting' && (tokStatusLower !== 'completed' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'canceled' && tokStatusLower !== 'no show' && tokStatusLower !== 'no_show')) ||
         (statusFilter === 'Pending' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
         (statusFilter === 'Scheduled' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
         (statusFilter === 'Checked In' && (tokStatusLower === 'checked in' || tokStatusLower === 'checked_in' || tokStatusLower === 'checked-in')) ||
