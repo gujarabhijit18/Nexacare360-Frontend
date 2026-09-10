@@ -3653,7 +3653,6 @@ export const getReorderAlertsApi = async (params = {}) =>
     };
   });
 
-<<<<<<< HEAD
 export const getStockSummaryApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
@@ -3675,9 +3674,6 @@ export const getStockSummaryApi = async (params = {}) =>
     return { data: {} };
   });
 
-
-=======
->>>>>>> 561849e8cec7459f8fb4dae231897bb9292865c5
 export const getConsumptionReportsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const queryParams = {
@@ -3685,18 +3681,6 @@ export const getConsumptionReportsApi = async (params = {}) =>
     };
     try {
       return await api.get("/inventory/consumption-reports", { params: queryParams });
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return { success: false, data: null };
-      }
-      throw err;
-    }
-  });
-
-export const getStockSummaryApi = async (params = {}) =>
-  handleApiRequest(async () => {
-    try {
-      return await api.get("/inventory/stock-summary", { params });
     } catch (err) {
       if (err.response?.status === 404) {
         return { success: false, data: null };
