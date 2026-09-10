@@ -261,6 +261,7 @@ export declare const handleGlobalSessionExpiration: () => void;
 export declare const listDoctorsApi: (params?: {
   page?: number;
   size?: number;
+  department_id?: number;
 }) => Promise<ApiResponse<PaginatedDoctors>>;
 
 export declare const searchDoctorsApi: (params?: {
@@ -915,6 +916,48 @@ export declare const recommendAppointmentAdmissionApi: (
   success?: boolean;
   message?: string;
   data?: Record<string, unknown>;
+}>;
+
+export interface PendingAdmissionPatient {
+  id?: number;
+  patient_code?: string;
+  first_name?: string;
+  last_name?: string;
+  gender?: string;
+  age?: number;
+  phone?: string;
+}
+
+export interface PendingAdmissionDoctor {
+  id?: number;
+  first_name?: string;
+  last_name?: string;
+  specialization?: string;
+  department_name?: string;
+}
+
+export interface PendingAdmission {
+  appointment_id: number;
+  admission_number?: string | null;
+  patient_id: number;
+  appointment_number?: string | null;
+  appointment_date?: string | null;
+  appointment_status?: string | null;
+  admission_status?: string | null;
+  admission_recommended?: boolean;
+  admission_reason?: string | null;
+  expected_los?: number | null;
+  recommended_ward?: string | null;
+  diagnosis?: string | null;
+  patient?: PendingAdmissionPatient | null;
+  doctor?: PendingAdmissionDoctor | null;
+  created_at?: string;
+}
+
+export declare const getPendingAdmissionsApi: () => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: PendingAdmission[];
 }>;
 
 export declare const getCurrentQueueApi: (params?: Record<string, any>) => Promise<{
@@ -1643,6 +1686,8 @@ export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<a
 export declare const updateWarehouseApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const deleteWarehouseApi: (id: number | string) => Promise<ApiResponse<any>>;
 
+export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getLowStockAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
@@ -2135,6 +2180,165 @@ export interface CreateNursePayload {
 export declare const createNurseApi: (
   payload: CreateNursePayload
 ) => Promise<ApiResponse<Nurse>>;
+
+export interface NurseShiftDetail {
+  id?: number;
+  nurse_id?: number;
+  shift_name: string;
+  shift_date?: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  notes?: string | null;
+  ward?: string;
+  department?: string;
+  created_at?: string;
+  updated_at?: string;
+  [key: string]: any;
+}
+
+export interface NurseShiftDetailsResponse {
+  shift_name: string;
+  shift_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  notes: string | null;
+  [key: string]: any;
+}
+
+export interface NurseShiftResponse {
+  id: number;
+  nurse_id: number;
+  shift_name: string;
+  shift_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: any;
+}
+
+export interface NurseShiftCreate {
+  shift_name: string;
+  shift_date?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  start_time: string;
+  end_time: string;
+  notes?: string | null;
+}
+
+export interface NurseAttendanceResponse {
+  id: number;
+  nurse_id: number;
+  attendance_date: string;
+  check_in_time: string | null;
+  check_out_time: string | null;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: any;
+}
+
+export interface NurseAttendanceCreate {
+  action: 'check_in' | 'check_out';
+  notes?: string | null;
+}
+
+export interface NurseHandoverNoteResponse {
+  id: number;
+  nurse_id: number;
+  shift_id: number | null;
+  handover_date: string;
+  summary: string;
+  pending_tasks: string | null;
+  patient_updates: string | null;
+  status: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  [key: string]: any;
+}
+
+export interface NurseHandoverNoteCreate {
+  shift_id?: number | null;
+  handover_date: string;
+  summary: string;
+  pending_tasks?: string | null;
+  patient_updates?: string | null;
+  notes?: string | null;
+}
+
+export declare const getNurseShiftDetailsApi: (
+  nurseId?: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<NurseShiftDetailsResponse | NurseShiftDetail>>;
+
+export declare const listNurseShiftsApi: (
+  nurseId?: number | string,
+  params?: {
+    page?: number;
+    size?: number;
+    start_date?: string;
+    end_date?: string;
+    shift_name?: string;
+    sort_by?: string;
+    sort_order?: 'asc' | 'desc';
+  }
+) => Promise<ApiResponse<{ items: NurseShiftResponse[]; total?: number; page?: number; size?: number } | NurseShiftResponse[]>>;
+
+export declare const createNurseShiftApi: (
+  nurseId: number | string,
+  payload: NurseShiftCreate
+) => Promise<ApiResponse<NurseShiftResponse | NurseShiftResponse[]>>;
+
+export declare const updateNurseShiftApi: (
+  nurseId: number | string,
+  shiftId: number | string,
+  payload: Partial<NurseShiftCreate>
+) => Promise<ApiResponse<NurseShiftResponse>>;
+
+export declare const listNurseAttendanceApi: (
+  nurseId?: number | string,
+  params?: {
+    page?: number;
+    size?: number;
+    start_date?: string;
+    end_date?: string;
+    status?: string;
+    sort_by?: string;
+    sort_order?: 'asc' | 'desc';
+  }
+) => Promise<ApiResponse<{ items: NurseAttendanceResponse[]; total?: number; page?: number; size?: number } | NurseAttendanceResponse[]>>;
+
+export declare const recordNurseAttendanceApi: (
+  nurseId: number | string,
+  payload: NurseAttendanceCreate
+) => Promise<ApiResponse<NurseAttendanceResponse>>;
+
+export declare const listNurseHandoverNotesApi: (
+  nurseId?: number | string,
+  params?: {
+    page?: number;
+    size?: number;
+    start_date?: string;
+    end_date?: string;
+    status?: string;
+    shift_id?: number;
+    sort_by?: string;
+    sort_order?: 'asc' | 'desc';
+  }
+) => Promise<ApiResponse<{ items: NurseHandoverNoteResponse[]; total?: number; page?: number; size?: number } | NurseHandoverNoteResponse[]>>;
+
+export declare const createNurseHandoverNoteApi: (
+  nurseId: number | string,
+  payload: NurseHandoverNoteCreate
+) => Promise<ApiResponse<NurseHandoverNoteResponse>>;
+
 
 export interface Staff {
   id: number;
@@ -2796,7 +3000,6 @@ export declare const getPharmacyInventoryReportApi: (params?: Record<string, any
 export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacySalesReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
-export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
@@ -2816,6 +3019,27 @@ export declare const updateProfileApi: (
 ) => Promise<ApiResponse<any>>;
 export declare const getUserPreferencesApi: (userId?: string | number) => Promise<ApiResponse<any>>;
 export declare const updateUserPreferencesApi: (userId?: string | number, payload?: Record<string, any>) => Promise<ApiResponse<any>>;
+
+// Admin Dashboard
+export interface AdminDashboardData {
+  total_patients?: number;
+  total_doctors?: number;
+  total_appointments?: number;
+  today_appointments?: number;
+  revenue_summary?: number;
+  department_statistics?: Array<{
+    department?: string;
+    department_name?: string;
+    name?: string;
+    count?: number;
+    total?: number;
+    appointments?: number;
+    patients?: number;
+    [key: string]: any;
+  }>;
+}
+
+export declare const getAdminDashboardApi: () => Promise<ApiResponse<AdminDashboardData>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

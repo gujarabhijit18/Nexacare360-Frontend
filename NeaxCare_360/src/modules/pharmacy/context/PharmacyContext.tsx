@@ -81,6 +81,7 @@ interface PharmacyContextType {
 
   // Medicine Actions
   addMedicine: (med: Omit<Medicine, 'status'>) => Promise<void>;
+  addBulkMedicines: (meds: Array<Omit<Medicine, 'status'>>) => Promise<void>;
   updateMedicine: (med: Medicine) => Promise<void>;
   deleteMedicine: (id: string) => Promise<void>;
 
@@ -851,9 +852,6 @@ const removeAddedItem = (key: string, id: string) => {
 };
 
 const applyMedicineOverrides = (list: Medicine[]): Medicine[] => {
-  if (hasApiAccessToken()) {
-    return list;
-  }
   const deleted = getDeletedIds('pharmacy_deleted_medicines');
   const updated = getStorageOverrides<Medicine>('pharmacy_updated_medicines');
   const added = getAddedItems<Medicine>('pharmacy_added_medicines');
@@ -871,7 +869,19 @@ const applyMedicineOverrides = (list: Medicine[]): Medicine[] => {
           (u.name && m.name && u.name.toLowerCase().trim() === m.name.toLowerCase().trim()) ||
           (m.barcode && u.barcode && u.barcode === m.barcode)
       );
-    return override ? { ...m, ...override, id: m.id, dbId: m.dbId ?? override.dbId } : m;
+    if (override) {
+      return { ...m, ...override, id: m.id, dbId: m.dbId ?? override.dbId };
+    }
+    const addedMatch = added.find(
+      (a) =>
+        a.id === m.id ||
+        (a.dbId && m.dbId && a.dbId === m.dbId) ||
+        (a.name && m.name && a.name.toLowerCase().trim() === m.name.toLowerCase().trim())
+    );
+    if (addedMatch) {
+      return { ...m, ...addedMatch, id: m.id, dbId: m.dbId ?? addedMatch.dbId };
+    }
+    return m;
   });
 
   for (const item of added) {
@@ -891,7 +901,6 @@ const applyMedicineOverrides = (list: Medicine[]): Medicine[] => {
 };
 
 const applySupplierOverrides = (list: Supplier[]): Supplier[] => {
-  if (hasApiAccessToken()) return list;
   const deleted = getDeletedIds('pharmacy_deleted_suppliers');
   const updated = getStorageOverrides<Supplier>('pharmacy_updated_suppliers');
   const added = getAddedItems<Supplier>('pharmacy_added_suppliers');
@@ -899,7 +908,7 @@ const applySupplierOverrides = (list: Supplier[]): Supplier[] => {
   let result = list.filter((s) => !deleted.includes(s.id));
   result = result.map((s) => (updated[s.id] ? { ...s, ...updated[s.id] } : s));
   for (const item of added) {
-    if (!deleted.includes(item.id) && !result.some((s) => s.id === item.id)) {
+    if (!deleted.includes(item.id) && !result.some((s) => s.id === item.id || (s.name && item.name && s.name.toLowerCase().trim() === item.name.toLowerCase().trim()))) {
       result.unshift(updated[item.id] || item);
     }
   }
@@ -907,7 +916,6 @@ const applySupplierOverrides = (list: Supplier[]): Supplier[] => {
 };
 
 const applyPurchaseOverrides = (list: PurchaseOrder[]): PurchaseOrder[] => {
-  if (hasApiAccessToken()) return list;
   const deleted = getDeletedIds('pharmacy_deleted_purchases');
   const updated = getStorageOverrides<PurchaseOrder>('pharmacy_updated_purchases');
   const added = getAddedItems<PurchaseOrder>('pharmacy_added_purchases');
@@ -1001,7 +1009,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const fetchLowStockAlerts = async (): Promise<LowStockAlertItem[]> => {
     if (!hasApiAccessToken()) return [];
     try {
-      const res: any = await (getLowStockAlertsApi as any)({ page: 1, size: 100 });
+      const res: any = await (getLowStockAlertsApi as any)({ page: 1, size: 500, limit: 500 });
       const raw = res?.data ?? res;
       const items = Array.isArray(raw)
         ? raw
@@ -1278,6 +1286,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         fetchInvoices(pats),
         fetchSalesReport(),
         fetchExpiryAlerts(30),
+        fetchLowStockAlerts(),
       ]);
     }
 
@@ -1384,6 +1393,73 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const addBulkMedicines = async (medList: Array<Omit<Medicine, 'status'>>) => {
+    if (!medList || medList.length === 0) return;
+
+    const createdList: Medicine[] = [];
+    for (let i = 0; i < medList.length; i++) {
+      const med = medList[i];
+      const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
+      const newMed: Medicine = {
+        ...med,
+        id: med.id && med.id !== 'undefined' ? med.id : `MED-${Date.now()}-${i}-${Math.floor(1000 + Math.random() * 9000)}`,
+        status,
+        isActive: true,
+      };
+      createdList.push(newMed);
+      addAddedItem('pharmacy_added_medicines', newMed);
+    }
+
+    // Immediately update local state so table updates instantly
+    setMedicines((prev) => {
+      let next = [...prev];
+      for (const item of createdList) {
+        const existingIdx = next.findIndex(
+          (m) =>
+            m.id === item.id ||
+            (m.name && item.name && m.name.toLowerCase().trim() === item.name.toLowerCase().trim())
+        );
+        if (existingIdx >= 0) {
+          next[existingIdx] = { ...next[existingIdx], ...item };
+        } else {
+          next.unshift(item);
+        }
+      }
+      return next;
+    });
+
+    // If online, asynchronously persist all items to the backend database
+    if (hasApiAccessToken() && !isApiOffline) {
+      setLoading(true);
+      try {
+        await Promise.allSettled(
+          createdList.map(async (med) => {
+            const payload = mapFrontendMedicineToPayload(med);
+            return createPharmacyMedicineApi(payload);
+          })
+        );
+
+        // Fetch fresh list from API and apply overrides
+        try {
+          clearApiCache("/pharmacy/medicines");
+          clearApiCache("/inventory/items");
+          const rawItems = await fetchAllPaginatedItems(listPharmacyMedicinesApi, { size: 100 });
+          if (Array.isArray(rawItems) && rawItems.length > 0) {
+            const freshMeds = rawItems.map(mapBackendMedicine);
+            const finalMeds = applyMedicineOverrides(freshMeds);
+            setMedicines(finalMeds);
+          }
+        } catch (refetchErr) {
+          console.warn('API refetch medicines after bulk create failed:', refetchErr);
+        }
+      } catch (err: any) {
+        console.warn('API bulk add medicines error:', err);
+      } finally {
+        setLoading(false);
+      }
     }
   };
 
@@ -2698,6 +2774,7 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
         fetchExpiryAlerts,
 
         addMedicine,
+        addBulkMedicines,
         updateMedicine,
         deleteMedicine,
         addStockMovement,

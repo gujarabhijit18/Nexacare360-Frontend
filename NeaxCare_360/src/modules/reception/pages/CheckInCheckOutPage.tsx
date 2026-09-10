@@ -26,9 +26,12 @@ import {
   advanceVisitStatus,
   fetchDoctors,
   fetchTodayVisits,
+  fetchTodayVisitsWithSummary,
   getNextVisitStatus,
+  getTodayVisitsSummary,
   isTodayDate,
   searchVisits,
+  type TodayVisitsSummary,
 } from '../services/checkInService';
 import { isAppointmentConfirmed } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -142,14 +145,18 @@ export function CheckInCheckOutPage() {
   const [checkOutVisit, setCheckOutVisit] = useState<VisitAppointment | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | VisitStatus>('ALL');
+  const [todaySummary, setTodaySummary] = useState<TodayVisitsSummary | null>(null);
 
   const loadVisits = useCallback(async () => {
     setLoading(true);
     setError(null);
     clearApiCache('/appointments');
     try {
-      const todayData = await fetchTodayVisits();
+      const { visits: todayData, summary } = await fetchTodayVisitsWithSummary();
       setTodayVisits(todayData);
+      if (summary) {
+        setTodaySummary(summary);
+      }
       if (search.trim()) {
         const searchData = await searchVisits(search);
         setVisits(searchData);
@@ -243,12 +250,42 @@ export function CheckInCheckOutPage() {
       );
     };
 
+    const localCheckedIn = enrichedTodayVisits.filter((v) => isCheckedInStatus(v.visitStatus)).length;
+    const localCheckedOut = enrichedTodayVisits.filter((v) => isCheckedOutStatus(v.visitStatus)).length;
+
+    // 1. Direct counts from Backend API Summary (Top priority)
+    const apiTodayTotal = todaySummary?.total_today_appointments != null && !isNaN(Number(todaySummary.total_today_appointments))
+      ? Number(todaySummary.total_today_appointments)
+      : (todaySummary?.today_appointments != null && !isNaN(Number(todaySummary.today_appointments))
+        ? Number(todaySummary.today_appointments)
+        : (todaySummary?.total_appointments != null && !isNaN(Number(todaySummary.total_appointments))
+          ? Number(todaySummary.total_appointments)
+          : (todaySummary?.total != null && !isNaN(Number(todaySummary.total))
+            ? Number(todaySummary.total)
+            : enrichedTodayVisits.length)));
+
+    const apiCheckedIn = todaySummary?.checked_in != null && !isNaN(Number(todaySummary.checked_in))
+      ? Number(todaySummary.checked_in)
+      : (todaySummary?.total_checked_in != null && !isNaN(Number(todaySummary.total_checked_in))
+        ? Number(todaySummary.total_checked_in)
+        : (todaySummary?.checked_in_count != null && !isNaN(Number(todaySummary.checked_in_count))
+          ? Number(todaySummary.checked_in_count)
+          : null));
+
+    const apiCheckedOut = todaySummary?.checked_out != null && !isNaN(Number(todaySummary.checked_out))
+      ? Number(todaySummary.checked_out)
+      : (todaySummary?.total_checked_out != null && !isNaN(Number(todaySummary.total_checked_out))
+        ? Number(todaySummary.total_checked_out)
+        : (todaySummary?.checked_out_count != null && !isNaN(Number(todaySummary.checked_out_count))
+          ? Number(todaySummary.checked_out_count)
+          : null));
+
     return {
-      today: enrichedTodayVisits.length,
-      checkedIn: enrichedTodayVisits.filter((v) => isCheckedInStatus(v.visitStatus)).length,
-      checkedOut: enrichedTodayVisits.filter((v) => isCheckedOutStatus(v.visitStatus)).length,
+      today: apiTodayTotal,
+      checkedIn: apiCheckedIn != null ? apiCheckedIn : localCheckedIn,
+      checkedOut: apiCheckedOut != null ? apiCheckedOut : localCheckedOut,
     };
-  }, [enrichedTodayVisits]);
+  }, [enrichedTodayVisits, todaySummary]);
 
   const filteredVisits = useMemo(() => {
     return enrichedVisits.filter((v) => {

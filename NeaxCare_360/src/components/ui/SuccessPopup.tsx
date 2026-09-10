@@ -7,6 +7,10 @@ export interface SuccessPopupProps {
   title: string;
   message?: string;
   type?: 'create' | 'update' | 'delete';
+  /** Auto-close without action button. Defaults to true. */
+  autoDismiss?: boolean;
+  /** Auto-close delay in ms. Defaults to 1000. */
+  dismissMs?: number;
   entityType?: 'doctor' | 'patient';
   doctorInfo?: {
     first_name: string;
@@ -46,6 +50,8 @@ export function SuccessPopup({
   title,
   message,
   type = 'update',
+  autoDismiss = true,
+  dismissMs = 1000,
   entityType = 'doctor',
   doctorInfo,
   patientInfo,
@@ -60,6 +66,12 @@ export function SuccessPopup({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open || !autoDismiss) return;
+    const timer = setTimeout(onClose, dismissMs);
+    return () => clearTimeout(timer);
+  }, [open, autoDismiss, dismissMs, onClose]);
 
   const isCreate = type === 'create';
   const isDelete = type === 'delete';
@@ -233,19 +245,20 @@ export function SuccessPopup({
               </motion.div>
             )}
 
-            {/* Bottom Primary Action Button */}
-            <div className="mt-8 flex justify-center">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClose();
-                }}
-                className={`w-full bg-gradient-to-r ${theme.buttonGradient} text-white font-bold text-sm py-3 px-6 rounded-2xl shadow-md hover:shadow-lg transition-all cursor-pointer pointer-events-auto active:scale-98`}
-              >
-                Awesome, Continue
-              </button>
-            </div>
+            {!autoDismiss && (
+              <div className="mt-8 flex justify-center">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClose();
+                  }}
+                  className={`w-full bg-gradient-to-r ${theme.buttonGradient} text-white font-bold text-sm py-3 px-6 rounded-2xl shadow-md hover:shadow-lg transition-all cursor-pointer pointer-events-auto active:scale-98`}
+                >
+                  Awesome, Continue
+                </button>
+              </div>
+            )}
           </motion.div>
         </motion.div>
       )}

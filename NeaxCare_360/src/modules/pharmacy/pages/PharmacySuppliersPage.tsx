@@ -340,60 +340,68 @@ export function PharmacySuppliersPage() {
 
   const handleDownloadSupplierTemplate = async () => {
     setDownloadingSupplierTemplate(true);
+    setPageError(null);
     try {
-      const result = await downloadSupplierBulkTemplateApi();
-      if (result) {
-        let fileBlob: Blob;
-        let isExcel = false;
-
-        if (result instanceof Blob) {
-          fileBlob = result;
-          if (
-            fileBlob.type.includes('spreadsheet') ||
-            fileBlob.type.includes('excel') ||
-            fileBlob.type.includes('openxmlformats') ||
-            fileBlob.type.includes('zip')
-          ) {
-            isExcel = true;
-          } else {
+      let workbook: XLSX.WorkBook | null = null;
+      try {
+        const result = await downloadSupplierBulkTemplateApi();
+        if (result instanceof Blob && result.size > 0) {
+          const arrayBuffer = await result.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          // Check for valid zip / xlsx PK signature (0x50, 0x4B)
+          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
             try {
-              const arrayBuffer = await fileBlob.slice(0, 4).arrayBuffer();
-              const bytes = new Uint8Array(arrayBuffer);
-              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-                isExcel = true;
-              }
-            } catch { }
-          }
-        } else if (typeof result === 'string') {
-          const bom = "\uFEFF";
-          const content = result.startsWith(bom) ? result : bom + result;
-          fileBlob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
-        } else {
-          fileBlob = result as Blob;
-        }
-
-        if (!isExcel && fileBlob.type.includes('csv')) {
-          try {
-            const text = await fileBlob.text();
-            const bom = "\uFEFF";
-            if (!text.startsWith(bom)) {
-              fileBlob = new Blob([bom + text], { type: 'text/csv;charset=utf-8;' });
+              workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            } catch (e) {
+              console.warn('Failed to parse backend binary workbook:', e);
             }
-          } catch { }
+          } else {
+            // Might be a CSV text stream
+            const text = new TextDecoder('utf-8').decode(bytes);
+            if (text && !text.trim().startsWith('{') && !text.trim().startsWith('<')) {
+              try {
+                workbook = XLSX.read(text, { type: 'string' });
+              } catch (e) {
+                console.warn('Failed to parse backend CSV template:', e);
+              }
+            }
+          }
         }
-
-        const fileName = isExcel ? 'suppliers_bulk_template.xlsx' : 'suppliers_bulk_template.csv';
-        const url = window.URL.createObjectURL(fileBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
+      } catch (err) {
+        console.warn('Backend template fetch failed, falling back to local Excel generation:', err);
       }
+
+      // If backend did not return a valid binary XLSX file, generate a clean, uncorrupted Excel workbook using SheetJS
+      if (!workbook) {
+        const templateData = [
+          ['name', 'contact_person', 'phone', 'email', 'address', 'gst_number'],
+          ['Sun Pharma Logistics', 'Rahul Sharma', '9876543210', 'rahul@sunpharma.com', '123 MG Road, Pune, Maharashtra', '27ABCDE1234F1Z5'],
+          ['Abbott Healthcare Distributors', 'Farah Khan', '9808056232', 'farah@abbotthealth.com', '456 Medical Park, Sector 4, Mumbai', '27AAAAA1111A1Z6'],
+          ['Cipla Supply Chain', 'Akash Patel', '9898765432', 'akash@ciplasupply.com', '78 Industrial Area, Thane', '27YUIOE1234F1Z5'],
+          ['Zydus Healthcare Supplies', 'Amit Joshi', '9198765432', 'amit@zydushealth.com', 'Near Railway Station, Ahmedabad, Gujarat', '24EPCIH5678K1Z9'],
+          ['Medplus Distributors', 'Jayshree Rawale', '9820089889', 'jayshree@medplus.com', 'Satpur MIDC, Nashik, Maharashtra', '27ASDFG1234F4Z5']
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(templateData);
+        ws['!cols'] = [
+          { wch: 32 }, // name
+          { wch: 22 }, // contact_person
+          { wch: 16 }, // phone
+          { wch: 28 }, // email
+          { wch: 42 }, // address
+          { wch: 20 }, // gst_number
+        ];
+
+        workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Suppliers_Template');
+      }
+
+      const fileName = 'suppliers_bulk_template.xlsx';
+      XLSX.writeFile(workbook, fileName);
+      setSuccessMsg('Supplier upload template (.xlsx) downloaded successfully!');
     } catch (err) {
       console.error('Failed to download supplier bulk template:', err);
+      setPageError('Failed to generate supplier template. Please try again.');
     } finally {
       setDownloadingSupplierTemplate(false);
     }
@@ -519,41 +527,178 @@ export function PharmacySuppliersPage() {
     }
   };
 
-  const handleExportSuppliers = async (format: 'excel' | 'pdf') => {
+  const handleExportSuppliers = async (format: 'excel' | 'pdf' | 'csv') => {
     setShowExportSupplierDropdown(false);
     setExportingSuppliers(true);
+    setPageError(null);
     try {
-      const result = await exportSuppliersApi({ format });
-      if (result && result instanceof Blob && result.size > 0) {
-        const url = window.URL.createObjectURL(result);
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      if (format === 'csv') {
+        const headers = "Supplier Name,Contact Person,Contact Phone,Email,Address,GST Number,Total Orders,Status\n";
+        const rows = suppliers.map((s) => {
+          return `"${(s.name || '').replace(/"/g, '""')}","${(s.contactPerson || '').replace(/"/g, '""')}","${s.contact || ''}","${s.email || ''}","${(s.address || '').replace(/"/g, '""')}","${s.gstNumber || ''}",${s.totalOrders || 0},"${s.status || 'Active'}"`;
+        }).join('\n');
+
+        const bom = "\uFEFF";
+        const blob = new Blob([bom + headers + rows], { type: 'text/csv;charset=utf-8;' });
+        const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        const ext = format === 'excel' ? 'xlsx' : 'pdf';
-        a.download = `suppliers_export_${new Date().toISOString().split('T')[0]}.${ext}`;
+        a.download = `suppliers_export_${todayStr}.csv`;
         document.body.appendChild(a);
         a.click();
         a.remove();
         window.URL.revokeObjectURL(url);
+        setSuccessMsg('Suppliers list exported as CSV successfully!');
         return;
       }
 
-      // Fallback CSV download if backend doesn't return blob
-      const headers = "Supplier Name,Contact Person,Contact Phone,Email,Address,GST Number\n";
-      const rows = suppliers.map((s) => {
-        return `"${(s.name || '').replace(/"/g, '""')}","${(s.contactPerson || '').replace(/"/g, '""')}","${s.contact || ''}","${s.email || ''}","${(s.address || '').replace(/"/g, '""')}","${s.gstNumber || ''}"`;
-      }).join('\n');
+      if (format === 'pdf') {
+        let pdfBlob: Blob | null = null;
+        try {
+          const result = await exportSuppliersApi({ format: 'pdf' });
+          if (result && result instanceof Blob && result.size > 0 && result.type.includes('pdf')) {
+            pdfBlob = result;
+          }
+        } catch (e) {
+          console.warn('Backend PDF export failed:', e);
+        }
 
-      const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `suppliers_export_${new Date().toISOString().split('T')[0]}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
+        if (pdfBlob) {
+          const url = window.URL.createObjectURL(pdfBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `suppliers_export_${todayStr}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          setSuccessMsg('Suppliers list exported as PDF successfully!');
+          return;
+        }
+
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Pharmacy Suppliers List</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                  .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
+                  h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
+                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
+                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; }
+                  tr:nth-child(even) { background: #f8fafc; }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <h1>NexaCare 360 - Pharmacy Registered Suppliers</h1>
+                  <p>Generated on: ${new Date().toLocaleString()}</p>
+                  <p>Total Registered Suppliers: ${suppliers.length}</p>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Supplier Name</th>
+                      <th>Contact Person</th>
+                      <th>Phone</th>
+                      <th>Email</th>
+                      <th>GST Number</th>
+                      <th>Total Orders</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${suppliers.map((s, idx) => `
+                      <tr>
+                        <td>${idx + 1}</td>
+                        <td><strong>${s.name || '-'}</strong></td>
+                        <td>${s.contactPerson || '-'}</td>
+                        <td>${s.contact || '-'}</td>
+                        <td>${s.email || '-'}</td>
+                        <td>${s.gstNumber || '-'}</td>
+                        <td>${s.totalOrders || 0}</td>
+                        <td>${s.status || 'Active'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          setTimeout(() => {
+            try {
+              printWindow.print();
+            } catch {}
+          }, 350);
+          setSuccessMsg('Suppliers report print preview opened successfully!');
+          return;
+        }
+      }
+
+      // Format is EXCEL (.xlsx)
+      let workbook: XLSX.WorkBook | null = null;
+      try {
+        const result = await exportSuppliersApi({ format: 'excel' });
+        if (result && result instanceof Blob && result.size > 0) {
+          const arrayBuffer = await result.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+            try {
+              workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            } catch (e) {
+              console.warn('Failed to parse backend Excel workbook:', e);
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Backend export failed, generating local export:', e);
+      }
+
+      if (!workbook) {
+        const exportData = [
+          ['Supplier Name', 'Contact Person', 'Contact Phone', 'Email', 'Address', 'GST Number', 'Total Orders', 'Status'],
+          ...suppliers.map((s) => [
+            s.name || '-',
+            s.contactPerson || '-',
+            s.contact || '-',
+            s.email || '-',
+            s.address || '-',
+            s.gstNumber || '-',
+            s.totalOrders || 0,
+            s.status || 'Active'
+          ])
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(exportData);
+        ws['!cols'] = [
+          { wch: 30 },
+          { wch: 22 },
+          { wch: 16 },
+          { wch: 28 },
+          { wch: 38 },
+          { wch: 20 },
+          { wch: 14 },
+          { wch: 12 },
+        ];
+        workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Suppliers_Export');
+      }
+
+      const fileName = `suppliers_export_${todayStr}.xlsx`;
+      XLSX.writeFile(workbook, fileName);
+      setSuccessMsg('Suppliers list exported successfully as Excel (.xlsx)!');
     } catch (err) {
       console.error('Failed to export suppliers:', err);
+      setPageError('Failed to export suppliers. Please try again.');
     } finally {
       setExportingSuppliers(false);
     }
@@ -818,10 +963,18 @@ export function PharmacySuppliersPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleExportSuppliers('csv')}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>Export as CSV (.csv)</span>
+                    <FileSpreadsheet size={14} className="text-blue-600" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleExportSuppliers('pdf')}
                     className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
                   >
-                    <span>Export as PDF (.pdf)</span>
+                    <span>Export / Print PDF (.pdf)</span>
                     <Receipt size={14} className="text-rose-600" />
                   </button>
                 </div>

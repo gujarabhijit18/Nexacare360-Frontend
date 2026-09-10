@@ -63,16 +63,29 @@ const getDayLabelFromDow = (dow: any): string => {
     }
   }
   const num = Number(dow);
+  // FastAPI / Python standard: 0 = Mon, 1 = Tue, 2 = Wed, 3 = Thu, 4 = Fri, 5 = Sat, 6 = Sun
   const map: Record<number, string> = {
-    1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun', 0: 'Sun',
+    0: 'Mon',
+    1: 'Tue',
+    2: 'Wed',
+    3: 'Thu',
+    4: 'Fri',
+    5: 'Sat',
+    6: 'Sun',
   };
-  return map[num] || 'Mon';
+  if (map[num] !== undefined) {
+    return map[num];
+  }
+  // Fallback for legacy 1-indexed (1=Mon ... 7=Sun)
+  if (num === 7) return 'Sun';
+  return 'Mon';
 };
 
 const getApiDayFromDateStr = (dateStr: string): number => {
   const d = dateStr ? new Date(dateStr) : new Date();
-  const jsDay = d.getDay();
-  return jsDay === 0 ? 7 : jsDay;
+  const jsDay = d.getDay(); // 0 = Sun, 1 = Mon, 2 = Tue, 3 = Wed, 4 = Thu, 5 = Fri, 6 = Sat
+  // Convert JS Day to Python/API Day: 0 = Mon, 1 = Tue, 2 = Wed, 3 = Thu, 4 = Fri, 5 = Sat, 6 = Sun
+  return (jsDay + 6) % 7;
 };
 
 const formatShiftTime = (timeValue?: string): string => {
@@ -653,7 +666,7 @@ export function ReceptionDashboard() {
     }
   }, []);
 
-  // Page-scoped schedule fetching: Triggers ONCE per pagination page for only that active page's doctors
+  // Page-scoped schedule fetching: Triggers for doctors on the active page
   useEffect(() => {
     if (paginatedDoctorsList.length === 0) return;
 
@@ -661,8 +674,16 @@ export function ReceptionDashboard() {
     const pageDocsNeedingSchedule = paginatedDoctorsList.filter((doc: any) => {
       if (!doc || doc.id === undefined || doc.id === null) return false;
       const strId = String(doc.id);
-      const hasEmbedded = Array.isArray(doc.schedules) || Array.isArray(doc.schedule) || Array.isArray(doc.doctor_schedules) || Array.isArray(doc.slots);
-      return !fetchedDoctorIdsRef.current.has(strId) && !hasEmbedded;
+      const hasEmbedded =
+        (Array.isArray(doc.schedules) && doc.schedules.length > 0) ||
+        (Array.isArray(doc.schedule) && doc.schedule.length > 0) ||
+        (Array.isArray(doc.doctor_schedules) && doc.doctor_schedules.length > 0) ||
+        (Array.isArray(doc.slots) && doc.slots.length > 0);
+      const hasLoaded = Boolean(
+        (doctorSchedules[strId] && doctorSchedules[strId].length > 0) ||
+        (doctorSchedules[doc.id] && doctorSchedules[doc.id].length > 0)
+      );
+      return !fetchedDoctorIdsRef.current.has(strId) && !hasLoaded && !hasEmbedded;
     });
 
     if (pageDocsNeedingSchedule.length === 0) return;
@@ -675,7 +696,7 @@ export function ReceptionDashboard() {
     let isMounted = true;
     (async () => {
       const pageSchedules: Record<string, DoctorScheduleSlot[]> = {};
-      await Promise.all(
+      await Promise.allSettled(
         pageDocsNeedingSchedule.map(async (doc: any) => {
           try {
             const schedRes = await getDoctorScheduleApi(doc.id);
@@ -1211,13 +1232,13 @@ export function ReceptionDashboard() {
                 const activeDayShort = selectedDayByDoctor[strDocId] || currentDayShort;
 
                 const DAY_SHORT_TO_API_DOW: Record<string, number> = {
-                  Mon: 1,
-                  Tue: 2,
-                  Wed: 3,
-                  Thu: 4,
-                  Fri: 5,
-                  Sat: 6,
-                  Sun: 7,
+                  Mon: 0,
+                  Tue: 1,
+                  Wed: 2,
+                  Thu: 3,
+                  Fri: 4,
+                  Sat: 5,
+                  Sun: 6,
                 };
 
                 const activeApiDow = DAY_SHORT_TO_API_DOW[activeDayShort] ?? currentApiDay;
@@ -1246,9 +1267,18 @@ export function ReceptionDashboard() {
                   let text = '';
                   if (wDays.length === 0) text = 'No Schedule';
                   else if (wDays.length === 7) text = 'Mon - Sun (Daily)';
-                  else if (wDays.length === 6 && wDays.includes('Mon') && wDays.includes('Sat')) text = 'Mon - Sat';
+                  else if (wDays.length === 6 && wDays.includes('Mon') && wDays.includes('Sat') && !wDays.includes('Sun')) text = 'Mon - Sat';
                   else if (wDays.length === 5 && wDays.includes('Mon') && wDays.includes('Fri') && !wDays.includes('Sat') && !wDays.includes('Sun')) text = 'Mon - Fri';
-                  else text = wDays.join(', ');
+                  else if (wDays.length >= 2) {
+                    const firstIdx = ALL_WEEK_DAYS.indexOf(wDays[0]);
+                    const lastIdx = ALL_WEEK_DAYS.indexOf(wDays[wDays.length - 1]);
+                    const isConsecutive = lastIdx - firstIdx + 1 === wDays.length && wDays.every((d, i) => ALL_WEEK_DAYS[firstIdx + i] === d);
+                    if (isConsecutive) {
+                      text = `${wDays[0]} - ${wDays[wDays.length - 1]}`;
+                    } else {
+                      text = wDays.join(', ');
+                    }
+                  } else text = wDays.join(', ');
                   return { workingDays: wDays, summaryText: text };
                 })();
 

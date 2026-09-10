@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import * as XLSX from 'xlsx';
 import { useApp } from '../context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -179,7 +180,7 @@ const INVENTORY_CATEGORY_FILTERS = [
 const LIST_PAGE_SIZE = 20;
 
 const SEARCH_INPUT_CLASS =
-  'h-11 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-800 shadow-xs outline-none transition-all placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10';
+  'h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-800 shadow-xs outline-none transition-all placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10';
 
 function getListSerialNumber(index: number, currentPage: number, pageSize = LIST_PAGE_SIZE): number {
   return (currentPage - 1) * pageSize + index + 1;
@@ -1056,9 +1057,14 @@ export const InventoryPage: React.FC = () => {
   // Load Reorder Alerts list
   const loadReorderAlertsOnly = useCallback(async () => {
     try {
-      const res: any = await getReorderAlertsApi({ page: 1, size: 20 });
-      const resData = res?.data ?? res;
-      setReorderAlerts(Array.isArray(resData) ? resData : (Array.isArray(resData?.items) ? resData.items : []));
+      const res: any = await getReorderAlertsApi({ page: 1, size: 500, limit: 500 });
+      const raw = res?.data ?? res;
+      const items = Array.isArray(raw)
+        ? raw
+        : (Array.isArray(raw?.items)
+          ? raw.items
+          : (Array.isArray(raw?.data) ? raw.data : []));
+      setReorderAlerts(items);
     } catch (err) {
       console.error("Failed to load reorder alerts:", err);
     }
@@ -1248,21 +1254,59 @@ export const InventoryPage: React.FC = () => {
   const handleDownloadBulkTemplate = async () => {
     setIsDownloadingTemplate(true);
     try {
-      const res = await downloadInventoryBulkTemplateApi();
-      const blob = res instanceof Blob
-        ? res
-        : new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'inventory_bulk_template.xlsx';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-      toast.success('Bulk template downloaded successfully!');
+      let workbook: XLSX.WorkBook | null = null;
+      try {
+        const res = await downloadInventoryBulkTemplateApi();
+        if (res instanceof Blob && res.size > 0) {
+          const arrayBuffer = await res.arrayBuffer();
+          const bytes = new Uint8Array(arrayBuffer);
+          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+            try {
+              workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            } catch (e) {
+              console.warn('Failed to parse backend binary workbook:', e);
+            }
+          } else {
+            const text = new TextDecoder('utf-8').decode(bytes);
+            if (text && !text.trim().startsWith('{') && !text.trim().startsWith('<')) {
+              try {
+                workbook = XLSX.read(text, { type: 'string' });
+              } catch (e) {
+                console.warn('Failed to parse backend CSV template:', e);
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to fetch backend template, falling back to local generator:', err);
+      }
+
+      if (!workbook) {
+        const templateData = [
+          ['name', 'sku', 'category', 'quantity', 'unit_cost', 'unit', 'vendor_name', 'reorder_level', 'expiry_date'],
+          ['Paracetamol 500mg', 'MED-PCM-001', 'Pharmaceuticals', 100, 35.00, 'Box', 'Cipla Supply Chain', 20, '2027-12-31'],
+          ['Sterile Gloves Size L', 'SURG-GLV-001', 'Surgical Supplies', 200, 120.00, 'Box', 'Sun Pharma Logistics', 50, '2028-05-30'],
+          ['Digital Thermometer', 'EQP-THM-001', 'Medical Equipment', 45, 250.00, 'Piece', 'Abbott Healthcare Distributors', 10, '2029-01-15'],
+          ['Amoxicillin 250mg', 'MED-AMX-002', 'Pharmaceuticals', 150, 65.00, 'Strip', 'Zydus Healthcare Supplies', 30, '2027-08-20']
+        ];
+        const ws = XLSX.utils.aoa_to_sheet(templateData);
+        ws['!cols'] = [
+          { wch: 28 },
+          { wch: 16 },
+          { wch: 22 },
+          { wch: 12 },
+          { wch: 12 },
+          { wch: 10 },
+          { wch: 30 },
+          { wch: 14 },
+          { wch: 14 },
+        ];
+        workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Inventory_Template');
+      }
+
+      XLSX.writeFile(workbook, 'inventory_bulk_template.xlsx');
+      toast.success('Bulk template downloaded successfully as Excel (.xlsx)!');
     } catch (error: any) {
       console.error('Failed to download bulk template:', error);
       showApiError(error, 'Failed to download template. Please try again.');
@@ -1299,21 +1343,161 @@ export const InventoryPage: React.FC = () => {
     setIsExporting(true);
     setExportDropdownOpen(false);
     try {
-      const res = await exportInventoryItemsApi({ format });
-      const mimeType = format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      const ext = format === 'pdf' ? 'pdf' : 'xlsx';
-      const blob = res instanceof Blob
-        ? res
-        : new Blob([typeof res === 'string' ? res : JSON.stringify(res, null, 2)], { type: mimeType });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `inventory_items_export.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-      toast.success(`Inventory items exported as ${format.toUpperCase()} successfully!`);
+      const todayStr = new Date().toISOString().split('T')[0];
+
+      if (format === 'excel') {
+        let backendWorkbook: XLSX.WorkBook | null = null;
+        try {
+          const res = await exportInventoryItemsApi({ format: 'excel' });
+          if (res && res instanceof Blob && res.size > 0) {
+            const arrayBuffer = await res.arrayBuffer();
+            const bytes = new Uint8Array(arrayBuffer);
+            if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+              try {
+                backendWorkbook = XLSX.read(arrayBuffer, { type: 'array' });
+              } catch (e) {
+                console.warn('Failed to parse backend binary workbook:', e);
+              }
+            }
+          }
+        } catch (e) {
+          console.warn('Backend export failed, generating local export:', e);
+        }
+
+        if (backendWorkbook) {
+          XLSX.writeFile(backendWorkbook, `inventory_items_${todayStr}.xlsx`);
+          toast.success('Inventory items exported as EXCEL successfully!');
+          return;
+        }
+
+        const exportData = [
+          ['ID', 'SKU/Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
+          ...items.map((item: any) => [
+            item.id || '-',
+            item.sku || '-',
+            item.name || '-',
+            item.category || '-',
+            item.quantity || 0,
+            item.unit_cost || item.unitPrice || 0,
+            item.unit || '-',
+            item.vendor_name || item.supplier || '-',
+            item.reorder_level || 0,
+            item.expiry_date || '-',
+            Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'
+          ])
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(exportData);
+        ws['!cols'] = [
+          { wch: 10 },
+          { wch: 18 },
+          { wch: 28 },
+          { wch: 20 },
+          { wch: 12 },
+          { wch: 14 },
+          { wch: 12 },
+          { wch: 26 },
+          { wch: 14 },
+          { wch: 15 },
+          { wch: 14 },
+        ];
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Inventory_Export');
+        XLSX.writeFile(workbook, `inventory_items_${todayStr}.xlsx`);
+        toast.success('Inventory items exported as EXCEL (.xlsx) successfully!');
+      } else {
+        // PDF format
+        let pdfBlob: Blob | null = null;
+        try {
+          const res = await exportInventoryItemsApi({ format: 'pdf' });
+          if (res && res instanceof Blob && res.size > 0 && res.type.includes('pdf')) {
+            pdfBlob = res;
+          }
+        } catch (e) {
+          console.warn('Backend PDF export failed:', e);
+        }
+
+        if (pdfBlob) {
+          const url = window.URL.createObjectURL(pdfBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `inventory_items_${todayStr}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          toast.success('Inventory items exported as PDF successfully!');
+          return;
+        }
+
+        // Printable HTML / Print dialog
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Inventory Stock Report</title>
+                <style>
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
+                  .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
+                  h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
+                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
+                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; }
+                  tr:nth-child(even) { background: #f8fafc; }
+                </style>
+              </head>
+              <body>
+                <div class="header">
+                  <h1>NexaCare 360 - Inventory Stock Report</h1>
+                  <p>Generated on: ${new Date().toLocaleString()}</p>
+                  <p>Total Catalog Items: ${items.length}</p>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>SKU</th>
+                      <th>Item Name</th>
+                      <th>Category</th>
+                      <th>Qty</th>
+                      <th>Unit Cost</th>
+                      <th>Vendor</th>
+                      <th>Expiry</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${items.map((it: any, idx: number) => `
+                      <tr>
+                        <td>${idx + 1}</td>
+                        <td>${it.sku || '-'}</td>
+                        <td><strong>${it.name || '-'}</strong></td>
+                        <td>${it.category || '-'}</td>
+                        <td>${it.quantity || 0} ${it.unit || ''}</td>
+                        <td>Rs. ${it.unit_cost || 0}</td>
+                        <td>${it.vendor_name || it.supplier || '-'}</td>
+                        <td>${it.expiry_date || '-'}</td>
+                        <td>${Number(it.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          setTimeout(() => {
+            try {
+              printWindow.print();
+            } catch { }
+          }, 300);
+          toast.success('Inventory report print preview opened successfully!');
+        }
+      }
     } catch (error: any) {
       console.error('Failed to export inventory items:', error);
       showApiError(error, 'Failed to export inventory. Please try again.');
@@ -2352,16 +2536,18 @@ export const InventoryPage: React.FC = () => {
   const lowStockCount = stockSummary?.low_stock_count ?? reorderAlerts.length;
 
   return (
-    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen bg-slate-50/50 text-slate-800 p-4 md:p-6" fullWidth padding="none">
+    <ResponsiveLayout className="w-full min-w-0 space-y-3 sm:space-y-4 text-left relative min-h-screen bg-slate-50/50 text-slate-800 p-3 sm:p-4 md:p-6" fullWidth padding="none">
 
       {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <PageHeader
-          title="Resource Management"
-          subtitle="Oversee pharmaceutical stock, physical storage layout, and authorized vendors registry."
-        />
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0 flex-1 [&>div]:mb-0">
+          <PageHeader
+            title="Resource Management"
+            subtitle="Oversee pharmaceutical stock, physical storage layout, and authorized vendors registry."
+          />
+        </div>
 
-        <div className="flex items-center gap-2 self-start md:self-auto">
+        <div className="flex items-center gap-2 w-full md:w-auto shrink-0 flex-wrap md:justify-end">
           <RefreshButton
             onRefresh={handleRefresh}
             loading={isRefreshing || loading}
@@ -2370,137 +2556,137 @@ export const InventoryPage: React.FC = () => {
           {!(activeTab === 'vendors' && !hasVendorPermission('create')) && (
             <button
               onClick={handleDynamicButtonClick}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-sm cursor-pointer"
+              className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-sm cursor-pointer flex-1 sm:flex-none min-w-0"
             >
-              <Plus size={14} />
-              <span>{getDynamicButtonLabel()}</span>
+              <Plus size={14} className="shrink-0" />
+              <span className="truncate">{getDynamicButtonLabel()}</span>
             </button>
           )}
         </div>
       </div>
 
       {/* Main KPI / Summary Row - Rendered above section tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-9 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-9 gap-2 min-w-0">
         {/* 1. Total Items */}
-        <div className="p-3 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Total Items: ${stockSummary?.total_items ?? total}`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider truncate" title="Total Items">Total Items</span>
-            <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
-              <Package size={14} />
+        <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Items: ${stockSummary?.total_items ?? total}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-slate-400 leading-snug break-words min-w-0 flex-1" title="Total Items">Total Items</span>
+            <div className="p-1 rounded-md bg-indigo-50 text-indigo-600 shrink-0">
+              <Package size={12} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-slate-900 leading-tight block truncate" title={`${stockSummary?.total_items ?? total}`}>
+          <span className="text-sm sm:text-base font-black text-slate-900 leading-tight block tabular-nums" title={`${stockSummary?.total_items ?? total}`}>
             {stockSummary?.total_items ?? total}
           </span>
         </div>
 
         {/* 2. Total Quantity */}
-        <div className="p-3 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Total Quantity: ${stockSummary?.total_quantity ?? 0}`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider truncate" title="Total Quantity">Total Quantity</span>
-            <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600 shrink-0">
-              <Activity size={14} />
+        <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Quantity: ${stockSummary?.total_quantity ?? 0}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-slate-400 leading-snug break-words min-w-0 flex-1" title="Total Quantity">Total Quantity</span>
+            <div className="p-1 rounded-md bg-blue-50 text-blue-600 shrink-0">
+              <Activity size={12} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-slate-900 leading-tight block truncate" title={`${stockSummary?.total_quantity ?? 0}`}>
+          <span className="text-sm sm:text-base font-black text-slate-900 leading-tight block tabular-nums" title={`${stockSummary?.total_quantity ?? 0}`}>
             {stockSummary?.total_quantity ?? 0}
           </span>
         </div>
 
         {/* 3. Low Stock */}
-        <div className="p-3 rounded-2xl border border-amber-200 bg-amber-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Low Stock: ${stockSummary?.low_stock_count ?? lowStockCount} SKUs`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-amber-800 tracking-wider truncate" title="Low Stock">Low Stock</span>
-            <div className="p-1.5 rounded-lg bg-amber-100/80 text-amber-700 shrink-0">
-              <AlertTriangle size={14} className={(stockSummary?.low_stock_count ?? lowStockCount) > 0 ? "animate-pulse" : ""} />
+        <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Low Stock: ${stockSummary?.low_stock_count ?? lowStockCount} SKUs`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-amber-800 leading-snug break-words min-w-0 flex-1" title="Low Stock">Low Stock</span>
+            <div className="p-1 rounded-md bg-amber-100/80 text-amber-700 shrink-0">
+              <AlertTriangle size={12} className={(stockSummary?.low_stock_count ?? lowStockCount) > 0 ? "animate-pulse" : ""} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-amber-900 leading-tight block truncate" title={`${stockSummary?.low_stock_count ?? lowStockCount} SKUs`}>
+          <span className="text-sm sm:text-base font-black text-amber-900 leading-tight block tabular-nums" title={`${stockSummary?.low_stock_count ?? lowStockCount} SKUs`}>
             {stockSummary?.low_stock_count ?? lowStockCount} SKUs
           </span>
         </div>
 
         {/* 4. Expired Items */}
-        <div className="p-3 rounded-2xl border border-rose-200 bg-rose-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Expired Items: ${stockSummary?.expired_count ?? 0}`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-rose-800 tracking-wider truncate" title="Expired Items">Expired Items</span>
-            <div className="p-1.5 rounded-lg bg-rose-100/80 text-rose-600 shrink-0">
-              <Calendar size={14} />
+        <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Expired Items: ${stockSummary?.expired_count ?? 0}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-rose-800 leading-snug break-words min-w-0 flex-1" title="Expired Items">Expired Items</span>
+            <div className="p-1 rounded-md bg-rose-100/80 text-rose-600 shrink-0">
+              <Calendar size={12} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-rose-900 leading-tight block truncate" title={`${stockSummary?.expired_count ?? 0}`}>
+          <span className="text-sm sm:text-base font-black text-rose-900 leading-tight block tabular-nums" title={`${stockSummary?.expired_count ?? 0}`}>
             {stockSummary?.expired_count ?? 0}
           </span>
         </div>
 
         {/* 5. Inventory Value */}
-        <div className="p-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Inventory Value: ₹${(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-emerald-800 tracking-wider truncate" title="Inventory Value">Inventory Value</span>
-            <div className="p-1.5 rounded-lg bg-emerald-100/80 text-emerald-700 shrink-0">
-              <IndianRupee size={14} />
+        <div className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Inventory Value: ₹${(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-emerald-800 leading-snug break-words min-w-0 flex-1" title="Inventory Value">Inventory Value</span>
+            <div className="p-1 rounded-md bg-emerald-100/80 text-emerald-700 shrink-0">
+              <IndianRupee size={12} />
             </div>
           </div>
-          <span className="text-sm xl:text-base font-black text-emerald-900 leading-tight block truncate" title={`₹${(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+          <span className="text-xs sm:text-sm font-black text-emerald-900 leading-tight block tabular-nums break-all" title={`₹${(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
             ₹{(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
         </div>
 
         {/* 6. Registered Items */}
-        <div className="p-3 rounded-2xl border border-purple-200 bg-purple-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Registered Items: ${dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-purple-800 tracking-wider truncate" title="Registered Items">Registered Items</span>
-            <div className="p-1.5 rounded-lg bg-purple-100/80 text-purple-600 shrink-0">
-              <Layers size={14} />
+        <div className="p-2.5 rounded-xl border border-purple-200 bg-purple-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Registered Items: ${dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-purple-800 leading-snug break-words min-w-0 flex-1" title="Registered Items">Registered Items</span>
+            <div className="p-1 rounded-md bg-purple-100/80 text-purple-600 shrink-0">
+              <Layers size={12} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-purple-900 leading-tight block truncate" title={`${dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
+          <span className="text-sm sm:text-base font-black text-purple-900 leading-tight block tabular-nums" title={`${dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
             {dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}
           </span>
         </div>
 
         {/* 7. Stock Alerts */}
-        <div className="p-3 rounded-2xl border border-orange-200 bg-orange-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Stock Alerts: ${dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-orange-800 tracking-wider truncate" title="Stock Alerts">Stock Alerts</span>
-            <div className="p-1.5 rounded-lg bg-orange-100/80 text-orange-600 shrink-0">
-              <Bell size={14} className={(dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? 0) > 0 ? "animate-pulse" : ""} />
+        <div className="p-2.5 rounded-xl border border-orange-200 bg-orange-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Stock Alerts: ${dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-orange-800 leading-snug break-words min-w-0 flex-1" title="Stock Alerts">Stock Alerts</span>
+            <div className="p-1 rounded-md bg-orange-100/80 text-orange-600 shrink-0">
+              <Bell size={12} className={(dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? 0) > 0 ? "animate-pulse" : ""} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-orange-900 leading-tight block truncate" title={`${dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
+          <span className="text-sm sm:text-base font-black text-orange-900 leading-tight block tabular-nums" title={`${dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
             {dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}
           </span>
         </div>
 
         {/* 8. Active Warehouse */}
-        <div className="p-3 rounded-2xl border border-teal-200 bg-teal-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Active Warehouse: ${dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-teal-800 tracking-wider truncate" title="Active Warehouse">Active Warehouse</span>
-            <div className="p-1.5 rounded-lg bg-teal-100/80 text-teal-600 shrink-0">
-              <Building size={14} />
+        <div className="p-2.5 rounded-xl border border-teal-200 bg-teal-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Active Warehouse: ${dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-teal-800 leading-snug break-words min-w-0 flex-1" title="Active Warehouse">Active Warehouse</span>
+            <div className="p-1 rounded-md bg-teal-100/80 text-teal-600 shrink-0">
+              <Building size={12} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-teal-900 leading-tight block truncate" title={`${dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}`}>
+          <span className="text-sm sm:text-base font-black text-teal-900 leading-tight block tabular-nums" title={`${dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}`}>
             {dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}
           </span>
         </div>
 
         {/* 9. Total Vendors */}
-        <div className="p-3 rounded-2xl border border-sky-200 bg-sky-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Total Vendors: ${dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}`}>
-          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
-            <span className="text-[10px] font-extrabold uppercase text-sky-800 tracking-wider truncate" title="Total Vendors">Total Vendors</span>
-            <div className="p-1.5 rounded-lg bg-sky-100/80 text-sky-600 shrink-0">
-              <Users size={14} />
+        <div className="p-2.5 rounded-xl border border-sky-200 bg-sky-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Vendors: ${dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-sky-800 leading-snug break-words min-w-0 flex-1" title="Total Vendors">Total Vendors</span>
+            <div className="p-1 rounded-md bg-sky-100/80 text-sky-600 shrink-0">
+              <Users size={12} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-sky-900 leading-tight block truncate" title={`${dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}`}>
+          <span className="text-sm sm:text-base font-black text-sky-900 leading-tight block tabular-nums" title={`${dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}`}>
             {dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}
           </span>
         </div>
       </div>
 
       {/* Navigation tabs */}
-      <div className="flex border-b border-slate-200 pb-1 gap-2 overflow-x-auto">
+      <div className="flex border-b border-slate-200 pb-0.5 gap-1.5 overflow-x-auto min-w-0 scrollbar-thin">
         {[
           { id: 'items', label: 'Inventory Stock', icon: Package },
           { id: 'warehouses', label: `Warehouses (${(dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? lookupWarehouses.length) || 18})`, icon: Building },
@@ -2513,7 +2699,7 @@ export const InventoryPage: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0
                 ${isActive
                   ? 'bg-indigo-50 text-indigo-600 border border-indigo-200/50'
                   : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
@@ -2526,17 +2712,17 @@ export const InventoryPage: React.FC = () => {
       </div>
 
       {/* Main Tab Content */}
-      <div className="min-h-[400px]">
+      <div className="min-h-[400px] min-w-0">
         {activeTab === 'items' && (
-          <div className="space-y-4">
+          <div className="space-y-3 min-w-0">
 
             {/* Search and category filters */}
-            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
-              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto">
+            <div className="rounded-xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-2.5 sm:p-3 shadow-sm min-w-0 space-y-2.5">
+              {/* Row 1: Search + action buttons */}
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
                   {/* Search Field */}
-                  <div className="relative flex-1 xl:w-64 min-w-[200px] group">
-                    <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                  <div className="relative flex-1 min-w-0 w-full sm:min-w-[180px] sm:max-w-md group">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
                     <input
                       type="text"
                       placeholder="Search item name..."
@@ -2564,14 +2750,15 @@ export const InventoryPage: React.FC = () => {
                     onClick={handleDownloadBulkTemplate}
                     disabled={isDownloadingTemplate}
                     title="Download Bulk Upload Template"
-                    className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-xs hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 text-xs font-bold text-slate-700 shadow-xs hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 transition-all disabled:opacity-50 cursor-pointer"
                   >
                     {isDownloadingTemplate ? (
-                      <Loader2 size={15} className="animate-spin text-emerald-600" />
+                      <Loader2 size={14} className="animate-spin text-emerald-600 shrink-0" />
                     ) : (
-                      <FileSpreadsheet size={15} className="text-emerald-600 shrink-0" />
+                      <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
                     )}
-                    <span>Download Template</span>
+                    <span className="hidden md:inline">Download Template</span>
+                    <span className="md:hidden">Template</span>
                   </button>
 
                   {/* Button 2: Bulk Upload */}
@@ -2580,39 +2767,41 @@ export const InventoryPage: React.FC = () => {
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isUploadingBulk}
                     title="Upload Items Bulk"
-                    className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-xs hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 text-xs font-bold text-slate-700 shadow-xs hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all disabled:opacity-50 cursor-pointer"
                   >
                     {isUploadingBulk ? (
                       <Loader2 size={15} className="animate-spin text-indigo-600" />
                     ) : (
                       <Upload size={15} className="text-indigo-600 shrink-0" />
                     )}
-                    <span>Bulk Upload</span>
+                    <span className="hidden sm:inline">Bulk Upload</span>
+                    <span className="sm:hidden">Upload</span>
                   </button>
 
                   {/* Button 3: Export Inventory Items */}
-                  <div className="relative" ref={exportDropdownRef}>
-                    <div className="inline-flex rounded-xl border border-slate-200 bg-white shadow-xs hover:border-blue-300 transition-all">
+                  <div className="relative shrink-0" ref={exportDropdownRef}>
+                    <div className="inline-flex rounded-lg border border-slate-200 bg-white shadow-xs hover:border-blue-300 transition-all">
                       <button
                         type="button"
                         onClick={() => handleExportInventory('excel')}
                         disabled={isExporting}
                         title="Export Inventory Items (Excel)"
-                        className="flex h-11 items-center gap-2 px-3.5 text-xs font-bold text-slate-700 hover:bg-blue-50/50 hover:text-blue-700 transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap rounded-l-xl"
+                        className="flex h-10 items-center justify-center gap-1.5 px-2.5 sm:px-3 text-xs font-bold text-slate-700 hover:bg-blue-50/50 hover:text-blue-700 transition-all disabled:opacity-50 cursor-pointer rounded-l-lg"
                       >
                         {isExporting ? (
-                          <Loader2 size={15} className="animate-spin text-blue-600" />
+                          <Loader2 size={14} className="animate-spin text-blue-600" />
                         ) : (
-                          <Download size={15} className="text-blue-600 shrink-0" />
+                          <Download size={14} className="text-blue-600 shrink-0" />
                         )}
-                        <span>Export Items</span>
+                        <span className="hidden sm:inline">Export Items</span>
+                        <span className="sm:hidden">Export</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setExportDropdownOpen((prev) => !prev)}
                         disabled={isExporting}
                         title="More export options"
-                        className="flex h-11 items-center px-2 text-slate-400 hover:text-slate-700 border-l border-slate-200 hover:bg-slate-50 transition-all disabled:opacity-50 cursor-pointer rounded-r-xl"
+                        className="flex h-10 items-center px-2 text-slate-400 hover:text-slate-700 border-l border-slate-200 hover:bg-slate-50 transition-all disabled:opacity-50 cursor-pointer rounded-r-lg"
                       >
                         <ChevronDown size={14} className={`transition-transform duration-200 ${exportDropdownOpen ? 'rotate-180' : ''}`} />
                       </button>
@@ -2639,17 +2828,17 @@ export const InventoryPage: React.FC = () => {
                       </div>
                     )}
                   </div>
-                </div>
+              </div>
 
-                <div className="flex w-full flex-col gap-3 xl:w-auto xl:items-end">
-                  {/* Custom warehouse dropdown — max 5 visible, rest scrollable */}
-                  <div className="relative w-full xl:w-56" ref={warehouseDropdownRef}>
+              {/* Row 2: Warehouse filter + category pills */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+                  <div className="relative w-full sm:w-44 shrink-0" ref={warehouseDropdownRef}>
                     <button
                       type="button"
                       onClick={() => setWarehouseDropdownOpen((o) => !o)}
-                      className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white pl-4 pr-3 text-sm font-medium text-slate-700 shadow-xs outline-none transition-all focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 cursor-pointer hover:border-slate-300"
+                      className="flex h-9 w-full items-center gap-2 rounded-lg border border-slate-200 bg-white pl-3 pr-2 text-xs font-semibold text-slate-700 shadow-xs outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 cursor-pointer hover:border-slate-300"
                     >
-                      <Building size={15} className="shrink-0 text-slate-400" />
+                      <Building size={14} className="shrink-0 text-slate-400" />
                       <span className="flex-1 truncate text-left">
                         {warehouseFilter === 'All'
                           ? 'All Warehouses'
@@ -2692,7 +2881,7 @@ export const InventoryPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex w-full gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-slate-50 p-1.5 xl:w-auto">
+                  <div className="flex flex-1 gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-1 min-w-0 scrollbar-thin">
                     {INVENTORY_CATEGORY_FILTERS.map((tab) => {
                       const isActive = catFilter === tab;
                       return (
@@ -2702,9 +2891,9 @@ export const InventoryPage: React.FC = () => {
                             setCatFilter(tab);
                             setPage(1);
                           }}
-                          className={`rounded-xl px-3.5 py-2 text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer
+                          className={`rounded-md px-2.5 py-1.5 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0
                             ${isActive
-                              ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
+                              ? 'bg-indigo-600 text-white shadow-sm'
                               : 'text-slate-600 hover:bg-white hover:text-slate-900'}`}
                         >
                           {tab}
@@ -2712,14 +2901,13 @@ export const InventoryPage: React.FC = () => {
                       );
                     })}
                   </div>
-                </div>
               </div>
             </div>
 
             {/* Catalog Grid/Table */}
-            <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-600">
+            <div className="p-2.5 sm:p-4 rounded-xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+              <div className="overflow-x-auto min-w-0 -mx-1 px-1">
+                <table className="w-full min-w-[900px] text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold select-none">
                       <th className="py-2.5 px-2.5 w-12 text-center">Sr No</th>
@@ -2829,11 +3017,11 @@ export const InventoryPage: React.FC = () => {
         )}
 
         {activeTab === 'warehouses' && (
-          <div className="space-y-4">
+          <div className="space-y-4 min-w-0">
 
             {/* Header section */}
             <div className="border-b border-slate-200 pb-2">
-              <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">Warehousing & Storage Units</h4>
+              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-slate-800 break-words">Warehousing & Storage Units</h4>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
@@ -2853,9 +3041,9 @@ export const InventoryPage: React.FC = () => {
             </div>
 
             {/* Warehouse Table list */}
-            <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-600">
+            <div className="p-3 sm:p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+              <div className="overflow-x-auto min-w-0 -mx-1 px-1">
+                <table className="w-full min-w-[640px] text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
                       <th className="py-3 px-4 w-14 text-center">Sr No</th>
@@ -2948,11 +3136,11 @@ export const InventoryPage: React.FC = () => {
         )}
 
         {activeTab === 'vendors' && (
-          <div className="space-y-4">
+          <div className="space-y-4 min-w-0">
 
             {/* Header section */}
             <div className="border-b border-slate-200 pb-2">
-              <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">Supply Chain & Vendors Registry</h4>
+              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-slate-800 break-words">Supply Chain & Vendors Registry</h4>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
@@ -2972,9 +3160,9 @@ export const InventoryPage: React.FC = () => {
             </div>
 
             {/* Vendor Table list */}
-            <div className="p-4 sm:p-5 rounded-2xl border bg-white border-slate-200 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-600">
+            <div className="p-3 sm:p-5 rounded-2xl border bg-white border-slate-200 shadow-sm overflow-hidden min-w-0">
+              <div className="overflow-x-auto min-w-0 -mx-1 px-1">
+                <table className="w-full min-w-[960px] text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold whitespace-nowrap">
                       <th className="py-2.5 px-2 w-10 text-center">Sr No</th>
@@ -3032,7 +3220,7 @@ export const InventoryPage: React.FC = () => {
                                 </div>
                               )}
                               {vendor.phone && (
-                                <div className="flex items-center gap-1 text-slate-600 whitespace-nowrap">
+                                <div className="flex items-center gap-1 text-slate-600 break-all">
                                   <Phone size={10} className="text-slate-400 shrink-0" />
                                   {vendor.phone}
                                 </div>
@@ -3112,10 +3300,10 @@ export const InventoryPage: React.FC = () => {
         )}
 
         {activeTab === 'reports' && (
-          <div className="space-y-4">
+          <div className="space-y-4 min-w-0">
 
-            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
-              <div className="relative w-full xl:max-w-xs group">
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3 sm:p-3.5 shadow-sm min-w-0">
+              <div className="relative w-full min-w-0 xl:max-w-xs group">
                 <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
@@ -3131,7 +3319,7 @@ export const InventoryPage: React.FC = () => {
             </div>
 
             {/* Reports Nested Sub-tabs navigation */}
-            <div className="flex border-b border-slate-200 pb-1 mb-4 gap-2">
+            <div className="flex flex-wrap border-b border-slate-200 pb-1 mb-4 gap-2 min-w-0">
               {[
                 { id: 'transactions', label: 'Stock Ledger Transactions' },
                 { id: 'alerts', label: 'Reorder Safety Alerts' },
@@ -3140,7 +3328,7 @@ export const InventoryPage: React.FC = () => {
                 <button
                   key={sub.id}
                   onClick={() => setReportsSubTab(sub.id as any)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer
+                  className={`px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0
                     ${reportsSubTab === sub.id
                       ? 'bg-slate-800 text-white shadow-sm'
                       : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
@@ -3155,8 +3343,8 @@ export const InventoryPage: React.FC = () => {
               <div className="space-y-4">
 
                 {/* Filters Row */}
-                <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-                  <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto">
+                <div className="flex flex-col sm:flex-row gap-4 items-stretch sm:items-center justify-between min-w-0">
+                  <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto min-w-0">
                     {/* Item ID filter selector */}
                     <select
                       value={txFilterItem}
@@ -3164,7 +3352,7 @@ export const InventoryPage: React.FC = () => {
                         setTxFilterItem(e.target.value);
                         setTxPage(1);
                       }}
-                      className="px-3 py-2 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 focus:border-indigo-500 cursor-pointer"
+                      className="flex-1 min-w-0 sm:flex-none px-3 py-2 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 focus:border-indigo-500 cursor-pointer"
                     >
                       <option value="All">All Inventory Items</option>
                       {lookupItems.map(i => (
@@ -3179,7 +3367,7 @@ export const InventoryPage: React.FC = () => {
                         setTxFilterType(e.target.value);
                         setTxPage(1);
                       }}
-                      className="px-3 py-2 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 focus:border-indigo-500 cursor-pointer"
+                      className="flex-1 min-w-0 sm:flex-none px-3 py-2 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 focus:border-indigo-500 cursor-pointer"
                     >
                       <option value="All">All Types</option>
                       <option value="INWARD">INWARD</option>
@@ -3191,9 +3379,9 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 {/* Transactions Table */}
-                <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-600">
+                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+                  <div className="overflow-x-auto min-w-0 -mx-1 px-1">
+                    <table className="w-full min-w-[800px] text-left text-xs text-slate-600">
                       <thead>
                         <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
                           <th className="py-3 px-4 w-14 text-center">Sr No</th>
@@ -3303,16 +3491,16 @@ export const InventoryPage: React.FC = () => {
             {reportsSubTab === 'alerts' && (
               <div className="space-y-4">
 
-                <div className="border-b border-slate-200 pb-2 flex items-center justify-between">
-                  <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700">Safety Threshold alerts</h5>
-                  <span className="text-[10px] text-slate-500 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-amber-700">
+                <div className="border-b border-slate-200 pb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                  <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700 break-words">Safety Threshold alerts</h5>
+                  <span className="text-[10px] text-slate-500 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-amber-700 shrink-0 self-start sm:self-center">
                     {filteredReorderAlerts.length} Warnings Active
                   </span>
                 </div>
 
-                <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-600">
+                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+                  <div className="overflow-x-auto min-w-0 -mx-1 px-1">
+                    <table className="w-full min-w-[640px] text-left text-xs text-slate-600">
                       <thead>
                         <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
                           <th className="py-3 px-4 w-14 text-center">Sr No</th>
@@ -3375,20 +3563,20 @@ export const InventoryPage: React.FC = () => {
             {reportsSubTab === 'consumption' && (
               <div className="space-y-4">
 
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-                  <div>
-                    <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700">Consumption Statistics</h5>
-                    <p className="text-[10px] text-slate-500 mt-0.5">
+                <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-3 border-b border-slate-200 pb-3 min-w-0">
+                  <div className="min-w-0 flex-1">
+                    <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700 break-words">Consumption Statistics</h5>
+                    <p className="text-[10px] text-slate-500 mt-0.5 break-words">
                       Track item usage and total value by selected period.
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-500 font-bold">Period</span>
+                  <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                    <span className="text-xs text-slate-500 font-bold shrink-0">Period</span>
                     <select
                       value={consumptionPeriod}
                       onChange={(e) => setConsumptionPeriod(e.target.value as any)}
-                      className="px-3.5 py-1.5 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 font-bold focus:border-indigo-500 cursor-pointer"
+                      className="flex-1 sm:flex-none px-3.5 py-1.5 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 font-bold focus:border-indigo-500 cursor-pointer min-w-0"
                     >
                       <option value="daily">Daily</option>
                       <option value="weekly">Weekly</option>
@@ -3398,9 +3586,9 @@ export const InventoryPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-600">
+                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+                  <div className="overflow-x-auto min-w-0 -mx-1 px-1">
+                    <table className="w-full min-w-[720px] text-left text-xs text-slate-600">
                       <thead>
                         <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
                           <th className="py-3 px-4 w-14 text-center">Sr No</th>
@@ -3533,8 +3721,8 @@ export const InventoryPage: React.FC = () => {
                   Please correct {Object.keys(itemFormErrors).length} field(s) below before saving.
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1 col-span-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1 sm:col-span-2">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Item Name <span className="text-red-500">*</span>
                   </label>
@@ -3842,7 +4030,7 @@ export const InventoryPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="space-y-1 col-span-2">
+                <div className="space-y-1 sm:col-span-2">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Status <span className="text-red-500">*</span>
                   </label>
@@ -3857,7 +4045,7 @@ export const InventoryPage: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="space-y-1 col-span-2">
+                <div className="space-y-1 sm:col-span-2">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Description <span className="text-red-500">*</span>
                   </label>
@@ -3879,19 +4067,19 @@ export const InventoryPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex gap-3 justify-end pt-4">
+              <div className="flex flex-col-reverse sm:flex-row gap-3 justify-stretch sm:justify-end pt-4">
                 <button
                   type="button"
                   onClick={() => setShowItemModal(false)}
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
                 >
                   {loading ? (
                     <>
@@ -3945,7 +4133,7 @@ export const InventoryPage: React.FC = () => {
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Source Warehouse <span className="text-red-500">*</span>
@@ -4072,19 +4260,19 @@ export const InventoryPage: React.FC = () => {
                 />
               </div>
 
-              <div className="flex gap-3 justify-end pt-4">
+              <div className="flex flex-col-reverse sm:flex-row gap-3 justify-stretch sm:justify-end pt-4">
                 <button
                   type="button"
                   onClick={() => setShowTxModal(false)}
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 text-center"
                 >
                   {loading ? (txModalMode === 'edit' ? 'Updating transaction...' : 'Logging transaction...') : (txModalMode === 'edit' ? 'Update Stock Ledger' : 'Commit Stock Ledger')}
                 </button>
@@ -4186,7 +4374,7 @@ export const InventoryPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Warehouse Code <span className="text-red-500">*</span>
@@ -4276,7 +4464,7 @@ export const InventoryPage: React.FC = () => {
                 </select>
               </div>
 
-              <div className="flex gap-3 justify-end pt-4">
+              <div className="flex flex-col-reverse sm:flex-row gap-3 justify-stretch sm:justify-end pt-4">
                 <button
                   type="button"
                   onClick={() => {
@@ -4284,14 +4472,14 @@ export const InventoryPage: React.FC = () => {
                     setWarehouseFormErrors({});
                   }}
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 text-center"
                 >
                   {loading ? 'Saving...' : (warehouseModalMode === 'edit' ? 'Update Storage Depot' : 'Register Storage Depot')}
                 </button>
@@ -4416,7 +4604,7 @@ export const InventoryPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Vendor Type <span className="text-red-500">*</span>
@@ -4475,7 +4663,7 @@ export const InventoryPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Email Address <span className="text-red-500">*</span>
@@ -4583,19 +4771,19 @@ export const InventoryPage: React.FC = () => {
                 </select>
               </div>
 
-              <div className="flex gap-3 justify-end pt-4">
+              <div className="flex flex-col-reverse sm:flex-row gap-3 justify-stretch sm:justify-end pt-4">
                 <button
                   type="button"
                   onClick={() => setShowVendorModal(false)}
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 text-center"
                 >
                   {loading ? 'Saving...' : (vendorModalMode === 'edit' ? 'Update Vendor Profile' : 'Register Vendor Profile')}
                 </button>
@@ -4608,14 +4796,14 @@ export const InventoryPage: React.FC = () => {
       {/* --- DELETE CONFIRMATION POPUP MODAL --- */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto"
           onClick={() => !isDeletingTarget && setDeleteTarget(null)}
         >
           <div
-            className="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl max-w-md w-full border border-slate-100 animate-in zoom-in-95 duration-200"
+            className="bg-white rounded-3xl p-4 sm:p-7 shadow-2xl max-w-md w-full border border-slate-100 animate-in zoom-in-95 duration-200 my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start gap-4">
+            <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
               <div className="p-3.5 rounded-2xl bg-rose-50 text-rose-600 ring-8 ring-rose-50/50 shrink-0">
                 <Trash2 size={24} className="stroke-[2.5]" />
               </div>
@@ -4623,18 +4811,18 @@ export const InventoryPage: React.FC = () => {
                 <h3 className="text-base font-black text-slate-900 leading-snug">
                   Delete {deleteTarget.type === 'item' ? 'Inventory SKU' : deleteTarget.type === 'transaction' ? 'Transaction Record' : deleteTarget.type === 'warehouse' ? 'Warehouse Unit' : 'Authorized Vendor'}?
                 </h3>
-                <p className="text-xs font-semibold text-slate-500 mt-1.5 leading-relaxed">
+                <p className="text-xs font-semibold text-slate-500 mt-1.5 leading-relaxed break-words">
                   Are you sure you want to delete <span className="font-bold text-slate-800">{deleteTarget.name ? `"${deleteTarget.name}"` : 'this item'}</span>? This record will be permanently removed or soft-deleted from the system.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100">
               <button
                 type="button"
                 disabled={isDeletingTarget}
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -4642,7 +4830,7 @@ export const InventoryPage: React.FC = () => {
                 type="button"
                 disabled={isDeletingTarget}
                 onClick={confirmDeleteAction}
-                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg shadow-rose-600/30 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg shadow-rose-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isDeletingTarget ? (
                   <>

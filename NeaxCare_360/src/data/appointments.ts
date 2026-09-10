@@ -54,6 +54,42 @@ export interface AppointmentBedAllocation {
   admission_date?: string | null;
 }
 
+export function normalizeBedAllocation(raw: unknown): AppointmentBedAllocation | null {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '—') return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') return normalizeBedAllocation(parsed);
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+  const bed = raw as Record<string, unknown>;
+  return {
+    bed_id: (bed.bed_id ?? bed.id) as number | null | undefined,
+    bed_name: (bed.bed_name ?? bed.name) as string | null | undefined,
+    bed_type: (bed.bed_type ?? bed.type) as string | null | undefined,
+    room_id: bed.room_id as number | null | undefined,
+    room_number: (bed.room_number ?? bed.room) as number | null | undefined,
+    room_name: bed.room_name as string | null | undefined,
+    floor_id: bed.floor_id as number | null | undefined,
+    floor_number: bed.floor_number as number | null | undefined,
+    floor_name: bed.floor_name as string | null | undefined,
+    allocation_time: (bed.allocation_time ?? bed.allocated_at ?? bed.created_at) as string | null | undefined,
+    admission_date: bed.admission_date as string | null | undefined,
+  };
+}
+
+export function hasActiveBedAllocation(bed?: AppointmentBedAllocation | null): boolean {
+  if (!bed) return false;
+  return Boolean(bed.bed_id || bed.bed_name || bed.room_name || bed.room_number);
+}
+
 export interface AppointmentNameLookups {
   patientsById?: Record<string, { first_name?: string; last_name?: string; full_name?: string; name?: string }>;
   doctorsById?: Record<string, { first_name?: string; last_name?: string; full_name?: string; name?: string; specialization?: string }>;
@@ -229,7 +265,29 @@ export const queuePatients = [
   { id: 'Q-5', patientName: 'Clinton Barton', type: 'Consultation', doctor: 'Dr. Sarah Vance', queueNo: 'A-14', waitTime: '30 min', status: 'Waiting' }
 ];
 
-export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentNameLookups): Appointment {
+/** Matches backend total_scheduled bucket: pending, confirmed, and other pre-visit statuses. */
+export function isScheduledApiAppointment(item: any): boolean {
+  const statusRaw = String(item.appointment_status || item.status || 'Pending')
+    .toLowerCase()
+    .trim();
+
+  if (statusRaw === 'completed' || statusRaw === 'complete') return false;
+  if (statusRaw === 'cancelled' || statusRaw === 'cancel' || statusRaw === 'canceled') return false;
+  if (statusRaw === 'checked-out' || statusRaw === 'checkout') return false;
+  if (statusRaw === 'checked-in' || statusRaw === 'checkin') return false;
+  if (statusRaw === 'in_progress' || statusRaw === 'in progress') return false;
+  return true;
+}
+
+export function isScheduledFrontendStatus(status: Appointment['status']): boolean {
+  return status === 'Scheduled' || status === 'Confirmed';
+}
+
+export function mapApiAppointmentToFrontend(
+  item: any,
+  lookups?: AppointmentNameLookups,
+  options?: { preserveScheduledStatus?: boolean }
+): Appointment {
   let patientName = '';
 
   // Extract real patient name if booked via AI Voice Agent/portal
@@ -332,13 +390,16 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
   // Some backend responses keep appointment_status at CHECKED_OUT after the
   // queue endpoint completes the token. Queue completion is the authoritative
   // terminal workflow signal in that response shape.
-  if (queueStatus === 'completed' || queueStatus === 'complete' || queueStatus === 'finished') {
+  if (
+    !options?.preserveScheduledStatus &&
+    (queueStatus === 'completed' || queueStatus === 'complete' || queueStatus === 'finished')
+  ) {
     status = 'Completed';
   }
 
   // Check date: if an appointment's date is in the past (before today), mark as Completed
   const rawDate = item.appointment_date || item.date || '';
-  if (rawDate && status === 'Scheduled') {
+  if (rawDate && status === 'Scheduled' && !options?.preserveScheduledStatus) {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -369,10 +430,9 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     categoryType = categoryType.charAt(0).toUpperCase() + categoryType.slice(1);
   }
 
-  const rawBedAllocation = item.bed_allocation || item.patient?.bed_allocation;
-  const bedAllocation = rawBedAllocation && typeof rawBedAllocation === 'object'
-    ? rawBedAllocation as AppointmentBedAllocation
-    : null;
+  const rawBedAllocation = item.bed_allocation || item.patient?.bed_allocation || item.patient?.current_bed;
+  const normalizedBedAllocation = normalizeBedAllocation(rawBedAllocation);
+  const bedAllocation = hasActiveBedAllocation(normalizedBedAllocation) ? normalizedBedAllocation : null;
 
   return {
     id: String(item.id),
