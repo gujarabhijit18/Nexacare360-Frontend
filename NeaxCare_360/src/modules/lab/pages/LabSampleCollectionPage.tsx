@@ -87,12 +87,12 @@ export function LabSampleCollectionPage() {
     if (!selectedSample) return;
 
     try {
-      await collectSample(selectedSample.id, collectedBy, quantity, condition, sampleType);
-      toast.success(`Sample ${selectedSample.id} collected successfully!`);
+      const result = await collectSample(selectedSample.id, collectedBy, quantity, condition, sampleType);
+      toast.success(`Sample ${result?.id || selectedSample.id} collected successfully!`);
       setShowCollectModal(false);
       
       // Auto-trigger label print preview
-      const updated = {
+      const updated = result || {
         ...selectedSample,
         collectedBy,
         quantity,
@@ -110,16 +110,14 @@ export function LabSampleCollectionPage() {
   };
 
   const filteredSamples = useMemo(() => {
-    return samples
-      .filter(s => Boolean(s.collectionDate) && s.status !== 'Pending Collection')
-      .filter((s, index, collectedSamples) => {
+    return samples.filter((s) => {
       const matchSearch =
         s.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.orderId.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.sampleType.toLowerCase().includes(searchQuery.toLowerCase());
 
-      return matchSearch && Boolean(collectedSamples[index].collectionDate);
+      return matchSearch;
     });
   }, [samples, searchQuery]);
 
@@ -181,33 +179,58 @@ export function LabSampleCollectionPage() {
               {
                 key: 'actions',
                 label: 'Actions',
-                render: (row) => (
-                  <div className="flex gap-2 items-center">
-                    <ViewActionButton
-                      onClick={() => handleViewDetails(row.id)}
-                      title="View Details"
-                      size={12}
-                      variant="dark"
-                    />
-                    <button
-                      onClick={() => {
-                        setSelectedSample(row);
-                        setShowLabelModal(true);
-                      }}
-                      className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
-                      title="Print Barcode Label"
-                    >
-                      <Printer size={12} />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteSample(row.id)}
-                      className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
-                      title="Delete Sample"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                )
+                render: (row) => {
+                  const statusLower = String(row.status || '').toLowerCase();
+                  const isCollected = statusLower === 'collected' || statusLower === 'completed' || statusLower === 'sent_to_lab' || statusLower === 'processing';
+
+                  return (
+                    <div className="flex gap-2 items-center">
+                      {isCollected ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold select-none">
+                          <Check size={12} />
+                          Collected
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setSelectedSample(row);
+                            setSampleType(row.sampleType || 'Blood');
+                            setQuantity(row.quantity || '10ml');
+                            setShowCollectModal(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                          title="Collect Sample"
+                        >
+                          <FlaskConical size={12} />
+                          Collect
+                        </button>
+                      )}
+                      <ViewActionButton
+                        onClick={() => handleViewDetails(row.id)}
+                        title="View Details"
+                        size={12}
+                        variant="dark"
+                      />
+                      <button
+                        onClick={() => {
+                          setSelectedSample(row);
+                          setShowLabelModal(true);
+                        }}
+                        className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
+                        title="Print Barcode Label"
+                      >
+                        <Printer size={12} />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteSample(row.id)}
+                        className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
+                        title="Delete Sample"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  );
+                }
               }
             ]}
             data={collectedSamplesWithSerialNumber}

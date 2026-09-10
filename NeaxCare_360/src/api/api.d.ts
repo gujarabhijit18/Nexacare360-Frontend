@@ -1808,8 +1808,10 @@ export interface LabSample {
   sample_code: string;
   sample_type: string;
   collected_at: string;
+  collection_date?: string;
   collected_by: number;
   status: string;
+  volume?: string;
   notes: string;
   created_at: string;
 }
@@ -1817,6 +1819,9 @@ export interface LabSample {
 export declare const collectSampleApi: (payload: {
   test_order_id: number;
   sample_type: string;
+  collection_date?: string;
+  status?: string;
+  volume?: string;
   notes?: string;
 }) => Promise<ApiResponse<LabSample>>;
 

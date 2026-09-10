@@ -581,8 +581,8 @@ export function LabTestOrderManagementPage() {
                 key={status}
                 onClick={() => setStatusFilter(status)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${statusFilter === status
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-slate-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
+                  ? 'bg-cyan-600 text-white'
+                  : 'text-slate-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
                   }`}
               >
                 {status}
@@ -685,97 +685,97 @@ export function LabTestOrderManagementPage() {
           <SheetBody>
             <div className="space-y-3">
               {bulkActionMode === 'upload' ? (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => bulkFileInputRef.current?.click()}
-                  className="w-full justify-start border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                >
-                  <Upload size={16} className="mr-2 text-cyan-600" />
-                  {bulkFile ? bulkFile.name : 'Choose Bulk Upload File'}
-                </Button>
-                <input
-                  ref={bulkFileInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  className="hidden"
-                  onChange={(event) => setBulkFile(event.target.files?.[0] ?? null)}
-                />
-                <Button
-                  type="button"
-                  onClick={handleBulkUpload}
-                  disabled={!bulkFile || bulkUploading}
-                  className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
-                >
-                  {bulkUploading ? 'Uploading...' : 'Bulk Upload'}
-                </Button>
-              </div>
-              ) : (
-                <div className="border border-slate-200 rounded-xl bg-slate-50 p-3 space-y-2">
-                <p className="text-xs font-semibold text-slate-600">Export Filters</p>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-slate-500">Status</label>
-                  <select
-                    value={statusFilter}
-                    onChange={(event) => setStatusFilter(event.target.value)}
-                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                  >
-                    {['All', 'Pending', 'In Progress', 'Completed', 'Approved'].map((status) => (
-                      <option key={status} value={status}>{status}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-slate-500">Patient</label>
-                  <select
-                    value={exportPatientId}
-                    onChange={(event) => setExportPatientId(event.target.value)}
-                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                  >
-                    <option value="">All Patients</option>
-                    {patients.map((patient) => (
-                      <option key={patient.id} value={patient.id}>{patient.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-slate-500">Doctor</label>
-                  <select
-                    value={exportDoctorId}
-                    onChange={(event) => setExportDoctorId(event.target.value)}
-                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                  >
-                    <option value="">All Doctors</option>
-                    {doctorsList.map((doctor) => (
-                      <option key={doctor.id} value={doctor.id}>
-                        Dr. {doctor.first_name} {doctor.last_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-slate-500">Format</label>
-                  <select
-                    value={exportFormat}
-                    onChange={(event) => setExportFormat(event.target.value as 'excel' | 'pdf')}
-                    className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                  >
-                    <option value="excel">Excel</option>
-                    <option value="pdf">PDF</option>
-                  </select>
-                </div>
-                <div className="pt-1">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
                   <Button
                     type="button"
-                    onClick={() => handleExport(exportFormat)}
-                    disabled={exportingFormat !== null}
+                    variant="outline"
+                    onClick={() => bulkFileInputRef.current?.click()}
+                    className="w-full justify-start border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  >
+                    <Upload size={16} className="mr-2 text-cyan-600" />
+                    {bulkFile ? bulkFile.name : 'Choose Bulk Upload File'}
+                  </Button>
+                  <input
+                    ref={bulkFileInputRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    className="hidden"
+                    onChange={(event) => setBulkFile(event.target.files?.[0] ?? null)}
+                  />
+                  <Button
+                    type="button"
+                    onClick={handleBulkUpload}
+                    disabled={!bulkFile || bulkUploading}
                     className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
                   >
-                    <Download size={15} className="mr-1.5" />
-                    {exportingFormat ? 'Exporting...' : `Export ${exportFormat === 'excel' ? 'Excel' : 'PDF'}`}
+                    {bulkUploading ? 'Uploading...' : 'Bulk Upload'}
                   </Button>
                 </div>
+              ) : (
+                <div className="border border-slate-200 rounded-xl bg-slate-50 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-slate-600">Export Filters</p>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500">Status</label>
+                    <select
+                      value={statusFilter}
+                      onChange={(event) => setStatusFilter(event.target.value)}
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                    >
+                      {['All', 'Pending', 'In Progress', 'Completed', 'Approved'].map((status) => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500">Patient</label>
+                    <select
+                      value={exportPatientId}
+                      onChange={(event) => setExportPatientId(event.target.value)}
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                    >
+                      <option value="">All Patients</option>
+                      {patients.map((patient) => (
+                        <option key={patient.id} value={patient.id}>{patient.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500">Doctor</label>
+                    <select
+                      value={exportDoctorId}
+                      onChange={(event) => setExportDoctorId(event.target.value)}
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                    >
+                      <option value="">All Doctors</option>
+                      {doctorsList.map((doctor) => (
+                        <option key={doctor.id} value={doctor.id}>
+                          Dr. {doctor.first_name} {doctor.last_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-slate-500">Format</label>
+                    <select
+                      value={exportFormat}
+                      onChange={(event) => setExportFormat(event.target.value as 'excel' | 'pdf')}
+                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                    >
+                      <option value="excel">Excel</option>
+                      <option value="pdf">PDF</option>
+                    </select>
+                  </div>
+                  <div className="pt-1">
+                    <Button
+                      type="button"
+                      onClick={() => handleExport(exportFormat)}
+                      disabled={exportingFormat !== null}
+                      className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
+                    >
+                      <Download size={15} className="mr-1.5" />
+                      {exportingFormat ? 'Exporting...' : `Export ${exportFormat === 'excel' ? 'Excel' : 'PDF'}`}
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>

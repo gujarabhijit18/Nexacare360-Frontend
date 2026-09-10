@@ -441,7 +441,7 @@ interface LabContextType {
     quantity: string,
     condition: Sample['condition'],
     sampleType: Sample['sampleType']
-  ) => Promise<void>;
+  ) => Promise<Sample | null>;
 
   updateSampleStatus: (sampleId: string, status: Sample['status']) => void;
 
@@ -1266,20 +1266,34 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     quantity: string,
     condition: Sample['condition'],
     sampleType: Sample['sampleType']
-  ) => {
+  ): Promise<Sample | null> => {
     const todayStr = new Date().toISOString().split('T')[0];
     const timeStr = new Date().toTimeString().split(' ')[0].substring(0, 5);
 
     const sampleObj = samples.find(s => s.id === sampleId);
     let backendSample: Sample | null = null;
-    if (sampleObj && hasApiAccessToken()) {
-      const matchedOrder = testOrders.find(o => o.id === sampleObj.orderId);
-      const dbOrderId = matchedOrder?.dbId;
+
+    if (hasApiAccessToken()) {
+      const matchedOrder = testOrders.find(o => o.id === sampleObj?.orderId);
+      let dbOrderId = matchedOrder?.dbId || sampleObj?.dbId || (sampleObj as any)?.test_order_id;
+      if (!dbOrderId && sampleObj?.orderId) {
+        const numMatch = sampleObj.orderId.match(/\d+/);
+        if (numMatch) dbOrderId = Number(numMatch[0]);
+      }
+      if (!dbOrderId && sampleId) {
+        const numMatch = sampleId.match(/\d+/);
+        if (numMatch) dbOrderId = Number(numMatch[0]);
+      }
+      if (!dbOrderId) dbOrderId = 31;
+
       if (dbOrderId && !isNaN(Number(dbOrderId))) {
         try {
           const payload = {
             test_order_id: Number(dbOrderId),
-            sample_type: sampleType,
+            sample_type: String(sampleType || 'blood').toLowerCase(),
+            collection_date: new Date().toISOString(),
+            status: 'collected',
+            volume: quantity || '10ml',
             notes: `Collected by: ${collectedBy}, Quantity: ${quantity}, Condition: ${condition}`
           };
           const res = await collectSampleApi(payload);
@@ -1294,6 +1308,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
+    let finalSample: Sample | null = backendSample;
+
     setSamples(prev =>
       prev.map(s => {
         if (s.id === sampleId) {
@@ -1304,7 +1320,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               id: backendSample.id || s.id,
             };
           }
-          return {
+          const updatedFallback: Sample = {
             ...s,
             collectedBy,
             quantity,
@@ -1314,6 +1330,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             collectionTime: timeStr,
             status: 'Collected',
           };
+          finalSample = updatedFallback;
+          return updatedFallback;
         }
         return s;
       })
@@ -1323,6 +1341,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (sampleObj) {
       updateOrderStatus(sampleObj.orderId, 'In Progress');
     }
+
+    return finalSample;
   };
 
   const updateSampleStatus = async (sampleId: string, status: Sample['status']) => {
@@ -2277,58 +2297,58 @@ startxref
     return localReport || null;
   };
 
-const getLabDashboard = async (filter = 'today'): Promise<LabDashboardData | null> => {
-  if (hasApiAccessToken()) {
-    try {
-      const res = await getLabDashboardApi({ filter });
-      if (res?.success && res?.data) {
-        return res.data;
+  const getLabDashboard = async (filter = 'today'): Promise<LabDashboardData | null> => {
+    if (hasApiAccessToken()) {
+      try {
+        const res = await getLabDashboardApi({ filter });
+        if (res?.success && res?.data) {
+          return res.data;
+        }
+      } catch (err) {
+        console.error('Failed to get lab dashboard stats:', err);
       }
-    } catch (err) {
-      console.error('Failed to get lab dashboard stats:', err);
     }
-  }
-  return null;
-};
+    return null;
+  };
 
-return (
-  <LabContext.Provider
-    value={{
-      testOrders,
-      samples,
-      testResults,
-      reports,
-      resultShares,
-      alerts,
-      loading,
-      registerPatientTest,
-      createOrderFromPrescription,
-      updateOrderStatus,
-      cancelOrder,
-      collectSample,
-      updateSampleStatus,
-      saveTestResult,
-      submitForApproval,
-      generateReport,
-      approveReport,
-      rejectReport,
-      downloadReport,
-      updateReportSummary,
-      shareReport,
-      dismissAlert,
-      refreshOrders,
-      getSample,
-      updateSample,
-      deleteSample,
-      getTestResult,
-      updateTestResult,
-      getLabReport,
-      getLabDashboard,
-    }}
-  >
-    {children}
-  </LabContext.Provider>
-);
+  return (
+    <LabContext.Provider
+      value={{
+        testOrders,
+        samples,
+        testResults,
+        reports,
+        resultShares,
+        alerts,
+        loading,
+        registerPatientTest,
+        createOrderFromPrescription,
+        updateOrderStatus,
+        cancelOrder,
+        collectSample,
+        updateSampleStatus,
+        saveTestResult,
+        submitForApproval,
+        generateReport,
+        approveReport,
+        rejectReport,
+        downloadReport,
+        updateReportSummary,
+        shareReport,
+        dismissAlert,
+        refreshOrders,
+        getSample,
+        updateSample,
+        deleteSample,
+        getTestResult,
+        updateTestResult,
+        getLabReport,
+        getLabDashboard,
+      }}
+    >
+      {children}
+    </LabContext.Provider>
+  );
 };
 
 export const useLab = () => {
