@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, Download, Printer } from 'lucide-react';
 import type { Prescription } from '../types';
 import { Button } from '@/components/ui/button';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { patientCard } from '../styles';
+import { patientCard, patientTableWrap } from '../styles';
 
 export function PrescriptionCard({ prescription }: { prescription: Prescription }) {
   const { showToast } = usePatientPortal();
@@ -37,7 +37,7 @@ export function PrescriptionCard({ prescription }: { prescription: Prescription 
       </div>
 
       {expanded && (
-        <div className="px-5 pb-5 overflow-x-auto border-t border-slate-100">
+        <div className={`px-5 pb-5 ${patientTableWrap} border-t border-slate-100`}>
           <table className="w-full text-xs mt-4">
             <thead>
               <tr className="border-b border-slate-200 text-left text-slate-500">

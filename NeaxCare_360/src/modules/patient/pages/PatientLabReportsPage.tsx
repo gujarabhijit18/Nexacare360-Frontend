@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
-import { patientCard, patientSelect } from '../styles';
+import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const STATUS_OPTIONS = ['All Status', 'Pending', 'Completed'] as const;
@@ -204,7 +204,7 @@ export function PatientLabReportsPage() {
               </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className={patientTableWrap}>
             <table className="w-full min-w-[1000px] text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
@@ -322,7 +322,7 @@ export function PatientLabReportsPage() {
       )}
 
       <Dialog open={!!viewReport} onOpenChange={(open) => !open && setViewReport(null)}>
-        <DialogContent className="max-w-lg border-slate-200 bg-white text-slate-900">
+        <DialogContent className={`${patientDialogContent} max-w-lg border-slate-200 bg-white text-slate-900`}>
           <DialogHeader>
             <DialogTitle className="text-slate-900">{viewReport?.testName}</DialogTitle>
           </DialogHeader>

@@ -6,6 +6,7 @@ import { StatusBadge } from './StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { patientDialogContent } from '../styles';
 
 export function UpcomingAppointmentHero({ appointment }: { appointment: Appointment | null }) {
   const { showToast } = usePatientPortal();
@@ -54,7 +55,7 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
       </div>
 
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader>
             <DialogTitle className="text-slate-900">Appointment Details</DialogTitle>
           </DialogHeader>

@@ -5,7 +5,7 @@ import { StatusBadge } from './StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { patientCardHover } from '../styles';
+import { patientCardHover, patientDialogContent } from '../styles';
 
 export function LabReportCard({ report }: { report: LabReport }) {
   const { showToast } = usePatientPortal();
@@ -39,7 +39,7 @@ export function LabReportCard({ report }: { report: LabReport }) {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader><DialogTitle className="text-slate-900">{report.testName}</DialogTitle></DialogHeader>
           <div className="space-y-2 text-sm text-slate-700">
             <p><strong>ID:</strong> {report.id}</p>

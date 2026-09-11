@@ -102,7 +102,7 @@ export function LabPatientTestManagementPage() {
         toast.success(res.message || `Lab Test "${res.data.test_name}" created successfully!`);
 
         // Use actual API response data returned from backend
-        setLabTests(prev => [res.data, ...prev]);
+        if (res.data) setLabTests(prev => [res.data as typeof prev[number], ...prev]);
 
         // Reset Form
         setNewTestCode('');
