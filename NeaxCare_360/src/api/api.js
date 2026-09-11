@@ -162,19 +162,34 @@ export const resetSessionExpiredFlag = () => {
   isLoggingOut = false;
 };
 
+/** Authenticated patient portal (`/patient/dashboard`, …) — not public `/patients` AI site. */
+const isPatientPortalPath = (pathname) => /^\/patient\//.test(pathname);
+
+/** Public pages where stale staff tokens must not redirect or show staff login toasts. */
+const isPublicBrowsePath = (pathname) =>
+  pathname === "/patients" ||
+  pathname.startsWith("/patients/") ||
+  pathname === "/patient/login";
+
 export const handleGlobalSessionExpiration = () => {
+  const path = window.location.pathname;
+
   clearApiTokens();
   localStorage.removeItem("nexacare_session");
+
+  if (isPublicBrowsePath(path)) {
+    resetSessionExpiredFlag();
+    return;
+  }
 
   if (!isLoggingOut && !isSessionExpiredToastShown) {
     isSessionExpiredToastShown = true;
     toast.error("Your session has expired. Please log in again.", { duration: 5000 });
   }
 
-  const isPatientRoute = window.location.pathname.startsWith("/patient");
-  const loginPath = isPatientRoute ? "/patient/login" : "/login";
+  const loginPath = isPatientPortalPath(path) ? "/patient/login" : "/login";
 
-  if (!window.location.pathname.includes("/login")) {
+  if (!path.includes("/login")) {
     window.location.replace(loginPath);
   }
 };
