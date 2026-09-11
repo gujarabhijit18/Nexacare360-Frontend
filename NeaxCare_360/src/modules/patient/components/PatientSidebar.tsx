@@ -5,6 +5,10 @@ import {
   FileText,
   FlaskConical,
   Pill,
+  Receipt,
+  FolderOpen,
+  ClipboardCheck,
+  Activity,
   Bell,
   User,
   Settings,
@@ -19,6 +23,10 @@ const navItems = [
   { to: '/patient/records', icon: FileText, key: 'records' as const },
   { to: '/patient/lab-reports', icon: FlaskConical, key: 'labReports' as const },
   { to: '/patient/prescriptions', icon: Pill, key: 'prescriptions' as const },
+  { to: '/patient/billing', icon: Receipt, key: 'billing' as const },
+  { to: '/patient/documents', icon: FolderOpen, key: 'documents' as const },
+  { to: '/patient/discharge-summary', icon: ClipboardCheck, key: 'dischargeSummary' as const },
+  { to: '/patient/health-summary', icon: Activity, key: 'healthSummary' as const },
   { to: '/patient/notifications', icon: Bell, key: 'notifications' as const },
   { to: '/patient/profile', icon: User, key: 'profile' as const },
   { to: '/patient/settings', icon: Settings, key: 'settings' as const },
@@ -35,8 +43,8 @@ export function PatientSidebar({ mobile, onNavigate }: PatientSidebarProps) {
   return (
     <aside
       className={`${
-        mobile ? 'w-full' : 'w-64 shrink-0'
-      } h-screen sticky top-0 flex flex-col border-r border-slate-200 bg-white`}
+        mobile ? 'w-full h-full min-h-0' : 'w-64 shrink-0 h-screen'
+      } sticky top-0 flex flex-col border-r border-slate-200 bg-white min-w-0`}
     >
       <div className="p-5 border-b border-slate-200">
         <div className="flex items-center gap-3">
@@ -64,8 +72,8 @@ export function PatientSidebar({ mobile, onNavigate }: PatientSidebarProps) {
               }`
             }
           >
-            <Icon size={18} />
-            <span className="flex-1">{t.nav[key]}</span>
+            <Icon size={18} className="shrink-0" />
+            <span className="flex-1 min-w-0 truncate">{t.nav[key]}</span>
             {key === 'notifications' && unreadCount > 0 && (
               <span className="h-5 min-w-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
                 {unreadCount}

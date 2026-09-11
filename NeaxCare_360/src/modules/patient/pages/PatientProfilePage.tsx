@@ -18,7 +18,7 @@ import { PatientPageHeader } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { patientCard, patientInput, patientSelect } from '../styles';
+import { patientCard, patientInput, patientSelect, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function formatDob(value: string): string {
@@ -256,7 +256,7 @@ export function PatientProfilePage() {
                 )}
               </div>
               <div className="pb-1">
-                <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">{patient.fullName}</h2>
+                <h2 className="text-xl font-bold text-slate-900 sm:text-2xl break-words">{patient.fullName}</h2>
                 <p className="mt-1 flex items-center gap-1.5 text-xs font-mono text-slate-500">
                   <IdCard size={12} className="text-slate-400" />
                   {patient.patientId}
@@ -331,7 +331,7 @@ export function PatientProfilePage() {
       </div>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto border-slate-200 bg-white text-slate-900">
+        <DialogContent className={`${patientDialogContent} max-w-2xl border-slate-200 bg-white text-slate-900`}>
           <DialogHeader>
             <DialogTitle className="text-slate-900">Edit Profile</DialogTitle>
           </DialogHeader>

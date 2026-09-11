@@ -90,9 +90,12 @@ import {
   PatientRecordsPage,
   PatientLabReportsPage,
   PatientPrescriptionsPage,
+  PatientBillingPage,
+  PatientDocumentsPage,
+  PatientDischargeSummaryPage,
+  PatientHealthSummaryPage,
   PatientNotificationsPage,
   PatientSettingsPage,
-  HospitalSelectionPage,
   PatientSelectionPage,
 } from '@/modules/patient/pages';
 
@@ -137,14 +140,6 @@ export function AppRoutes() {
       <Route path="/patients" element={<PatientAIAssistantPage />} />
       <Route path="/patient/login" element={<PatientAuthLayout><PatientLoginPage /></PatientAuthLayout>} />
       <Route
-        path="/patient/select-hospital"
-        element={
-          <PatientPortalGuard>
-            <HospitalSelectionPage />
-          </PatientPortalGuard>
-        }
-      />
-      <Route
         path="/patient/select-patient"
         element={
           <PatientPortalGuard>
@@ -168,6 +163,10 @@ export function AppRoutes() {
         <Route path="records" element={<PatientRecordsPage />} />
         <Route path="lab-reports" element={<PatientLabReportsPage />} />
         <Route path="prescriptions" element={<PatientPrescriptionsPage />} />
+        <Route path="billing" element={<PatientBillingPage />} />
+        <Route path="documents" element={<PatientDocumentsPage />} />
+        <Route path="discharge-summary" element={<PatientDischargeSummaryPage />} />
+        <Route path="health-summary" element={<PatientHealthSummaryPage />} />
         <Route path="notifications" element={<PatientNotificationsPage />} />
         <Route path="settings" element={<PatientSettingsPage />} />
       </Route>

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
-import { patientCard } from '../styles';
+import { patientCard, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function formatVisitDate(value: string): string {
@@ -107,7 +107,7 @@ export function PatientRecordsPage() {
               </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className={patientTableWrap}>
             <table className="w-full min-w-[920px] text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
@@ -208,7 +208,7 @@ export function PatientRecordsPage() {
        )}
 
        <Dialog open={!!viewRecord} onOpenChange={(open) => !open && setViewRecord(null)}>
-        <DialogContent className="max-w-lg border-slate-200 bg-white text-slate-900">
+        <DialogContent className={`${patientDialogContent} max-w-lg border-slate-200 bg-white text-slate-900`}>
           <DialogHeader>
             <DialogTitle className="text-slate-900">
               {viewRecord?.id} — Medical Record

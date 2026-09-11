@@ -20,14 +20,14 @@ export function StatCard({ title, value, hint, icon: Icon, accent = 'indigo' }: 
   };
 
   return (
-    <div className={`p-5 ${patientCardHover}`}>
-      <div className="flex items-start justify-between">
-        <div>
+    <div className={`p-4 sm:p-5 ${patientCardHover}`}>
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <div className="min-w-0">
           <p className="text-[10px] uppercase tracking-wider font-bold text-slate-500">{title}</p>
-          <h3 className="mt-2 text-2xl font-bold text-slate-900">{value}</h3>
-          {hint && <p className="text-[11px] mt-1 text-slate-400">{hint}</p>}
+          <h3 className="mt-2 text-xl sm:text-2xl font-bold text-slate-900">{value}</h3>
+          {hint && <p className="text-[11px] mt-1 text-slate-400 break-words">{hint}</p>}
         </div>
-        <div className={`h-10 w-10 rounded-xl border flex items-center justify-center ${accentMap[accent]}`}>
+        <div className={`h-10 w-10 rounded-xl border flex items-center justify-center shrink-0 ${accentMap[accent]}`}>
           <Icon size={18} />
         </div>
       </div>

@@ -15,6 +15,7 @@ import {
   getPendingAdmissionsApi,
   listPatientsApi,
   getApiErrorMessage,
+  clearApiCache,
   listFloorsApi,
   createFloorApi,
   updateFloorApi,
@@ -129,6 +130,43 @@ interface AwaitingAdmission {
   admissionStatus?: string | null;
   appointmentDate?: string;
   appointmentTime?: string;
+}
+
+/** Exclude terminal cases only — `/appointments/pending-admissions` already scopes the queue. */
+function normalizeStatusLabel(value?: string | null): string {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+/** Rows that still need a bed per API contract (Admit Recommended, Admitted, etc.). */
+function isAwaitingBedAssignment(item: PendingAdmission): boolean {
+  const apStatus = normalizeStatusLabel(item.appointment_status);
+  const admStatus = normalizeStatusLabel(item.admission_status);
+
+  if (apStatus === 'cancelled' || apStatus === 'canceled') return false;
+  if (apStatus === 'checked out') return false;
+  if (admStatus.includes('discharge')) return false;
+
+  if (admStatus === 'admit recommended' || admStatus.includes('recommend')) return true;
+  if (admStatus === 'admitted' || admStatus.includes('under treatment')) return true;
+  if (admStatus.includes('pending admission') || admStatus === 'pending') return true;
+
+  if (item.admission_recommended && !admStatus.includes('discharge')) return true;
+
+  return false;
+}
+
+function parsePendingAdmissionsResponse(res: unknown): PendingAdmission[] {
+  const payload = checkResponse(res as { success?: boolean });
+  const fromData = unwrapList<PendingAdmission>(payload);
+  if (fromData.length > 0) return fromData;
+  if (Array.isArray(payload)) return payload as PendingAdmission[];
+  const nested = payload as { data?: PendingAdmission[] };
+  if (Array.isArray(nested?.data)) return nested.data;
+  return [];
 }
 
 function mapPendingAdmissionToAwaitingAdmission(item: PendingAdmission): AwaitingAdmission {
@@ -442,6 +480,8 @@ function getAllocatedPatientIds(floorList: Floor[]): Set<string> {
   floorList.forEach((f) =>
     f.rooms.forEach((r) =>
       r.beds.forEach((b) => {
+        const status = String(b.status || '').toLowerCase();
+        if (status !== 'occupied' && status !== 'reserved') return;
         if (b.patient?.id) ids.add(String(b.patient.id));
       })
     )
@@ -461,6 +501,12 @@ export function BedAllocationPage() {
   const [analyticsSummary, setAnalyticsSummary] = useState<BedAnalyticsSummary | null>(null);
   const [icuAnalytics, setIcuAnalytics] = useState<BedIcuAnalytics | null>(null);
   const [awaitingAdmissions, setAwaitingAdmissions] = useState<AwaitingAdmission[]>([]);
+  const [pendingQueueStats, setPendingQueueStats] = useState({
+    apiTotal: 0,
+    discharged: 0,
+    alreadyBeds: 0,
+    awaiting: 0,
+  });
   const [availableRoomTypes, setAvailableRoomTypes] = useState<string[]>([]);
   const [pendingPatientId, setPendingPatientId] = useState(() =>
     sessionStorage.getItem('nexacare_pending_bed_patient') || ''
@@ -550,17 +596,46 @@ export function BedAllocationPage() {
   }, []);
 
   const refreshAdmissionQueue = useCallback(async (floorList: Floor[]) => {
+    clearApiCache('/appointments');
     const res = await getPendingAdmissionsApi();
-    const rawItems = unwrapList<PendingAdmission>(res);
+    const rawItems = parsePendingAdmissionsResponse(res);
     const allocatedPatientIds = getAllocatedPatientIds(floorList);
+
+    let discharged = 0;
+    let alreadyBeds = 0;
     const pendingAdmissions = rawItems
       .filter((item) => {
         const patientId = String(item.patient_id ?? item.patient?.id ?? '');
-        return Boolean(patientId) && !allocatedPatientIds.has(patientId);
+        if (!patientId) return false;
+        if (!isAwaitingBedAssignment(item)) {
+          if (normalizeStatusLabel(item.admission_status).includes('discharge')) discharged += 1;
+          return false;
+        }
+        if (allocatedPatientIds.has(patientId)) {
+          alreadyBeds += 1;
+          return false;
+        }
+        return true;
       })
       .map(mapPendingAdmissionToAwaitingAdmission)
-      .sort((a, b) => String(b.appointmentDate || '').localeCompare(String(a.appointmentDate || '')));
+      .sort((a, b) => {
+        const pri = (s?: string | null) => {
+          const n = normalizeStatusLabel(s);
+          if (n.includes('recommend')) return 0;
+          if (n === 'admitted') return 1;
+          return 2;
+        };
+        const p = pri(a.admissionStatus) - pri(b.admissionStatus);
+        if (p !== 0) return p;
+        return String(b.appointmentDate || '').localeCompare(String(a.appointmentDate || ''));
+      });
 
+    setPendingQueueStats({
+      apiTotal: rawItems.length,
+      discharged,
+      alreadyBeds,
+      awaiting: pendingAdmissions.length,
+    });
     setAwaitingAdmissions(pendingAdmissions);
   }, []);
 
@@ -1703,12 +1778,19 @@ export function BedAllocationPage() {
               Pending Admissions — Awaiting Bed Allocation
             </h2>
             <p className="text-[10px] text-amber-800 mt-1 break-words">
-              Live list from pending admissions API — doctor-recommended and admitted patients waiting for bed assignment.
+              Live from <span className="font-semibold">GET /appointments/pending-admissions</span> — shows{' '}
+              <span className="font-semibold">Admit Recommended</span> (and similar) without a bed; discharged rows are hidden.
             </p>
           </div>
-          <span className="rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-black text-white shrink-0 self-start sm:self-center">
-            {awaitingAdmissions.length}
-          </span>
+          {awaitingAdmissions.length > 0 ? (
+            <span className="rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-black text-white shrink-0 self-start sm:self-center tabular-nums">
+              {awaitingAdmissions.length}
+            </span>
+          ) : (
+            <span className="rounded-full bg-amber-200/90 px-2.5 py-1 text-[10px] font-bold text-amber-900 shrink-0 self-start sm:self-center">
+              {pendingQueueStats.apiTotal > 0 ? 'None waiting' : 'Empty'}
+            </span>
+          )}
         </div>
 
         {awaitingAdmissions.length === 0 ? (
@@ -1716,7 +1798,9 @@ export function BedAllocationPage() {
             <Hospital className="h-8 w-8 text-amber-300 mx-auto mb-2" />
             <p className="text-sm font-bold text-amber-950">No pending admissions waiting for beds</p>
             <p className="text-xs text-amber-700 mt-1 max-w-xl mx-auto">
-              Patients appear here when the pending admissions API returns active admit/recommend cases without a bed yet.
+              {pendingQueueStats.apiTotal === 0
+                ? 'The pending-admissions API returned no records. New admit recommendations will appear here after doctors recommend admission.'
+                : `API returned ${pendingQueueStats.apiTotal} record${pendingQueueStats.apiTotal === 1 ? '' : 's'}: ${pendingQueueStats.discharged} discharged (hidden), ${pendingQueueStats.alreadyBeds} already on a bed, none left awaiting allocation. Click Refresh after new recommendations.`}
             </p>
           </div>
         ) : (
@@ -2206,7 +2290,7 @@ export function BedAllocationPage() {
                                         No beds added to this room.
                                       </div>
                                     ) : (
-                                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-4 min-w-0">
+                                      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-4 min-w-0">
                                         {room.beds.map(bed => {
                                           const hasPat = !!bed.patient;
                                           const connectedDevices = devicesByBedMap.get(bed.id) ?? [];
@@ -2267,10 +2351,10 @@ export function BedAllocationPage() {
                                                     </span>
                                                   </div>
                                                   <div className="text-xs text-slate-600 font-semibold leading-relaxed space-y-1 break-words">
-                                                    <div className="break-all sm:break-words">Age: {bed.patient?.age} yrs | Disease: {bed.patient?.disease}</div>
+                                                    <div className="break-words">Age: {bed.patient?.age} yrs | Disease: {bed.patient?.disease}</div>
                                                     <div className="text-slate-500 flex items-center gap-1.5 mt-1 flex-wrap">
                                                       <Clock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                                                      <span className="break-all sm:break-words">Admitted: {bed.admissionDate} ({bed.allocationTime})</span>
+                                                      <span className="break-words">Admitted: {bed.admissionDate} ({bed.allocationTime})</span>
                                                     </div>
                                                   </div>
                                                 </div>
@@ -2295,64 +2379,47 @@ export function BedAllocationPage() {
                                               )}
 
                                               {/* Bed Quick Actions Button Grid */}
-                                              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-slate-100 pt-3 sm:pt-3.5 text-sm min-w-0">
+                                              <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-3 text-sm min-w-0">
 
-                                                {/* Bed Controls Add Device / Edit / Delete */}
-                                                <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg self-start shrink-0">
-                                                  <button
-                                                    onClick={() => openDeviceModal(floor, room, bed)}
-                                                    className="p-1.5 rounded hover:bg-white text-[#5B2D6E] hover:text-[#4a2459] transition-all"
-                                                    title={connectedDevices.length > 0 ? 'Add More Devices' : 'Add Device'}
-                                                  >
-                                                    <Plus className="h-4 w-4" />
-                                                  </button>
-                                                  <button
-                                                    onClick={() => openBedModal('edit', floor.id, room.id, bed.id)}
-                                                    className="p-1.5 rounded hover:bg-white text-slate-400 hover:text-slate-700 transition-all"
-                                                    title="Edit Bed"
-                                                  >
-                                                    <Edit2 className="h-4 w-4" />
-                                                  </button>
-                                                  <button
-                                                    onClick={() => triggerDeleteConfirm('bed', floor.id, room.id, bed.id)}
-                                                    className="p-1.5 rounded hover:bg-white text-slate-400 hover:text-rose-600 transition-all"
-                                                    title="Delete Bed"
-                                                  >
-                                                    <Trash2 className="h-4 w-4" />
-                                                  </button>
-                                                </div>
+                                                {/* Row 1: Bed Controls + single primary action (fits all widths) */}
+                                                <div className="flex items-center justify-between gap-2 min-w-0">
+                                                  {/* Bed Controls Add Device / Edit / Delete */}
+                                                  <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg shrink-0">
+                                                    <button
+                                                      onClick={() => openDeviceModal(floor, room, bed)}
+                                                      className="p-1.5 rounded hover:bg-white text-[#5B2D6E] hover:text-[#4a2459] transition-all"
+                                                      title={connectedDevices.length > 0 ? 'Add More Devices' : 'Add Device'}
+                                                    >
+                                                      <Plus className="h-4 w-4" />
+                                                    </button>
+                                                    <button
+                                                      onClick={() => openBedModal('edit', floor.id, room.id, bed.id)}
+                                                      className="p-1.5 rounded hover:bg-white text-slate-400 hover:text-slate-700 transition-all"
+                                                      title="Edit Bed"
+                                                    >
+                                                      <Edit2 className="h-4 w-4" />
+                                                    </button>
+                                                    <button
+                                                      onClick={() => triggerDeleteConfirm('bed', floor.id, room.id, bed.id)}
+                                                      className="p-1.5 rounded hover:bg-white text-slate-400 hover:text-rose-600 transition-all"
+                                                      title="Delete Bed"
+                                                    >
+                                                      <Trash2 className="h-4 w-4" />
+                                                    </button>
+                                                  </div>
 
-                                                {/* Allocation controls */}
-                                                <div className="flex flex-col sm:flex-row flex-wrap gap-1.5 w-full sm:w-auto">
+                                                  {/* Single-button states stay on the same row — never hidden */}
                                                   {(bed.status === 'Available' || bed.status === 'Reserved') ? (
                                                     <button
                                                       onClick={() => openAllocationModal({ floorId: floor.id, roomId: room.id, bedId: bed.id })}
-                                                      className={`w-full sm:w-auto px-3.5 py-2 text-white rounded-xl font-bold text-xs transition-all cursor-pointer shadow-sm text-center ${bed.status === 'Reserved'
+                                                      className={`shrink-0 whitespace-nowrap px-3.5 py-2 text-white rounded-xl font-bold text-xs transition-all cursor-pointer shadow-sm text-center ${bed.status === 'Reserved'
                                                         ? 'bg-amber-500 hover:bg-amber-600 hover:shadow'
                                                         : 'bg-emerald-500 hover:bg-emerald-600 hover:shadow'
                                                         }`}
                                                     >
                                                       Allocate
                                                     </button>
-                                                  ) : bed.status === 'Occupied' ? (
-                                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 w-full sm:w-auto">
-                                                      <button
-                                                        onClick={() => openTransferModal(floor.id, room.id, bed.id)}
-                                                        className="w-full sm:w-auto px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 shadow-sm hover:shadow"
-                                                        title="Transfer Patient to Another Bed"
-                                                        aria-label="Bed Transfer"
-                                                      >
-                                                        <Move className="h-3.5 w-3.5 shrink-0" />
-                                                        Bed Transfer
-                                                      </button>
-                                                      <button
-                                                        onClick={() => triggerReleaseConfirm(floor.id, room.id, bed.id, bed.patient?.name || '')}
-                                                        className="w-full sm:w-auto px-3.5 py-2 bg-rose-500 hover:bg-rose-650 text-white rounded-xl font-bold text-xs transition-all shadow-sm hover:shadow text-center"
-                                                      >
-                                                        Release
-                                                      </button>
-                                                    </div>
-                                                  ) : (
+                                                  ) : bed.status === 'Occupied' ? null : (
                                                     // If Cleaning or Maintenance, allow to mark Available
                                                     <button
                                                       onClick={async () => {
@@ -2367,12 +2434,33 @@ export function BedAllocationPage() {
                                                           showApiError(err);
                                                         }
                                                       }}
-                                                      className="w-full sm:w-auto px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-all text-center"
+                                                      className="shrink-0 whitespace-nowrap px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-all text-center"
                                                     >
                                                       Make Vacant
                                                     </button>
                                                   )}
                                                 </div>
+
+                                                {/* Occupied: Transfer + Release always fully visible below, 2-col grid that never clips */}
+                                                {bed.status === 'Occupied' && (
+                                                  <div className="grid grid-cols-2 gap-1.5 w-full min-w-0">
+                                                    <button
+                                                      onClick={() => openTransferModal(floor.id, room.id, bed.id)}
+                                                      className="min-w-0 w-full px-2 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 shadow-sm hover:shadow whitespace-nowrap"
+                                                      title="Transfer Patient to Another Bed"
+                                                      aria-label="Bed Transfer"
+                                                    >
+                                                      <Move className="h-3.5 w-3.5 shrink-0" />
+                                                      <span className="truncate">Bed Transfer</span>
+                                                    </button>
+                                                    <button
+                                                      onClick={() => triggerReleaseConfirm(floor.id, room.id, bed.id, bed.patient?.name || '')}
+                                                      className="min-w-0 w-full px-2 py-2 bg-rose-500 hover:bg-rose-650 text-white rounded-xl font-bold text-xs transition-all shadow-sm hover:shadow text-center whitespace-nowrap"
+                                                    >
+                                                      Release
+                                                    </button>
+                                                  </div>
+                                                )}
 
                                               </div>
 

@@ -18,7 +18,7 @@ export function NotificationCard({ notification }: { notification: NotificationI
   const Icon = iconMap[notification.icon] ?? Bell;
 
   return (
-    <div className={`p-4 rounded-2xl border transition-shadow ${
+    <div className={`p-4 rounded-2xl border transition-shadow min-w-0 ${
       notification.read
         ? 'border-slate-200 bg-white'
         : 'border-indigo-100 bg-indigo-50/60 shadow-sm'
@@ -30,9 +30,9 @@ export function NotificationCard({ notification }: { notification: NotificationI
           <Icon size={18} className={notification.read ? 'text-slate-400' : 'text-indigo-600'} />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-bold text-slate-900">{notification.title}</p>
+          <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900 break-words">{notification.title}</p>
               <span className="text-[10px] text-indigo-600 font-medium">{notification.category}</span>
             </div>
             {!notification.read && <span className="h-2 w-2 rounded-full bg-indigo-500 shrink-0 mt-1.5" />}
@@ -41,7 +41,7 @@ export function NotificationCard({ notification }: { notification: NotificationI
           <p className="text-[10px] text-slate-400 mt-2">
             {new Date(notification.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
           </p>
-          <div className="flex gap-2 mt-3">
+          <div className="flex flex-wrap gap-2 mt-3">
             {!notification.read && (
               <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => markNotificationRead(notification.id)}>
                 <Check size={12} /> Mark Read

@@ -16,6 +16,10 @@ export interface TranslationStrings {
     records: string;
     labReports: string;
     prescriptions: string;
+    billing: string;
+    documents: string;
+    dischargeSummary: string;
+    healthSummary: string;
     notifications: string;
     profile: string;
     settings: string;
@@ -55,6 +59,10 @@ export const translations: Record<PortalLanguage, TranslationStrings> = {
       records: 'Medical Records',
       labReports: 'Lab Reports',
       prescriptions: 'Prescriptions',
+      billing: 'Billing & Payments',
+      documents: 'Documents',
+      dischargeSummary: 'Discharge Summary',
+      healthSummary: 'Health Summary',
       notifications: 'Notifications',
       profile: 'Profile',
       settings: 'Settings',
@@ -92,6 +100,10 @@ export const translations: Record<PortalLanguage, TranslationStrings> = {
       records: 'चिकित्सा रिकॉर्ड',
       labReports: 'लैब रिपोर्ट',
       prescriptions: 'नुस्खे',
+      billing: 'बिलिंग और भुगतान',
+      documents: 'दस्तावेज़',
+      dischargeSummary: 'डिस्चार्ज सारांश',
+      healthSummary: 'स्वास्थ्य सारांश',
       notifications: 'सूचनाएं',
       profile: 'प्रोफ़ाइल',
       settings: 'सेटिंग्स',
@@ -129,6 +141,10 @@ export const translations: Record<PortalLanguage, TranslationStrings> = {
       records: 'वैद्यकीय रेकॉर्ड',
       labReports: 'लॅब अहवाल',
       prescriptions: 'प्रिस्क्रिप्शन',
+      billing: 'बिलिंग आणि पेमेंट',
+      documents: 'कागदपत्रे',
+      dischargeSummary: 'डिस्चार्ज सारांश',
+      healthSummary: 'आरोग्य सारांश',
       notifications: 'सूचना',
       profile: 'प्रोफाइल',
       settings: 'सेटिंग्ज',

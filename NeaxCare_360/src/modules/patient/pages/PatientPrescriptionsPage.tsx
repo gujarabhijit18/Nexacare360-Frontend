@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
-import { patientCard, patientSelect } from '../styles';
+import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
@@ -238,7 +238,7 @@ export function PatientPrescriptionsPage() {
               </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className={patientTableWrap}>
             <table className="w-full min-w-[980px] text-left">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50">
@@ -351,7 +351,7 @@ export function PatientPrescriptionsPage() {
        )}
 
        <Dialog open={!!viewRx} onOpenChange={(open) => !open && setViewRx(null)}>
-        <DialogContent className="max-w-2xl border-slate-200 bg-white text-slate-900">
+        <DialogContent className={`${patientDialogContent} max-w-2xl border-slate-200 bg-white text-slate-900`}>
           <DialogHeader>
             <DialogTitle className="text-slate-900">
               {viewRx?.id} — Prescription
@@ -383,7 +383,7 @@ export function PatientPrescriptionsPage() {
               </div>
 
               <div className="overflow-hidden rounded-xl border border-slate-200">
-                <div className="overflow-x-auto">
+                <div className={patientTableWrap}>
                   <table className="w-full min-w-[560px] text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50">
