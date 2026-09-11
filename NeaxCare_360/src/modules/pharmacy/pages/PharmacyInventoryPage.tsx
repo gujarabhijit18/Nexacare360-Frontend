@@ -1209,7 +1209,7 @@ export function PharmacyInventoryPage() {
     if (Array.isArray(medicines) && medicines.length > 0) {
       medicines.forEach((m) => {
         const qty = Number(m.quantity ?? m.stock_quantity ?? 0);
-        const reorder = Number(m.reorderLevel ?? m.reorder_level ?? 20);
+        const reorder = Number(m.reorderLevel ?? m.reorder_level ?? 10);
         const isLow = qty <= reorder || m.status === 'Low Stock' || m.status === 'Out of Stock' || qty <= 0;
         if (isLow) {
           addAlert(m);
@@ -1874,7 +1874,9 @@ export function PharmacyInventoryPage() {
 
     // 5. Stock Alerts Count
     let stockAlerts = 0;
-    if (rawSum.stock_alerts != null && Number(rawSum.stock_alerts) > 0) {
+    if (activeLowStockAlerts.length > 0) {
+      stockAlerts = activeLowStockAlerts.length;
+    } else if (rawSum.stock_alerts != null && Number(rawSum.stock_alerts) > 0) {
       stockAlerts = Number(rawSum.stock_alerts);
     } else if (dash.stock_alerts != null && Number(dash.stock_alerts) > 0) {
       stockAlerts = Number(dash.stock_alerts);

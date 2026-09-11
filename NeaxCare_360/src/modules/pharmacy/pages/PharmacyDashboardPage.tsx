@@ -445,7 +445,7 @@ export function PharmacyDashboardPage() {
       const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
 
       const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.current_stock ?? raw.quantity ?? raw.stock ?? 0);
-      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? (raw.category === 'Antibiotics' ? 25 : 20));
+      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
       const isOutOfStock = qty <= 0 || (raw.status && String(raw.status).toLowerCase().includes('out'));
       const status = isOutOfStock ? 'Out of Stock' : (qty <= reorder ? 'Low Stock' : String(raw.status ?? 'Low Stock'));
 
@@ -476,7 +476,7 @@ export function PharmacyDashboardPage() {
     if (Array.isArray(medicines) && medicines.length > 0) {
       medicines.forEach((m) => {
         const qty = Number(m.quantity ?? m.stock_quantity ?? 0);
-        const reorder = Number(m.reorderLevel ?? m.reorder_level ?? 20);
+        const reorder = Number(m.reorderLevel ?? m.reorder_level ?? 10);
         const isLow = qty <= reorder || m.status === 'Low Stock' || m.status === 'Out of Stock' || qty <= 0;
         if (isLow) {
           addAlert(m);

@@ -2646,6 +2646,9 @@ export const deletePrescriptionApi = async (id) =>
 export const updatePrescriptionApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload));
 
+export const dispensePrescriptionApi = async (prescriptionId, payload = {}) =>
+  handleApiRequest(() => api.post(`/pharmacy/prescriptions/${prescriptionId}/dispense`, payload));
+
 const sanitizePharmacyInvoicePayload = (payload) => {
   if (!payload || typeof payload !== "object") return payload;
   const sanitized = { ...payload };
@@ -3945,8 +3948,17 @@ export const updateStaffScheduleSlotApi = async (staffId, slotId, payload) =>
 export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
   handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));
 
+export const listPatientVitalsApi = async (patientId, params = {}) =>
+  handleApiRequest(() => api.get(`/nurses/patients/${patientId}/vitals`, { params }));
+
 export const listNursesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/nurses", { params }));
+
+export const assignPatientToNurseApi = async (nurseId, payload) =>
+  handleApiRequest(() => api.post(`/nurses/${nurseId}/assignments`, payload));
+
+export const listNursePatientsApi = async (nurseId, params = {}) =>
+  handleApiRequest(() => api.get(`/nurses/${nurseId}/patients`, { params }));
 
 export const searchNursesApi = async (params = {}) => {
   const { _retried, ...clean } = params;

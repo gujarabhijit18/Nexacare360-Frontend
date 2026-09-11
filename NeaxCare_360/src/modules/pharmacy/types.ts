@@ -13,6 +13,7 @@ export interface Medicine {
   name: string;
   genericName?: string;
   generic_name?: string;
+  sku?: string;
   barcode?: string;
   batchNumber?: string;
   batch_number?: string;

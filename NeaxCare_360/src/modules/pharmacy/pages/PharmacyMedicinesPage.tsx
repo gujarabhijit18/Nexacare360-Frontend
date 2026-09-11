@@ -69,7 +69,8 @@ function mapMedicine(item: any): Medicine {
     id: String(item.id),
     name: item.name ?? item.medicine_name ?? 'Unnamed medicine',
     genericName: item.generic_name ?? item.genericName ?? '',
-    barcode: item.barcode ?? item.sku ?? '',
+    sku: item.sku ?? item.sku_code ?? (item.barcode && String(item.barcode).startsWith('MED-') ? item.barcode : undefined),
+    barcode: item.barcode ?? '',
     category: item.category ?? 'General',
     unit: item.unit ?? 'Strip',
     batchNumber: item.batchNumber ?? item.batch_number ?? '-',
@@ -819,17 +820,37 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   );
 
   const lowStockCount = useMemo(() => {
-    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      return lowStockAlerts.length;
-    }
-    return medicines.filter((m) => getMedicineAlertStatus(m).isLowStock || getMedicineAlertStatus(m).isOutOfStock).length;
+    const lowStockNames = Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0
+      ? new Set(lowStockAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()))
+      : null;
+    const lowStockIds = Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0
+      ? new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)))
+      : null;
+
+    return medicines.filter((m) => {
+      const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m);
+      if (lowStockIds && lowStockNames) {
+        return lowStockIds.has(String(m.dbId || m.id)) || lowStockNames.has(m.name.toLowerCase().trim()) || isLowStock || isOutOfStock;
+      }
+      return isLowStock || isOutOfStock;
+    }).length;
   }, [lowStockAlerts, medicines]);
 
   const expiryAlertCount = useMemo(() => {
-    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
-      return expiryAlerts.length;
-    }
-    return medicines.filter((m) => getMedicineAlertStatus(m).isExpired || getMedicineAlertStatus(m).isExpiringSoon).length;
+    const expiryNames = Array.isArray(expiryAlerts) && expiryAlerts.length > 0
+      ? new Set(expiryAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()))
+      : null;
+    const expiryIds = Array.isArray(expiryAlerts) && expiryAlerts.length > 0
+      ? new Set(expiryAlerts.map(a => String((a as any).medicine_id || (a as any).item_id || (a as any).id)))
+      : null;
+
+    return medicines.filter((m) => {
+      const { isExpired, isExpiringSoon } = getMedicineAlertStatus(m);
+      if (expiryIds && expiryNames) {
+        return expiryIds.has(String(m.dbId || m.id)) || expiryNames.has(m.name.toLowerCase().trim()) || isExpired || isExpiringSoon;
+      }
+      return isExpired || isExpiringSoon;
+    }).length;
   }, [expiryAlerts, medicines]);
 
   return (
@@ -1081,7 +1102,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             render: (row) => (
               <div>
                 <p className="font-semibold text-slate-900">{row.name}</p>
-                <p className="text-[10px] text-slate-500 font-medium">{row.category}</p>
+                <p className="text-[10px] text-slate-500 font-medium">
+                  {row.category} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
+                </p>
               </div>
             ),
           },
@@ -1218,7 +1241,12 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               <DetailViewGrid>
                 <DetailViewField label="Medicine Name" value={viewing.name} fullWidth />
                 <DetailViewField label="Generic Name" value={viewing.genericName} />
-                <DetailViewField label="Barcode" value={viewing.barcode} variant="highlight" />
+                <DetailViewField
+                  label="SKU Code"
+                  value={viewing.sku || (viewing.barcode && viewing.barcode.startsWith('MED-') ? viewing.barcode : `MED-${viewing.dbId || viewing.id}`)}
+                  variant="highlight"
+                />
+                <DetailViewField label="Barcode" value={viewing.barcode} variant="mono" />
                 <DetailViewField label="Batch Number" value={viewing.batchNumber} variant="mono" />
                 <DetailViewField label="Category" value={viewing.category} />
                 <DetailViewField label="Unit" value={viewing.unit || 'Strip'} />

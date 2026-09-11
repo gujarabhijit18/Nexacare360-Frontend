@@ -40,6 +40,7 @@ import {
   deletePurchaseApi,
   listPrescriptionsApi,
   getPrescriptionApi,
+  dispensePrescriptionApi,
   listInvoicesApi,
   createInvoiceApi,
   getInvoiceByIdApi,
@@ -100,7 +101,7 @@ interface PharmacyContextType {
   fetchInvoiceById: (id: string | number) => Promise<Invoice | null>;
 
   // Prescription Actions
-  completePrescription: (id: string) => void;
+  completePrescription: (id: string, dispensePayload?: any) => Promise<void>;
   getPrescription: (id: string | number) => Promise<any>;
 
   // Supplier Actions
@@ -280,7 +281,8 @@ function mapBackendMedicine(item: any): Medicine {
     dbId: !isNaN(Number(item.id)) && Number(item.id) < 100000000 ? Number(item.id) : undefined,
     name: item.name ?? item.medicine_name ?? 'Unnamed Medicine',
     genericName: item.generic_name ?? item.genericName ?? '',
-    barcode: item.barcode ?? item.sku ?? '',
+    sku: item.sku ?? item.sku_code ?? (item.barcode && String(item.barcode).startsWith('MED-') ? item.barcode : undefined),
+    barcode: item.barcode ?? '',
     category: item.category ?? 'General',
     unit: item.unit ?? 'Strip',
     batchNumber: item.batch_number ?? item.batchNumber ?? '-',
@@ -2041,7 +2043,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         : (invObj?.discount !== undefined ? invObj.discount : (subtotalVal * discountPercentVal) / 100)
     );
     const discountAmountVal = subtotalVal > 0 ? Math.min(subtotalVal, Math.max(0, rawDiscountAmount)) : Math.max(0, rawDiscountAmount);
-    const rawTaxPercent = Number(updatedFields.taxPercent ?? invObj?.taxPercent ?? 5);
+    const rawTaxPercent = Number(updatedFields.taxPercent ?? invObj?.taxPercent ?? 0);
     const taxPercentVal = Math.min(100, Math.max(0, isNaN(rawTaxPercent) ? 0 : rawTaxPercent));
     const taxAmountVal = (subtotalVal * taxPercentVal) / 100;
     const computedTotalVal = Number(
@@ -2220,10 +2222,35 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // Prescription Management
-  const completePrescription = (id: string) => {
+  const completePrescription = async (id: string, dispensePayload?: any) => {
     setPrescriptions((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status: 'Completed' } : p))
+      prev.map((p) => (p.id === id || String(p.dbId) === id ? { ...p, status: 'Completed' } : p))
     );
+
+    const presObj = prescriptions.find((p) => p.id === id || String(p.dbId) === id);
+    let numId = presObj?.dbId;
+    if (!numId) {
+      const match = String(id).match(/\d+/);
+      if (match) numId = Number(match[0]);
+    }
+
+    if (hasApiAccessToken() && !isApiOffline && numId && numId > 0) {
+      try {
+        console.log(`Executing POST /api/v1/pharmacy/prescriptions/${numId}/dispense payload:`, dispensePayload);
+        const payload = dispensePayload || {
+          payment_mode: 'Cash',
+          payment_status: 'paid',
+          discount_amount: 0,
+          discount_percentage: 0,
+          tax_percentage: 0,
+          notes: `Dispensed prescription #${numId}`,
+        };
+        await dispensePrescriptionApi(numId, payload);
+        clearApiCache('/pharmacy/prescriptions');
+      } catch (err) {
+        console.warn(`API dispense prescription failed for ID ${numId}:`, err);
+      }
+    }
   };
 
   const getPrescription = async (id: string | number): Promise<any> => {

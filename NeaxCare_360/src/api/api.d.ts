@@ -1703,6 +1703,10 @@ export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, a
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const downloadPharmacyInvoiceApi: (id: number | string) => Promise<any>;
+export declare const dispensePrescriptionApi: (
+  prescriptionId: number | string,
+  payload?: Record<string, any>
+) => Promise<ApiResponse<any>>;
 
 export interface Department {
   department_id: number;
@@ -2088,6 +2092,7 @@ export interface VitalsPayload {
   pulse_rate: number;
   oxygen_saturation: number;
   recorded_at: string;
+  notes?: string;
 }
 
 export interface VitalsResponseData {
@@ -2099,6 +2104,7 @@ export interface VitalsResponseData {
   pulse_rate: number;
   oxygen_saturation: number;
   recorded_at: string;
+  notes?: string;
   created_at: string;
   updated_at: string;
 }
@@ -2108,6 +2114,25 @@ export declare const recordPatientVitalsApi: (
   patientId: number | string,
   payload: VitalsPayload
 ) => Promise<ApiResponse<VitalsResponseData>>;
+
+export declare const listPatientVitalsApi: (
+  patientId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
+export declare const listNursesApi: (
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
+export declare const assignPatientToNurseApi: (
+  nurseId: number | string,
+  payload: { patient_id: number; patient_status?: string; notes?: string }
+) => Promise<ApiResponse<any>>;
+
+export declare const listNursePatientsApi: (
+  nurseId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
 
 export interface ApiNurseTask {
   id: number;

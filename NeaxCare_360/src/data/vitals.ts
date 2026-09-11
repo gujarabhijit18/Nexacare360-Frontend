@@ -4,6 +4,7 @@ export interface VitalsReading {
   bloodPressure: string;
   oxygenLevel: number;
   temperature: number;
+  notes?: string;
 }
 
 export const vitalsTimeSeries: Record<string, VitalsReading[]> = {
