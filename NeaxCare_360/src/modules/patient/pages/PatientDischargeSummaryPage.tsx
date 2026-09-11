@@ -61,7 +61,7 @@ export function PatientDischargeSummaryPage() {
         diagnosis: r.diagnosis,
         treatment: r.treatment,
         stayDays: stay,
-        status: discharged ? 'Discharged' : 'Under Treatment',
+        status: (discharged ? 'Discharged' : 'Under Treatment') as DischargeSummary['status'],
         followUp: `Review after ${7 + (i % 3) * 7} days with ${r.doctor}. ${r.prescription}`,
       };
     }).sort((a, b) => b.admissionDate.localeCompare(a.admissionDate));
