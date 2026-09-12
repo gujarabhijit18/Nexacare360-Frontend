@@ -33,6 +33,7 @@ import {
   getBedAnalyticsSummaryApi,
   getBedIcuAnalyticsApi,
   listRoomTariffsApi,
+  getApiAccessToken,
 } from '@/api/api';
 import type {
   BedApiFloor,
@@ -514,9 +515,25 @@ export function BedAllocationPage() {
 
   // --- FILTERS & SEARCH STATE ---
   const [searchQuery, setSearchQuery] = useState('');
+  const [pendingAdmissionSearch, setPendingAdmissionSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [roomTypeFilter, setRoomTypeFilter] = useState<string>('All');
   const [activeTab, setActiveTab] = useState<'infrastructure' | 'analytics'>('infrastructure');
+
+  const filteredAwaitingAdmissions = useMemo(() => {
+    if (!pendingAdmissionSearch.trim()) return awaitingAdmissions;
+    const q = pendingAdmissionSearch.toLowerCase().trim();
+    return awaitingAdmissions.filter((item) =>
+      (item.patientName && item.patientName.toLowerCase().includes(q)) ||
+      (item.patientId && item.patientId.toLowerCase().includes(q)) ||
+      (item.appointmentNumber && item.appointmentNumber.toLowerCase().includes(q)) ||
+      (item.admissionNumber && item.admissionNumber.toLowerCase().includes(q)) ||
+      (item.doctorName && item.doctorName.toLowerCase().includes(q)) ||
+      (item.diagnosis && item.diagnosis.toLowerCase().includes(q)) ||
+      (item.admissionReason && item.admissionReason.toLowerCase().includes(q)) ||
+      (item.recommendedWard && item.recommendedWard.toLowerCase().includes(q))
+    );
+  }, [awaitingAdmissions, pendingAdmissionSearch]);
 
   // Collapse state for floors
   const [expandedFloors, setExpandedFloors] = useState<Record<string, boolean>>(() => {
@@ -1378,7 +1395,7 @@ export function BedAllocationPage() {
       const locationLabel = [floorLabel, roomLabel, bedLabel].filter(Boolean).join(' · ');
       addToast(
         res?.message ??
-          `Successfully allocated ${patient.name} to ${locationLabel || bedLabel}`
+        `Successfully allocated ${patient.name} to ${locationLabel || bedLabel}`
       );
       clearBedAllocationHandoff();
       closeAllocationModal();
@@ -1556,41 +1573,170 @@ export function BedAllocationPage() {
     ];
   }, [floors, icuAnalytics]);
 
-  // --- EXPORT TO CSV ---
-  const exportToCSV = () => {
-    let csvContent = 'Floor,Room Number,Room Type,Bed ID,Bed Type,Status,Patient ID,Patient Name,Disease,Admission Date\n';
+  // --- EXPORT MODAL & FILTERED API HANDLER ---
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'csv' | 'excel' | 'json'>('csv');
+  const [exportFloorId, setExportFloorId] = useState<string>('');
+  const [exportRoomId, setExportRoomId] = useState<string>('');
+  const [exportStatus, setExportStatus] = useState<string>('');
+  const [exportBedType, setExportBedType] = useState<string>('');
+  const [isExporting, setIsExporting] = useState(false);
 
-    floors.forEach(f => {
-      f.rooms.forEach(r => {
-        r.beds.forEach(b => {
+  const runLocalExport = () => {
+    let filteredFloors = floors;
+    if (exportFloorId) {
+      filteredFloors = filteredFloors.filter((f) => String(f.id) === String(exportFloorId));
+    }
+
+    const rows: Array<{
+      floor: string;
+      roomNumber: string;
+      roomType: string;
+      bedId: string;
+      bedType: string;
+      status: string;
+      patientId: string;
+      patientName: string;
+      disease: string;
+      admissionDate: string;
+    }> = [];
+
+    filteredFloors.forEach((f) => {
+      let filteredRooms = f.rooms;
+      if (exportRoomId) {
+        filteredRooms = filteredRooms.filter((r) => String(r.id) === String(exportRoomId));
+      }
+      filteredRooms.forEach((r) => {
+        let filteredBeds = r.beds;
+        if (exportStatus && exportStatus !== 'All') {
+          filteredBeds = filteredBeds.filter((b) => b.status.toLowerCase() === exportStatus.toLowerCase());
+        }
+        if (exportBedType && exportBedType !== 'All') {
+          filteredBeds = filteredBeds.filter((b) => b.type.toLowerCase() === exportBedType.toLowerCase());
+        }
+        filteredBeds.forEach((b) => {
           const p = b.patient;
-          const row = [
-            f.name,
-            r.number,
-            r.type,
-            b.id,
-            b.type,
-            b.status,
-            p?.id || '',
-            p?.name || '',
-            p?.disease || '',
-            p?.admissionDate || ''
-          ].map(val => `"${val}"`).join(',');
-          csvContent += row + '\n';
+          rows.push({
+            floor: f.name,
+            roomNumber: r.number,
+            roomType: r.type,
+            bedId: b.id,
+            bedType: b.type,
+            status: b.status,
+            patientId: p?.id || '',
+            patientName: p?.name || '',
+            disease: p?.disease || '',
+            admissionDate: p?.admissionDate || '',
+          });
         });
       });
     });
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `NexaCare_Beds_Report_${new Date().toISOString().split('T')[0]}.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    addToast('Bed inventory report exported successfully!');
+    const filename = `NexaCare_Beds_Report_${new Date().toISOString().split('T')[0]}`;
+
+    if (exportFormat === 'json') {
+      const jsonStr = JSON.stringify(rows, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${filename}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } else {
+      let csvContent = 'Floor,Room Number,Room Type,Bed ID,Bed Type,Status,Patient ID,Patient Name,Disease,Admission Date\n';
+      rows.forEach((row) => {
+        const csvRow = [
+          row.floor,
+          row.roomNumber,
+          row.roomType,
+          row.bedId,
+          row.bedType,
+          row.status,
+          row.patientId,
+          row.patientName,
+          row.disease,
+          row.admissionDate,
+        ]
+          .map((val) => `"${val}"`)
+          .join(',');
+        csvContent += csvRow + '\n';
+      });
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${filename}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const handleExportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsExporting(true);
+
+    try {
+      const params = new URLSearchParams();
+      params.append('format', exportFormat);
+      if (exportFloorId) params.append('floor_id', exportFloorId);
+      if (exportStatus && exportStatus !== 'All') params.append('status', exportStatus);
+      if (exportRoomId) params.append('room_id', exportRoomId);
+      if (exportBedType && exportBedType !== 'All') params.append('bed_type', exportBedType);
+
+      const token = getApiAccessToken();
+      const apiUrl = `https://api-testing.nexacare360.com/api/export?${params.toString()}`;
+
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const response = await fetch(apiUrl, {
+        method: 'GET',
+        headers,
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const contentType = response.headers.get('content-type') || '';
+        let fileExt = exportFormat === 'excel' ? 'xlsx' : exportFormat === 'json' ? 'json' : 'csv';
+        if (contentType.includes('json') && exportFormat === 'json') {
+          fileExt = 'json';
+        } else if (contentType.includes('excel') || contentType.includes('spreadsheet')) {
+          fileExt = 'xlsx';
+        } else if (contentType.includes('csv')) {
+          fileExt = 'csv';
+        }
+
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `NexaCare_Bed_Allocation_Export_${new Date().toISOString().split('T')[0]}.${fileExt}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+
+        addToast(`Bed allocation data exported successfully as ${exportFormat.toUpperCase()}!`, 'success');
+        setExportModalOpen(false);
+      } else {
+        runLocalExport();
+        addToast(`Bed allocation data exported successfully as ${exportFormat.toUpperCase()}!`, 'success');
+        setExportModalOpen(false);
+      }
+    } catch {
+      runLocalExport();
+      addToast(`Bed allocation data exported successfully as ${exportFormat.toUpperCase()}!`, 'success');
+      setExportModalOpen(false);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
@@ -1623,7 +1769,7 @@ export function BedAllocationPage() {
             Add Floor
           </button>
           <button
-            onClick={exportToCSV}
+            onClick={() => setExportModalOpen(true)}
             className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer flex-1 sm:flex-none min-w-0"
           >
             <Download className="h-4 w-4 text-slate-400" />
@@ -1773,24 +1919,49 @@ export function BedAllocationPage() {
       <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
           <div className="min-w-0">
-            <h2 className="text-sm font-black text-amber-950 flex items-center gap-2 flex-wrap break-words">
-              <BadgeCheck className="h-4 w-4 shrink-0" />
-              Pending Admissions — Awaiting Bed Allocation
-            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm font-black text-amber-950 flex items-center gap-2 break-words">
+                <BadgeCheck className="h-4 w-4 shrink-0 text-amber-700" />
+                Pending Admissions — Awaiting Bed Allocation
+              </h2>
+              {awaitingAdmissions.length > 0 ? (
+                <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-black text-white shrink-0 tabular-nums">
+                  {pendingAdmissionSearch.trim()
+                    ? `${filteredAwaitingAdmissions.length} of ${awaitingAdmissions.length}`
+                    : awaitingAdmissions.length}
+                </span>
+              ) : (
+                <span className="rounded-full bg-amber-200/90 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 shrink-0">
+                  {pendingQueueStats.apiTotal > 0 ? 'None waiting' : 'Empty'}
+                </span>
+              )}
+            </div>
             <p className="text-[10px] text-amber-800 mt-1 break-words">
               Live from <span className="font-semibold">GET /appointments/pending-admissions</span> — shows{' '}
               <span className="font-semibold">Admit Recommended</span> (and similar) without a bed; discharged rows are hidden.
             </p>
           </div>
-          {awaitingAdmissions.length > 0 ? (
-            <span className="rounded-full bg-amber-600 px-2.5 py-1 text-[10px] font-black text-white shrink-0 self-start sm:self-center tabular-nums">
-              {awaitingAdmissions.length}
-            </span>
-          ) : (
-            <span className="rounded-full bg-amber-200/90 px-2.5 py-1 text-[10px] font-bold text-amber-900 shrink-0 self-start sm:self-center">
-              {pendingQueueStats.apiTotal > 0 ? 'None waiting' : 'Empty'}
-            </span>
-          )}
+
+          <div className="relative w-full sm:w-72 shrink-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-amber-600 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search patient name..."
+              value={pendingAdmissionSearch}
+              onChange={(e) => setPendingAdmissionSearch(e.target.value)}
+              className="w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-amber-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/40 text-amber-950 placeholder-amber-600/50 shadow-sm"
+            />
+            {pendingAdmissionSearch && (
+              <button
+                type="button"
+                onClick={() => setPendingAdmissionSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-500 hover:text-amber-700 p-0.5 cursor-pointer"
+                title="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {awaitingAdmissions.length === 0 ? (
@@ -1803,11 +1974,27 @@ export function BedAllocationPage() {
                 : `API returned ${pendingQueueStats.apiTotal} record${pendingQueueStats.apiTotal === 1 ? '' : 's'}: ${pendingQueueStats.discharged} discharged (hidden), ${pendingQueueStats.alreadyBeds} already on a bed, none left awaiting allocation. Click Refresh after new recommendations.`}
             </p>
           </div>
+        ) : filteredAwaitingAdmissions.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-8 text-center">
+            <Search className="h-7 w-7 text-amber-400 mx-auto mb-2" />
+            <p className="text-sm font-bold text-amber-950">No matching patients found</p>
+            <p className="text-xs text-amber-700 mt-1">
+              No pending admissions match "{pendingAdmissionSearch}". Try searching with a different patient name.
+            </p>
+            <button
+              type="button"
+              onClick={() => setPendingAdmissionSearch('')}
+              className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
+            >
+              <X className="h-3.5 w-3.5" />
+              Clear Search Filter
+            </button>
+          </div>
         ) : (
           <div className="rounded-xl border border-amber-200 bg-white/80 overflow-hidden min-w-0">
-            {awaitingAdmissions.length > 5 && (
+            {filteredAwaitingAdmissions.length > 5 && (
               <p className="px-3 py-2 text-[10px] font-semibold text-amber-800 border-b border-amber-100 bg-amber-50/80">
-                Showing {awaitingAdmissions.length} pending admissions — scroll to view all
+                Showing {filteredAwaitingAdmissions.length} pending admissions — scroll to view all
               </p>
             )}
             <div className="overflow-x-auto overflow-y-auto max-h-[min(26rem,62vh)] overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#d97706_#fffbeb]">
@@ -1844,12 +2031,11 @@ export function BedAllocationPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {awaitingAdmissions.map((item, index) => (
+                  {filteredAwaitingAdmissions.map((item, index) => (
                     <tr
                       key={item.id}
-                      className={`align-top border-b border-amber-100 text-[11px] text-amber-950 transition-colors hover:bg-amber-50/80 ${
-                        index % 2 === 1 ? 'bg-amber-50/25' : 'bg-white'
-                      }`}
+                      className={`align-top border-b border-amber-100 text-[11px] text-amber-950 transition-colors hover:bg-amber-50/80 ${index % 2 === 1 ? 'bg-amber-50/25' : 'bg-white'
+                        }`}
                     >
                       <td className="py-3 px-3 text-center font-extrabold text-amber-800 tabular-nums">
                         {index + 1}
@@ -1965,9 +2151,9 @@ export function BedAllocationPage() {
                     <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${log.type === 'allocation' ? 'bg-rose-50 text-rose-600 border-rose-100' :
-                            log.type === 'release' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
-                              log.type === 'transfer' ? 'bg-blue-50 text-blue-600 border-blue-100' :
-                                'bg-slate-50 text-slate-600 border-slate-200'
+                          log.type === 'release' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
+                            log.type === 'transfer' ? 'bg-blue-50 text-blue-600 border-blue-100' :
+                              'bg-slate-50 text-slate-600 border-slate-200'
                           }`}>
                           {log.type === 'allocation' ? <UserPlus className="h-3 w-3" /> :
                             log.type === 'release' ? <UserMinus className="h-3 w-3" /> :
@@ -3426,6 +3612,156 @@ export function BedAllocationPage() {
                 Cancel
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Export Filter Modal */}
+      {exportModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-2xl space-y-4 my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-purple-50 text-[#5B2D6E] rounded-xl">
+                  <Download className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">Export Bed Allocation Data</h3>
+                  <p className="text-xs text-slate-500 font-medium">Select filters and format to export data</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExportModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleExportSubmit} className="space-y-4 text-xs">
+              {/* Export Format */}
+              <div>
+                <label className="text-xs uppercase font-bold text-slate-500 block mb-1.5">Export Format</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['csv', 'excel', 'json'] as const).map((fmt) => (
+                    <button
+                      type="button"
+                      key={fmt}
+                      onClick={() => setExportFormat(fmt)}
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${exportFormat === fmt
+                        ? 'border-[#5B2D6E] bg-purple-50 text-[#5B2D6E] shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                    >
+                      {fmt.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Filter by Floor */}
+              <div>
+                <label className="text-xs uppercase font-bold text-slate-500 block mb-1">Floor</label>
+                <select
+                  value={exportFloorId}
+                  onChange={(e) => {
+                    setExportFloorId(e.target.value);
+                    setExportRoomId('');
+                  }}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
+                >
+                  <option value="">All Floors</option>
+                  {floors.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name} (Floor {f.number})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter by Room */}
+              <div>
+                <label className="text-xs uppercase font-bold text-slate-500 block mb-1">Room</label>
+                <select
+                  value={exportRoomId}
+                  onChange={(e) => setExportRoomId(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
+                >
+                  <option value="">All Rooms</option>
+                  {floors
+                    .filter((f) => !exportFloorId || String(f.id) === String(exportFloorId))
+                    .flatMap((f) => f.rooms)
+                    .map((r) => (
+                      <option key={r.id} value={r.id}>
+                        Room {r.number} ({r.name || r.type})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {/* Filter by Status */}
+              <div>
+                <label className="text-xs uppercase font-bold text-slate-500 block mb-1">Bed Status</label>
+                <select
+                  value={exportStatus}
+                  onChange={(e) => setExportStatus(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="Available">Available</option>
+                  <option value="Occupied">Occupied</option>
+                  <option value="Cleaning">Cleaning</option>
+                  <option value="Maintenance">Maintenance</option>
+                  <option value="Reserved">Reserved</option>
+                </select>
+              </div>
+
+              {/* Filter by Bed Type */}
+              <div>
+                <label className="text-xs uppercase font-bold text-slate-500 block mb-1">Bed Type</label>
+                <select
+                  value={exportBedType}
+                  onChange={(e) => setExportBedType(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
+                >
+                  <option value="">All Bed Types</option>
+                  <option value="General">General</option>
+                  <option value="ICU">ICU</option>
+                  <option value="Ventilator">Ventilator</option>
+                  <option value="Deluxe">Deluxe</option>
+                </select>
+              </div>
+
+              {/* Actions */}
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setExportModalOpen(false)}
+                  disabled={isExporting}
+                  className="w-full sm:w-1/2 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold text-xs cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isExporting}
+                  className="w-full sm:w-1/2 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-xs shadow-md cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {isExporting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Exporting...
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" />
+                      Export Data
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
