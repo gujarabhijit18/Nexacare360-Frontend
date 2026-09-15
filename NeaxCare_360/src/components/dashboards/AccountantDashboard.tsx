@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils';
 
 /* ────────────────────────── Helpers ────────────────────────── */
 
-const formatCurrency = (amount: number, showDecimals = false) =>
+const formatCurrency = (amount: number, showDecimals = true) =>
   new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
@@ -239,6 +239,61 @@ export function AccountantDashboard() {
   }, [revenueForecastChartData]);
 
   const forecastSummary = React.useMemo(() => {
+    const raw = dashboardData as any;
+    const rf = raw?.revenue_forecast;
+
+    // --- Try API-provided revenue_forecast fields first ---
+    if (rf && typeof rf === 'object' && !Array.isArray(rf)) {
+      const projected =
+        typeof rf.projected_revenue === 'number' ? rf.projected_revenue : 0;
+      const growthFromApi =
+        typeof rf.growth_percentage === 'number' ? rf.growth_percentage : null;
+      const trendFromApi = rf.trend; // "up" | "down" | undefined
+
+      // Determine month name from API message or chart data fallback
+      const data = revenueForecastChartData;
+      const lastEntry = data.length > 0 ? (data[data.length - 1] as any) : null;
+      const monthName =
+        (typeof rf.message === 'string' && rf.message.match(/^(\w+)/)?.[1]) ||
+        lastEntry?.month ||
+        lastEntry?.label ||
+        lastEntry?.name ||
+        '';
+
+      // Growth: prefer API value, fall back to manual calc from chart data
+      let growth: number;
+      if (growthFromApi !== null) {
+        growth = growthFromApi;
+      } else {
+        let lastActualValue = 0;
+        for (let i = data.length - 1; i >= 0; i--) {
+          const entry = data[i] as any;
+          if (typeof entry.actual === 'number' && entry.actual > 0) {
+            lastActualValue = entry.actual;
+            break;
+          }
+        }
+        growth = lastActualValue > 0
+          ? ((projected - lastActualValue) / lastActualValue) * 100
+          : 0;
+      }
+
+      // Trend direction: prefer API, else derive from growth sign
+      const isUp = trendFromApi ? trendFromApi === 'up' : growth >= 0;
+
+      return {
+        projected,
+        monthName,
+        growth: growth.toFixed(1),
+        isUp,
+        projectedShort:
+          projected >= 1000
+            ? `₹${parseFloat((projected / 1000).toFixed(1))}K`
+            : formatCurrency(projected),
+      };
+    }
+
+    // --- Fallback: derive everything from chart data ---
     const data = revenueForecastChartData;
     if (!data || data.length === 0) return null;
 
@@ -263,11 +318,12 @@ export function AccountantDashboard() {
       projected,
       monthName,
       growth: growth.toFixed(1),
+      isUp: growth >= 0,
       projectedShort: projected >= 1000
         ? `₹${parseFloat((projected / 1000).toFixed(1))}K`
         : formatCurrency(projected),
     };
-  }, [revenueForecastChartData]);
+  }, [dashboardData, revenueForecastChartData]);
 
   const renderKpiValue = (value: React.ReactNode) => {
     if (loading) {
@@ -481,12 +537,12 @@ export function AccountantDashboard() {
               {Number(forecastSummary.growth) !== 0 && (
                 <p className={cn(
                   'text-sm font-bold',
-                  Number(forecastSummary.growth) > 0
+                  forecastSummary.isUp
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-red-500 dark:text-red-400'
                 )}>
-                  {Number(forecastSummary.growth) > 0 ? '↑' : '↓'}{' '}
-                  {Number(forecastSummary.growth) > 0 ? '+' : ''}{forecastSummary.growth}% growth
+                  {forecastSummary.isUp ? '↑' : '↓'}{' '}
+                  {forecastSummary.isUp ? '+' : ''}{forecastSummary.growth}% growth
                 </p>
               )}
               <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl px-4 py-3 mt-auto">
