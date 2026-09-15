@@ -1,7 +1,14 @@
 import { PhoneIncoming, CheckCircle, AlertTriangle, Clock, Activity, Headphones } from 'lucide-react';
 import type { AIRecommendation } from './aiInsights';
 
-import { listAppointmentsApi, listDoctorsApi, listPatientsApi, createPatientApi, createAppointmentApi } from '../api/api';
+import {
+  listAppointmentsApi,
+  listDoctorsApi,
+  listPatientsApi,
+  createPatientApi,
+  createAppointmentApi,
+  getDoctorByIdApi,
+} from '../api/api';
 
 // Initialize with empty lists (no dummy/mock data)
 export const liveIncomingCalls: any[] = [];
@@ -57,35 +64,236 @@ export const incomingCallKpis = [
 // ==========================================
 const BASE_AGENT_URL = 'https://api-testing.nexacare360.com/agent/v1/voice';
 
+function unwrapDoctorPage(res: any) {
+  const data = res?.data ?? res;
+  const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+  return {
+    items,
+    pages: Number(data?.pages) || 1,
+    size: Number(data?.size) || 1000,
+  };
+}
+
+async function fetchAllDoctorsForLookup(): Promise<any[]> {
+  const firstPage = unwrapDoctorPage(await listDoctorsApi({ page: 1, size: 1000 }));
+  let items = [...firstPage.items];
+
+  if (firstPage.pages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: firstPage.pages - 1 }, (_, index) =>
+        listDoctorsApi({ page: index + 2, size: firstPage.size })
+      )
+    );
+    items = [...items, ...rest.flatMap((res) => unwrapDoctorPage(res).items)];
+  }
+
+  const seen = new Set<string>();
+  return items.filter((doc) => {
+    const id = String(doc?.id ?? '');
+    if (!id || seen.has(id) || doc.is_deleted) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+function doctorRecordDisplayName(person?: Record<string, any> | null): string {
+  if (!person) return '';
+  const user = person.user;
+  const fromParts = `${person.first_name || ''} ${person.last_name || ''}`.trim();
+  const fromUser = user
+    ? `${user.first_name || ''} ${user.last_name || ''}`.trim() ||
+      String(user.name || user.full_name || '').trim()
+    : '';
+  return (
+    fromParts ||
+    fromUser ||
+    String(person.full_name || person.name || person.doctor_name || '').trim()
+  );
+}
+
+function formatDoctorLabel(rawName: string): string {
+  const name = String(rawName || '').trim();
+  if (!name) return '';
+  return name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
+}
+
+function doctorSpecialtyFromRecord(doc?: Record<string, any> | null): string {
+  if (!doc) return 'General Medicine';
+  return (
+    doc.specialization ||
+    doc.department_name ||
+    doc.department?.name ||
+    (typeof doc.department === 'string' ? doc.department : '') ||
+    doc.user?.department_name ||
+    'General Medicine'
+  );
+}
+
+function indexDoctorsMap(doctors: any[]): Map<string, any> {
+  const doctorMap = new Map<string, any>();
+  for (const d of doctors) {
+    if (!d) continue;
+    if (d.id != null) doctorMap.set(String(d.id), d);
+    if (d.doctor_id != null) doctorMap.set(String(d.doctor_id), d);
+    if (d.user_id != null) doctorMap.set(String(d.user_id), d);
+  }
+  return doctorMap;
+}
+
+function collectAppointmentDoctorIds(app: Record<string, any>): string[] {
+  const ids = [
+    app.doctor_id,
+    app.physician_id,
+    app.assigned_doctor_id,
+    app.doctor?.id,
+    app.doctor?.doctor_id,
+    app.doctor?.user_id,
+  ].filter((id) => id != null && String(id).trim() !== '');
+  return [...new Set(ids.map((id) => String(id)))];
+}
+
+function resolveDoctorFromAppointment(
+  app: Record<string, any>,
+  doctorMap: Map<string, any>
+): { doctorName: string; specialty: string } {
+  const nestedDoctor = app.doctor || app.physician || app.doctor_info;
+  if (nestedDoctor && typeof nestedDoctor === 'object') {
+    const rawName = doctorRecordDisplayName(nestedDoctor);
+    if (rawName) {
+      return {
+        doctorName: formatDoctorLabel(rawName),
+        specialty: doctorSpecialtyFromRecord(nestedDoctor),
+      };
+    }
+  }
+
+  for (const rawId of collectAppointmentDoctorIds(app)) {
+    const doc = doctorMap.get(rawId);
+    if (doc) {
+      const rawName = doctorRecordDisplayName(doc);
+      if (rawName) {
+        return {
+          doctorName: formatDoctorLabel(rawName),
+          specialty: doctorSpecialtyFromRecord(doc),
+        };
+      }
+    }
+  }
+
+  const inlineName =
+    app.doctor_name ||
+    app.doctorName ||
+    app.physician_name ||
+    app.attending_doctor_name ||
+    app.assigned_doctor_name ||
+    '';
+  if (inlineName && typeof inlineName === 'string' && inlineName.trim()) {
+    return {
+      doctorName: formatDoctorLabel(inlineName.trim()),
+      specialty:
+        app.specialty || app.specialization || app.department_name || 'General Medicine',
+    };
+  }
+
+  const notesStr = String(app.notes || '');
+  if (notesStr.includes('Doctor:')) {
+    const parts = notesStr.split('|');
+    const doctorPart = parts.find((p: string) => p.trim().startsWith('Doctor:'));
+    if (doctorPart) {
+      const parsedName = doctorPart.split('Doctor:')[1]?.trim();
+      if (parsedName) {
+        return {
+          doctorName: formatDoctorLabel(parsedName),
+          specialty: app.specialty || app.specialization || 'General Medicine',
+        };
+      }
+    }
+  }
+
+  const doctorId = collectAppointmentDoctorIds(app)[0];
+  if (doctorId) {
+    return { doctorName: `Dr. #${doctorId}`, specialty: 'General Medicine' };
+  }
+
+  return { doctorName: 'Unassigned Doctor', specialty: 'General Medicine' };
+}
+
+async function hydrateMissingDoctors(
+  appointments: Record<string, any>[],
+  doctorMap: Map<string, any>
+): Promise<void> {
+  const idsToFetch = new Set<string>();
+  for (const app of appointments) {
+    const { doctorName } = resolveDoctorFromAppointment(app, doctorMap);
+    if (!doctorName.startsWith('Dr. #')) continue;
+    for (const id of collectAppointmentDoctorIds(app)) {
+      idsToFetch.add(id);
+    }
+  }
+
+  if (idsToFetch.size === 0) return;
+
+  const results = await Promise.allSettled([...idsToFetch].map((id) => getDoctorByIdApi(id)));
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue;
+    const doctor =
+      (result.value as any)?.data?.doctor ?? (result.value as any)?.data ?? result.value;
+    if (!doctor || (doctor.id == null && doctor.doctor_id == null)) continue;
+    if (doctor.id != null) doctorMap.set(String(doctor.id), doctor);
+    if (doctor.doctor_id != null) doctorMap.set(String(doctor.doctor_id), doctor);
+    if (doctor.user_id != null) doctorMap.set(String(doctor.user_id), doctor);
+  }
+}
+
 /**
  * Fetch AI Voice appointments only (`booking_source=ai_voice`) and map to Incoming Call logs
  */
 export async function fetchAppointmentsHistory() {
   try {
     // Only AI Voice Agent bookings for this Incoming Call page
-    const [appointmentsRes, doctorsRes, patientsRes] = await Promise.all([
+    const [appointmentsRes, doctors, patientsRes] = await Promise.all([
       listAppointmentsApi({ page: 1, size: 100, booking_source: 'ai_voice' }),
-      listDoctorsApi({ page: 1, size: 100 }),
+      fetchAllDoctorsForLookup(),
       listPatientsApi({ page: 1, size: 100 }),
     ]);
 
-    const appointments = (appointmentsRes?.data?.items || []).filter(
+    // Robustly unwrap appointments from various API response shapes
+    const rawAppointments: any[] = (() => {
+      const res = appointmentsRes as any;
+      if (Array.isArray(res)) return res;
+      if (Array.isArray(res?.data)) return res.data;
+      if (Array.isArray(res?.data?.items)) return res.data.items;
+      if (Array.isArray(res?.data?.data)) return res.data.data;
+      if (Array.isArray(res?.items)) return res.items;
+      return [];
+    })();
+
+    const appointments = rawAppointments.filter(
       (app: any) => String(app.booking_source || '').toLowerCase() === 'ai_voice'
     );
-    const doctors = doctorsRes?.data?.items || [];
-    const patients = patientsRes?.data?.items || [];
 
-    const doctorMap = new Map(doctors.map((d: any) => [String(d.id), d]));
+    // Robustly unwrap patients
+    const patients: any[] = (() => {
+      const res = patientsRes as any;
+      if (Array.isArray(res)) return res;
+      if (Array.isArray(res?.data)) return res.data;
+      if (Array.isArray(res?.data?.items)) return res.data.items;
+      if (Array.isArray(res?.data?.data)) return res.data.data;
+      if (Array.isArray(res?.items)) return res.items;
+      return [];
+    })();
+
+    const doctorMap = indexDoctorsMap(doctors);
+    await hydrateMissingDoctors(appointments, doctorMap);
+
     const patientMap = new Map(patients.map((p: any) => [String(p.id), p]));
 
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
     return appointments.map((app: any) => {
       const patientId = String(app.patient_id ?? '');
-      const doctorId = String(app.doctor_id ?? '');
 
       const patient = patientMap.get(patientId) || {};
-      const doctor = doctorMap.get(doctorId) || {};
 
       let patientName = String(app.patient_name || '').trim();
       let phone =
@@ -125,13 +333,8 @@ export async function fetchAppointmentsHistory() {
         }
       }
 
-      const doctorName = doctor.first_name
-        ? `Dr. ${doctor.first_name} ${doctor.last_name || ''}`.trim()
-        : doctor.full_name
-          ? `Dr. ${doctor.full_name}`
-          : 'AI Assigned Doctor';
+      const { doctorName, specialty } = resolveDoctorFromAppointment(app, doctorMap);
 
-      const specialty = doctor.specialization || 'General Medicine';
       const status = String(app.appointment_status || 'scheduled');
       const appointmentNumber = app.appointment_number || `APT-${app.id}`;
       const tokenNumber = app.token_number ?? app.queue_token ?? null;

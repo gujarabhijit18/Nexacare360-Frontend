@@ -1400,7 +1400,6 @@ export function BedAllocationPage() {
       clearBedAllocationHandoff();
       closeAllocationModal();
       await refreshAfterMutation();
-      document.getElementById('bed-inventory')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
       console.error('[BedAllocation - AllocateBed] Error response:', err);
       showApiError(err);
@@ -1916,6 +1915,7 @@ export function BedAllocationPage() {
         </div>
       </div>
 
+      {awaitingAdmissions.length > 0 && (
       <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
           <div className="min-w-0">
@@ -1924,17 +1924,11 @@ export function BedAllocationPage() {
                 <BadgeCheck className="h-4 w-4 shrink-0 text-amber-700" />
                 Pending Admissions — Awaiting Bed Allocation
               </h2>
-              {awaitingAdmissions.length > 0 ? (
-                <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-black text-white shrink-0 tabular-nums">
-                  {pendingAdmissionSearch.trim()
-                    ? `${filteredAwaitingAdmissions.length} of ${awaitingAdmissions.length}`
-                    : awaitingAdmissions.length}
-                </span>
-              ) : (
-                <span className="rounded-full bg-amber-200/90 px-2.5 py-0.5 text-[10px] font-bold text-amber-900 shrink-0">
-                  {pendingQueueStats.apiTotal > 0 ? 'None waiting' : 'Empty'}
-                </span>
-              )}
+              <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-black text-white shrink-0 tabular-nums">
+                {pendingAdmissionSearch.trim()
+                  ? `${filteredAwaitingAdmissions.length} of ${awaitingAdmissions.length}`
+                  : awaitingAdmissions.length}
+              </span>
             </div>
             <p className="text-[10px] text-amber-800 mt-1 break-words">
               Live from <span className="font-semibold">GET /appointments/pending-admissions</span> — shows{' '}
@@ -1964,17 +1958,7 @@ export function BedAllocationPage() {
           </div>
         </div>
 
-        {awaitingAdmissions.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-8 text-center">
-            <Hospital className="h-8 w-8 text-amber-300 mx-auto mb-2" />
-            <p className="text-sm font-bold text-amber-950">No pending admissions waiting for beds</p>
-            <p className="text-xs text-amber-700 mt-1 max-w-xl mx-auto">
-              {pendingQueueStats.apiTotal === 0
-                ? 'The pending-admissions API returned no records. New admit recommendations will appear here after doctors recommend admission.'
-                : `API returned ${pendingQueueStats.apiTotal} record${pendingQueueStats.apiTotal === 1 ? '' : 's'}: ${pendingQueueStats.discharged} discharged (hidden), ${pendingQueueStats.alreadyBeds} already on a bed, none left awaiting allocation. Click Refresh after new recommendations.`}
-            </p>
-          </div>
-        ) : filteredAwaitingAdmissions.length === 0 ? (
+        {filteredAwaitingAdmissions.length === 0 ? (
           <div className="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-8 text-center">
             <Search className="h-7 w-7 text-amber-400 mx-auto mb-2" />
             <p className="text-sm font-bold text-amber-950">No matching patients found</p>
@@ -2099,6 +2083,7 @@ export function BedAllocationPage() {
           </div>
         )}
       </section>
+      )}
 
       {/* --- DASHBOARD TAB NAVIGATION --- */}
       <div className="inline-flex w-full sm:w-auto bg-[#F1F5F9] p-1  rounded-2xl border border-slate-200/70 shadow-sm gap-1 min-w-0">
@@ -3281,10 +3266,10 @@ export function BedAllocationPage() {
                   <select
                     value={selectedPatientId}
                     onChange={(e) => {
-                      setSelectedPatientId(e.target.value);
-                      setAllocationFloorId('');
-                      setAllocationRoomId('');
-                      setAllocationBedId('');
+                      const nextPatientId = e.target.value;
+                      setSelectedPatientId(nextPatientId);
+                      const admission = awaitingAdmissions.find((item) => item.patientId === nextPatientId);
+                      setAllocationNotes(admission?.admissionReason || '');
                     }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
                   >
