@@ -12,6 +12,7 @@ export interface User {
   hospitalName?: string;
   shift?: string;
   status: 'active' | 'inactive';
+  dbId?: number | string;
 }
 
 export const demoUsers: User[] = [
