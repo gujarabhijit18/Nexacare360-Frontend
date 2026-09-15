@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, Calendar, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, Clock, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
@@ -14,7 +14,7 @@ import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
-const STATUS_FILTERS = ['All', 'Pending', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
+const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -663,7 +663,7 @@ export function TokenQueuePage() {
         (statusFilter === 'Checked In' && (tokStatusLower === 'checked in' || tokStatusLower === 'checked_in' || tokStatusLower === 'checked-in')) ||
         (statusFilter === 'In Consultation' && (tokStatusLower === 'in consultation' || tokStatusLower === 'in_consultation' || tokStatusLower === 'in-progress')) ||
         (statusFilter === 'Confirmed' && (tokStatusLower === 'confirmed' || tokStatusLower === 'confirm')) ||
-        (statusFilter === 'Completed' && tokStatusLower === 'completed') ||
+        (statusFilter === 'Completed' && (tokStatusLower === 'completed' || tokStatusLower === 'checked out' || tokStatusLower === 'checked_out' || tokStatusLower === 'checked-out')) ||
         (statusFilter === 'Cancelled' && (tokStatusLower === 'cancelled' || tokStatusLower === 'canceled' || tokStatusLower === 'no show' || tokStatusLower === 'no_show'));
 
       const matchesDepartment =
@@ -719,6 +719,9 @@ export function TokenQueuePage() {
       const s = (t.status || '').toLowerCase().trim();
       return (
         s !== 'completed' &&
+        s !== 'checked out' &&
+        s !== 'checked_out' &&
+        s !== 'checked-out' &&
         s !== 'cancelled' &&
         s !== 'canceled' &&
         s !== 'no show' &&
@@ -731,7 +734,7 @@ export function TokenQueuePage() {
     }).length;
     const computedCompleted = statsTokens.filter((t) => {
       const s = (t.status || '').toLowerCase().trim();
-      return s === 'completed';
+      return s === 'completed' || s === 'checked out' || s === 'checked_out' || s === 'checked-out';
     }).length;
 
     return {
@@ -929,9 +932,6 @@ export function TokenQueuePage() {
       const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
       const targetId = cleanApptId || token.appointmentId;
 
-      markTokenCompleted(token.appointmentId);
-      if (cleanApptId) markTokenCompleted(cleanApptId);
-
       let resMessage = 'Token completed successfully';
       try {
         const res = await completeQueueTokenApi(targetId);
@@ -1050,8 +1050,8 @@ export function TokenQueuePage() {
         <div onClick={() => setStatusFilter('All')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all tokens">
           <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
         </div>
-        <div onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Scheduled appointments">
-          <StatCard title="SCHEDULED" value={`${stats.scheduled}`} hint="Scheduled appointments" icon={Calendar} />
+        <div onClick={() => setStatusFilter(statusFilter === 'Waiting' ? 'All' : 'Waiting')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Waiting tokens">
+          <StatCard title="WAITING" value={`${stats.waiting}`} hint="Waiting in queue" icon={Clock} />
         </div>
         <div onClick={() => setStatusFilter('Cancelled')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Cancelled tokens">
           <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
@@ -1201,7 +1201,7 @@ export function TokenQueuePage() {
                 className: 'min-w-[170px] whitespace-nowrap',
                 render: (row) => (
                   <div className="flex items-center gap-2 py-1 whitespace-nowrap">
-                    {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && !isAppointmentCheckedOut(row.appointmentId) && (
+                    {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
                         disabled={actionLoading}
@@ -1213,7 +1213,7 @@ export function TokenQueuePage() {
                         Confirm
                       </button>
                     )}
-                    {(row.status === 'Confirmed' || isAppointmentCheckedOut(row.appointmentId)) && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
+                    {row.status === 'Confirmed' && (
                       <button
                         type="button"
                         disabled={actionLoading || !isAppointmentCheckedOut(row.appointmentId)}
@@ -1375,7 +1375,7 @@ export function TokenQueuePage() {
       {callModalOpen && (
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCallModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600 border border-sky-200">

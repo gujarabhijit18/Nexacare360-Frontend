@@ -133,15 +133,13 @@ export function PatientLoginPage() {
     if (isGuest) {
       navigate('/patient/dashboard', { replace: true });
     } else if (isLoggedIn) {
-      if (!selectedHospitalId) {
-        navigate('/patient/select-hospital', { replace: true });
-      } else if (!selectedPatientId) {
+      if (!selectedPatientId) {
         navigate('/patient/select-patient', { replace: true });
       } else {
         navigate('/patient/dashboard', { replace: true });
       }
     }
-  }, [isLoggedIn, isGuest, selectedHospitalId, selectedPatientId, navigate]);
+  }, [isLoggedIn, isGuest, selectedPatientId, navigate]);
 
   const handleSendOtp = (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,7 +209,7 @@ export function PatientLoginPage() {
               </div>
             </div>
 
-            <div className="relative mt-6 sm:mt-0 sm:absolute sm:top-[18%] sm:right-[-1.5rem] lg:right-[-2rem] xl:right-[-2.5rem] sm:w-[58%] lg:w-[56%] sm:h-[52%] lg:h-[54%] min-h-[200px] sm:min-h-0 rounded-2xl overflow-hidden">
+            <div className="relative mt-6 lg:mt-0 lg:absolute lg:top-[18%] lg:right-[-1.5rem] xl:right-[-2rem] lg:w-[56%] lg:h-[54%] min-h-[200px] lg:min-h-0 rounded-2xl overflow-hidden max-w-full">
               <img
                 src={FAMILY_HERO_IMAGE}
                 alt="Doctor consulting with a happy family"
@@ -254,7 +252,7 @@ export function PatientLoginPage() {
 
       {/* Right panel — Auth & Multi-Hospital Flow */}
       <section className="flex flex-col min-h-[640px] lg:min-h-screen bg-[#f4f7fb] lg:bg-[#f7f9fc] lg:border-l lg:border-slate-200 overflow-y-auto">
-        <div className="flex items-center justify-between gap-3 px-5 sm:px-8 lg:px-10 pt-6">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-10 pt-6 min-w-0 flex-wrap">
           <Button
             asChild
             variant="outline"
@@ -329,8 +327,8 @@ export function PatientLoginPage() {
                     onSubmit={handleVerifyOtp}
                     className="space-y-4"
                   >
-                    <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-between">
-                      <div>
+                    <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
+                      <div className="min-w-0">
                         <p className="text-xs font-semibold text-blue-900">OTP Sent to +91 {phoneInput}</p>
                         {otpHint && <p className="text-[11px] font-mono text-blue-700 mt-0.5">{otpHint}</p>}
                       </div>
@@ -377,7 +375,7 @@ export function PatientLoginPage() {
               </div>
             </div>
 
-            <div className="mt-10 grid grid-cols-3 gap-3 px-2">
+            <div className="mt-10 grid grid-cols-1 min-[400px]:grid-cols-3 gap-3 px-2">
               <div className="text-center flex flex-col items-center">
                 <div className="h-10 w-10 rounded-full bg-blue-50 flex items-center justify-center mb-3">
                   <ShieldCheck size={18} className="text-blue-600" />

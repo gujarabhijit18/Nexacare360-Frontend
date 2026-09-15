@@ -162,19 +162,34 @@ export const resetSessionExpiredFlag = () => {
   isLoggingOut = false;
 };
 
+/** Authenticated patient portal (`/patient/dashboard`, …) — not public `/patients` AI site. */
+const isPatientPortalPath = (pathname) => /^\/patient\//.test(pathname);
+
+/** Public pages where stale staff tokens must not redirect or show staff login toasts. */
+const isPublicBrowsePath = (pathname) =>
+  pathname === "/patients" ||
+  pathname.startsWith("/patients/") ||
+  pathname === "/patient/login";
+
 export const handleGlobalSessionExpiration = () => {
+  const path = window.location.pathname;
+
   clearApiTokens();
   localStorage.removeItem("nexacare_session");
+
+  if (isPublicBrowsePath(path)) {
+    resetSessionExpiredFlag();
+    return;
+  }
 
   if (!isLoggingOut && !isSessionExpiredToastShown) {
     isSessionExpiredToastShown = true;
     toast.error("Your session has expired. Please log in again.", { duration: 5000 });
   }
 
-  const isPatientRoute = window.location.pathname.startsWith("/patient");
-  const loginPath = isPatientRoute ? "/patient/login" : "/login";
+  const loginPath = isPatientPortalPath(path) ? "/patient/login" : "/login";
 
-  if (!window.location.pathname.includes("/login")) {
+  if (!path.includes("/login")) {
     window.location.replace(loginPath);
   }
 };
@@ -1525,7 +1540,7 @@ export const getPendingAdmissionsApi = async () =>
 export const generateAppointmentTokenApi = generateQueueTokenApi;
 
 // BED ALLOCATION (base /api — not /api/v1)
-const BED_API_BASE_URL = BASE_URL.replace(/\/v1\/?$/, "");
+const BED_API_BASE_URL = BASE_URL + "/beds";
 
 const bedApi = axios.create({
   baseURL: BED_API_BASE_URL,
@@ -1547,6 +1562,21 @@ const handleBedRequest = handleApiRequest;
 
 export const listFloorsApi = async () =>
   handleBedRequest(() => bedApi.get("/floors"));
+
+export const getFloorApi = async (floorId) =>
+  handleBedRequest(() => bedApi.get(`/floors/${floorId}`));
+
+export const listBedsApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/beds", { params }));
+
+export const getBedApi = async (bedId) =>
+  handleBedRequest(() => bedApi.get(`/beds/${bedId}`));
+
+export const getCleaningQueueApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/cleaning-queue", { params }));
+
+export const markBedCleaningCompleteApi = async (bedId, payload = {}) =>
+  handleBedRequest(() => bedApi.patch(`/beds/${bedId}/cleaning-complete`, payload));
 
 export const createFloorApi = async (payload) =>
   handleBedRequest(() => bedApi.post("/floors", payload));
@@ -1593,6 +1623,21 @@ export const getBedAnalyticsSummaryApi = async () =>
 export const getBedIcuAnalyticsApi = async () =>
   handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
 
+// ROOM TARIFF MASTER
+export const listRoomTariffsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/tariffs/rooms", { params }));
+
+export const getRoomTariffByIdApi = async (tariffId) =>
+  handleApiRequest(() => api.get(`/tariffs/rooms/${tariffId}`));
+
+export const createRoomTariffApi = async (payload) =>
+  handleApiRequest(() => api.post("/tariffs/rooms", payload));
+
+export const updateRoomTariffApi = async (tariffId, payload) =>
+  handleApiRequest(() => api.put(`/tariffs/rooms/${tariffId}`, payload));
+
+export const deleteRoomTariffApi = async (tariffId) =>
+  handleApiRequest(() => api.delete(`/tariffs/rooms/${tariffId}`));
 
 // BILLING & PAYMENTS
 export const createBillApi = async (payload) =>
@@ -2646,6 +2691,9 @@ export const deletePrescriptionApi = async (id) =>
 export const updatePrescriptionApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload));
 
+export const dispensePrescriptionApi = async (prescriptionId, payload = {}) =>
+  handleApiRequest(() => api.post(`/pharmacy/prescriptions/${prescriptionId}/dispense`, payload));
+
 const sanitizePharmacyInvoicePayload = (payload) => {
   if (!payload || typeof payload !== "object") return payload;
   const sanitized = { ...payload };
@@ -2820,9 +2868,13 @@ export const downloadPharmacyInvoiceApi = async (id) => {
 export const getLowStockAlertsApi = async (params = {}) =>
   getReorderAlertsApi(params);
 
+export const getPharmacyExpiryAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/expiry-alerts", { params }));
+
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
+      "/pharmacy/expiry-alerts",
       "/inventory/expiry-alerts",
       "/pharmacy/medicines/expiry-alerts",
       "/inventory/reorder-alerts",
@@ -2840,8 +2892,7 @@ export const getExpiryAlertsApi = async (params = {}) =>
     return { data: { items: [], total: 0 } };
   });
 
-export const getSalesReportsApi = async (params = {}) =>
-  getPharmacySalesReportApi(params);
+export const getSalesReportsApi = (params) => getPharmacySalesReportApi(params);
 
 export const getInventoryOverviewApi = async (params = {}) =>
   handleApiRequest(async () => {
@@ -3942,8 +3993,17 @@ export const updateStaffScheduleSlotApi = async (staffId, slotId, payload) =>
 export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
   handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));
 
+export const listPatientVitalsApi = async (patientId, params = {}) =>
+  handleApiRequest(() => api.get(`/nurses/patients/${patientId}/vitals`, { params }));
+
 export const listNursesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/nurses", { params }));
+
+export const assignPatientToNurseApi = async (nurseId, payload) =>
+  handleApiRequest(() => api.post(`/nurses/${nurseId}/assignments`, payload));
+
+export const listNursePatientsApi = async (nurseId, params = {}) =>
+  handleApiRequest(() => api.get(`/nurses/${nurseId}/patients`, { params }));
 
 export const searchNursesApi = async (params = {}) => {
   const { _retried, ...clean } = params;
@@ -4034,7 +4094,7 @@ export const createNurseShiftApi = async (nurseId, payload) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.post(`/nurses/shifts`, payload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4049,7 +4109,7 @@ export const updateNurseShiftApi = async (nurseId, shiftId, payload) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.put(`/nurses/shifts/${shiftId}`, payload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4064,7 +4124,7 @@ export const listNurseAttendanceApi = async (nurseId, params = {}) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.get(`/nurses/attendance`, { params });
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4079,7 +4139,7 @@ export const recordNurseAttendanceApi = async (nurseId, payload) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.post(`/nurses/attendance`, payload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4094,7 +4154,7 @@ export const listNurseHandoverNotesApi = async (nurseId, params = {}) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.get(`/nurses/handover-notes`, { params });
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4109,7 +4169,7 @@ export const createNurseHandoverNoteApi = async (nurseId, payload) =>
       if (err.response?.status === 404 || err.response?.status === 405) {
         try {
           return await api.post(`/nurses/handover-notes`, payload);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -4445,7 +4505,7 @@ export const getPharmacyInventoryReportApi = async (params = {}) =>
 
 const sanitizePharmacySalesReportParams = (params = {}) => {
   const queryParams = {};
-  if (params.period && ['daily', 'monthly', 'yearly'].includes(String(params.period).toLowerCase())) {
+  if (params.period && ['daily', 'weekly', 'monthly', 'yearly'].includes(String(params.period).toLowerCase())) {
     queryParams.period = String(params.period).toLowerCase();
   }
   if (params.start_date && typeof params.start_date === 'string' && params.start_date.trim()) {
@@ -4465,13 +4525,25 @@ const sanitizePharmacySalesReportParams = (params = {}) => {
 
 export const getPharmacySalesReportApi = async (params = {}) => {
   const cleanParams = sanitizePharmacySalesReportParams(params);
-  try {
-    const response = await api.get("/reports/pharmacy/sales", { params: cleanParams });
-    return response.data;
-  } catch (err) {
-    console.warn("Pharmacy sales report API returned error, activating client fallback:", err.response?.status || err.message);
-    return { success: false, data: null, error: getApiErrorMessage(err) };
+  const endpoints = [
+    "/pharmacy/sales-reports",
+    "/reports/pharmacy/sales",
+    "/pharmacy/reports/sales",
+    "/pharmacy/sales",
+  ];
+  for (const url of endpoints) {
+    try {
+      const response = await api.get(url, { params: cleanParams });
+      if (response && response.data) {
+        return response.data;
+      }
+    } catch (err) {
+      if (err.response?.status !== 404 && err.response?.status !== 422) {
+        console.warn(`[API] ${url} error:`, err.response?.status || err.message);
+      }
+    }
   }
+  return { success: false, data: null };
 };
 
 export const downloadPharmacySalesReportApi = async (params = {}) => {
@@ -4489,8 +4561,11 @@ export const downloadPharmacySalesReportApi = async (params = {}) => {
   }
 };
 
-export const getPharmacyExpiryReportApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/reports/pharmacy/expiry", { params }));
+export const getPharmacyExpiryReportApi = async (params = {}) => {
+  const queryParams = { ...params };
+  if (queryParams.format === 'excel') queryParams.format = 'csv';
+  return handleApiRequest(() => api.get("/reports/pharmacy/expiry", { params: queryParams }));
+};
 
 export const downloadPharmacyExpiryReportApi = async (params = {}) => {
   const queryParams = { download: true };
@@ -4500,6 +4575,12 @@ export const downloadPharmacyExpiryReportApi = async (params = {}) => {
   }
   if (params.end_date && typeof params.end_date === 'string' && params.end_date.trim()) {
     queryParams.end_date = params.end_date.trim();
+  }
+  if (params.period && typeof params.period === 'string' && params.period.trim()) {
+    queryParams.period = params.period.trim();
+  }
+  if (params.days !== undefined && params.days !== null && params.days !== '') {
+    queryParams.days = Number(params.days);
   }
   if (params.format) {
     queryParams.format = params.format === 'excel' ? 'csv' : params.format;

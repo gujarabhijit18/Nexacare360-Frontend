@@ -1,13 +1,14 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { usePharmacy } from '../context/PharmacyContext';
 import * as ApiModule from '@/api/api';
 const getPharmacyDashboardApi = (ApiModule as any).getPharmacyDashboardApi || (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
 const getPharmacyDashboardSummaryApi = (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
-const getExpiryAlertsApi = (ApiModule as any).getExpiryAlertsApi || (async () => null);
+const getExpiryAlertsApi = (ApiModule as any).getExpiryAlertsApi || (ApiModule as any).getPharmacyExpiryAlertsApi || (async () => null);
 const getReorderAlertsApi = (ApiModule as any).getReorderAlertsApi || (ApiModule as any).getLowStockAlertsApi || (async () => null);
 const getLowStockAlertsApi = (ApiModule as any).getLowStockAlertsApi || (ApiModule as any).getReorderAlertsApi || (async () => null);
+const listInventoryItemsApi = (ApiModule as any).listInventoryItemsApi || (async () => ({ items: [] }));
 
 import {
   DataTable,
@@ -26,13 +27,14 @@ export function PharmacyDashboardPage() {
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
   const [expiryApiList, setExpiryApiList] = useState<any[]>([]);
   const [lowStockApiList, setLowStockApiList] = useState<any[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [lowStockApiTotal, setLowStockApiTotal] = useState<number>(0);
   const [timeFilter, setTimeFilter] = useState('overall');
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
-  const loadDashboardSummary = async (filter = timeFilter, sDate = startDate, eDate = endDate) => {
+  const loadDashboardSummary = useCallback(async (filter = timeFilter, sDate = startDate, eDate = endDate) => {
     setLoadingSummary(true);
     try {
       const params: any = {
@@ -41,10 +43,13 @@ export function PharmacyDashboardPage() {
       if (filter === 'custom' && sDate) params.start_date = sDate;
       if (filter === 'custom' && eDate) params.end_date = eDate;
 
-      const [res, expiryRes, lowStockRes]: any[] = await Promise.allSettled([
+      const [res, expiryRes, lowStockRes, invItemsRes]: any[] = await Promise.allSettled([
         getPharmacyDashboardApi(params),
         getExpiryAlertsApi({ days: 30 }),
         getReorderAlertsApi({ page: 1, size: 500, limit: 500, pageSize: 500 }),
+        listInventoryItemsApi({ page: 1, size: 1000 }),
+        fetchLowStockAlerts(),
+        fetchExpiryAlerts(30),
       ]);
 
       if (res.status === 'fulfilled') {
@@ -60,6 +65,17 @@ export function PharmacyDashboardPage() {
           setExpiryApiList(expiryData);
         } else if (expiryData && Array.isArray(expiryData.items)) {
           setExpiryApiList(expiryData.items);
+        }
+      }
+
+      if (invItemsRes && invItemsRes.status === 'fulfilled') {
+        const rawVal = invItemsRes.value;
+        const invData = rawVal?.data ?? rawVal;
+        const items = Array.isArray(invData?.items)
+          ? invData.items
+          : (Array.isArray(invData) ? invData : (Array.isArray(invData?.data) ? invData.data : []));
+        if (items.length > 0) {
+          setInventoryItems(items);
         }
       }
 
@@ -94,7 +110,7 @@ export function PharmacyDashboardPage() {
     } finally {
       setLoadingSummary(false);
     }
-  };
+  }, [timeFilter, startDate, endDate]);
 
   useEffect(() => {
     loadDashboardSummary(timeFilter, startDate, endDate);
@@ -413,64 +429,94 @@ export function PharmacyDashboardPage() {
       });
   }, [expiryApiList, expiryAlerts, medicines]);
 
-  const lowStockItemsList = useMemo(() => {
-    const alertSource = lowStockApiList.length > 0 ? lowStockApiList : (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts : []);
-    if (alertSource.length > 0) {
-      const uniqueMap = new Map<string, any>();
-      alertSource.forEach((it: any, idx: number) => {
-        const name = String(it.item_name || it.medicine_name || it.name || '').trim();
-        if (!name) return;
-        const itemId = it.item_id || it.medicine_id || it.id;
-        const key = it.id ? `id-${it.id}` : (itemId ? `med-${itemId}` : (it.sku ? `sku-${it.sku}` : `item-${idx}-${name.toLowerCase()}`));
-        const qty = Number(it.stock_quantity ?? it.current_quantity ?? it.current_stock ?? it.quantity ?? 0);
-        const isOutOfStock = qty <= 0 || (it.status && String(it.status).toLowerCase().includes('out'));
+  // Active low stock alerts dynamically computed from live medicines, inventory items, reorder API, and context alerts
+  const activeLowStockAlerts = useMemo(() => {
+    const uniqueMap = new Map<string, any>();
 
-        if (!uniqueMap.has(key)) {
-          uniqueMap.set(key, {
-            id: it.id || itemId || idx + 1,
-            name: name,
-            sku: it.sku || it.barcode || (itemId ? `MED-${itemId}` : `SKU-${key}`),
-            quantity: qty,
-            statusLabel: isOutOfStock ? '0 Left' : `${qty} Left`,
-            isOutOfStock,
-          });
+    const addAlert = (raw: any) => {
+      if (!raw) return;
+      const name = String(raw.name ?? raw.item_name ?? raw.medicine_name ?? '').trim();
+      if (!name) return;
+      const itemId = Number(raw.item_id ?? raw.medicine_id ?? raw.id ?? raw.dbId ?? 0);
+      const rawSku = String(raw.sku ?? raw.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
+      const sku = rawSku || (itemId > 0 ? `MED-${itemId}` : `MED-${uniqueMap.size + 1}`);
+
+      // Normalized key prioritizing ID, then SKU, then lowercase name
+      const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
+
+      const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.current_stock ?? raw.quantity ?? raw.stock ?? 0);
+      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
+      const isOutOfStock = qty <= 0 || (raw.status && String(raw.status).toLowerCase().includes('out'));
+      const status = isOutOfStock ? 'Out of Stock' : (qty <= reorder ? 'Low Stock' : String(raw.status ?? 'Low Stock'));
+
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, {
+          id: raw.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
+          medicine_id: itemId > 0 ? itemId : undefined,
+          item_id: itemId > 0 ? itemId : undefined,
+          name: name,
+          item_name: name,
+          sku: sku,
+          quantity: qty,
+          stock_quantity: qty,
+          current_quantity: qty,
+          reorder_level: reorder,
+          reorderLevel: reorder,
+          status: status,
+          statusLabel: isOutOfStock ? '0 Left' : `${qty} Left`,
+          isOutOfStock,
+          category: raw.category || 'Pharmaceuticals',
+          vendor_name: raw.vendor_name || raw.supplier_name || raw.supplier || raw.vendor || raw.manufacturer || 'Primary Distributor',
+          created_at: raw.created_at || new Date().toISOString(),
+        });
+      }
+    };
+
+    // 1. Live medicines list matching low stock / out of stock criteria
+    if (Array.isArray(medicines) && medicines.length > 0) {
+      medicines.forEach((m) => {
+        const qty = Number(m.quantity ?? m.stock_quantity ?? 0);
+        const reorder = Number(m.reorderLevel ?? m.reorder_level ?? 10);
+        const isLow = qty <= reorder || m.status === 'Low Stock' || m.status === 'Out of Stock' || qty <= 0;
+        if (isLow) {
+          addAlert(m);
         }
       });
-      return Array.from(uniqueMap.values());
     }
 
-    if (dashboardSummary?.low_stock_items && Array.isArray(dashboardSummary.low_stock_items) && dashboardSummary.low_stock_items.length > 0) {
-      return dashboardSummary.low_stock_items.map((it: any) => ({
-        id: it.id || it.medicine_id,
-        name: it.medicine_name || it.name || it.item_name || 'Medicine',
-        sku: it.barcode || it.sku || (it.medicine_id ? `MED-${it.medicine_id}` : `MED-${it.id}`),
-        quantity: it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0,
-        statusLabel: it.status_label || `${it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0} Left`,
-        isOutOfStock: (it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0) <= 0 || (it.status && String(it.status).toLowerCase().includes('out')),
-      }));
-    }
-    if (dashboardSummary?.low_stock_medicines && Array.isArray(dashboardSummary.low_stock_medicines) && dashboardSummary.low_stock_medicines.length > 0) {
-      return dashboardSummary.low_stock_medicines.map((it: any) => ({
-        id: it.id || it.medicine_id,
-        name: it.medicine_name || it.name || it.item_name || 'Medicine',
-        sku: it.barcode || it.sku || (it.medicine_id ? `MED-${it.medicine_id}` : `MED-${it.id}`),
-        quantity: it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0,
-        statusLabel: it.status_label || `${it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0} Left`,
-        isOutOfStock: (it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0) <= 0 || (it.status && String(it.status).toLowerCase().includes('out')),
-      }));
+    // 2. Direct Warehouse Inventory Items with low stock
+    if (Array.isArray(inventoryItems) && inventoryItems.length > 0) {
+      inventoryItems.forEach((it) => {
+        const qty = Number(it.quantity ?? it.stock_quantity ?? 0);
+        const reorder = Number(it.reorder_level ?? 10);
+        if (qty <= reorder || it.status === 'Low Stock' || it.status === 'Out of Stock' || it.is_low_stock === true || qty <= 0) {
+          addAlert(it);
+        }
+      });
     }
 
-    return medicines
-      .filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock' || m.quantity <= (m.reorderLevel || 10))
-      .map((m) => ({
-        id: m.id,
-        name: m.name,
-        sku: m.barcode || `MED-${m.id}`,
-        quantity: m.quantity,
-        statusLabel: `${m.quantity} Left`,
-        isOutOfStock: m.status === 'Out of Stock' || m.quantity === 0,
-      }));
-  }, [lowStockApiList, lowStockAlerts, dashboardSummary, medicines]);
+    // 3. Direct API Reorder Alerts
+    if (Array.isArray(lowStockApiList) && lowStockApiList.length > 0) {
+      lowStockApiList.forEach((it) => addAlert(it));
+    }
+
+    // 4. PharmacyContext low stock alerts
+    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      lowStockAlerts.forEach((it) => addAlert(it));
+    }
+
+    // 5. Dashboard summary low stock items
+    if (Array.isArray(dashboardSummary?.low_stock_items)) {
+      dashboardSummary.low_stock_items.forEach((it: any) => addAlert(it));
+    }
+    if (Array.isArray(dashboardSummary?.low_stock_medicines)) {
+      dashboardSummary.low_stock_medicines.forEach((it: any) => addAlert(it));
+    }
+
+    return Array.from(uniqueMap.values());
+  }, [medicines, inventoryItems, lowStockApiList, lowStockAlerts, dashboardSummary]);
+
+  const lowStockItemsList = activeLowStockAlerts;
 
   const isDateInFilter = (dateStr?: string) => {
     if (!dateStr) return true;
@@ -555,61 +601,53 @@ export function PharmacyDashboardPage() {
     return purchases.filter((p) => isDateInFilter(p.orderDate));
   }, [purchases, timeFilter, startDate, endDate]);
 
+  // Low stock count dynamically computed from live inventory & alerts
+  const lowStockCount = useMemo(() => {
+    if (activeLowStockAlerts.length > 0) {
+      return activeLowStockAlerts.length;
+    }
+    if (lowStockApiTotal > 0) {
+      return lowStockApiTotal;
+    }
+    if (dashboardSummary?.low_stock_alerts != null && !isNaN(Number(dashboardSummary.low_stock_alerts))) {
+      return Number(dashboardSummary.low_stock_alerts);
+    }
+    if (dashboardSummary?.total_low_stock != null && !isNaN(Number(dashboardSummary.total_low_stock))) {
+      return Number(dashboardSummary.total_low_stock);
+    }
+    if (dashboardSummary?.low_stock_count != null && !isNaN(Number(dashboardSummary.low_stock_count))) {
+      return Number(dashboardSummary.low_stock_count);
+    }
+    return medicines.filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock' || m.quantity <= (m.reorderLevel || 10)).length;
+  }, [activeLowStockAlerts, lowStockApiTotal, dashboardSummary, medicines]);
+
   const statusMix = useMemo(() => {
     const apiMix = dashboardSummary?.inventory_status_mix;
 
-    const dbLowStock = dashboardSummary?.low_stock_alerts != null && !isNaN(Number(dashboardSummary.low_stock_alerts))
-      ? Number(dashboardSummary.low_stock_alerts)
-      : (dashboardSummary?.total_low_stock != null && !isNaN(Number(dashboardSummary.total_low_stock))
-        ? Number(dashboardSummary.total_low_stock)
-        : (dashboardSummary?.low_stock_count != null && !isNaN(Number(dashboardSummary.low_stock_count))
-          ? Number(dashboardSummary.low_stock_count)
-          : (dashboardSummary?.stock_alerts != null && !isNaN(Number(dashboardSummary.stock_alerts))
-            ? Number(dashboardSummary.stock_alerts)
-            : (dashboardSummary?.low_stock != null && !isNaN(Number(dashboardSummary.low_stock))
-              ? Number(dashboardSummary.low_stock)
-              : (lowStockApiTotal > 0
-                ? lowStockApiTotal
-                : 0)))));
-
-    if (apiMix && typeof apiMix === 'object') {
-      const rawApiMixLow = Number(apiMix.low_stock ?? 0);
-      const effectiveLow = rawApiMixLow > 0
-        ? rawApiMixLow
-        : (dbLowStock > 0 ? dbLowStock : (lowStockItemsList.length > 0 ? lowStockItemsList.length : 0));
-
-      return {
-        in_stock: Number(apiMix.in_stock ?? 0),
-        low_stock: effectiveLow,
-        expiring_soon: Number(apiMix.expiring_soon ?? 0),
-        out_of_stock: Number(apiMix.out_of_stock ?? 0),
-      };
-    }
-
     const inStockCount = medicines.filter((m) => m.status === 'In Stock' || (!m.status && m.quantity > (m.reorderLevel || 10))).length;
-    const lowStockCountVal = dbLowStock > 0
-      ? dbLowStock
-      : (lowStockItemsList.length > 0
-        ? lowStockItemsList.length
-        : medicines.filter((m) => m.status === 'Low Stock' || (m.quantity <= (m.reorderLevel || 10) && m.quantity > 0)).length);
     const expiringSoonCount = medicines.filter((m) => m.status === 'Expiring Soon').length;
     const outOfStockCount = medicines.filter((m) => m.status === 'Out of Stock' || m.quantity === 0).length;
 
+    if (apiMix && typeof apiMix === 'object') {
+      return {
+        in_stock: Number(apiMix.in_stock ?? inStockCount),
+        low_stock: lowStockCount,
+        expiring_soon: Number(apiMix.expiring_soon ?? expiringSoonCount),
+        out_of_stock: Number(apiMix.out_of_stock ?? outOfStockCount),
+      };
+    }
+
     return {
       in_stock: inStockCount,
-      low_stock: lowStockCountVal,
+      low_stock: lowStockCount,
       expiring_soon: expiringSoonCount,
       out_of_stock: outOfStockCount,
     };
-  }, [dashboardSummary, medicines, lowStockItemsList, lowStockApiTotal, lowStockApiList, lowStockAlerts]);
+  }, [dashboardSummary, medicines, lowStockCount]);
 
   const healthProgress = useMemo(() => {
     const apiProg = dashboardSummary?.inventory_health_progress;
-    const effectiveLowStock = statusMix.low_stock > 0
-      ? statusMix.low_stock
-      : (dashboardSummary?.low_stock_alerts != null
-        ? Number(dashboardSummary.low_stock_alerts)
-        : (lowStockApiTotal > 0 ? lowStockApiTotal : lowStockItemsList.length));
+    const effectiveLowStock = statusMix.low_stock;
 
     if (apiProg && typeof apiProg === 'object') {
       const derivedLow = effectiveLowStock;
@@ -631,7 +669,7 @@ export function PharmacyDashboardPage() {
       expiring_soon: Number(((statusMix.expiring_soon / total) * 100).toFixed(2)),
       out_of_stock: Number(((statusMix.out_of_stock / total) * 100).toFixed(2)),
     };
-  }, [dashboardSummary, statusMix, lowStockApiTotal, lowStockItemsList]);
+  }, [dashboardSummary, statusMix]);
 
   const statusMixPercentages = useMemo(() => {
     const total = (statusMix.in_stock + statusMix.low_stock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
@@ -641,9 +679,9 @@ export function PharmacyDashboardPage() {
       expiring_soon: Number(((statusMix.expiring_soon / total) * 100).toFixed(2)),
       out_of_stock: Number(((statusMix.out_of_stock / total) * 100).toFixed(2)),
     };
-  }, [dashboardSummary, statusMix]);
+  }, [statusMix]);
 
-  const lowStock = medicines.filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock').length;
+  const lowStock = lowStockCount;
 
   const filteredInvoicesTotal = useMemo(() => {
     return filteredInvoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0);
@@ -651,51 +689,9 @@ export function PharmacyDashboardPage() {
 
   const pendingPO = filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
 
-  // Dynamic values bound directly to GET /api/v1/pharmacy/dashboard backend API response
   const totalMedsCount = dashboardSummary?.total_medicines != null
     ? Number(dashboardSummary.total_medicines)
     : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : (medicines.length > 0 ? medicines.length : 0));
-
-  // Low stock count prioritizing live database counts over partial preview list lengths
-  const lowStockCount = useMemo(() => {
-    // 1. Direct database counts from dashboard summary API (Top priority)
-    if (dashboardSummary?.low_stock_alerts != null && !isNaN(Number(dashboardSummary.low_stock_alerts))) {
-      return Number(dashboardSummary.low_stock_alerts);
-    }
-    if (dashboardSummary?.total_low_stock != null && !isNaN(Number(dashboardSummary.total_low_stock))) {
-      return Number(dashboardSummary.total_low_stock);
-    }
-    if (dashboardSummary?.low_stock_count != null && !isNaN(Number(dashboardSummary.low_stock_count))) {
-      return Number(dashboardSummary.low_stock_count);
-    }
-    if (dashboardSummary?.stock_alerts != null && !isNaN(Number(dashboardSummary.stock_alerts))) {
-      return Number(dashboardSummary.stock_alerts);
-    }
-    if (dashboardSummary?.low_stock != null && !isNaN(Number(dashboardSummary.low_stock))) {
-      return Number(dashboardSummary.low_stock);
-    }
-    if (dashboardSummary?.inventory_status_mix?.low_stock != null && !isNaN(Number(dashboardSummary.inventory_status_mix.low_stock))) {
-      return Number(dashboardSummary.inventory_status_mix.low_stock);
-    }
-    // 2. Total from low stock API list if populated with total
-    if (lowStockApiTotal > 0) {
-      return lowStockApiTotal;
-    }
-    // 3. Fallback to alert lists if present
-    if (lowStockApiList.length > 0) {
-      return lowStockApiList.length;
-    }
-    if (lowStockAlerts && lowStockAlerts.length > 0) {
-      return lowStockAlerts.length;
-    }
-    if (lowStockItemsList.length > 0) {
-      return lowStockItemsList.length;
-    }
-    if (Array.isArray(dashboardSummary?.low_stock_items)) {
-      return dashboardSummary.low_stock_items.length;
-    }
-    return lowStock;
-  }, [dashboardSummary, lowStockApiTotal, lowStockApiList, lowStockAlerts, lowStockItemsList, lowStock]);
 
   const expiredCount = dashboardSummary?.expired_alerts != null
     ? Number(dashboardSummary.expired_alerts)

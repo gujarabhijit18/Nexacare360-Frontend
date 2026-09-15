@@ -190,7 +190,7 @@ export function FAQSection({
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
+          <table className="w-full min-w-[720px] table-auto text-xs text-left">
             <thead>
               <tr className="uppercase text-slate-400 font-extrabold tracking-wider border-b border-slate-100 pb-2">
                 <th className="pb-3 pr-2 text-center w-12">Sr No.</th>

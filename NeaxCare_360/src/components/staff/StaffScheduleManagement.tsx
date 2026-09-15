@@ -837,32 +837,71 @@ export function StaffScheduleManagement({
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] !bg-white !text-slate-700 p-1 shadow-md">
-                      {DAYS.map((day) => {
-                        const dayValue = DAY_TO_API[day];
-                        const checked = selectedDays.includes(dayValue);
+                      {(() => {
+                        const existingDays = modalStaffId && schedulesByStaffId[modalStaffId] 
+                          ? schedulesByStaffId[modalStaffId].map(s => s.day_of_week) 
+                          : [];
+                        const availableDays = DAYS.map(d => DAY_TO_API[d]).filter(d => !existingDays.includes(d));
+                        const allAvailableSelected = availableDays.length > 0 && availableDays.every(d => selectedDays.includes(d));
+
                         return (
-                          <DropdownMenuItem
-                            key={day}
-                            onSelect={(event) => {
-                              event.preventDefault();
-                              setSelectedDays((previous) => checked
-                                ? previous.filter((value) => value !== dayValue)
-                                : [...previous, dayValue].sort((a, b) => a - b));
-                              if (formErrors.day_of_week) {
-                                setFormErrors((previous) => {
-                                  const next = { ...previous };
-                                  delete next.day_of_week;
-                                  return next;
-                                });
-                              }
-                            }}
-                            className="gap-2 px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50 focus:bg-slate-50"
-                          >
-                            <input type="checkbox" checked={checked} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
-                            <span>{DAY_FULL_NAMES[day]}</span>
-                          </DropdownMenuItem>
+                          <>
+                            {availableDays.length > 1 && (
+                              <DropdownMenuItem
+                                onSelect={(event) => {
+                                  event.preventDefault();
+                                  if (allAvailableSelected) {
+                                    setSelectedDays(selectedDays.filter(d => !availableDays.includes(d)));
+                                  } else {
+                                    setSelectedDays(Array.from(new Set([...selectedDays, ...availableDays])).sort((a, b) => a - b));
+                                  }
+                                  if (formErrors.day_of_week) {
+                                    setFormErrors((previous) => {
+                                      const next = { ...previous };
+                                      delete next.day_of_week;
+                                      return next;
+                                    });
+                                  }
+                                }}
+                                className="flex items-center gap-2 px-2 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none cursor-pointer border-b border-slate-100 mb-1"
+                              >
+                                <input type="checkbox" checked={allAvailableSelected} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
+                                <span>Select All Available</span>
+                              </DropdownMenuItem>
+                            )}
+                            {DAYS.map((day) => {
+                              const dayValue = DAY_TO_API[day];
+                              const checked = selectedDays.includes(dayValue);
+                              const isDisabled = existingDays.includes(dayValue);
+
+                              return (
+                                <DropdownMenuItem
+                                  key={day}
+                                  disabled={isDisabled}
+                                  onSelect={(event) => {
+                                    event.preventDefault();
+                                    if (isDisabled) return;
+                                    setSelectedDays((previous) => checked
+                                      ? previous.filter((value) => value !== dayValue)
+                                      : [...previous, dayValue].sort((a, b) => a - b));
+                                    if (formErrors.day_of_week) {
+                                      setFormErrors((previous) => {
+                                        const next = { ...previous };
+                                        delete next.day_of_week;
+                                        return next;
+                                      });
+                                    }
+                                  }}
+                                  className={`flex items-center gap-2 px-2 py-1.5 text-xs focus:outline-none ${isDisabled ? 'opacity-50 cursor-not-allowed text-slate-400' : 'text-slate-700 hover:bg-slate-50 focus:bg-slate-50 cursor-pointer'}`}
+                                >
+                                  <input type="checkbox" checked={checked} disabled={isDisabled} readOnly className={`h-3.5 w-3.5 ${isDisabled ? 'accent-slate-400' : 'accent-cyan-600'}`} />
+                                  <span>{DAY_FULL_NAMES[day]} {isDisabled && '(Scheduled)'}</span>
+                                </DropdownMenuItem>
+                              );
+                            })}
+                          </>
                         );
-                      })}
+                      })()}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 ) : (

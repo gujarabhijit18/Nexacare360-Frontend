@@ -52,7 +52,7 @@ export function CmsICUDashboardPage() {
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">All Monitored Inpatients</h3>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
+              <table className="w-full min-w-[720px] table-auto text-sm text-left">
                 <thead>
                   <tr className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-100">
                     <th className="pb-2 font-bold">Patient</th>

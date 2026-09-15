@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AlertTriangle, Activity, Loader2 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -16,12 +16,28 @@ import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 
 export function NurseVitalsPage() {
-  const { patients, triggerEmergencyAlert, vitalsReadings, addVitalsReading } = useApp();
+  const { patients, triggerEmergencyAlert, vitalsReadings, addVitalsReading, fetchPatientVitals } = useApp();
   const { toast } = useToast();
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
-  const [form, setForm] = useState({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
+  const [form, setForm] = useState({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '', notes: '' });
   const [alerts, setAlerts] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    if (patients.length > 0) {
+      const realPatient = patients.find(p => p.dbId || (!isNaN(Number(p.id)) && Number(p.id) < 900));
+      const exists = patients.some(p => p.id === selectedId);
+      if ((!exists || selectedId.startsWith('P-')) && realPatient) {
+        setSelectedId(realPatient.id);
+      }
+    }
+  }, [patients, selectedId]);
+
+  useEffect(() => {
+    if (selectedId) {
+      fetchPatientVitals(selectedId);
+    }
+  }, [selectedId]);
 
   const patient = patients.find(p => p.id === selectedId) || patients[0];
   const chartData = (vitalsReadings[selectedId] || []).map(r => ({
@@ -38,6 +54,7 @@ export function NurseVitalsPage() {
       bloodPressure: form.bloodPressure,
       oxygenLevel: Number(form.oxygenLevel),
       temperature: Number(form.temperature),
+      notes: form.notes.trim() || undefined,
     };
     const abnormal = checkVitalsAbnormal(reading);
     setAlerts(abnormal);
@@ -49,7 +66,7 @@ export function NurseVitalsPage() {
     try {
       await addVitalsReading(selectedId, reading);
       toast.success('Vitals successfully recorded on backend!');
-      setForm({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
+      setForm({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '', notes: '' });
     } catch (err) {
       console.error(err);
       showApiError(err, 'Failed to save vitals to backend. Saved locally.');
@@ -72,13 +89,18 @@ export function NurseVitalsPage() {
 
       <div className="flex flex-col sm:flex-row gap-3">
         <select
-          className="rounded-xl bg-[#0b0f19] border border-white/10 px-3 py-2 text-sm text-white"
+          className="rounded-xl bg-[#0b0f19] border border-white/10 px-3 py-2 text-sm text-white font-medium"
           value={selectedId}
           onChange={e => { setSelectedId(e.target.value); setAlerts([]); }}
         >
-          {patients.filter(p => p.status !== 'Discharged').map(p => (
-            <option key={p.id} value={p.id}>{p.name} — {p.room}</option>
-          ))}
+          {patients.filter(p => p.status !== 'Discharged').map(p => {
+            const displayId = p.dbId ? `#${p.dbId}` : (p.id.startsWith('P-') ? p.id : `#${p.id}`);
+            return (
+              <option key={p.id} value={p.id}>
+                {p.name} (Patient ID: {displayId}) — {p.room}
+              </option>
+            );
+          })}
         </select>
       </div>
 
@@ -94,10 +116,24 @@ export function NurseVitalsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <GlassCard>
-          <h4 className="font-bold text-sm text-white mb-4 flex items-center gap-2">
-            <Activity size={16} /> Record Vitals — {patient?.name}
+          <h4 className="font-bold text-sm text-white mb-4 flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <Activity size={16} /> Record Vitals — {patient?.name}
+            </span>
+            <span className="text-xs text-cyan-400 font-mono font-semibold bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/20">
+              Patient ID: #{patient?.dbId || patient?.id}
+            </span>
           </h4>
           <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[10px] uppercase text-slate-500 font-bold">Patient ID</label>
+              <Input
+                value={`#${patient?.dbId || patient?.id || ''}`}
+                readOnly
+                disabled
+                className="mt-1 bg-white/5 font-mono text-cyan-400 font-bold border-cyan-500/20"
+              />
+            </div>
             <div>
               <label className="text-[10px] uppercase text-slate-500 font-bold">Temperature (°F)</label>
               <Input placeholder="98.6" value={form.temperature} onChange={e => setForm(f => ({ ...f, temperature: e.target.value }))} className="mt-1" />
@@ -114,11 +150,15 @@ export function NurseVitalsPage() {
               <label className="text-[10px] uppercase text-slate-500 font-bold">Oxygen Level (%)</label>
               <Input placeholder="98" value={form.oxygenLevel} onChange={e => setForm(f => ({ ...f, oxygenLevel: e.target.value }))} className="mt-1" />
             </div>
+            <div className="col-span-2">
+              <label className="text-[10px] uppercase text-slate-500 font-bold">Notes (Optional)</label>
+              <Input placeholder="Patient resting comfortably..." value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} className="mt-1" />
+            </div>
           </div>
           <Button 
             className="w-full mt-4 flex items-center justify-center gap-1.5" 
             onClick={handleSave} 
-            disabled={!form.heartRate || !form.bloodPressure || isSaving}
+            disabled={!form.heartRate || !form.bloodPressure || !form.temperature || !form.oxygenLevel || isSaving}
           >
             {isSaving && <Loader2 size={14} className="animate-spin" />}
             Save Vitals
@@ -151,11 +191,13 @@ export function NurseVitalsPage() {
       <DataTable
         rows={vitalsReadings[selectedId] || []}
         columns={[
+          { key: 'patientId', header: 'Patient ID', render: () => `#${patient?.dbId || patient?.id}` },
           { key: 'time', header: 'Time', render: r => r.time },
           { key: 'temp', header: 'Temp (°F)', render: r => r.temperature },
           { key: 'bp', header: 'Blood Pressure', render: r => r.bloodPressure },
           { key: 'hr', header: 'Pulse', render: r => `${r.heartRate} bpm` },
           { key: 'spo2', header: 'SpO2', render: r => `${r.oxygenLevel}%` },
+          { key: 'notes', header: 'Notes', render: r => r.notes || '-' },
           {
             key: 'status',
             header: 'Status',

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
-import { Bell, Sun, Moon, Clock, Zap, User, Settings, LogOut, Activity } from 'lucide-react';
+import { Bell, Sun, Moon, Clock, Zap, User, Settings, LogOut, Activity, Menu } from 'lucide-react';
 import { AIQuickAction } from '@/components/ai/AIQuickAction';
 import { AIAlertCenter } from '@/components/ai/AIAlertCenter';
 import {
@@ -20,9 +20,10 @@ import { ROLE_LABELS, type UserRole } from '@/data/roles';
 interface NavbarProps {
   onVoiceOpen?: () => void;
   onSearch?: (q: string) => void;
+  onOpenMenu?: () => void;
 }
 
-export function Navbar({}: NavbarProps) {
+export function Navbar({ onOpenMenu }: NavbarProps) {
   const { theme, toggleTheme, notifications, markAllNotificationsRead, currentUser, logout } = useApp();
   const { role } = useParams();
   const navigate = useNavigate();
@@ -117,7 +118,7 @@ export function Navbar({}: NavbarProps) {
 
   return (
     <header
-      className={`h-16 w-full sticky top-0 flex items-center justify-between px-4 md:px-6 z-20 border-b transition-colors select-none ${
+      className={`h-16 w-full min-w-0 sticky top-0 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 z-20 border-b transition-colors select-none ${
         isDark
           ? 'bg-[#030712]/90 border-white/10 backdrop-blur-xl shadow-lg'
           : 'bg-white/90 border-slate-200/80 backdrop-blur-xl shadow-xs'
@@ -125,7 +126,15 @@ export function Navbar({}: NavbarProps) {
     >
       {/* Left System Badge / Greeting */}
       <div className="flex items-center gap-3">
-        <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-indigo-100 dark:border-white/10 bg-indigo-50/50 dark:bg-white/5 text-indigo-700 dark:text-indigo-300 text-xs font-bold shadow-xs">
+        {onOpenMenu && (
+          <Button variant="ghost" size="icon" onClick={onOpenMenu} className="md:hidden shrink-0">
+            <Menu size={20} />
+          </Button>
+        )}
+        {onOpenMenu && (
+          <span className="font-bold text-[13px] sm:text-sm text-slate-800 dark:text-cyan-400 md:hidden truncate">NexaCare AI 360</span>
+        )}
+        <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-indigo-100 dark:border-white/10 bg-indigo-50/50 dark:bg-white/5 text-indigo-700 dark:text-indigo-300 text-xs font-bold shadow-xs">
           <Activity size={15} className="text-indigo-600 dark:text-indigo-400 animate-pulse" />
           <span>NexaCare System Online</span>
         </div>

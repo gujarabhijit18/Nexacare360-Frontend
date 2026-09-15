@@ -19,10 +19,10 @@ import {
   Clock,
   XCircle,
   ChevronRight,
-  Copy,
   Check,
   AlertTriangle,
   Printer,
+  Download,
   CheckCheck,
 } from 'lucide-react';
 import {
@@ -30,6 +30,10 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+  SheetDescription,
+  SheetFooter,
 } from '@/components/ui/sheet';
 import {
   Dialog,
@@ -39,13 +43,13 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
   getActiveDischargesApi,
   getFinalBillsApi,
   getDischargeByIdApi,
-  getDischargeByAppointmentIdApi,
   getClearanceStatusApi,
   clearPharmacyApi,
   getFinalBillApi,
@@ -54,18 +58,31 @@ import {
   clearPaymentApi,
   approveDischargeiApi,
   getGatePassApi,
+  downloadGatePassApi,
   initiateDischargeApi,
 } from '@/api/discharge.api';
+import {
+  listPatientsApi,
+  listFloorsApi,
+  listDoctorsApi,
+  getPatientAppointmentsApi,
+  getPatientByIdApi,
+  getAppointmentByIdApi,
+  releaseBedApi,
+  getDoctorByIdApi,
+  getApiErrorMessage,
+} from '@/api/api';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   ActiveDischarge,
   ClearanceStatus,
   FinalBill,
   FinalBillListItem,
+  FinalBillListResponse,
   GatePass,
   InitiateDischargePayload,
   ProcedureCharge,
 } from '@/types/discharge';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { DialogDescription } from '@radix-ui/react-dialog';
 
 // Utility functions
@@ -102,6 +119,422 @@ const formatDate = (isoString: string | null | undefined): string => {
   } catch {
     return isoString;
   }
+};
+
+const cleanDisplayValue = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  const s = String(value).trim();
+  if (!s || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') return '';
+  return s;
+};
+
+const formatPersonName = (person: Record<string, unknown> | null | undefined): string => {
+  if (!person) return '';
+  const direct = cleanDisplayValue(person.name) || cleanDisplayValue(person.full_name);
+  if (direct) return direct;
+  const combined = `${person.first_name || ''} ${person.last_name || ''}`.trim();
+  if (combined) return combined;
+  return cleanDisplayValue(person.patient_code);
+};
+
+const formatConditionLabel = (value: string | null | undefined): string => {
+  const raw = String(value || '').trim();
+  if (!raw) return '—';
+  return raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+};
+
+const joinDisplayParts = (...parts: unknown[]): string =>
+  parts.map(cleanDisplayValue).filter(Boolean).join(' · ');
+
+const isValidNumericId = (value: unknown): boolean => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0;
+};
+
+const extractBedLineFromRecord = (record: Record<string, unknown> | null | undefined): string => {
+  if (!record) return '';
+  const nested = record.bed_allocation ?? record.bed_details ?? record.bed;
+  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+    const bed = nested as Record<string, unknown>;
+    const roomPart =
+      cleanDisplayValue(bed.room_name) ||
+      (isValidNumericId(bed.room_number) ? `Room ${bed.room_number}` : cleanDisplayValue(bed.room));
+    const fromNested = joinDisplayParts(
+      bed.floor_name ?? bed.floor,
+      roomPart,
+      bed.bed_name ?? bed.name ?? bed.bed_number ?? bed.number,
+      bed.type ?? bed.bed_type,
+    );
+    if (fromNested) return fromNested;
+  }
+  const roomPart =
+    cleanDisplayValue(record.room_name) ||
+    (isValidNumericId(record.room_number) ? `Room ${record.room_number}` : cleanDisplayValue(record.room));
+  return joinDisplayParts(record.floor_name, roomPart, record.bed_name, record.bed_number, record.bed_type);
+};
+
+const buildBedLineFromContext = (
+  ctx: { floor?: Record<string, unknown>; room?: Record<string, unknown>; bed?: Record<string, unknown> },
+  bedIdFallback?: number,
+): string => {
+  if (!ctx.bed) return '';
+  const floorLabel = ctx.floor
+    ? joinDisplayParts(
+        isValidNumericId(ctx.floor.number) ? `Floor ${ctx.floor.number}` : '',
+        ctx.floor.name,
+      )
+    : '';
+  const roomLabel = ctx.room
+    ? joinDisplayParts(
+        isValidNumericId(ctx.room.number) ? `Room ${ctx.room.number}` : '',
+        ctx.room.name,
+      )
+    : '';
+  const bed = ctx.bed;
+  const bedIdNum = Number(bed.id);
+  const bedLabel =
+    cleanDisplayValue(bed.name) ||
+    cleanDisplayValue(bed.bed_number) ||
+    cleanDisplayValue(bed.number) ||
+    (isValidNumericId(bedIdNum) ? `Bed ${bedIdNum}` : isValidNumericId(bedIdFallback) ? `Bed ${bedIdFallback}` : '');
+  return joinDisplayParts(floorLabel, roomLabel, bedLabel, bed.type ?? bed.bed_type);
+};
+
+const DISCHARGE_TABLE_CELL = 'px-3 py-3 align-top whitespace-nowrap';
+const DISCHARGE_TEXT_CELL = 'text-xs font-semibold text-slate-900';
+const FINAL_BILL_SR_CELL = 'px-2 py-3 align-top text-center w-10 min-w-[2.5rem]';
+const FINAL_BILL_PATIENT_CELL = 'px-2 py-3 align-top whitespace-nowrap';
+const FINAL_BILL_GROSS_CELL = 'px-2 py-3 align-top text-right whitespace-nowrap';
+
+const formatDoctorDisplayName = (raw: string): string => {
+  const name = cleanDisplayValue(raw);
+  if (!name) return '—';
+  if (/^dr\.?\s/i.test(name)) return name;
+  return `Dr. ${name}`;
+};
+
+const parseFinalBillsList = (data: unknown): FinalBillListItem[] => {
+  if (Array.isArray(data)) return data as FinalBillListItem[];
+  if (data && typeof data === 'object' && Array.isArray((data as FinalBillListResponse).items)) {
+    return (data as FinalBillListResponse).items;
+  }
+  return [];
+};
+
+const buildFinalBillsParams = (query: { patient_id: string; status: string }) => {
+  const params: { skip: number; limit: number; patient_id?: number; status?: string } = {
+    skip: 0,
+    limit: 50,
+  };
+  const patientIdNum = Number(query.patient_id.trim());
+  if (query.patient_id.trim() && Number.isFinite(patientIdNum) && patientIdNum > 0) {
+    params.patient_id = patientIdNum;
+  }
+  if (query.status !== 'all') {
+    params.status = query.status;
+  }
+  return params;
+};
+
+const mergeFinalBillPatientCatalog = (
+  bills: FinalBillListItem[],
+  prev: Record<string, string>,
+): Record<string, string> => {
+  const next = { ...prev };
+  for (const bill of bills) {
+    if (!isValidNumericId(bill.patient_id)) continue;
+    const key = String(bill.patient_id);
+    const name = cleanDisplayValue(bill.patient_name);
+    if (name) next[key] = name;
+  }
+  return next;
+};
+
+const unwrapClearanceStatusFromApi = (payload: unknown): ClearanceStatus | null => {
+  if (!payload || typeof payload !== 'object') return null;
+  const root = payload as Record<string, unknown>;
+  const data = (root.data ?? root) as Record<string, unknown>;
+  if (typeof data.pharmacy_cleared === 'boolean' || typeof data.billing_cleared === 'boolean') {
+    return data as unknown as ClearanceStatus;
+  }
+  return null;
+};
+
+const unwrapActiveDischargeFromApi = (payload: unknown): ActiveDischarge | null => {
+  if (!payload || typeof payload !== 'object') return null;
+  const root = payload as Record<string, unknown>;
+  if (root.data && typeof root.data === 'object') {
+    const nested = root.data as ActiveDischarge;
+    if (isValidNumericId(nested.id)) return nested;
+  }
+  const direct = payload as ActiveDischarge;
+  if (isValidNumericId(direct.id)) return direct;
+  return null;
+};
+
+const mapDischargeToClearanceStatus = (discharge: ActiveDischarge): ClearanceStatus => ({
+  pharmacy_cleared: Boolean(discharge.pharmacy_cleared),
+  pharmacy_cleared_at: discharge.pharmacy_cleared_at,
+  billing_cleared: Boolean(discharge.billing_cleared),
+  billing_cleared_at: discharge.billing_cleared_at,
+  billing_id: discharge.billing_id,
+  final_bill_id: discharge.final_bill_id,
+  payment_cleared: Boolean(discharge.payment_cleared),
+  payment_cleared_at: discharge.payment_cleared_at,
+  doctor_approved: Boolean(discharge.doctor_approved),
+  doctor_approved_at: discharge.doctor_approved_at,
+  ready_for_discharge:
+    Boolean(discharge.doctor_approved) ||
+    Boolean(discharge.gate_pass_number) ||
+    String(discharge.discharge_status || '').toLowerCase().includes('discharge'),
+  discharge_status: discharge.discharge_status,
+});
+
+type DischargeNextAction =
+  | 'clear_pharmacy'
+  | 'generate_final_bill'
+  | 'clear_billing'
+  | 'clear_payment'
+  | 'approve_discharge'
+  | 'download_gate_pass'
+  | 'complete';
+
+type WorkflowStepId = 'pharmacy' | 'billing' | 'payment' | 'doctor' | 'gate';
+
+type BillingSubStep = 'generate_bill' | 'clear_billing' | 'done';
+
+const resolveDischargeNextAction = (
+  clearance: ClearanceStatus,
+  finalBill: FinalBill | null,
+): DischargeNextAction => {
+  if (!clearance.pharmacy_cleared) return 'clear_pharmacy';
+  if (!clearance.billing_cleared) {
+    return finalBill ? 'clear_billing' : 'generate_final_bill';
+  }
+  if (!clearance.payment_cleared) return 'clear_payment';
+  if (!clearance.doctor_approved) return 'approve_discharge';
+  return 'download_gate_pass';
+};
+
+const resolveBillingSubStep = (
+  clearance: ClearanceStatus,
+  finalBill: FinalBill | null,
+): BillingSubStep => {
+  if (clearance.billing_cleared) return 'done';
+  if (!finalBill) return 'generate_bill';
+  return 'clear_billing';
+};
+
+const nextActionLabel = (action: DischargeNextAction): string => {
+  switch (action) {
+    case 'clear_pharmacy':
+      return 'Clear Pharmacy';
+    case 'generate_final_bill':
+      return 'Generate Final Bill';
+    case 'clear_billing':
+      return 'Clear Billing';
+    case 'clear_payment':
+      return 'Clear Payment';
+    case 'approve_discharge':
+      return 'Approve Discharge';
+    case 'download_gate_pass':
+      return 'Download Gate Pass';
+    case 'complete':
+      return 'Done';
+  }
+};
+
+const nextActionToStepId = (action: DischargeNextAction): WorkflowStepId | null => {
+  switch (action) {
+    case 'clear_pharmacy':
+      return 'pharmacy';
+    case 'generate_final_bill':
+    case 'clear_billing':
+      return 'billing';
+    case 'clear_payment':
+      return 'payment';
+    case 'approve_discharge':
+      return 'doctor';
+    case 'download_gate_pass':
+    case 'complete':
+      return 'gate';
+    default:
+      return null;
+  }
+};
+
+const nextActionStatusHint = (action: DischargeNextAction): string => {
+  switch (action) {
+    case 'clear_pharmacy':
+      return 'Next: Clear pharmacy (verify returned/unbilled medications).';
+    case 'generate_final_bill':
+      return 'Next: Generate final bill (required before billing clearance).';
+    case 'clear_billing':
+      return 'Next: Verify final bill and clear billing.';
+    case 'clear_payment':
+      return 'Next: Record payment and clear payment.';
+    case 'approve_discharge':
+      return 'Next: Doctor final approval to generate gate pass.';
+    case 'download_gate_pass':
+      return 'Ready for discharge! Download the gate pass below.';
+    case 'complete':
+      return 'Discharge process complete.';
+  }
+};
+
+const formatBillStatusLabel = (status: string | null | undefined): string => {
+  const raw = cleanDisplayValue(status);
+  if (!raw) return '—';
+  return raw
+    .replace(/_/g, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+};
+
+const FinalBillDetailView = ({
+  bill,
+  patientLabel,
+}: {
+  bill: FinalBill;
+  patientLabel?: string;
+}) => {
+  const discount = bill.discount_amount ?? bill.discount ?? 0;
+  const chargeLines: { label: string; amount: number }[] = [];
+  const pushCharge = (label: string, value: number | undefined) => {
+    if (value != null && value !== 0) chargeLines.push({ label, amount: value });
+  };
+  pushCharge('Bed charges', bill.bed_charges);
+  pushCharge('Doctor charges', bill.doctor_charges);
+  pushCharge('Procedure charges', bill.procedure_charges);
+  pushCharge('Radiology charges', bill.radiology_charges);
+  pushCharge('Pharmacy charges', bill.pharmacy_charges);
+  pushCharge('Lab charges', bill.lab_charges);
+  pushCharge('Prior OPD charges', bill.prior_opd_charges);
+
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+        <div>
+          <p className="text-gray-500 text-xs">Bill number</p>
+          <p className="font-mono font-semibold text-gray-900">{bill.bill_number}</p>
+        </div>
+        <div>
+          <p className="text-gray-500 text-xs">Status</p>
+          <span
+            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${finalBillStatusClass(bill.status)}`}
+          >
+            {formatBillStatusLabel(bill.status)}
+          </span>
+        </div>
+        {patientLabel && (
+          <div className="col-span-2">
+            <p className="text-gray-500 text-xs">Patient</p>
+            <p className="font-medium text-gray-900">{patientLabel}</p>
+          </div>
+        )}
+        <div>
+          <p className="text-gray-500 text-xs">Created</p>
+          <p className="text-gray-900">{formatDateTime(bill.created_at)}</p>
+        </div>
+        {bill.payment_status && (
+          <div>
+            <p className="text-gray-500 text-xs">Payment status</p>
+            <p className="text-gray-900">{formatBillStatusLabel(bill.payment_status)}</p>
+          </div>
+        )}
+      </div>
+
+      {(chargeLines.length > 0 || (bill.items && bill.items.length > 0)) && (
+        <div className="border border-slate-200 rounded-lg overflow-hidden">
+          <div className="bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 uppercase tracking-wide">
+            Charge breakdown
+          </div>
+          <ul className="divide-y divide-slate-100">
+            {chargeLines.map((line) => (
+              <li key={line.label} className="flex justify-between px-3 py-2">
+                <span className="text-gray-600">{line.label}</span>
+                <span className="font-medium tabular-nums text-gray-900">
+                  {formatCurrency(line.amount)}
+                </span>
+              </li>
+            ))}
+            {bill.items?.map((item, i) => (
+              <li key={`item-${i}`} className="flex justify-between px-3 py-2">
+                <span className="text-gray-600">{item.description || 'Item'}</span>
+                <span className="font-medium tabular-nums text-gray-900">
+                  {formatCurrency(item.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="bg-slate-50 rounded-lg p-3 space-y-2 border border-slate-100">
+        <div className="flex justify-between">
+          <span className="text-gray-600">Gross total</span>
+          <span className="font-medium tabular-nums">{formatCurrency(bill.gross_total)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gray-600">Discount</span>
+          <span className="font-medium tabular-nums">{formatCurrency(discount)}</span>
+        </div>
+        {bill.discount_reason && (
+          <p className="text-xs text-gray-500">Reason: {bill.discount_reason}</p>
+        )}
+        {(bill.tax_amount != null || bill.tax != null) && (
+          <div className="flex justify-between">
+            <span className="text-gray-600">
+              Tax{bill.tax_rate != null ? ` (${bill.tax_rate}%)` : ''}
+            </span>
+            <span className="font-medium tabular-nums">
+              {formatCurrency(bill.tax_amount ?? bill.tax ?? 0)}
+            </span>
+          </div>
+        )}
+        <div className="flex justify-between border-t border-slate-200 pt-2">
+          <span className="font-semibold text-gray-900">Net total</span>
+          <span className="font-bold tabular-nums text-gray-900">
+            {formatCurrency(bill.net_total)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gray-600">Advance adjusted</span>
+          <span className="font-medium tabular-nums">{formatCurrency(bill.advance_adjusted)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-gray-600">Balance</span>
+          <span
+            className={`font-bold tabular-nums ${bill.balance_amount > 0 ? 'text-amber-700' : 'text-emerald-700'}`}
+          >
+            {formatCurrency(bill.balance_amount)}
+          </span>
+        </div>
+        {(bill.refund_amount ?? 0) > 0 && (
+          <div className="flex justify-between">
+            <span className="text-gray-600">Refund</span>
+            <span className="font-medium tabular-nums">{formatCurrency(bill.refund_amount)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const finalBillStatusClass = (status: string | null | undefined): string => {
+  const key = String(status || '').toLowerCase();
+  if (key.includes('paid') || key.includes('complete') || key.includes('settled')) {
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  }
+  if (key.includes('pending') || key.includes('due') || key.includes('partial')) {
+    return 'bg-amber-50 text-amber-800 border-amber-200';
+  }
+  if (key.includes('cancel') || key.includes('fail') || key.includes('void')) {
+    return 'bg-red-50 text-red-700 border-red-200';
+  }
+  return 'bg-slate-50 text-slate-700 border-slate-200';
 };
 
 // Status badge component
@@ -160,8 +593,32 @@ const StatCard = ({
 );
 
 // Clearance workflow stepper with progress bar
-const ClearanceWorkflow = ({ clearance }: { clearance: ClearanceStatus }) => {
-  const steps = [
+const ClearanceWorkflow = ({
+  clearance,
+  nextAction,
+  currentStepId,
+  billingSubStep,
+  footerAction,
+}: {
+  clearance: ClearanceStatus;
+  nextAction: DischargeNextAction | null;
+  currentStepId?: WorkflowStepId;
+  billingSubStep?: BillingSubStep;
+  footerAction?: React.ReactNode;
+}) => {
+  const billingDescription =
+    billingSubStep === 'generate_bill'
+      ? 'Generate final bill, then verify billing'
+      : 'Verify billing details';
+
+  const steps: Array<{
+    id: WorkflowStepId;
+    title: string;
+    icon: typeof Pill;
+    cleared: boolean;
+    timestamp: string | null;
+    description: string;
+  }> = [
     {
       id: 'pharmacy',
       title: 'Pharmacy Clearance',
@@ -176,7 +633,7 @@ const ClearanceWorkflow = ({ clearance }: { clearance: ClearanceStatus }) => {
       icon: Receipt,
       cleared: clearance.billing_cleared,
       timestamp: clearance.billing_cleared_at,
-      description: 'Verify billing details',
+      description: billingDescription,
     },
     {
       id: 'payment',
@@ -198,14 +655,16 @@ const ClearanceWorkflow = ({ clearance }: { clearance: ClearanceStatus }) => {
       id: 'gate',
       title: 'Gate Pass Ready',
       icon: BadgeCheck,
-      cleared: clearance.ready_for_discharge,
-      timestamp: null,
-      description: 'Generate gate pass',
+      cleared: clearance.doctor_approved,
+      timestamp: clearance.doctor_approved_at,
+      description: 'Download gate pass after doctor approval',
     },
   ];
 
   const completedSteps = steps.filter((s) => s.cleared).length;
   const progressPercent = (completedSteps / steps.length) * 100;
+  const flowReady =
+    nextAction === 'download_gate_pass' || nextAction === 'complete';
 
   return (
     <div className="bg-white rounded-lg border border-gray-200 p-6">
@@ -229,9 +688,16 @@ const ClearanceWorkflow = ({ clearance }: { clearance: ClearanceStatus }) => {
       <div className="space-y-4">
         {steps.map((step, idx) => {
           const StepIcon = step.icon;
+          const isCurrent = currentStepId === step.id && !step.cleared;
           return (
             <div key={step.id}>
-              <div className="flex items-start gap-4 p-3 rounded-lg hover:bg-gray-50 transition-colors">
+              <div
+                className={`flex items-start gap-4 p-3 rounded-lg transition-colors ${
+                  isCurrent
+                    ? 'bg-blue-50/80 ring-1 ring-blue-100'
+                    : 'hover:bg-gray-50'
+                }`}
+              >
                 <div
                   className={`flex items-center justify-center w-10 h-10 rounded-full flex-shrink-0 transition-all ${
                     step.cleared
@@ -274,35 +740,154 @@ const ClearanceWorkflow = ({ clearance }: { clearance: ClearanceStatus }) => {
 
       <div
         className={`mt-6 p-4 rounded-lg border ${
-          clearance.ready_for_discharge
-            ? 'bg-green-50 border-green-200'
-            : 'bg-blue-50 border-blue-200'
+          flowReady ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200'
         }`}
       >
         <div className="flex items-start gap-2">
-          {clearance.ready_for_discharge ? (
+          {flowReady ? (
             <CheckCheck className="w-5 h-5 text-green-700 flex-shrink-0 mt-0.5" />
           ) : (
             <Info className="w-5 h-5 text-blue-700 flex-shrink-0 mt-0.5" />
           )}
-          <div className={`text-sm ${clearance.ready_for_discharge ? 'text-green-800' : 'text-blue-800'}`}>
+          <div className={`text-sm ${flowReady ? 'text-green-800' : 'text-blue-800'}`}>
             <p className="font-medium mb-1">Status:</p>
             <p>
-              {clearance.ready_for_discharge
-                ? '✓ Ready for discharge! Patient can now proceed to gate.'
+              {nextAction
+                ? flowReady
+                  ? `✓ ${nextActionStatusHint(nextAction)}`
+                  : `⚠ ${nextActionStatusHint(nextAction)}`
                 : '⚠ Complete all clearances before final approval.'}
             </p>
           </div>
         </div>
       </div>
+      {footerAction ? <div className="mt-4 pt-2 border-t border-slate-100">{footerAction}</div> : null}
     </div>
+  );
+};
+
+const DischargeWorkflowFooter = ({
+  nextAction,
+  pendingAction,
+  gatePass,
+  onClearPharmacy,
+  onGenerateBill,
+  onClearBilling,
+  onClearPayment,
+  onApproveDischarge,
+  onDownloadGatePass,
+  onPrintGatePass,
+}: {
+  nextAction: DischargeNextAction;
+  pendingAction: string;
+  gatePass: GatePass | null;
+  onClearPharmacy: () => void;
+  onGenerateBill: () => void;
+  onClearBilling: () => void;
+  onClearPayment: () => void;
+  onApproveDischarge: () => void;
+  onDownloadGatePass: () => void;
+  onPrintGatePass: () => void;
+}) => {
+  const label = nextActionLabel(nextAction);
+
+  if (nextAction === 'complete') {
+    return null;
+  }
+
+  if (nextAction === 'download_gate_pass') {
+    return (
+      <div className="flex flex-col sm:flex-row gap-2">
+        <button
+          type="button"
+          onClick={onDownloadGatePass}
+          disabled={pendingAction === 'gate-download'}
+          className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-medium disabled:opacity-50"
+        >
+          {pendingAction === 'gate-download' ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Download className="w-4 h-4" />
+          )}
+          {label}
+        </button>
+        {gatePass && (
+          <button
+            type="button"
+            onClick={onPrintGatePass}
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 border border-emerald-600 text-emerald-700 rounded-lg hover:bg-emerald-50 transition-colors font-medium"
+          >
+            <Printer className="w-4 h-4" />
+            Print
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  const pendingKey =
+    nextAction === 'clear_pharmacy'
+      ? 'pharmacy'
+      : nextAction === 'generate_final_bill'
+        ? 'bill'
+        : nextAction === 'clear_billing'
+          ? 'billing'
+          : nextAction === 'clear_payment'
+            ? 'payment'
+            : 'approve';
+
+  const onClick =
+    nextAction === 'clear_pharmacy'
+      ? onClearPharmacy
+      : nextAction === 'generate_final_bill'
+        ? onGenerateBill
+        : nextAction === 'clear_billing'
+          ? onClearBilling
+          : nextAction === 'clear_payment'
+            ? onClearPayment
+            : onApproveDischarge;
+
+  const solidClass =
+    nextAction === 'clear_pharmacy'
+      ? 'bg-blue-600 text-white hover:bg-blue-700'
+      : nextAction === 'generate_final_bill'
+        ? 'bg-orange-600 text-white hover:bg-orange-700'
+        : nextAction === 'clear_billing'
+          ? 'bg-purple-600 text-white hover:bg-purple-700'
+          : nextAction === 'clear_payment'
+            ? 'bg-red-600 text-white hover:bg-red-700'
+            : 'bg-green-600 text-white hover:bg-green-700';
+
+  if (nextAction === 'clear_pharmacy') {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={pendingAction === pendingKey}
+        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-blue-600 font-semibold hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-50"
+      >
+        {pendingAction === pendingKey && <Loader2 className="w-4 h-4 animate-spin" />}
+        {label}
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={pendingAction === pendingKey}
+      className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg transition-colors font-medium disabled:opacity-50 ${solidClass}`}
+    >
+      {pendingAction === pendingKey && <Loader2 className="w-4 h-4 animate-spin" />}
+      {label}
+    </button>
   );
 };
 
 // Main Page
 const DischargeClearancesPage: React.FC = () => {
   const toast = useToast();
-  const isMobile = useMediaQuery('(max-width: 768px)');
 
   // State
   const [activeDischarges, setActiveDischarges] = useState<ActiveDischarge[]>([]);
@@ -311,6 +896,8 @@ const DischargeClearancesPage: React.FC = () => {
   const [selectedTab, setSelectedTab] = useState<'active' | 'bills'>('active');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [finalBillQuery, setFinalBillQuery] = useState({ patient_id: '', status: 'all' });
+  const [finalBillPatientCatalog, setFinalBillPatientCatalog] = useState<Record<string, string>>({});
   const [selectedDischargeId, setSelectedDischargeId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -329,12 +916,19 @@ const DischargeClearancesPage: React.FC = () => {
   const [clearBillingDlgOpen, setClearBillingDlgOpen] = useState(false);
   const [clearPaymentDlgOpen, setClearPaymentDlgOpen] = useState(false);
   const [approveDlgOpen, setApproveDlgOpen] = useState(false);
-  const [appointmentSearchDlgOpen, setAppointmentSearchDlgOpen] = useState(false);
   const [apiDetailsDlgOpen, setApiDetailsDlgOpen] = useState(false);
+  const [viewBillDlgOpen, setViewBillDlgOpen] = useState(false);
+  const [viewedFinalBill, setViewedFinalBill] = useState<FinalBill | null>(null);
+  const [viewBillPatientLabel, setViewBillPatientLabel] = useState('');
+  const [viewBillLoading, setViewBillLoading] = useState(false);
+  const [viewBillLoadingDischargeId, setViewBillLoadingDischargeId] = useState<number | null>(null);
+  const [viewDischargeLoadingId, setViewDischargeLoadingId] = useState<number | null>(null);
 
   // Form states
   const [initiateForm, setInitiateForm] = useState<InitiateDischargePayload>({
+    patient_id: 0,
     appointment_id: 0,
+    bed_id: 0,
     diagnosis_at_discharge: '',
     treatment_summary: '',
     condition_on_discharge: 'Stable',
@@ -343,8 +937,16 @@ const DischargeClearancesPage: React.FC = () => {
     follow_up_date: '',
     discharge_notes: '',
   });
+  const [initiateFormErrors, setInitiateFormErrors] = useState<Record<string, string>>({});
+  const [initiatePatients, setInitiatePatients] = useState<any[]>([]);
+  const [bedFloors, setBedFloors] = useState<any[]>([]);
+  const [doctorMap, setDoctorMap] = useState<Record<string, string>>({});
+  const [patientSearch, setPatientSearch] = useState('');
+  const [selectedPatientName, setSelectedPatientName] = useState('');
+  const [showPatientDropdown, setShowPatientDropdown] = useState(false);
+  const [selectedAppointmentDisplay, setSelectedAppointmentDisplay] = useState('');
+  const [selectedBedDetail, setSelectedBedDetail] = useState<{ floor: string; room: string; bed: string; detail: string } | null>(null);
 
-  const [appointmentSearchId, setAppointmentSearchId] = useState('');
   const [pharmacyNotes, setPharmacyNotes] = useState('');
   const [billingNotes, setBillingNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'upi' | 'bank_transfer' | 'other'>('cash');
@@ -361,6 +963,10 @@ const DischargeClearancesPage: React.FC = () => {
   });
 
   const [pendingAction, setPendingAction] = useState<string>('');
+  const [displayEnrichment, setDisplayEnrichment] = useState<{
+    patients: Record<string, string>;
+    bedsByDischargeId: Record<string, string>;
+  }>({ patients: {}, bedsByDischargeId: {} });
 
   // Fetch active discharges
   const fetchActiveDischarges = useCallback(async () => {
@@ -375,34 +981,77 @@ const DischargeClearancesPage: React.FC = () => {
   // Fetch final bills
   const fetchFinalBills = useCallback(async () => {
     try {
-      const response = await getFinalBillsApi({ skip: 0, limit: 50 });
-      setFinalBills(response.data?.items || []);
+      const response = await getFinalBillsApi(buildFinalBillsParams(finalBillQuery));
+      const items = parseFinalBillsList(response.data);
+      setFinalBills(items);
+      setFinalBillPatientCatalog((prev) => mergeFinalBillPatientCatalog(items, prev));
     } catch (error) {
       showApiError(error, 'Failed to load final bills');
     }
-  }, []);
+  }, [finalBillQuery]);
 
-  // Load discharge detail
-  const loadDischargeDetail = useCallback(async (dischargeId: number) => {
-    setDrawerLoading(true);
+  const handleViewFinalBillFromList = async (bill: FinalBillListItem) => {
+    if (!isValidNumericId(bill.discharge_id)) {
+      toast.toast.error('This bill is not linked to a valid discharge');
+      return;
+    }
+    const patientLabel =
+      cleanDisplayValue(bill.patient_name) ||
+      (isValidNumericId(bill.patient_id) ? `Patient #${bill.patient_id}` : '—');
+    setViewBillPatientLabel(patientLabel);
+    setViewedFinalBill(null);
+    setViewBillDlgOpen(true);
+    setViewBillLoading(true);
+    setViewBillLoadingDischargeId(bill.discharge_id);
     try {
-      const [dischargeRes, clearanceRes, billRes] = await Promise.all([
-        getDischargeByIdApi(dischargeId),
-        getClearanceStatusApi(dischargeId),
-        getFinalBillApi(dischargeId).catch(() => null),
-      ]);
+      const response = await getFinalBillApi(bill.discharge_id);
+      setViewedFinalBill(response.data);
+    } catch (error) {
+      showApiError(error, 'Failed to load final bill');
+      setViewBillDlgOpen(false);
+    } finally {
+      setViewBillLoading(false);
+      setViewBillLoadingDischargeId(null);
+    }
+  };
 
-      setDischarge(dischargeRes.data);
-      setClearance(clearanceRes.data);
+  const refreshWorkflowFromApis = useCallback(
+    async (dischargeId: number, mutationResponse?: unknown) => {
+      let dischargeRecord = mutationResponse ? unwrapActiveDischargeFromApi(mutationResponse) : null;
+      if (!dischargeRecord) {
+        try {
+          const dischargeRes = await getDischargeByIdApi(dischargeId);
+          dischargeRecord = dischargeRes.data;
+        } catch {
+          dischargeRecord = null;
+        }
+      }
+      if (dischargeRecord) setDischarge(dischargeRecord);
 
-      if (billRes && billRes.data) {
-        setFinalBill(billRes.data);
-      } else {
+      let clearanceData: ClearanceStatus | null = null;
+      try {
+        const clearanceRes = await getClearanceStatusApi(dischargeId);
+        clearanceData = unwrapClearanceStatusFromApi(clearanceRes);
+      } catch {
+        clearanceData = null;
+      }
+      if (!clearanceData && dischargeRecord) {
+        clearanceData = mapDischargeToClearanceStatus(dischargeRecord);
+      }
+      if (clearanceData) setClearance(clearanceData);
+
+      try {
+        const billRes = await getFinalBillApi(dischargeId);
+        setFinalBill(billRes?.data ?? null);
+      } catch {
         setFinalBill(null);
       }
 
-      // Fetch gate pass if approved
-      if (clearanceRes.data.doctor_approved) {
+      const gateReady =
+        Boolean(clearanceData?.doctor_approved) ||
+        Boolean(clearanceData?.ready_for_discharge) ||
+        Boolean(dischargeRecord?.gate_pass_number);
+      if (gateReady) {
         try {
           const gateRes = await getGatePassApi(dischargeId);
           setGatePass(gateRes.data);
@@ -413,45 +1062,615 @@ const DischargeClearancesPage: React.FC = () => {
         setGatePass(null);
       }
 
-      setDrawerOpen(true);
-    } catch (error) {
-      showApiError(error, 'Failed to load discharge details');
-    } finally {
-      setDrawerLoading(false);
-    }
+      await fetchActiveDischarges();
+    },
+    [fetchActiveDischarges],
+  );
+
+  // Fetch patients + beds + doctors for initiate/detail enrichment
+  const fetchInitiateMeta = useCallback(async () => {
+    try {
+      const [pRes, fRes, dRes]: any[] = await Promise.all([
+        listPatientsApi({ page: 1, size: 500 }).catch(() => null),
+        listFloorsApi().catch(() => null),
+        listDoctorsApi({ page: 1, size: 100 }).catch(() => null),
+      ]);
+      if (pRes) {
+        const data = pRes?.data ?? pRes;
+        const items = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : Array.isArray(data?.data) ? data.data : [];
+        setInitiatePatients(items.filter((p: any) => !p.is_deleted));
+      }
+      if (fRes) {
+        const floorsData: any = fRes?.data ?? fRes;
+        const floorsList: any[] = Array.isArray(floorsData) ? floorsData : Array.isArray(floorsData?.items) ? floorsData.items : Array.isArray(floorsData?.data) ? floorsData.data : [];
+        setBedFloors(floorsList);
+      }
+      if (dRes) {
+        const dData = dRes?.data ?? dRes;
+        const dItems: any[] = Array.isArray(dData) ? dData : Array.isArray(dData?.items) ? dData.items : Array.isArray(dData?.data) ? dData.data : [];
+        const map: Record<string, string> = {};
+        for (const doc of dItems) {
+          const did = String(doc.id ?? doc.doctor_id ?? '');
+          if (!did) continue;
+          const name = formatPersonName(doc as any) || cleanDisplayValue((doc as any).name) || cleanDisplayValue((doc as any).doctor_name) || (did ? `Dr ${did}` : '');
+          if (name) map[did] = name.startsWith('Dr') ? name : `Dr. ${name}`;
+        }
+        if (Object.keys(map).length) setDoctorMap((prev) => ({ ...prev, ...map }));
+      }
+    } catch {}
   }, []);
+
+  useEffect(() => {
+    if (initiateDischargeDlgOpen && initiatePatients.length === 0) fetchInitiateMeta();
+  }, [initiateDischargeDlgOpen, initiatePatients.length, fetchInitiateMeta]);
+
+  const patientNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of initiatePatients as Record<string, unknown>[]) {
+      const name = formatPersonName(p);
+      if (name) map.set(String(p.id), name);
+    }
+    for (const floor of bedFloors as Record<string, unknown>[]) {
+      for (const room of ((floor.rooms as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+        for (const bed of ((room.beds as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+          const pid = bed.patient_id ?? (bed.patient as Record<string, unknown> | undefined)?.id;
+          if (pid && bed.patient_name) map.set(String(pid), String(bed.patient_name));
+          if (pid && bed.patient) {
+            const name = formatPersonName(bed.patient as Record<string, unknown>);
+            if (name) map.set(String(pid), name);
+          }
+        }
+      }
+    }
+    return map;
+  }, [initiatePatients, bedFloors]);
+
+  const finalBillPatientOptions = useMemo(() => {
+    return Object.entries(finalBillPatientCatalog)
+      .map(([id, catalogName]) => {
+        const name =
+          cleanDisplayValue(catalogName) ||
+          patientNameById.get(id) ||
+          displayEnrichment.patients[id] ||
+          '';
+        return { id, name };
+      })
+      .filter((entry) => entry.name)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  }, [finalBillPatientCatalog, patientNameById, displayEnrichment.patients]);
+
+  const bedDetailById = useMemo(() => {
+    const map = new Map<string, { title: string; subtitle: string }>();
+    for (const floor of bedFloors as Record<string, unknown>[]) {
+      const floorLabel = `Floor ${floor.number ?? ''}${floor.name ? ` · ${floor.name}` : ''}`.replace(/^Floor\s·/, 'Floor').trim();
+      for (const room of ((floor.rooms as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+        const roomLabel = `Room ${room.number ?? ''}${room.name ? ` · ${room.name}` : ''}`.trim();
+        for (const bed of ((room.beds as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+          const bedIdNum = Number(bed.id);
+          const bedName =
+            cleanDisplayValue(bed.name) ||
+            cleanDisplayValue(bed.bed_number) ||
+            cleanDisplayValue(bed.number) ||
+            (isValidNumericId(bedIdNum) ? `Bed ${bedIdNum}` : '');
+          const bedType = cleanDisplayValue(bed.type ?? bed.bed_type) || 'General';
+          map.set(String(bed.id), {
+            title: bedName || (isValidNumericId(bedIdNum) ? `Bed ${bedIdNum}` : 'Bed'),
+            subtitle: joinDisplayParts(floorLabel, roomLabel, bedType),
+          });
+        }
+      }
+    }
+    return map;
+  }, [bedFloors]);
+
+  const admittedPatients = useMemo(() => {
+    if (bedFloors.length === 0) return [];
+    const activePidSet = new Set((activeDischarges as any[]).map((d: any) => String(d.patient_id)));
+    const activeAptSet = new Set((activeDischarges as any[]).map((d: any) => String(d.appointment_id)));
+    const initMap = new Map<string, any>();
+    for (const p of initiatePatients as any[]) initMap.set(String(p.id), p);
+    const seen = new Set<string>();
+    const result: any[] = [];
+    for (const floor of bedFloors as any[]) {
+      for (const room of (floor.rooms || []) as any[]) {
+        for (const bed of (room.beds || []) as any[]) {
+          const pid = bed.patient_id ?? bed.patient?.id ?? bed.patient?.patient_id;
+          const status = String(bed.status || '').toLowerCase();
+          if (!pid) continue;
+          if (status !== 'occupied') continue;
+          const pidStr = String(pid);
+          if (seen.has(pidStr)) continue;
+          if (activePidSet.has(pidStr)) continue;
+          // also skip if any active discharge for that bed's patient appointment is already initiated - will be filtered by pid already
+          seen.add(pidStr);
+          const full = initMap.get(pidStr);
+          if (full) {
+            // extra check: if patient's IPD appointment already has active discharge, skip (handled by pid set)
+            result.push(full);
+          } else if (bed.patient) {
+            const rawName = String(bed.patient.name || bed.patient.full_name || `${bed.patient.first_name || ''} ${bed.patient.last_name || ''}`.trim() || `Patient #${pidStr}`);
+            const parts = rawName.trim().split(/\s+/);
+            result.push({
+              id: Number(pid),
+              first_name: parts[0] || rawName,
+              last_name: parts.slice(1).join(' ') || '',
+              patient_code: bed.patient.patient_code || (bed as any).patient_code || `PAT-${pidStr}`,
+              phone: bed.patient.phone || '',
+              ...bed.patient,
+            });
+          } else {
+            result.push({ id: Number(pid), first_name: `Patient`, last_name: `#${pidStr}`, patient_code: `PAT-${pidStr}`, phone: '' });
+          }
+        }
+      }
+    }
+    // also ensure we don't show patients whose admission_status is already 'Discharged' - filter by active discharge appointment ids via patient appointments check is done on selection
+    void activeAptSet;
+    return result;
+  }, [initiatePatients, bedFloors, activeDischarges]);
+
+  const filteredInitiatePatients = useMemo(() => {
+    const pool = admittedPatients;
+    if (!patientSearch.trim()) return pool;
+    if (selectedPatientName && patientSearch.trim() === selectedPatientName.trim()) return pool;
+    const q = patientSearch.toLowerCase().trim();
+    return pool.filter((p: any) => {
+      const name = `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase();
+      return name.includes(q) || String(p.patient_code || '').toLowerCase().includes(q) || String(p.phone || '').includes(q) || String(p.id).includes(q);
+    });
+  }, [admittedPatients, patientSearch, selectedPatientName]);
+
+  const findBedWithContextForPatient = useCallback((patientId: number) => {
+    for (const floor of bedFloors as any[]) {
+      for (const room of (floor.rooms || []) as any[]) {
+        for (const bed of (room.beds || []) as any[]) {
+          const pid = bed.patient_id ?? bed.patient?.id ?? bed.patient?.patient_id;
+          if (String(pid) === String(patientId)) return { floor, room, bed };
+        }
+      }
+    }
+    return null;
+  }, [bedFloors]);
+
+  const findBedForPatient = useCallback((patientId: number) => {
+    const ctx = findBedWithContextForPatient(patientId);
+    return ctx?.bed || null;
+  }, [findBedWithContextForPatient]);
+
+  const findBedContextByBedId = useCallback((bedId: number) => {
+    for (const floor of bedFloors as Record<string, unknown>[]) {
+      for (const room of ((floor.rooms as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+        for (const bed of ((room.beds as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+          if (String(bed.id) === String(bedId)) return { floor, room, bed };
+        }
+      }
+    }
+    return null;
+  }, [bedFloors]);
+
+  const resolveDischargePatientName = useCallback(
+    (d: ActiveDischarge & Record<string, unknown>) => {
+      const nested = formatPersonName(d.patient as Record<string, unknown> | undefined);
+      if (nested) return nested;
+      const rowName = cleanDisplayValue(d.patient_name);
+      if (rowName) return rowName;
+      const fromFinalBills = finalBillPatientCatalog[String(d.patient_id)];
+      if (fromFinalBills) return fromFinalBills;
+      const mapped = patientNameById.get(String(d.patient_id));
+      if (mapped) return mapped;
+      const fetched = displayEnrichment.patients[String(d.patient_id)];
+      if (fetched) return fetched;
+      return '—';
+    },
+    [patientNameById, displayEnrichment.patients, finalBillPatientCatalog],
+  );
+
+  const resolveDischargeDoctorName = useCallback(
+    (d: ActiveDischarge & Record<string, unknown>) => {
+      const mapped = doctorMap[String(d.doctor_id)];
+      if (mapped) return mapped;
+      const nested = formatPersonName(d.doctor as Record<string, unknown> | undefined);
+      if (nested) return formatDoctorDisplayName(nested);
+      const rowName = cleanDisplayValue(d.doctor_name as string | undefined);
+      if (rowName) return formatDoctorDisplayName(rowName);
+      return '—';
+    },
+    [doctorMap],
+  );
+
+  const enrichDischargeRecordForDrawer = useCallback(
+    async (d: ActiveDischarge, hints?: { patientName?: string }) => {
+      const row = d as ActiveDischarge & Record<string, unknown>;
+      const patientUpdates: Record<string, string> = {};
+      const bedUpdates: Record<string, string> = {};
+
+      let patientName =
+        formatPersonName(row.patient as Record<string, unknown> | undefined) ||
+        cleanDisplayValue(row.patient_name) ||
+        cleanDisplayValue(hints?.patientName) ||
+        finalBillPatientCatalog[String(d.patient_id)] ||
+        patientNameById.get(String(d.patient_id)) ||
+        '';
+
+      if (!patientName && isValidNumericId(d.patient_id)) {
+        try {
+          const res: unknown = await getPatientByIdApi(d.patient_id);
+          const patient = ((res as { data?: unknown })?.data ?? res) as Record<string, unknown>;
+          patientName = formatPersonName(patient);
+        } catch {
+          /* ignore */
+        }
+      }
+      if (patientName) patientUpdates[String(d.patient_id)] = patientName;
+
+      const doctorFromRow =
+        formatPersonName(row.doctor as Record<string, unknown> | undefined) ||
+        cleanDisplayValue(row.doctor_name as string | undefined);
+      if (doctorFromRow) {
+        setDoctorMap((prev) => ({
+          ...prev,
+          [String(d.doctor_id)]: formatDoctorDisplayName(doctorFromRow),
+        }));
+      } else if (isValidNumericId(d.doctor_id) && !doctorMap[String(d.doctor_id)]) {
+        try {
+          const res: unknown = await getDoctorByIdApi(d.doctor_id);
+          const doc = ((res as { data?: unknown })?.data ?? res) as Record<string, unknown>;
+          const docName = formatPersonName(doc) || cleanDisplayValue(doc.name as string);
+          if (docName) {
+            setDoctorMap((prev) => ({
+              ...prev,
+              [String(d.doctor_id)]: formatDoctorDisplayName(docName),
+            }));
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+
+      let bedLine = extractBedLineFromRecord(row);
+      if (!bedLine && isValidNumericId(d.appointment_id)) {
+        try {
+          const res: unknown = await getAppointmentByIdApi(d.appointment_id);
+          const appointment = ((res as { data?: unknown })?.data ?? res) as Record<string, unknown>;
+          bedLine = extractBedLineFromRecord(appointment);
+        } catch {
+          /* ignore */
+        }
+      }
+
+      if (bedLine) bedUpdates[String(d.id)] = bedLine;
+
+      if (Object.keys(patientUpdates).length > 0 || Object.keys(bedUpdates).length > 0) {
+        setDisplayEnrichment((prev) => ({
+          patients: { ...prev.patients, ...patientUpdates },
+          bedsByDischargeId: { ...prev.bedsByDischargeId, ...bedUpdates },
+        }));
+      }
+    },
+    [doctorMap, finalBillPatientCatalog, patientNameById],
+  );
+
+  const loadDischargeDetail = useCallback(
+    async (dischargeId: number, hints?: { patientName?: string }) => {
+      if (!isValidNumericId(dischargeId)) {
+        toast.toast.error('Invalid discharge record');
+        return;
+      }
+      setSelectedDischargeId(dischargeId);
+      setDrawerLoading(true);
+      try {
+        if (Object.keys(doctorMap).length === 0) {
+          await fetchInitiateMeta();
+        }
+
+        const [dischargeRes, clearanceRes, billRes] = await Promise.all([
+          getDischargeByIdApi(dischargeId),
+          getClearanceStatusApi(dischargeId),
+          getFinalBillApi(dischargeId).catch(() => null),
+        ]);
+
+        setDischarge(dischargeRes.data);
+        let clearanceData = unwrapClearanceStatusFromApi(clearanceRes);
+        if (!clearanceData && dischargeRes.data) {
+          clearanceData = mapDischargeToClearanceStatus(dischargeRes.data);
+        }
+        if (!clearanceData) {
+          throw new Error('Invalid clearance status response');
+        }
+        setClearance(clearanceData);
+
+        if (billRes && billRes.data) {
+          setFinalBill(billRes.data);
+        } else {
+          setFinalBill(null);
+        }
+
+        const gateReady =
+          clearanceData.doctor_approved ||
+          clearanceData.ready_for_discharge ||
+          Boolean(cleanDisplayValue(dischargeRes.data.gate_pass_number));
+        if (gateReady) {
+          try {
+            const gateRes = await getGatePassApi(dischargeId);
+            setGatePass(gateRes.data);
+          } catch {
+            setGatePass(null);
+          }
+        } else {
+          setGatePass(null);
+        }
+
+        await enrichDischargeRecordForDrawer(dischargeRes.data, hints);
+
+        setDrawerOpen(true);
+      } catch (error) {
+        showApiError(error, 'Failed to load discharge details');
+      } finally {
+        setDrawerLoading(false);
+      }
+    },
+    [toast, doctorMap, fetchInitiateMeta, enrichDischargeRecordForDrawer],
+  );
+
+  const handleViewDischargeFromBill = useCallback(
+    async (bill: FinalBillListItem) => {
+      if (!isValidNumericId(bill.discharge_id)) {
+        toast.toast.error('This bill is not linked to a valid discharge');
+        return;
+      }
+      setViewDischargeLoadingId(bill.discharge_id);
+      try {
+        await loadDischargeDetail(bill.discharge_id, {
+          patientName: cleanDisplayValue(bill.patient_name),
+        });
+      } finally {
+        setViewDischargeLoadingId(null);
+      }
+    },
+    [loadDischargeDetail, toast],
+  );
+
+  const resolveDischargeBedLine = useCallback(
+    (d: ActiveDischarge & Record<string, unknown>) => {
+      const enriched = displayEnrichment.bedsByDischargeId[String(d.id)];
+      if (enriched) return enriched;
+
+      const fromRow = extractBedLineFromRecord(d);
+      if (fromRow) return fromRow;
+
+      if (isValidNumericId(d.bed_id)) {
+        const mapped = bedDetailById.get(String(d.bed_id));
+        if (mapped) {
+          const line = joinDisplayParts(mapped.title, mapped.subtitle);
+          if (line) return line;
+        }
+        const ctxByBed = findBedContextByBedId(Number(d.bed_id));
+        if (ctxByBed) {
+          const line = buildBedLineFromContext(ctxByBed as Parameters<typeof buildBedLineFromContext>[0], Number(d.bed_id));
+          if (line) return line;
+        }
+      }
+
+      const ctxByPatient = findBedWithContextForPatient(Number(d.patient_id));
+      if (ctxByPatient) {
+        const line = buildBedLineFromContext(
+          ctxByPatient as Parameters<typeof buildBedLineFromContext>[0],
+          isValidNumericId(d.bed_id) ? Number(d.bed_id) : undefined,
+        );
+        if (line) return line;
+      }
+
+      return '—';
+    },
+    [displayEnrichment.bedsByDischargeId, bedDetailById, findBedContextByBedId, findBedWithContextForPatient],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const enrichDischargeDisplay = async () => {
+      if (activeDischarges.length === 0) {
+        setDisplayEnrichment({ patients: {}, bedsByDischargeId: {} });
+        return;
+      }
+
+      const patients: Record<string, string> = {};
+      const bedsByDischargeId: Record<string, string> = {};
+
+      for (const d of activeDischarges) {
+        const row = d as ActiveDischarge & Record<string, unknown>;
+        const inlineName = cleanDisplayValue(row.patient_name) || formatPersonName(row.patient as Record<string, unknown>);
+        if (inlineName) patients[String(d.patient_id)] = inlineName;
+
+        const inlineBed = extractBedLineFromRecord(row);
+        if (inlineBed) bedsByDischargeId[String(d.id)] = inlineBed;
+      }
+
+      for (const d of activeDischarges) {
+        if (bedsByDischargeId[String(d.id)]) continue;
+        if (isValidNumericId(d.bed_id)) {
+          const mapped = bedDetailById.get(String(d.bed_id));
+          if (mapped) {
+            const line = joinDisplayParts(mapped.title, mapped.subtitle);
+            if (line) bedsByDischargeId[String(d.id)] = line;
+          }
+        }
+      }
+
+      const patientIdsToFetch = [...new Set(activeDischarges.map((d) => d.patient_id))].filter((pid) => {
+        const key = String(pid);
+        return !patients[key] && !patientNameById.has(key);
+      });
+
+      await Promise.all(
+        patientIdsToFetch.slice(0, 40).map(async (pid) => {
+          try {
+            const res: any = await getPatientByIdApi(pid);
+            const patient = (res?.data ?? res) as Record<string, unknown>;
+            const name = formatPersonName(patient);
+            if (name) patients[String(pid)] = name;
+          } catch {
+            /* ignore per-row lookup failures */
+          }
+        }),
+      );
+
+      const dischargesNeedingBed = activeDischarges.filter(
+        (d) => !bedsByDischargeId[String(d.id)] && isValidNumericId(d.appointment_id),
+      );
+
+      await Promise.all(
+        dischargesNeedingBed.slice(0, 40).map(async (d) => {
+          try {
+            const res: any = await getAppointmentByIdApi(d.appointment_id);
+            const appointment = (res?.data ?? res) as Record<string, unknown>;
+            const bedLine = extractBedLineFromRecord(appointment);
+            if (bedLine) bedsByDischargeId[String(d.id)] = bedLine;
+          } catch {
+            /* ignore per-row lookup failures */
+          }
+        }),
+      );
+
+      if (!cancelled) {
+        setDisplayEnrichment({ patients, bedsByDischargeId });
+      }
+    };
+
+    enrichDischargeDisplay();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDischarges, patientNameById, bedDetailById]);
+
+  const handleInitiatePatientSelect = useCallback(async (patient: any) => {
+    const pid = Number(patient.id);
+    const pname = `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || patient.patient_code || String(pid);
+    setSelectedPatientName(pname);
+    setPatientSearch(pname);
+    setShowPatientDropdown(false);
+    const ctx = findBedWithContextForPatient(pid);
+    const bed = ctx?.bed;
+    const bedId = bed?.id ? Number(bed.id) : 0;
+    if (ctx) {
+      const floorLabel = ctx.floor ? `Floor ${ctx.floor.number ?? ''} - ${ctx.floor.name || ''}`.trim() : '';
+      const roomLabel = ctx.room ? `Room ${ctx.room.number ?? ''} - ${ctx.room.name || ''}`.trim() : '';
+      const bedLabel = bed ? `${bed.name || `Bed #${bed.id}`} (${bed.type || 'General'})` : '';
+      setSelectedBedDetail({ floor: floorLabel, room: roomLabel, bed: bedLabel, detail: [floorLabel, roomLabel, bedLabel].filter(Boolean).join(' • ') });
+    } else {
+      setSelectedBedDetail(null);
+    }
+    let appointmentId: number | null = null;
+    let appointmentDisplay = '';
+    try {
+      const apRes: any = await getPatientAppointmentsApi(pid).catch(async () => {
+        const { listAppointmentsApi } = await import('@/api/api');
+        return listAppointmentsApi({ patient_id: pid, page: 1, size: 20 } as any).catch(() => null);
+      });
+      const apData = apRes?.data ?? apRes;
+      const allApItems: any[] = Array.isArray(apData) ? apData : Array.isArray(apData?.items) ? apData.items : Array.isArray(apData?.data) ? apData.data : [];
+      const activeAptSetForSelect = new Set((activeDischarges as any[]).map((d: any) => String(d.appointment_id)));
+      // Only IPD appointments that started admission (exclude OPD etc, exclude cancelled/discharged, exclude already initiated)
+      const ipdItems = allApItems.filter((a: any) => {
+        const type = String(a.appointment_type ?? a.type ?? a.appointmentType ?? '').trim().toUpperCase();
+        if (type !== 'IPD') return false;
+        const apStatus = String(a.appointment_status ?? a.status ?? '').toLowerCase();
+        const admStatus = String(a.admission_status ?? '').toLowerCase();
+        if (apStatus === 'cancelled' || apStatus === 'canceled') return false;
+        if (admStatus.includes('discharge')) return false;
+        const aid = String(a.id ?? a.appointment_id ?? '');
+        if (activeAptSetForSelect.has(aid)) return false;
+        return true;
+      });
+      let pool = ipdItems.length > 0 ? ipdItems : allApItems.filter((a: any) => {
+        const t = String(a.appointment_type ?? a.type ?? '').toUpperCase();
+        if (t !== 'IPD') return false;
+        const aid = String(a.id ?? a.appointment_id ?? '');
+        return !activeAptSetForSelect.has(aid);
+      });
+      // if still no IPD available and patient has active discharge, inform
+      if (pool.length === 0 && allApItems.some((a: any) => activeAptSetForSelect.has(String(a.id ?? a.appointment_id)))) {
+        toast.toast.error('Discharge already initiated for this patient’s appointment - cannot initiate again.');
+        setSelectedAppointmentDisplay('');
+        setInitiateForm((prev) => ({ ...prev, patient_id: pid, appointment_id: 0, bed_id: bedId ? bedId : prev.bed_id }));
+        return;
+      }
+      const sorted = pool.length > 0 ? pool.sort((a: any, b: any) => String(b.admission_date || b.created_at || b.appointment_date || b.appointment_time || b.date || '').localeCompare(String(a.admission_date || a.created_at || a.appointment_date || a.appointment_time || a.date || ''))) : [];
+      const best = sorted[0] as any;
+      if (best) {
+        appointmentId = Number(best.id ?? best.appointment_id ?? best.appointmentId);
+        appointmentDisplay = String(best.appointment_number ?? best.appointment_no ?? best.number ?? best.code ?? best.appointment_code ?? (appointmentId ? `APT-${appointmentId}` : ''));
+        if (!appointmentDisplay || appointmentDisplay === `APT-${appointmentId}`) {
+          const num = String(best.appointment_number || best.number || best.id || '').trim();
+          if (num && !num.startsWith('APT')) appointmentDisplay = num.startsWith('apt') || num.includes('-') ? num : `APT-${num}`;
+        }
+      } else {
+        toast.toast.error('No IPD appointment found for this admitted patient. Please ensure patient has an IPD admission.');
+      }
+    } catch {}
+    if (appointmentDisplay) setSelectedAppointmentDisplay(appointmentDisplay);
+    else if (appointmentId) setSelectedAppointmentDisplay(`APT-${appointmentId}`);
+    else setSelectedAppointmentDisplay('');
+    setInitiateForm((prev) => ({
+      ...prev,
+      patient_id: pid,
+      appointment_id: appointmentId && !isNaN(appointmentId) ? appointmentId : prev.appointment_id,
+      bed_id: bedId ? bedId : prev.bed_id,
+    }));
+    setInitiateFormErrors((prev) => {
+      const n = { ...prev };
+      delete n.patient_id;
+      if (bedId) delete n.bed_id;
+      if (appointmentId) delete n.appointment_id;
+      return n;
+    });
+  }, [findBedWithContextForPatient, activeDischarges]);
 
   // Initial load
   useEffect(() => {
     const loadData = async () => {
       setLoading(true);
-      await Promise.all([fetchActiveDischarges(), fetchFinalBills()]);
+      await Promise.all([fetchActiveDischarges(), fetchFinalBills(), fetchInitiateMeta()]);
       setLoading(false);
     };
     loadData();
-  }, [fetchActiveDischarges, fetchFinalBills]);
+  }, [fetchActiveDischarges, fetchFinalBills, fetchInitiateMeta]);
 
   // Handle refresh
   const handleRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([fetchActiveDischarges(), fetchFinalBills()]);
+    await Promise.all([fetchActiveDischarges(), fetchFinalBills(), fetchInitiateMeta()]);
     setRefreshing(false);
     toast.toast.success('Data refreshed successfully');
   };
 
   // Initiate discharge
   const handleInitiateDischarge = async () => {
-    if (!initiateForm.appointment_id) {
-      toast.toast.error('Please enter appointment ID');
+    const errors: Record<string, string> = {};
+    if (!initiateForm.patient_id || initiateForm.patient_id <= 0) errors.patient_id = 'Patient ID is required';
+    if (!initiateForm.appointment_id || initiateForm.appointment_id <= 0) errors.appointment_id = 'Appointment ID is required';
+    if (!initiateForm.bed_id || initiateForm.bed_id <= 0) errors.bed_id = 'Bed ID is required';
+    if (!initiateForm.diagnosis_at_discharge.trim()) errors.diagnosis_at_discharge = 'Diagnosis at discharge is required';
+    if (!initiateForm.treatment_summary.trim()) errors.treatment_summary = 'Treatment summary is required';
+    if (!initiateForm.condition_on_discharge) errors.condition_on_discharge = 'Condition on discharge is required';
+    if (!initiateForm.follow_up_date) errors.follow_up_date = 'Follow-up date is required';
+    if (Object.keys(errors).length > 0) {
+      setInitiateFormErrors(errors);
+      toast.toast.error('Please fill all mandatory fields');
       return;
     }
+    setInitiateFormErrors({});
     setPendingAction('initiate');
     try {
       const response = await initiateDischargeApi(initiateForm);
       toast.toast.success('Discharge initiated successfully');
+      const bedIdToRelease = initiateForm.bed_id || (response.data as any)?.bed_id;
+      const notesToRelease = initiateForm.discharge_notes?.trim() || initiateForm.treatment_summary?.trim() || 'Patient discharged - bed released on initiate';
       setInitiateDischargeDlgOpen(false);
       setInitiateForm({
+        patient_id: 0,
         appointment_id: 0,
+        bed_id: 0,
         diagnosis_at_discharge: '',
         treatment_summary: '',
         condition_on_discharge: 'Stable',
@@ -460,6 +1679,32 @@ const DischargeClearancesPage: React.FC = () => {
         follow_up_date: '',
         discharge_notes: '',
       });
+      setInitiateFormErrors({});
+      setSelectedPatientName('');
+      setPatientSearch('');
+      setShowPatientDropdown(false);
+      setSelectedAppointmentDisplay('');
+      setSelectedBedDetail(null);
+      // Perfect process: free bed so patient no longer shows on Bed Allocation
+      if (bedIdToRelease) {
+        try {
+          await releaseBedApi(bedIdToRelease, { dischargeNotes: notesToRelease });
+          // also free local bed state so admitted list updates instantly
+          setBedFloors((prev) =>
+            (prev as any[]).map((floor: any) => ({
+              ...floor,
+              rooms: (floor.rooms || []).map((room: any) => ({
+                ...room,
+                beds: (room.beds || []).map((bed: any) =>
+                  String(bed.id) === String(bedIdToRelease) ? { ...bed, status: 'Available', patient: null, patient_id: null, patient_name: null } : bed
+                ),
+              })),
+            }))
+          );
+        } catch (releaseErr) {
+          console.warn('Bed auto-release after initiate failed:', releaseErr);
+        }
+      }
       await fetchActiveDischarges();
       if (response.data?.id) {
         setSelectedDischargeId(response.data.id);
@@ -477,12 +1722,11 @@ const DischargeClearancesPage: React.FC = () => {
     if (!selectedDischargeId) return;
     setPendingAction('pharmacy');
     try {
-      await clearPharmacyApi(selectedDischargeId, { notes: pharmacyNotes });
+      const response = await clearPharmacyApi(selectedDischargeId, { notes: pharmacyNotes });
       toast.toast.success('Pharmacy clearance completed');
       setClearPharmacyDlgOpen(false);
       setPharmacyNotes('');
-      await loadDischargeDetail(selectedDischargeId);
-      await fetchActiveDischarges();
+      await refreshWorkflowFromApis(selectedDischargeId, response);
     } catch (error) {
       showApiError(error, 'Failed to clear pharmacy');
     } finally {
@@ -514,8 +1758,7 @@ const DischargeClearancesPage: React.FC = () => {
         notes: '',
         procedure_charges: [],
       });
-      await loadDischargeDetail(selectedDischargeId);
-      await fetchActiveDischarges();
+      await refreshWorkflowFromApis(selectedDischargeId);
       await fetchFinalBills();
     } catch (error) {
       showApiError(error, 'Failed to generate final bill');
@@ -529,12 +1772,11 @@ const DischargeClearancesPage: React.FC = () => {
     if (!selectedDischargeId) return;
     setPendingAction('billing');
     try {
-      await clearBillingApi(selectedDischargeId, { notes: billingNotes });
+      const response = await clearBillingApi(selectedDischargeId, { notes: billingNotes });
       toast.toast.success('Billing clearance completed');
       setClearBillingDlgOpen(false);
       setBillingNotes('');
-      await loadDischargeDetail(selectedDischargeId);
-      await fetchActiveDischarges();
+      await refreshWorkflowFromApis(selectedDischargeId, response);
     } catch (error) {
       showApiError(error, 'Failed to clear billing');
     } finally {
@@ -551,7 +1793,7 @@ const DischargeClearancesPage: React.FC = () => {
     }
     setPendingAction('payment');
     try {
-      await clearPaymentApi(selectedDischargeId, {
+      const response = await clearPaymentApi(selectedDischargeId, {
         payment_method: paymentMethod,
         transaction_ref: transactionRef,
         notes: paymentNotes,
@@ -561,8 +1803,7 @@ const DischargeClearancesPage: React.FC = () => {
       setPaymentMethod('cash');
       setTransactionRef('');
       setPaymentNotes('');
-      await loadDischargeDetail(selectedDischargeId);
-      await fetchActiveDischarges();
+      await refreshWorkflowFromApis(selectedDischargeId, response);
     } catch (error) {
       showApiError(error, 'Failed to clear payment');
     } finally {
@@ -579,35 +1820,12 @@ const DischargeClearancesPage: React.FC = () => {
     }
     setPendingAction('approve');
     try {
-      await approveDischargeiApi(selectedDischargeId);
+      const response = await approveDischargeiApi(selectedDischargeId);
       toast.toast.success('Discharge approved successfully');
       setApproveDlgOpen(false);
-      await loadDischargeDetail(selectedDischargeId);
-      await fetchActiveDischarges();
+      await refreshWorkflowFromApis(selectedDischargeId, response);
     } catch (error) {
       showApiError(error, 'Failed to approve discharge');
-    } finally {
-      setPendingAction('');
-    }
-  };
-
-  // Find discharge by appointment
-  const handleFindByAppointment = async () => {
-    if (!appointmentSearchId) {
-      toast.toast.error('Please enter appointment ID');
-      return;
-    }
-    setPendingAction('search');
-    try {
-      const response = await getDischargeByAppointmentIdApi(
-        Number(appointmentSearchId)
-      );
-      setSelectedDischargeId(response.data.id);
-      setAppointmentSearchDlgOpen(false);
-      setAppointmentSearchId('');
-      await loadDischargeDetail(response.data.id);
-    } catch (error) {
-      showApiError(error, 'Discharge not found for this appointment');
     } finally {
       setPendingAction('');
     }
@@ -714,6 +1932,55 @@ const DischargeClearancesPage: React.FC = () => {
     setTimeout(() => printWindow.print(), 250);
   };
 
+  const handleDownloadGatePass = async () => {
+    if (!selectedDischargeId) return;
+    setPendingAction('gate-download');
+    try {
+      const blob = await downloadGatePassApi(selectedDischargeId);
+      const passNo =
+        cleanDisplayValue(discharge?.gate_pass_number) ||
+        cleanDisplayValue(gatePass?.gate_pass_number) ||
+        String(selectedDischargeId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `gate-pass-${passNo}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.toast.success('Gate pass downloaded');
+    } catch (error) {
+      if (gatePass) {
+        handlePrintGatePass();
+        toast.toast.info('PDF download unavailable — opened print view instead');
+      } else {
+        showApiError(error, 'Failed to download gate pass');
+      }
+    } finally {
+      setPendingAction('');
+    }
+  };
+
+  const dischargeNextAction = useMemo(() => {
+    if (!clearance) return null;
+    return resolveDischargeNextAction(clearance, finalBill);
+  }, [clearance, finalBill]);
+
+  const workflowStepId = useMemo(
+    () => (dischargeNextAction ? nextActionToStepId(dischargeNextAction) ?? undefined : undefined),
+    [dischargeNextAction],
+  );
+
+  const billingSubStep = useMemo(() => {
+    if (!clearance) return undefined;
+    return resolveBillingSubStep(clearance, finalBill);
+  }, [clearance, finalBill]);
+
+  const showGatePassCard = Boolean(
+    clearance?.doctor_approved && (gatePass || cleanDisplayValue(discharge?.gate_pass_number)),
+  );
+
   // Calculate statistics
   const stats = useMemo(() => {
     return {
@@ -771,47 +2038,48 @@ const DischargeClearancesPage: React.FC = () => {
   }, [activeDischarges, searchQuery, statusFilter]);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <PageHeader
-        title="Discharge & Clearances"
-        subtitle="Manage inpatient discharge, clearances, billing and final gate approval."
-        action={
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleRefresh}
-              disabled={refreshing}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`}
-              />
-            </button>
-            <div className="hidden md:block relative">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <button
-              onClick={() => setInitiateDischargeDlgOpen(true)}
-              className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors font-medium"
-            >
-              <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">Initiate Discharge</span>
-            </button>
+    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-slate-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+      <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
+        <div className="min-w-0 flex-1 [&>div]:!mb-0">
+          <PageHeader
+            title="Discharge & Clearances"
+            subtitle="Manage inpatient discharge, clearances, billing and final gate approval."
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
+          <button
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 border border-transparent hover:border-slate-200 bg-white shadow-xs"
+          >
+            <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin text-blue-600' : 'text-slate-500'}`} />
+          </button>
+          <div className="relative min-w-0 w-full sm:w-auto">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full sm:w-auto min-w-0 pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-xs"
+            />
           </div>
-        }
-      />
+          <button
+            onClick={() => {
+              setInitiateFormErrors({});
+              setInitiateDischargeDlgOpen(true);
+            }}
+            className="flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors font-medium shadow-sm shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Initiate Discharge</span>
+          </button>
+        </div>
+      </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="w-full space-y-6">
         {/* Statistics */}
-        {!isMobile && (
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
             <StatCard
               label="Active Discharges"
               value={stats.active}
@@ -843,7 +2111,6 @@ const DischargeClearancesPage: React.FC = () => {
               color="bg-green-100 text-green-600"
             />
           </div>
-        )}
 
         {/* Tab buttons */}
         <div className="flex gap-2 mb-6 border-b border-gray-200">
@@ -879,12 +2146,6 @@ const DischargeClearancesPage: React.FC = () => {
                 <option value="doctor_pending">Doctor Approval Pending</option>
                 <option value="ready">Ready for Discharge</option>
               </select>
-              <button
-                onClick={() => setAppointmentSearchDlgOpen(true)}
-                className="px-4 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 transition-colors font-medium"
-              >
-                Find by Appointment
-              </button>
             </div>
 
             {loading ? (
@@ -900,108 +2161,123 @@ const DischargeClearancesPage: React.FC = () => {
                   Patients currently undergoing discharge processing will appear here.
                 </p>
                 <button
-                  onClick={() => setInitiateDischargeDlgOpen(true)}
+                  onClick={() => {
+                    setInitiateFormErrors({});
+                    setInitiateDischargeDlgOpen(true);
+                  }}
                   className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                 >
                   Initiate Discharge
                 </button>
               </div>
             ) : (
-              <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-200">
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+                <div className="overflow-x-auto min-w-0 table-scroll-safe">
+                  <table className="w-full min-w-[1000px] table-auto">
+                    <colgroup>
+                      <col className="w-[4%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[13%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[15%]" />
+                    </colgroup>
+                    <thead className="bg-slate-50 border-b border-slate-200">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700">
-                          Discharge
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700">
-                          Patient / ID
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700">
-                          Doctor
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700">
-                          Bed
-                        </th>
-                        <th className="px-6 py-3 text-center text-xs font-semibold text-gray-700">
-                          Clearances
-                        </th>
-                        <th className="px-6 py-3 text-center text-xs font-semibold text-gray-700">
-                          Status
-                        </th>
-                        <th className="px-6 py-3 text-center text-xs font-semibold text-gray-700">
-                          Actions
-                        </th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>SR.No</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Discharge</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Patient Name</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Bed</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Admission</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Condition</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Clearances</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-200">
-                      {filteredDischarges.map((d) => (
-                        <tr key={d.id} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-6 py-4">
-                            <p className="font-semibold text-gray-900">
-                              {d.discharge_number}
-                            </p>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div>
-                              <p className="text-gray-900">{d.patient_id}</p>
-                              <p className="text-xs text-gray-500">
-                                Apt: {d.appointment_id}
-                              </p>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <p className="text-gray-900">{d.doctor_id}</p>
-                          </td>
-                          <td className="px-6 py-4">
-                            <p className="text-gray-900">{d.bed_id}</p>
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex items-center justify-center gap-2">
-                              <div
-                                className={`w-2 h-2 rounded-full ${
-                                  d.pharmacy_cleared ? 'bg-green-500' : 'bg-gray-300'
-                                }`}
-                                title="Pharmacy"
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredDischarges.map((d, idx) => {
+                        const clearedCount = [d.pharmacy_cleared, d.billing_cleared, d.payment_cleared, d.doctor_approved].filter(Boolean).length;
+                        const conditionLower = String(d.condition_on_discharge || '').toLowerCase();
+                        const conditionColor = conditionLower === 'critical' ? 'bg-red-50 text-red-700 border-red-200' : conditionLower === 'stable' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : conditionLower === 'recovered' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200';
+                        const patientName = resolveDischargePatientName(d as ActiveDischarge & Record<string, unknown>);
+                        const bedLine = resolveDischargeBedLine(d as ActiveDischarge & Record<string, unknown>);
+                        const conditionLabel = formatConditionLabel(d.condition_on_discharge);
+                        return (
+                          <tr key={d.id} className="hover:bg-slate-50/70 transition-colors group">
+                            <td className={`${DISCHARGE_TABLE_CELL} text-xs font-bold text-slate-500`}>{idx + 1}</td>
+                            <td className={DISCHARGE_TABLE_CELL}>
+                              <ExpandableText
+                                text={d.discharge_number}
+                                maxLength={22}
+                                className={`font-mono font-bold ${DISCHARGE_TEXT_CELL}`}
+                                popoverTitle="Discharge number"
                               />
-                              <div
-                                className={`w-2 h-2 rounded-full ${
-                                  d.billing_cleared ? 'bg-green-500' : 'bg-gray-300'
-                                }`}
-                                title="Billing"
+                              <div className="flex items-center gap-1 mt-1 flex-wrap">
+                                <span className="text-[11px] text-slate-400">{formatDate(d.created_at || d.discharge_date)}</span>
+                                {d.gate_pass_number && <span className="inline-flex items-center gap-1 bg-green-50 text-green-700 border border-green-200 px-1.5 py-0.5 rounded text-[10px] font-bold"><BadgeCheck className="w-3 h-3" />{d.gate_pass_number}</span>}
+                              </div>
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL}>
+                              <ExpandableText
+                                text={patientName}
+                                maxLength={24}
+                                className={DISCHARGE_TEXT_CELL}
+                                popoverTitle="Patient name"
                               />
-                              <div
-                                className={`w-2 h-2 rounded-full ${
-                                  d.payment_cleared ? 'bg-green-500' : 'bg-gray-300'
-                                }`}
-                                title="Payment"
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL}>
+                              <ExpandableText
+                                text={bedLine}
+                                maxLength={28}
+                                className="text-xs font-medium text-slate-900"
+                                popoverTitle="Bed details"
                               />
-                              <div
-                                className={`w-2 h-2 rounded-full ${
-                                  d.doctor_approved ? 'bg-green-500' : 'bg-gray-300'
-                                }`}
-                                title="Doctor"
-                              />
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 text-center">
-                            <StatusBadge status={d.discharge_status} />
-                          </td>
-                          <td className="px-6 py-4 text-center">
-                            <button
-                              onClick={() => {
-                                setSelectedDischargeId(d.id);
-                                loadDischargeDetail(d.id);
-                              }}
-                              className="inline-flex items-center gap-2 px-3 py-1.5 text-sm bg-blue-50 text-blue-600 rounded hover:bg-blue-100 transition-colors"
-                            >
-                              <Eye className="w-4 h-4" />
-                              View
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL}>
+                              <div className="text-xs text-slate-700">{formatDate(d.admission_date)}</div>
+                              <div className="text-[11px] text-slate-400">→ {formatDate(d.discharge_date)}</div>
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL}>
+                              <div className="flex flex-col gap-1 min-w-[128px]">
+                                <span className={`inline-flex w-fit px-2 py-0.5 rounded-full text-[10px] font-semibold border ${conditionColor}`}>
+                                  {conditionLabel}
+                                </span>
+                                <div className="text-[11px] text-slate-600 leading-snug">
+                                  <span className="text-slate-500">Follow up:</span>{' '}
+                                  <span className="font-medium text-slate-800">{d.follow_up_date ? formatDate(d.follow_up_date) : 'Not scheduled'}</span>
+                                </div>
+                              </div>
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL}>
+                              <div className="flex flex-col items-center gap-1">
+                                <div className="flex items-center gap-1">
+                                  <span title={d.pharmacy_cleared ? 'Pharmacy Cleared' : 'Pharmacy Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.pharmacy_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-200'}`}><Pill className="w-3 h-3" /></span>
+                                  <span title={d.billing_cleared ? 'Billing Cleared' : 'Billing Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.billing_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-200'}`}><Receipt className="w-3 h-3" /></span>
+                                  <span title={d.payment_cleared ? 'Payment Cleared' : 'Payment Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.payment_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-200'}`}><CreditCard className="w-3 h-3" /></span>
+                                  <span title={d.doctor_approved ? 'Doctor Approved' : 'Doctor Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.doctor_approved ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-200'}`}><UserCheck className="w-3 h-3" /></span>
+                                </div>
+                                <span className="text-[11px] font-bold text-slate-500">{clearedCount}/4</span>
+                              </div>
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL}>
+                              <div className="flex items-center justify-center">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedDischargeId(d.id);
+                                    loadDischargeDetail(d.id);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-xs font-semibold shadow-sm"
+                                >
+                                  <Eye className="w-3.5 h-3.5" /> View
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1013,6 +2289,67 @@ const DischargeClearancesPage: React.FC = () => {
         {/* Final Bills Tab */}
         {selectedTab === 'bills' && (
           <div>
+            <div className="mb-6 flex flex-wrap items-end gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                  Patient
+                </label>
+                <select
+                  value={finalBillQuery.patient_id}
+                  onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, patient_id: e.target.value }))}
+                  className="min-w-[220px] max-w-[280px] px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                >
+                  <option value="">All Patients</option>
+                  {finalBillPatientOptions.map((patient) => (
+                    <option key={patient.id} value={patient.id}>
+                      {patient.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1">
+                  Status
+                </label>
+                <select
+                  value={finalBillQuery.status}
+                  onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, status: e.target.value }))}
+                  className="w-44 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="all">All Status</option>
+                  <option value="pending">Pending</option>
+                  <option value="paid">Paid</option>
+                  <option value="partial">Partial</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={() => fetchFinalBills()}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-semibold"
+              >
+                Apply Filters
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const cleared = { patient_id: '', status: 'all' };
+                  setFinalBillQuery(cleared);
+                  try {
+                    const response = await getFinalBillsApi(buildFinalBillsParams(cleared));
+                    const items = parseFinalBillsList(response.data);
+                    setFinalBills(items);
+                    setFinalBillPatientCatalog((prev) => mergeFinalBillPatientCatalog(items, prev));
+                  } catch (error) {
+                    showApiError(error, 'Failed to load final bills');
+                  }
+                }}
+                className="px-4 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 transition-colors font-medium"
+              >
+                Clear
+              </button>
+            </div>
+
             {loading ? (
               <div className="text-center py-12">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
@@ -1022,62 +2359,124 @@ const DischargeClearancesPage: React.FC = () => {
               <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
                 <Receipt className="w-12 h-12 text-gray-300 mx-auto mb-3" />
                 <p className="text-gray-600 font-medium">No Final Bills Found</p>
+                <p className="text-gray-500 text-sm mt-1">Try adjusting filters or generate a final bill from an active discharge.</p>
               </div>
             ) : (
-              <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-200">
+              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+                <div className="overflow-x-auto min-w-0 table-scroll-safe">
+                  <table className="w-full min-w-[1080px] table-auto">
+                    <colgroup>
+                      <col style={{ width: '3.5%' }} />
+                      <col style={{ width: '13%' }} />
+                      <col style={{ width: '12%' }} />
+                      <col style={{ width: '8%' }} />
+                      <col style={{ width: '9%' }} />
+                      <col style={{ width: '9%' }} />
+                      <col style={{ width: '9%' }} />
+                      <col style={{ width: '9%' }} />
+                      <col style={{ width: '8%' }} />
+                      <col style={{ width: '10%' }} />
+                      <col style={{ width: '14%' }} />
+                    </colgroup>
+                    <thead className="bg-slate-50 border-b border-slate-200">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700">
-                          Bill #
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700">
-                          Patient ID
-                        </th>
-                        <th className="px-6 py-3 text-right text-xs font-semibold text-gray-700">
-                          Gross Total
-                        </th>
-                        <th className="px-6 py-3 text-right text-xs font-semibold text-gray-700">
-                          Discount
-                        </th>
-                        <th className="px-6 py-3 text-right text-xs font-semibold text-gray-700">
-                          Net Total
-                        </th>
-                        <th className="px-6 py-3 text-right text-xs font-semibold text-gray-700">
-                          Balance
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700">
-                          Status
-                        </th>
+                        <th className={`${FINAL_BILL_SR_CELL} text-[10px] font-bold text-slate-500 uppercase tracking-wider`}>#</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Bill</th>
+                        <th className={`${FINAL_BILL_PATIENT_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Patient</th>
+                        <th className={`${FINAL_BILL_GROSS_CELL} text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Gross</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Discount</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Net</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Advance</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Balance</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Refund</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Status</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-200">
-                      {finalBills.map((bill) => (
-                        <tr key={bill.id} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-6 py-4 font-semibold text-gray-900">
-                            {bill.bill_number}
-                          </td>
-                          <td className="px-6 py-4 text-gray-900">
-                            {bill.patient_id}
-                          </td>
-                          <td className="px-6 py-4 text-right text-gray-900">
-                            {formatCurrency(bill.gross_total)}
-                          </td>
-                          <td className="px-6 py-4 text-right text-gray-900">
-                            {formatCurrency(bill.discount_amount ?? bill.discount)}
-                          </td>
-                          <td className="px-6 py-4 text-right text-gray-900">
-                            {formatCurrency(bill.net_total)}
-                          </td>
-                          <td className="px-6 py-4 text-right text-gray-900">
-                            {formatCurrency(bill.balance_amount)}
-                          </td>
-                          <td className="px-6 py-4">
-                            <StatusBadge status={bill.status} />
-                          </td>
-                        </tr>
-                      ))}
+                    <tbody className="divide-y divide-slate-100">
+                      {finalBills.map((bill, idx) => {
+                        const patientLabel =
+                          cleanDisplayValue(bill.patient_name) ||
+                          (isValidNumericId(bill.patient_id) ? `Patient #${bill.patient_id}` : '—');
+                        const statusLabel = formatBillStatusLabel(bill.status);
+                        const balance = bill.balance_amount ?? bill.balance ?? 0;
+                        const discount = bill.discount_amount ?? bill.discount ?? 0;
+                        return (
+                          <tr key={`${bill.id}-${bill.bill_number}-${idx}`} className="hover:bg-slate-50/70 transition-colors">
+                            <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-slate-500 tabular-nums`}>{idx + 1}</td>
+                            <td className={DISCHARGE_TABLE_CELL}>
+                              <ExpandableText
+                                text={bill.bill_number || '—'}
+                                maxLength={16}
+                                className={`font-mono font-bold ${DISCHARGE_TEXT_CELL}`}
+                                popoverTitle="Bill number"
+                              />
+                              <div className="text-[11px] text-slate-400 mt-0.5">{formatDate(bill.created_at)}</div>
+                            </td>
+                            <td className={FINAL_BILL_PATIENT_CELL}>
+                              <ExpandableText
+                                text={patientLabel}
+                                maxLength={14}
+                                className={DISCHARGE_TEXT_CELL}
+                                popoverTitle="Patient"
+                              />
+                            </td>
+                            <td className={`${FINAL_BILL_GROSS_CELL} text-xs font-medium text-slate-900 tabular-nums`}>
+                              {formatCurrency(bill.gross_total)}
+                            </td>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-slate-700 tabular-nums`}>
+                              {formatCurrency(discount)}
+                            </td>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-semibold text-slate-900 tabular-nums`}>
+                              {formatCurrency(bill.net_total)}
+                            </td>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-slate-700 tabular-nums`}>
+                              {formatCurrency(bill.advance_adjusted)}
+                            </td>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-semibold tabular-nums ${balance > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                              {formatCurrency(balance)}
+                            </td>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-slate-700 tabular-nums`}>
+                              {formatCurrency(bill.refund_amount ?? 0)}
+                            </td>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-center`}>
+                              <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${finalBillStatusClass(bill.status)}`}>
+                                {statusLabel}
+                              </span>
+                            </td>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-center align-middle`}>
+                              <div className="flex flex-col items-center gap-1.5 py-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewFinalBillFromList(bill)}
+                                  disabled={viewBillLoadingDischargeId === bill.discharge_id}
+                                  className="inline-flex items-center justify-center gap-1 w-full max-w-[118px] px-2.5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-[11px] font-semibold shadow-sm disabled:opacity-50"
+                                >
+                                  {viewBillLoadingDischargeId === bill.discharge_id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                                  ) : (
+                                    <Receipt className="w-3 h-3 shrink-0" />
+                                  )}
+                                  View Bill
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewDischargeFromBill(bill)}
+                                  disabled={viewDischargeLoadingId === bill.discharge_id}
+                                  className="inline-flex items-center justify-center gap-1 w-full max-w-[118px] px-2.5 py-1.5 border border-slate-300 bg-white text-slate-800 rounded-lg hover:bg-slate-50 transition-colors text-[11px] font-semibold disabled:opacity-50"
+                                >
+                                  {viewDischargeLoadingId === bill.discharge_id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                                  ) : (
+                                    <LogOut className="w-3 h-3 shrink-0" />
+                                  )}
+                                  View Discharge
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1091,60 +2490,60 @@ const DischargeClearancesPage: React.FC = () => {
 
       {/* Right Drawer - Discharge Detail */}
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <SheetContent side="right" className="w-full sm:w-[550px] overflow-y-auto">
+        <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto">
           {drawerLoading ? (
             <div className="flex items-center justify-center h-full">
               <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
             </div>
           ) : discharge && clearance ? (
             <>
-              <SheetHeader>
-                <div>
-                  <SheetTitle className="text-xl">
-                    {discharge.discharge_number}
-                  </SheetTitle>
-                  <p className="text-sm text-gray-500 mt-2">
-                    Patient ID: {discharge.patient_id}
-                  </p>
+              <SheetHeader className="bg-slate-50/70 border-b border-slate-200">
+                <div className="min-w-0 flex-1">
+                  <SheetTitle className="text-lg font-black text-slate-900 truncate">{discharge.discharge_number}</SheetTitle>
+                  <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 truncate max-w-[260px]">{resolveDischargePatientName(discharge as any)}</span>
+                    <StatusBadge status={discharge.discharge_status} />
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1 truncate">{resolveDischargeBedLine(discharge as any)} • {formatConditionLabel(discharge.condition_on_discharge)} {discharge.follow_up_date ? `• FU: ${formatDate(discharge.follow_up_date)}` : ''}</p>
                 </div>
+                <SheetCloseButton />
               </SheetHeader>
 
               <div className="space-y-6 py-6">
                 {/* Patient Information */}
-                <div className="bg-gray-50 rounded-lg p-4">
-                  <h3 className="font-semibold text-gray-900 mb-3">
+                <div className="bg-white rounded-xl border border-slate-200 p-4">
+                  <h3 className="font-bold text-slate-900 mb-3 flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><CheckCheck className="w-4 h-4" /></span>
                     Patient & Admission
                   </h3>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Appointment ID:</span>
-                      <span className="font-medium text-gray-900">
-                        {discharge.appointment_id}
-                      </span>
+                  <div className="space-y-3 text-sm">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Patient:</span>
+                      <span className="font-semibold text-slate-900 text-right truncate max-w-[65%]">{resolveDischargePatientName(discharge as any) || '—'}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Doctor ID:</span>
-                      <span className="font-medium text-gray-900">
-                        {discharge.doctor_id}
-                      </span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Appointment:</span>
+                      <span className="font-mono font-semibold text-blue-700 text-right">{`APT-${discharge.appointment_id}`}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Bed ID:</span>
-                      <span className="font-medium text-gray-900">
-                        {discharge.bed_id}
-                      </span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Doctor:</span>
+                      <span className="font-medium text-slate-900 text-right truncate max-w-[65%]">{resolveDischargeDoctorName(discharge as any)}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Admission Date:</span>
-                      <span className="font-medium text-gray-900">
-                        {formatDate(discharge.admission_date)}
-                      </span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Bed:</span>
+                      <span className="font-medium text-slate-900 text-right truncate max-w-[65%] text-xs">{resolveDischargeBedLine(discharge as any) || '—'}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Discharge Date:</span>
-                      <span className="font-medium text-gray-900">
-                        {formatDate(discharge.discharge_date)}
-                      </span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Admission:</span>
+                      <span className="font-medium text-slate-900">{formatDate(discharge.admission_date)}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Discharge:</span>
+                      <span className="font-medium text-slate-900">{formatDate(discharge.discharge_date)}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500 shrink-0">Follow-up:</span>
+                      <span className="font-medium text-slate-900">{discharge.follow_up_date ? formatDate(discharge.follow_up_date) : '—'}</span>
                     </div>
                   </div>
                 </div>
@@ -1200,8 +2599,69 @@ const DischargeClearancesPage: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Discharge Overview from GET /discharge/{id} */}
+                <div className="bg-slate-50 rounded-lg p-4 border border-slate-100">
+                  <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                    <BadgeCheck className="w-4 h-4 text-blue-600" /> Discharge Overview
+                  </h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-gray-600">Discharge No:</span>
+                      <span className="font-mono font-medium text-gray-900 truncate">{discharge.discharge_number}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-gray-600">Status:</span>
+                      <StatusBadge status={discharge.discharge_status} />
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Gate Pass:</span>
+                      <span className="font-mono font-medium text-gray-900">{discharge.gate_pass_number || '—'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Created:</span>
+                      <span className="font-medium text-gray-900">{formatDateTime(discharge.created_at)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Updated:</span>
+                      <span className="font-medium text-gray-900">{formatDateTime(discharge.updated_at)}</span>
+                    </div>
+                    <div>
+                      <p className="text-gray-600 mb-1">Discharge Notes</p>
+                      <p className="text-gray-900 bg-white p-2 rounded border border-slate-100 min-h-[36px]">{discharge.discharge_notes || '—'}</p>
+                    </div>
+                    {(discharge.pharmacy_notes || discharge.billing_notes || discharge.payment_notes) && (
+                      <div className="pt-2 space-y-1">
+                        {discharge.pharmacy_notes && <div className="text-xs"><span className="font-semibold text-gray-700">Pharmacy:</span> <span className="text-gray-600">{discharge.pharmacy_notes}</span></div>}
+                        {discharge.billing_notes && <div className="text-xs"><span className="font-semibold text-gray-700">Billing:</span> <span className="text-gray-600">{discharge.billing_notes}</span></div>}
+                        {discharge.payment_notes && <div className="text-xs"><span className="font-semibold text-gray-700">Payment:</span> <span className="text-gray-600">{discharge.payment_notes}</span></div>}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 {/* Clearance Workflow */}
-                <ClearanceWorkflow clearance={clearance} />
+                <ClearanceWorkflow
+                  clearance={clearance}
+                  nextAction={dischargeNextAction}
+                  currentStepId={workflowStepId}
+                  billingSubStep={billingSubStep}
+                  footerAction={
+                    dischargeNextAction ? (
+                      <DischargeWorkflowFooter
+                        nextAction={dischargeNextAction}
+                        pendingAction={pendingAction}
+                        gatePass={gatePass}
+                        onClearPharmacy={() => setClearPharmacyDlgOpen(true)}
+                        onGenerateBill={() => setGenerateBillDlgOpen(true)}
+                        onClearBilling={() => setClearBillingDlgOpen(true)}
+                        onClearPayment={() => setClearPaymentDlgOpen(true)}
+                        onApproveDischarge={() => setApproveDlgOpen(true)}
+                        onDownloadGatePass={handleDownloadGatePass}
+                        onPrintGatePass={handlePrintGatePass}
+                      />
+                    ) : null
+                  }
+                />
 
                 {/* Final Bill */}
                 {finalBill && (
@@ -1209,6 +2669,11 @@ const DischargeClearancesPage: React.FC = () => {
                     <h3 className="font-semibold text-gray-900 mb-3">
                       Final Bill
                     </h3>
+                    {dischargeNextAction === 'generate_final_bill' && (
+                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded px-2 py-1.5 mb-3">
+                        Required before billing clearance.
+                      </p>
+                    )}
                     <div className="space-y-2 text-sm">
                       <div className="flex justify-between">
                         <span className="text-gray-600">Bill Number:</span>
@@ -1249,7 +2714,7 @@ const DischargeClearancesPage: React.FC = () => {
                 )}
 
                 {/* Gate Pass */}
-                {gatePass && (
+                {showGatePassCard && gatePass && (
                   <div className="border-2 border-green-500 rounded-lg p-4 bg-green-50">
                     <div className="flex items-center gap-2 mb-3">
                       <CheckCircle className="w-5 h-5 text-green-600" />
@@ -1287,179 +2752,195 @@ const DischargeClearancesPage: React.FC = () => {
                         </span>
                       </div>
                     </div>
-                    <button
-                      onClick={handlePrintGatePass}
-                      className="w-full mt-3 px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition-colors text-sm font-medium"
-                    >
-                      Print Gate Pass
-                    </button>
                   </div>
                 )}
-
-                {/* Action Buttons */}
-                <div className="space-y-2 border-t border-gray-200 pt-6">
-                  {!clearance.pharmacy_cleared && (
-                    <button
-                      onClick={() => setClearPharmacyDlgOpen(true)}
-                      disabled={pendingAction === 'pharmacy'}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors font-medium disabled:opacity-50"
-                    >
-                      {pendingAction === 'pharmacy' && (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      )}
-                      Clear Pharmacy
-                    </button>
-                  )}
-
-                  {clearance.pharmacy_cleared &&
-                    !clearance.billing_cleared &&
-                    !finalBill && (
-                      <button
-                        onClick={() => setGenerateBillDlgOpen(true)}
-                        disabled={pendingAction === 'bill'}
-                        className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-orange-50 text-orange-600 rounded-lg hover:bg-orange-100 transition-colors font-medium disabled:opacity-50"
-                      >
-                        {pendingAction === 'bill' && (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        )}
-                        Generate Final Bill
-                      </button>
-                    )}
-
-                  {clearance.pharmacy_cleared &&
-                    !clearance.billing_cleared &&
-                    finalBill && (
-                      <button
-                        onClick={() => setClearBillingDlgOpen(true)}
-                        disabled={pendingAction === 'billing'}
-                        className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-purple-50 text-purple-600 rounded-lg hover:bg-purple-100 transition-colors font-medium disabled:opacity-50"
-                      >
-                        {pendingAction === 'billing' && (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        )}
-                        Clear Billing
-                      </button>
-                    )}
-
-                  {clearance.billing_cleared && !clearance.payment_cleared && (
-                    <button
-                      onClick={() => setClearPaymentDlgOpen(true)}
-                      disabled={pendingAction === 'payment'}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors font-medium disabled:opacity-50"
-                    >
-                      {pendingAction === 'payment' && (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      )}
-                      Clear Payment
-                    </button>
-                  )}
-
-                  {clearance.payment_cleared && !clearance.doctor_approved && (
-                    <button
-                      onClick={() => setApproveDlgOpen(true)}
-                      disabled={pendingAction === 'approve'}
-                      className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-green-50 text-green-600 rounded-lg hover:bg-green-100 transition-colors font-medium disabled:opacity-50"
-                    >
-                      {pendingAction === 'approve' && (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      )}
-                      Approve Discharge
-                    </button>
-                  )}
-                </div>
               </div>
             </>
           ) : null}
         </SheetContent>
       </Sheet>
 
-      {/* Dialogs */}
-      {/* Initiate Discharge Dialog */}
-      <Dialog
-        open={initiateDischargeDlgOpen}
-        onOpenChange={setInitiateDischargeDlgOpen}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Initiate Discharge</DialogTitle>
-            <DialogDescription>
-              Create a new discharge record for a patient
-            </DialogDescription>
-          </DialogHeader>
+      {/* Initiate Discharge - Right Drawer like other pages */}
+      <Sheet open={initiateDischargeDlgOpen} onOpenChange={(open) => {
+        setInitiateDischargeDlgOpen(open);
+        if (!open) { setInitiateFormErrors({}); setShowPatientDropdown(false); }
+        else fetchInitiateMeta();
+      }}>
+        <SheetContent className="w-full sm:max-w-lg lg:max-w-xl flex flex-col p-0">
+          <SheetHeader>
+            <div>
+              <SheetTitle>Initiate Discharge</SheetTitle>
+              <SheetDescription>Create a new discharge record for a patient</SheetDescription>
+            </div>
+            <SheetCloseButton />
+          </SheetHeader>
 
-          <div className="space-y-4 py-4">
+          <SheetBody className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Appointment ID *
+                Patient Name <span className="text-red-500">*</span>
               </label>
-              <input
-                type="number"
-                value={initiateForm.appointment_id}
-                onChange={(e) =>
-                  setInitiateForm({
-                    ...initiateForm,
-                    appointment_id: Number(e.target.value),
-                  })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Enter appointment ID"
-              />
+              <div className="relative">
+                <div className="relative">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={patientSearch}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setPatientSearch(v);
+                      setShowPatientDropdown(true);
+                      if (!v.trim()) {
+                        setSelectedPatientName('');
+                        setSelectedAppointmentDisplay('');
+                        setSelectedBedDetail(null);
+                        setInitiateForm((p) => ({ ...p, patient_id: 0, appointment_id: 0, bed_id: 0 }));
+                      }
+                      if (initiateFormErrors.patient_id) setInitiateFormErrors((p) => { const n = { ...p }; delete n.patient_id; return n; });
+                    }}
+                    onFocus={() => { setShowPatientDropdown(true); if (initiatePatients.length === 0) fetchInitiateMeta(); }}
+                    onBlur={() => setTimeout(() => setShowPatientDropdown(false), 200)}
+                    placeholder="Search by name, code, phone..."
+                    className={`w-full pl-9 pr-8 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.patient_id ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                  />
+                  {selectedPatientName && patientSearch === selectedPatientName && (
+                    <button type="button" onClick={() => { setPatientSearch(''); setSelectedPatientName(''); setSelectedAppointmentDisplay(''); setSelectedBedDetail(null); setInitiateForm((p) => ({ ...p, patient_id: 0, appointment_id: 0, bed_id: 0 })); setShowPatientDropdown(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600">
+                      <XCircle className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                {showPatientDropdown && (
+                  <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-xl max-h-72 overflow-y-auto">
+                    <div className="sticky top-0 bg-slate-50 px-3 py-1.5 border-b border-slate-200 flex items-center justify-between">
+                      <span className="text-[11px] font-bold tracking-wider text-slate-600 uppercase">Admitted Patients ({admittedPatients.length})</span>
+                      <span className="text-[11px] text-slate-400">{filteredInitiatePatients.length} shown</span>
+                    </div>
+                    {filteredInitiatePatients.length === 0 ? (
+                      <div className="px-3 py-8 text-center">
+                        <p className="text-sm font-medium text-gray-600">No admitted patients found</p>
+                        <p className="text-xs text-gray-400 mt-1">Only patients currently admitted (occupying a bed) are listed.</p>
+                        <p className="text-xs text-gray-400">{initiatePatients.length === 0 ? 'Loading patients...' : bedFloors.length === 0 ? 'Loading beds...' : 'Assign patient to bed first.'}</p>
+                      </div>
+                    ) : (
+                      filteredInitiatePatients.slice(0, 30).map((p: any) => {
+                        const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.patient_code || `Patient #${p.id}`;
+                        const selected = initiateForm.patient_id === Number(p.id);
+                        return (
+                          <button key={p.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => handleInitiatePatientSelect(p)} className={`w-full text-left px-3 py-2.5 hover:bg-blue-50 flex items-center justify-between gap-2 border-b border-gray-50 last:border-0 ${selected ? 'bg-blue-50/70' : ''}`}>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-sm font-medium text-gray-900 truncate">{name}</div>
+                            </div>
+                            {selected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+              {initiateFormErrors.patient_id && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.patient_id}</p>}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Appointment <span className="text-red-500">*</span> <span className="text-[11px] text-gray-400 font-normal">(auto-filled)</span>
+                </label>
+                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex items-center ${initiateFormErrors.appointment_id ? 'border-red-500 bg-red-50/30' : selectedAppointmentDisplay ? 'border-blue-200 bg-blue-50/40 text-blue-900' : 'border-gray-300 bg-gray-50 text-gray-400'}`}>
+                  <span className={`truncate font-mono font-semibold ${selectedAppointmentDisplay ? 'text-blue-900' : ''}`}>{selectedAppointmentDisplay || '— Select patient first'}</span>
+                </div>
+                {initiateFormErrors.appointment_id && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.appointment_id}</p>}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Bed Details <span className="text-red-500">*</span> <span className="text-[11px] text-gray-400 font-normal">(auto-filled)</span>
+                </label>
+                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex flex-col justify-center ${initiateFormErrors.bed_id ? 'border-red-500 bg-red-50/30' : selectedBedDetail ? 'border-emerald-200 bg-emerald-50/40' : 'border-gray-300 bg-gray-50 text-gray-400'}`}>
+                  {selectedBedDetail ? (
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-emerald-900 truncate text-xs">{selectedBedDetail.floor}</div>
+                      <div className="font-medium text-gray-800 truncate text-xs">{selectedBedDetail.room}</div>
+                      <div className="font-mono font-semibold text-blue-700 truncate text-xs">{selectedBedDetail.bed} • ID: {initiateForm.bed_id}</div>
+                    </div>
+                  ) : (
+                    <span className="text-sm text-gray-400">— Select patient to auto-fill</span>
+                  )}
+                </div>
+                {initiateFormErrors.bed_id && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.bed_id}</p>}
+                {!selectedBedDetail && initiateForm.bed_id > 0 && <p className="text-xs text-gray-500 mt-1">Bed ID: {initiateForm.bed_id}</p>}
+              </div>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Diagnosis at Discharge
+                Diagnosis at Discharge <span className="text-red-500">*</span>
               </label>
               <textarea
                 value={initiateForm.diagnosis_at_discharge}
-                onChange={(e) =>
-                  setInitiateForm({
-                    ...initiateForm,
-                    diagnosis_at_discharge: e.target.value,
-                  })
-                }
+                onChange={(e) => {
+                  setInitiateForm({ ...initiateForm, diagnosis_at_discharge: e.target.value });
+                  if (initiateFormErrors.diagnosis_at_discharge) setInitiateFormErrors((p) => { const n = { ...p }; delete n.diagnosis_at_discharge; return n; });
+                }}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.diagnosis_at_discharge ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                placeholder="Enter diagnosis at discharge"
               />
+              {initiateFormErrors.diagnosis_at_discharge && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.diagnosis_at_discharge}</p>}
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Treatment Summary
+                Treatment Summary <span className="text-red-500">*</span>
               </label>
               <textarea
                 value={initiateForm.treatment_summary}
-                onChange={(e) =>
-                  setInitiateForm({
-                    ...initiateForm,
-                    treatment_summary: e.target.value,
-                  })
-                }
+                onChange={(e) => {
+                  setInitiateForm({ ...initiateForm, treatment_summary: e.target.value });
+                  if (initiateFormErrors.treatment_summary) setInitiateFormErrors((p) => { const n = { ...p }; delete n.treatment_summary; return n; });
+                }}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.treatment_summary ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                placeholder="Brief treatment summary"
               />
+              {initiateFormErrors.treatment_summary && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.treatment_summary}</p>}
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Condition on Discharge
-              </label>
-              <select
-                value={initiateForm.condition_on_discharge}
-                onChange={(e) =>
-                  setInitiateForm({
-                    ...initiateForm,
-                    condition_on_discharge: e.target.value as any,
-                  })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="Stable">Stable</option>
-                <option value="Improved">Improved</option>
-                <option value="Recovered">Recovered</option>
-                <option value="Critical">Critical</option>
-                <option value="Referred">Referred</option>
-              </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Condition on Discharge <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={initiateForm.condition_on_discharge}
+                  onChange={(e) => {
+                    setInitiateForm({ ...initiateForm, condition_on_discharge: e.target.value as any });
+                    if (initiateFormErrors.condition_on_discharge) setInitiateFormErrors((p) => { const n = { ...p }; delete n.condition_on_discharge; return n; });
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.condition_on_discharge ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                >
+                  <option value="Stable">Stable</option>
+                  <option value="Improved">Improved</option>
+                  <option value="Recovered">Recovered</option>
+                  <option value="Critical">Critical</option>
+                  <option value="Referred">Referred</option>
+                </select>
+                {initiateFormErrors.condition_on_discharge && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.condition_on_discharge}</p>}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Follow-up Date <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={initiateForm.follow_up_date}
+                  onChange={(e) => {
+                    setInitiateForm({ ...initiateForm, follow_up_date: e.target.value });
+                    if (initiateFormErrors.follow_up_date) setInitiateFormErrors((p) => { const n = { ...p }; delete n.follow_up_date; return n; });
+                  }}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.follow_up_date ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                />
+                {initiateFormErrors.follow_up_date && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.follow_up_date}</p>}
+              </div>
             </div>
 
             <div>
@@ -1468,14 +2949,10 @@ const DischargeClearancesPage: React.FC = () => {
               </label>
               <textarea
                 value={initiateForm.post_medications}
-                onChange={(e) =>
-                  setInitiateForm({
-                    ...initiateForm,
-                    post_medications: e.target.value,
-                  })
-                }
+                onChange={(e) => setInitiateForm({ ...initiateForm, post_medications: e.target.value })}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                placeholder="List post-discharge medications"
               />
             </div>
 
@@ -1485,31 +2962,10 @@ const DischargeClearancesPage: React.FC = () => {
               </label>
               <textarea
                 value={initiateForm.home_care_instructions}
-                onChange={(e) =>
-                  setInitiateForm({
-                    ...initiateForm,
-                    home_care_instructions: e.target.value,
-                  })
-                }
+                onChange={(e) => setInitiateForm({ ...initiateForm, home_care_instructions: e.target.value })}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Follow-up Date
-              </label>
-              <input
-                type="date"
-                value={initiateForm.follow_up_date}
-                onChange={(e) =>
-                  setInitiateForm({
-                    ...initiateForm,
-                    follow_up_date: e.target.value,
-                  })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                placeholder="Instructions for home care"
               />
             </div>
 
@@ -1519,38 +2975,35 @@ const DischargeClearancesPage: React.FC = () => {
               </label>
               <textarea
                 value={initiateForm.discharge_notes}
-                onChange={(e) =>
-                  setInitiateForm({
-                    ...initiateForm,
-                    discharge_notes: e.target.value,
-                  })
-                }
+                onChange={(e) => setInitiateForm({ ...initiateForm, discharge_notes: e.target.value })}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                placeholder="Additional discharge notes"
               />
             </div>
-          </div>
-
-          <div className="flex gap-2 justify-end mt-6">
+          </SheetBody>
+          <SheetFooter>
             <button
-              onClick={() => setInitiateDischargeDlgOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+              onClick={() => {
+                setInitiateDischargeDlgOpen(false);
+                setInitiateFormErrors({});
+                setShowPatientDropdown(false);
+              }}
+              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium text-sm w-full sm:w-auto"
             >
               Cancel
             </button>
             <button
               onClick={handleInitiateDischarge}
               disabled={pendingAction === 'initiate'}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 flex items-center gap-2"
+              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 flex items-center justify-center gap-2 text-sm w-full sm:w-auto"
             >
-              {pendingAction === 'initiate' && (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              )}
+              {pendingAction === 'initiate' && <Loader2 className="w-4 h-4 animate-spin" />}
               Initiate Discharge
             </button>
-          </div>
-        </DialogContent>
-      </Dialog>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       {/* Clear Pharmacy Dialog */}
       <Dialog open={clearPharmacyDlgOpen} onOpenChange={setClearPharmacyDlgOpen}>
@@ -1960,55 +3413,46 @@ const DischargeClearancesPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Find by Appointment Dialog */}
+      {/* View Final Bill Dialog */}
       <Dialog
-        open={appointmentSearchDlgOpen}
-        onOpenChange={setAppointmentSearchDlgOpen}
+        open={viewBillDlgOpen}
+        onOpenChange={(open) => {
+          setViewBillDlgOpen(open);
+          if (!open) {
+            setViewedFinalBill(null);
+            setViewBillPatientLabel('');
+          }
+        }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Find Discharge by Appointment</DialogTitle>
+            <DialogTitle>Final Bill Details</DialogTitle>
             <DialogDescription>
-              Search for a discharge record using the appointment ID
+              IPD final bill with charge breakdown for this discharge.
             </DialogDescription>
           </DialogHeader>
-
-          <div className="space-y-4 py-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Appointment ID *
-              </label>
-              <input
-                type="number"
-                value={appointmentSearchId}
-                onChange={(e) => setAppointmentSearchId(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Enter appointment ID"
-              />
+          {viewBillLoading ? (
+            <div className="py-12 flex flex-col items-center gap-2">
+              <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+              <p className="text-sm text-gray-600">Loading bill…</p>
             </div>
-          </div>
-
-          <div className="flex gap-2 justify-end mt-6">
+          ) : viewedFinalBill ? (
+            <FinalBillDetailView bill={viewedFinalBill} patientLabel={viewBillPatientLabel} />
+          ) : (
+            <p className="text-sm text-gray-500 py-4">No bill data available.</p>
+          )}
+          <div className="flex justify-end mt-4 pt-2 border-t border-slate-100">
             <button
-              onClick={() => setAppointmentSearchDlgOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+              type="button"
+              onClick={() => setViewBillDlgOpen(false)}
+              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium text-sm"
             >
-              Cancel
-            </button>
-            <button
-              onClick={handleFindByAppointment}
-              disabled={pendingAction === 'search'}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 flex items-center gap-2"
-            >
-              {pendingAction === 'search' && (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              )}
-              Search
+              Close
             </button>
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </ResponsiveLayout>
   );
 };
 

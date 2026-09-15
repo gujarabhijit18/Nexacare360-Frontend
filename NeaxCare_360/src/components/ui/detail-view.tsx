@@ -19,9 +19,9 @@ function formatDisplayValue(value: React.ReactNode): React.ReactNode {
 }
 
 const valueVariantClasses: Record<Exclude<DetailViewFieldVariant, 'badge'>, string> = {
-  default: 'text-sm font-semibold text-slate-900',
-  highlight: 'text-sm font-mono font-semibold text-indigo-600',
-  mono: 'text-sm font-mono text-slate-800',
+  default: 'text-sm font-semibold text-slate-900 break-words block',
+  highlight: 'text-sm font-mono font-semibold text-indigo-600 break-words block',
+  mono: 'text-sm font-mono text-slate-800 break-words block',
 }
 
 export function DetailViewField({
@@ -35,7 +35,7 @@ export function DetailViewField({
   const displayValue = formatDisplayValue(value)
 
   return (
-    <div className={cn(fullWidth && 'col-span-2', className)}>
+    <div className={cn('min-w-0', fullWidth && 'col-span-2', className)}>
       <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
         {label}
       </span>

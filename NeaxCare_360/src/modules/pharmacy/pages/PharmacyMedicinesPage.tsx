@@ -26,7 +26,7 @@ function toNumber(value: unknown, fallback = 0): number {
 
 function getMedicineAlertStatus(row: Medicine) {
   const qty = Number(row.quantity ?? 0);
-  const reorder = Number(row.reorderLevel ?? 20);
+  const reorder = Number(row.reorderLevel ?? (row as any).reorder_level ?? 10);
 
   let isOutOfStock = qty === 0;
   let isLowStock = qty <= reorder;
@@ -69,7 +69,8 @@ function mapMedicine(item: any): Medicine {
     id: String(item.id),
     name: item.name ?? item.medicine_name ?? 'Unnamed medicine',
     genericName: item.generic_name ?? item.genericName ?? '',
-    barcode: item.barcode ?? item.sku ?? '',
+    sku: item.sku ?? item.sku_code ?? (item.barcode && String(item.barcode).startsWith('MED-') ? item.barcode : undefined),
+    barcode: item.barcode ?? '',
     category: item.category ?? 'General',
     unit: item.unit ?? 'Strip',
     batchNumber: item.batchNumber ?? item.batch_number ?? '-',
@@ -142,7 +143,7 @@ function parseMedicineIntId(id?: string | number, dbId?: number): number | undef
 }
 
 export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
-  const { medicines, loading, error, addMedicine, addBulkMedicines, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
+  const { medicines, lowStockAlerts, expiryAlerts, loading, error, addMedicine, addBulkMedicines, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [alertFilter, setAlertFilter] = useState<'All' | 'Low Stock' | 'Expiry Alerts'>('All');
@@ -796,25 +797,61 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
         let matchesAlert = true;
         if (alertFilter === 'Low Stock') {
-          matchesAlert = isLowStock || isOutOfStock;
+          if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+            const lowStockNames = new Set(lowStockAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()));
+            const lowStockIds = new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)));
+            matchesAlert = lowStockIds.has(String(m.dbId || m.id)) || lowStockNames.has(m.name.toLowerCase().trim()) || isLowStock || isOutOfStock;
+          } else {
+            matchesAlert = isLowStock || isOutOfStock;
+          }
         } else if (alertFilter === 'Expiry Alerts') {
-          matchesAlert = isExpired || isExpiringSoon;
+          if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
+            const expiryNames = new Set(expiryAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()));
+            const expiryIds = new Set(expiryAlerts.map(a => String((a as any).medicine_id || (a as any).item_id || (a as any).id)));
+            matchesAlert = expiryIds.has(String(m.dbId || m.id)) || expiryNames.has(m.name.toLowerCase().trim()) || isExpired || isExpiringSoon;
+          } else {
+            matchesAlert = isExpired || isExpiringSoon;
+          }
         }
 
         return matchesSearch && matchesCategory && matchesAlert;
       }),
-    [medicines, search, categoryFilter, alertFilter]
+    [medicines, search, categoryFilter, alertFilter, lowStockAlerts, expiryAlerts]
   );
 
-  const lowStockCount = useMemo(
-    () => medicines.filter((m) => getMedicineAlertStatus(m).isLowStock || getMedicineAlertStatus(m).isOutOfStock).length,
-    [medicines]
-  );
+  const lowStockCount = useMemo(() => {
+    const lowStockNames = Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0
+      ? new Set(lowStockAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()))
+      : null;
+    const lowStockIds = Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0
+      ? new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)))
+      : null;
 
-  const expiryAlertCount = useMemo(
-    () => medicines.filter((m) => getMedicineAlertStatus(m).isExpired || getMedicineAlertStatus(m).isExpiringSoon).length,
-    [medicines]
-  );
+    return medicines.filter((m) => {
+      const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m);
+      if (lowStockIds && lowStockNames) {
+        return lowStockIds.has(String(m.dbId || m.id)) || lowStockNames.has(m.name.toLowerCase().trim()) || isLowStock || isOutOfStock;
+      }
+      return isLowStock || isOutOfStock;
+    }).length;
+  }, [lowStockAlerts, medicines]);
+
+  const expiryAlertCount = useMemo(() => {
+    const expiryNames = Array.isArray(expiryAlerts) && expiryAlerts.length > 0
+      ? new Set(expiryAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()))
+      : null;
+    const expiryIds = Array.isArray(expiryAlerts) && expiryAlerts.length > 0
+      ? new Set(expiryAlerts.map(a => String((a as any).medicine_id || (a as any).item_id || (a as any).id)))
+      : null;
+
+    return medicines.filter((m) => {
+      const { isExpired, isExpiringSoon } = getMedicineAlertStatus(m);
+      if (expiryIds && expiryNames) {
+        return expiryIds.has(String(m.dbId || m.id)) || expiryNames.has(m.name.toLowerCase().trim()) || isExpired || isExpiringSoon;
+      }
+      return isExpired || isExpiringSoon;
+    }).length;
+  }, [expiryAlerts, medicines]);
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
@@ -825,14 +862,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           action={
             <div className="flex items-center gap-2">
               <RefreshButton />
-              <button
-                type="button"
-                onClick={handleOpenBulkMedicineModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-bold text-indigo-700 cursor-pointer transition-all"
-              >
-                <Layers size={14} className="text-indigo-600" />
-                Bulk Add
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -849,14 +878,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         />
       ) : (
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={handleOpenBulkMedicineModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-indigo-500/30 bg-indigo-600/20 hover:bg-indigo-600/30 text-xs font-bold text-indigo-700 cursor-pointer transition-all"
-          >
-            <Layers size={14} className="text-indigo-600" />
-            Bulk Add
-          </button>
           <button
             type="button"
             onClick={() => {
@@ -1081,7 +1102,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             render: (row) => (
               <div>
                 <p className="font-semibold text-slate-900">{row.name}</p>
-                <p className="text-[10px] text-slate-500 font-medium">{row.category}</p>
+                <p className="text-[10px] text-slate-500 font-medium">
+                  {row.category} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
+                </p>
               </div>
             ),
           },
@@ -1204,7 +1227,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       {viewing && (
         <>
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setViewing(null)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[85vh] overflow-y-auto w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+          <div className="fixed inset-0 m-auto h-fit max-h-[min(85vh,calc(100vh-1.5rem))] overflow-y-auto w-[min(500px,calc(100vw-1.5rem))] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 Medicine Details
@@ -1218,7 +1241,12 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               <DetailViewGrid>
                 <DetailViewField label="Medicine Name" value={viewing.name} fullWidth />
                 <DetailViewField label="Generic Name" value={viewing.genericName} />
-                <DetailViewField label="Barcode" value={viewing.barcode} variant="highlight" />
+                <DetailViewField
+                  label="SKU Code"
+                  value={viewing.sku || (viewing.barcode && viewing.barcode.startsWith('MED-') ? viewing.barcode : `MED-${viewing.dbId || viewing.id}`)}
+                  variant="highlight"
+                />
+                <DetailViewField label="Barcode" value={viewing.barcode} variant="mono" />
                 <DetailViewField label="Batch Number" value={viewing.batchNumber} variant="mono" />
                 <DetailViewField label="Category" value={viewing.category} />
                 <DetailViewField label="Unit" value={viewing.unit || 'Strip'} />
@@ -1299,7 +1327,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             )}
 
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/50 mb-4 max-h-[50vh]">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs">
                 <thead className="bg-slate-100 text-slate-600 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200 sticky top-0 z-10">
                   <tr>
                     <th className="py-2.5 px-3 w-10 text-center">#</th>

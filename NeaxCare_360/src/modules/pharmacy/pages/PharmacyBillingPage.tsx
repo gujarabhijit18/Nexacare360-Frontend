@@ -65,7 +65,7 @@ function generatePharmacyInvoicePdf(
     '0 -25 Td',
     `(${sanitize(`Subtotal: Rs. ${subtotalVal.toFixed(2)}`)}) Tj`,
     '0 -14 Td',
-    `(${sanitize(`Tax (${invoice.taxPercent ?? 5}%): Rs. ${taxVal.toFixed(2)}`)}) Tj`,
+    `(${sanitize(`Tax (${invoice.taxPercent ?? 0}%): Rs. ${taxVal.toFixed(2)}`)}) Tj`,
     '0 -14 Td',
     `(${sanitize(`Discount: -Rs. ${discountVal.toFixed(2)}`)}) Tj`,
     '/F1 12 Tf',
@@ -139,7 +139,7 @@ function handlePrintInvoice(invoice: Invoice) {
 
   const subtotalVal = itemsList.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const discountVal = invoice.discount ?? 0;
-  const taxPercentVal = invoice.taxPercent ?? 5;
+  const taxPercentVal = invoice.taxPercent ?? 0;
   const taxVal = (subtotalVal * taxPercentVal) / 100;
   const finalAmountVal = invoice.totalAmount || (subtotalVal + taxVal - discountVal);
 
@@ -276,7 +276,7 @@ export function PharmacyBillingPage() {
   const [editPatientName, setEditPatientName] = useState('');
   const [editTotalAmount, setEditTotalAmount] = useState<number | ''>('');
   const [editDiscount, setEditDiscount] = useState<number | ''>('');
-  const [editTaxPercent, setEditTaxPercent] = useState<number | ''>(5);
+  const [editTaxPercent, setEditTaxPercent] = useState<number | ''>(0);
   const [editPaymentStatus, setEditPaymentStatus] = useState<'Paid' | 'Pending' | 'Cancelled'>('Paid');
   const [editPaymentMethod, setEditPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
   const [editItems, setEditItems] = useState<InvoiceItem[]>([]);
@@ -286,7 +286,7 @@ export function PharmacyBillingPage() {
   const [loadingDetails, setLoadingDetails] = useState(false);
 
   useEffect(() => {
-    loadAllData();
+    // Context handles loading data on page navigation
   }, []);
 
   const handleStartEdit = (invoice: Invoice) => {
@@ -554,7 +554,7 @@ export function PharmacyBillingPage() {
 
       const subtotalVal = itemsList.reduce((sum, item) => sum + (item.unitPrice || 0) * (item.quantity || 1), 0);
       const discountVal = targetInvoice.discount ?? 0;
-      const taxPercentVal = targetInvoice.taxPercent ?? 5;
+      const taxPercentVal = targetInvoice.taxPercent ?? 0;
       const taxVal = targetInvoice.taxAmount ?? (subtotalVal * taxPercentVal) / 100;
       const finalAmountVal = targetInvoice.totalAmount || Math.max(0, subtotalVal + taxVal - discountVal);
       const paidVal = targetInvoice.paidAmount ?? (targetInvoice.paymentStatus === 'Paid' ? finalAmountVal : 0);
@@ -737,7 +737,7 @@ export function PharmacyBillingPage() {
     }
     return [];
   });
-  const [taxPercent, setTaxPercent] = useState<number | ''>(5);
+  const [taxPercent, setTaxPercent] = useState<number | ''>(0);
   const [discountPercent, setDiscountPercent] = useState<number | ''>(0);
   const taxWarning =
     taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)
@@ -1312,6 +1312,15 @@ export function PharmacyBillingPage() {
                   try {
                     const discountVal = (subtotal * Number(discountPercent)) / 100;
 
+                    const dispensePayload = {
+                      payment_mode: paymentMethod,
+                      payment_status: String(paymentStatus).toLowerCase(),
+                      discount_amount: discountVal,
+                      discount_percentage: Number(discountPercent || 0),
+                      tax_percentage: Number(taxPercent || 0),
+                      notes: `Dispensed invoice for ${patientName}`,
+                    };
+
                     await addInvoice(
                       {
                         patientName,
@@ -1328,7 +1337,7 @@ export function PharmacyBillingPage() {
                     );
 
                     if (selectedPrescriptionId) {
-                      completePrescription(selectedPrescriptionId);
+                      await completePrescription(selectedPrescriptionId, dispensePayload);
                     }
 
                     if (loadAllData) {
@@ -1907,7 +1916,7 @@ export function PharmacyBillingPage() {
                 <div className="space-y-2">
                   <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Itemized Medicines Breakdown</span>
                   <div className="rounded-xl border border-slate-200 overflow-hidden">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[720px] table-auto text-left text-xs">
                       <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500">
                         <tr>
                           <th className="py-2.5 px-3">Medicine</th>

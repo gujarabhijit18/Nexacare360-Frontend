@@ -30,9 +30,9 @@ const sheetVariants = cva(
         top: 'inset-x-0 top-0 w-full border-b data-[state=closed]:-translate-y-full data-[state=open]:translate-y-0',
         bottom:
           'inset-x-0 bottom-0 w-full border-t data-[state=closed]:translate-y-full data-[state=open]:translate-y-0',
-        left: 'inset-y-0 left-0 h-full w-full border-r data-[state=closed]:-translate-x-full data-[state=open]:translate-x-0 sm:max-w-md',
+        left: 'inset-y-0 left-0 h-full w-full max-w-[min(24rem,calc(100vw-1rem))] border-r data-[state=closed]:-translate-x-full data-[state=open]:translate-x-0 sm:max-w-md',
         right:
-          'inset-y-0 right-0 h-full w-full border-l data-[state=closed]:translate-x-full data-[state=open]:translate-x-0 sm:max-w-md md:max-w-lg lg:max-w-xl',
+          'inset-y-0 right-0 h-full w-full max-w-[min(32rem,calc(100vw-1rem))] border-l data-[state=closed]:translate-x-full data-[state=open]:translate-x-0 sm:max-w-md md:max-w-lg lg:max-w-xl',
       },
     },
     defaultVariants: { side: 'right' },
@@ -51,6 +51,7 @@ const SheetContent = React.forwardRef<
     <SheetOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      aria-describedby={undefined}
       className={cn(sheetVariants({ side }), className)}
       {...props}
     >

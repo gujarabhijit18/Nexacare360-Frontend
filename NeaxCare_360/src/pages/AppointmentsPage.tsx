@@ -450,6 +450,31 @@ export const AppointmentsPage: React.FC = () => {
     return `${yyyy}-${mm}-${dd}`;
   };
 
+  const getViewDateRange = useCallback(
+    (mode: typeof viewType): { start_date: string; end_date: string } | null => {
+      if (mode === 'day') {
+        const d = formatDateString(selectedDate);
+        return { start_date: d, end_date: d };
+      }
+      if (mode === 'week') {
+        const start = formatDateString(currentWeekStart);
+        const endDate = new Date(currentWeekStart);
+        endDate.setDate(endDate.getDate() + 6);
+        return { start_date: start, end_date: formatDateString(endDate) };
+      }
+      if (mode === 'month') {
+        const year = currentMonthDate.getFullYear();
+        const month = currentMonthDate.getMonth();
+        return {
+          start_date: formatDateString(new Date(year, month, 1)),
+          end_date: formatDateString(new Date(year, month + 1, 0)),
+        };
+      }
+      return null;
+    },
+    [selectedDate, currentWeekStart, currentMonthDate]
+  );
+
   const getRawAppointmentStatus = useCallback((item: any): string => {
     return String(item.appointment_status || item.status || 'Pending').toLowerCase().trim();
   }, []);
@@ -1008,23 +1033,54 @@ export const AppointmentsPage: React.FC = () => {
           setError(res?.message || `Failed to fetch ${statusFilter.toLowerCase()} appointments.`);
         }
       } else {
-        const payload: any = {
-          page: viewType === 'month' ? 1 : page,
-          size: viewType === 'month' ? 500 : pageSize,
-        };
+        const payload: any = {};
         if (currentUser?.role === 'doctor' && loggedInDoctorId) {
           payload.doctor_id = loggedInDoctorId;
         }
-        const res = await listAppointmentsApi(payload);
-        if (res?.success && res?.data) {
-          syncDashboardCounts(res.data);
-          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []);
-          fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
-          setTotalItems(res.data.total || items.length);
-          setTotalPages(res.data.pages || 1);
+
+        const shouldLoadFullHistory =
+          statusFilter === 'All' && !metricCardFilter && !isAdvancedFilterActive;
+
+        if (shouldLoadFullHistory) {
+          const range = getViewDateRange(viewType);
+          if (range) {
+            payload.start_date = range.start_date;
+            payload.end_date = range.end_date;
+          }
+
+          const { items, meta, success } = await fetchAllAppointmentItems(payload);
+          if (success || items.length > 0) {
+            syncDashboardCounts(meta);
+            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+            fetched = items
+              .map((item: any) => mapApiAppointmentToFrontend(item, lookups))
+              .sort((a, b) => {
+                const byDate = b.date.localeCompare(a.date);
+                return byDate !== 0 ? byDate : a.time.localeCompare(b.time);
+              });
+            const resolvedTotal = fetched.length;
+            setTotalItems(resolvedTotal);
+            setTotalPages(Math.max(1, Math.ceil(resolvedTotal / pageSize)));
+          } else {
+            setError('Failed to fetch appointments.');
+          }
         } else {
-          setError(res?.message || 'Failed to fetch appointments.');
+          const pagedPayload: any = {
+            ...payload,
+            page: viewType === 'month' ? 1 : page,
+            size: viewType === 'month' ? 500 : pageSize,
+          };
+          const res = await listAppointmentsApi(pagedPayload);
+          if (res?.success && res?.data) {
+            syncDashboardCounts(res.data);
+            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+            const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []);
+            fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+            setTotalItems(res.data.total || items.length);
+            setTotalPages(res.data.pages || 1);
+          } else {
+            setError(res?.message || 'Failed to fetch appointments.');
+          }
         }
       }
 
@@ -2032,9 +2088,13 @@ export const AppointmentsPage: React.FC = () => {
       Boolean(search.trim()) ||
       statusFilter === 'Scheduled' ||
       metricCardFilter !== null ||
-      (isAdvancedFilterActive && advStatus === 'Scheduled')
+      (isAdvancedFilterActive && advStatus === 'Scheduled') ||
+      (statusFilter === 'All' &&
+        viewType === 'list' &&
+        !metricCardFilter &&
+        !isAdvancedFilterActive)
     );
-  }, [search, statusFilter, metricCardFilter, isAdvancedFilterActive, advStatus]);
+  }, [search, statusFilter, metricCardFilter, isAdvancedFilterActive, advStatus, viewType]);
 
   const paginatedListAppts = useMemo(() => {
     if (!usesClientPagination) {
@@ -2091,19 +2151,38 @@ export const AppointmentsPage: React.FC = () => {
 
   const hours = useMemo(() => {
     const baseHours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
-    const extraHours = new Set<number>(baseHours);
+    const slotHours = new Set<number>(baseHours);
 
-    // Find all hours that have appointments in the current week range
+    const isApptInCurrentView = (apptDateStr: string): boolean => {
+      if (viewType === 'day') {
+        return apptDateStr === formatDateString(selectedDate);
+      }
+      if (viewType === 'week') {
+        return weekDays.some((day) => formatDateString(day) === apptDateStr);
+      }
+      if (viewType === 'month') {
+        const year = currentMonthDate.getFullYear();
+        const month = currentMonthDate.getMonth();
+        const monthStart = formatDateString(new Date(year, month, 1));
+        const monthEnd = formatDateString(new Date(year, month + 1, 0));
+        return apptDateStr >= monthStart && apptDateStr <= monthEnd;
+      }
+      return true;
+    };
+
     filteredAppts.forEach((appt) => {
-      const apptDateStr = appt.date;
-      const isWithinWeek = weekDays.some(day => formatDateString(day) === apptDateStr);
-      if (isWithinWeek) {
-        extraHours.add(parseAppointmentHour(appt.time));
+      if (isApptInCurrentView(appt.date)) {
+        slotHours.add(parseAppointmentHour(appt.time));
       }
     });
 
-    return Array.from(extraHours).filter(h => h >= 8).sort((a, b) => a - b);
-  }, [filteredAppts, currentWeekStart]);
+    const sorted = Array.from(slotHours).sort((a, b) => a - b);
+    const minHour = Math.min(8, sorted[0] ?? 8);
+    const maxHour = Math.max(22, sorted[sorted.length - 1] ?? 22);
+    const range: number[] = [];
+    for (let h = minHour; h <= maxHour; h++) range.push(h);
+    return range.length > 0 ? range : baseHours;
+  }, [filteredAppts, weekDays, viewType, selectedDate, currentMonthDate]);
 
   const formatHourLabel = (h: number): string => {
     if (h === 0) return '12 AM';
@@ -2240,7 +2319,7 @@ export const AppointmentsPage: React.FC = () => {
       </div>
 
       {/* View Switcher Controls - Clean Light Theme */}
-      <div className="flex flex-row flex-nowrap items-center gap-2 xl:gap-3 p-2.5 border border-slate-200 bg-white shadow-sm rounded-2xl overflow-x-auto">
+      <div className="flex flex-row flex-wrap items-center gap-2 xl:gap-3 p-2.5 border border-slate-200 bg-white shadow-sm rounded-2xl overflow-x-auto min-w-0">
 
         {/* Navigation for Date Ranges — hidden while advanced filter is active or list view */}
         <div className="flex items-center gap-2 shrink-0 min-w-0">
@@ -2391,7 +2470,7 @@ export const AppointmentsPage: React.FC = () => {
         </div>
 
         {/* Status Filter & View Selection Controls */}
-        <div className="flex flex-row flex-nowrap items-center gap-1.5 lg:gap-2 ml-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 ml-auto shrink-0">
           {/* Status Filter Pill Tabs */}
           <div className="flex gap-0.5 p-0.5 rounded-xl border bg-slate-50 border-slate-200/80 shadow-xs shrink-0">
             {(['All', 'Scheduled', 'Completed', 'Cancelled'] as const).map((tab) => {
@@ -2615,7 +2694,9 @@ export const AppointmentsPage: React.FC = () => {
                               </div>
                               <div className="flex items-center justify-between mt-2 pt-2 border-t border-black/[0.04] text-[10px]">
                                 <span className="font-semibold text-slate-600 truncate">{appt.doctorName} ({appt.specialty})</span>
-                                <span className="px-2 py-0.5 rounded bg-white/90 font-bold border border-black/5 text-[9px] text-slate-800 shrink-0">{appt.type}</span>
+                                <span className="px-2 py-0.5 rounded bg-white/90 font-bold border border-black/5 text-[9px] text-slate-800 shrink-0">
+                                  {appt.admissionRecommended || String(appt.type).toUpperCase() === 'IPD' || String(appt.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (appt.status === 'Completed' || appt.status === 'Checked-Out' ? 'Completed' : 'OPD')}
+                                </span>
                               </div>
                             </div>
                           );
@@ -2897,7 +2978,7 @@ export const AppointmentsPage: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-600">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-600">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-400 text-[10px] uppercase font-bold">
                     <th className="py-2.5 px-3">Sr No</th>
@@ -2936,7 +3017,9 @@ export const AppointmentsPage: React.FC = () => {
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 font-semibold text-[10px]">{appt.type}</span>
+                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 font-semibold text-[10px]">
+                          {appt.admissionRecommended || String(appt.type).toUpperCase() === 'IPD' || String(appt.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (appt.status === 'Completed' || appt.status === 'Checked-Out' ? 'Completed' : 'OPD')}
+                        </span>
                       </td>
                       <td className="py-3 px-3">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border
@@ -3147,7 +3230,10 @@ export const AppointmentsPage: React.FC = () => {
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
               <DetailViewBody showClose={false}>
                 <DetailViewGrid>
-                  <DetailViewField label="Visit Type" value={selectedApptDetails.type} />
+                  <DetailViewField 
+                    label="Visit Type" 
+                    value={selectedApptDetails.admissionRecommended || String(selectedApptDetails.type).toUpperCase() === 'IPD' || String(selectedApptDetails.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (selectedApptDetails.status === 'Completed' || selectedApptDetails.status === 'Checked-Out' ? 'Completed' : 'OPD')} 
+                  />
                   <DetailViewField label="Physician" value={selectedApptDetails.doctorName} />
                   <DetailViewField
                     label="Date"

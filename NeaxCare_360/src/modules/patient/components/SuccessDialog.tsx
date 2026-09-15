@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { Appointment } from '../types';
+import { patientDialogContent } from '../styles';
 
 interface SuccessDialogProps {
   open: boolean;
@@ -20,7 +21,7 @@ export function SuccessDialog({ open, onClose, appointment }: SuccessDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="bg-white border-slate-200 text-slate-900 text-center">
+      <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900 text-center`}>
         <div className="flex justify-center mb-4">
           <div className="h-16 w-16 rounded-full bg-emerald-50 border border-emerald-100 flex items-center justify-center">
             <Check size={32} className="text-emerald-600" />

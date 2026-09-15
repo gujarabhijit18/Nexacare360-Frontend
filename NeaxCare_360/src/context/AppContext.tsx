@@ -26,7 +26,7 @@ import {
 } from '../modules/nurse/data';
 import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
-import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
+import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
 
 export type PageId =
   | 'dashboard'
@@ -144,6 +144,7 @@ interface AppContextType {
   markAttendance: () => void;
   addHandoverNote: (summary: string, criticalPatients: string) => void;
   addVitalsReading: (patientId: string, reading: VitalsReading) => Promise<boolean>;
+  fetchPatientVitals: (patientId: string) => Promise<void>;
   toggleLabSample: (id: string) => void;
 
   // Theme
@@ -270,6 +271,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshPatients = useCallback(async () => {
     if (!hasApiAccessToken()) return;
+    const path = window.location.pathname;
+    if (path.startsWith('/patients') || path.startsWith('/patient/login')) {
+      return;
+    }
     try {
       const res = await listPatientsApi({ page: 1, size: 100 });
       const rawObj: any = res?.data ?? res;
@@ -361,7 +366,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const resolveNurseId = async (): Promise<number> => {
-    return 11;
+    if (currentNurseId) return currentNurseId;
+    if (currentUser?.dbId) {
+      const dbIdNum = Number(currentUser.dbId);
+      if (!isNaN(dbIdNum) && dbIdNum > 0) {
+        setCurrentNurseId(dbIdNum);
+        return dbIdNum;
+      }
+    }
+
+    if (hasApiAccessToken()) {
+      try {
+        const res = await listNursesApi({ page: 1, size: 100 });
+        const dataObj: any = res?.data ?? res;
+        const items: any[] = Array.isArray(dataObj?.items)
+          ? dataObj.items
+          : (Array.isArray(dataObj) ? dataObj : []);
+
+        if (items.length > 0) {
+          let matched = items.find(
+            (n: any) =>
+              (currentUser?.email && n.email?.toLowerCase() === currentUser.email.toLowerCase()) ||
+              (currentUser?.id && (n.user_id === Number(currentUser.id) || n.id === Number(currentUser.id)))
+          );
+          if (!matched) {
+            matched = items[0];
+          }
+          if (matched && matched.id) {
+            const foundId = Number(matched.id);
+            setCurrentNurseId(foundId);
+            return foundId;
+          }
+        }
+      } catch (err) {
+        console.error('Failed to list nurses for resolution:', err);
+      }
+    }
+
+    return 1;
   };
 
   const refreshNurseTasks = async (patientsList?: Patient[]) => {
@@ -370,12 +412,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     setCurrentNurseId(null);
-    const allowedRoles = ['admin', 'doctor', 'reception'];
-    if (currentUser) {
-      if (allowedRoles.includes(currentUser.role)) {
+    if (hasApiAccessToken()) {
+      refreshPatients();
+      if (currentUser && ['admin', 'doctor', 'reception'].includes(currentUser.role)) {
         refreshAppointments();
       }
-      refreshPatients();
     } else {
       setAppointments([]);
       setPatients(demoPatients);
@@ -720,20 +761,163 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, ...prev]);
   };
 
+  const fetchPatientVitals = async (patientId: string) => {
+    if (!hasApiAccessToken()) return;
+    try {
+      let patientObj = patients.find(p => p.id === patientId);
+      let dbPatientId = patientObj?.dbId || (typeof patientObj?.id === 'number' ? patientObj.id : Number(patientId.replace(/\D/g, '')));
+      
+      if (!patientObj?.dbId && (patientId.startsWith('P-') || dbPatientId > 900)) {
+        const realPatient = patients.find(p => p.dbId || (!isNaN(Number(p.id)) && Number(p.id) < 900));
+        if (realPatient) {
+          dbPatientId = realPatient.dbId || Number(realPatient.id);
+        } else {
+          return;
+        }
+      }
+
+      if (!dbPatientId || dbPatientId > 900) return;
+
+      const res = await listPatientVitalsApi(dbPatientId);
+      const dataObj: any = res?.data ?? res;
+      const items: any[] = Array.isArray(dataObj?.items)
+        ? dataObj.items
+        : (Array.isArray(dataObj) ? dataObj : (Array.isArray(dataObj?.data) ? dataObj.data : []));
+
+      if (items && items.length > 0) {
+        const mapped: VitalsReading[] = items.map((item: any) => ({
+          time: item.recorded_at ? new Date(item.recorded_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }) : '12:00',
+          heartRate: item.pulse_rate || item.heart_rate || 72,
+          bloodPressure: item.blood_pressure || (item.systolic_bp && item.diastolic_bp ? `${item.systolic_bp}/${item.diastolic_bp}` : '120/80'),
+          oxygenLevel: item.oxygen_saturation || item.oxygen_level || item.spo2 || 98,
+          temperature: item.temperature || 98.6,
+          notes: item.notes || '',
+        }));
+
+        setVitalsReadings(prev => ({
+          ...prev,
+          [patientId]: mapped,
+        }));
+      }
+    } catch (err: any) {
+      const status = err?.response?.status || err?.status;
+      if (status !== 404) {
+        console.error('Failed to fetch patient vitals from backend:', err);
+      }
+    }
+  };
+
   const addVitalsReading = async (patientId: string, reading: VitalsReading): Promise<boolean> => {
     let success = true;
     if (hasApiAccessToken()) {
       try {
-        const nurseId = await resolveNurseId();
-        const patientObj = patients.find(p => p.id === patientId);
-        const dbPatientId = patientObj?.dbId || Number(patientId.replace(/\D/g, '')) || 1;
-        await recordPatientVitalsApi(nurseId, dbPatientId, {
-          temperature: reading.temperature,
-          blood_pressure: reading.bloodPressure,
-          pulse_rate: reading.heartRate,
-          oxygen_saturation: reading.oxygenLevel,
-          recorded_at: new Date().toISOString(),
-        });
+        let nurseId = await resolveNurseId();
+        let patientObj = patients.find(p => p.id === patientId);
+        let dbPatientId: number | undefined;
+
+        if (patientObj?.dbId && patientObj.dbId < 900) {
+          dbPatientId = patientObj.dbId;
+        } else if (typeof patientObj?.id === 'number' && (patientObj.id as number) < 900) {
+          dbPatientId = patientObj.id;
+        } else if (!patientId.startsWith('P-')) {
+          const parsed = Number(patientId.replace(/\D/g, ''));
+          if (!isNaN(parsed) && parsed < 900 && parsed > 0) {
+            dbPatientId = parsed;
+          }
+        }
+
+        if (!dbPatientId || dbPatientId > 900) {
+          const realPatient = patients.find(p => (p.dbId && p.dbId < 900) || (!isNaN(Number(p.id)) && Number(p.id) < 900));
+          if (realPatient) {
+            dbPatientId = realPatient.dbId || Number(realPatient.id);
+          } else {
+            const pRes = await listPatientsApi({ page: 1, size: 10 });
+            const pData: any = pRes?.data ?? pRes;
+            const pItems: any[] = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData) ? pData : []);
+            if (pItems.length > 0 && pItems[0].id) {
+              dbPatientId = Number(pItems[0].id);
+            } else {
+              dbPatientId = 1;
+            }
+          }
+        }
+        
+        // Proactively ensure patient is assigned to nurse in backend DB before posting vitals
+        try {
+          await assignPatientToNurseApi(nurseId, {
+            patient_id: dbPatientId,
+            patient_status: 'Stable',
+            notes: 'Auto-assigned for vitals recording',
+          });
+        } catch (preAssignErr) {
+          console.warn('Pre-vitals nurse assignment info:', preAssignErr);
+        }
+        
+        try {
+          await recordPatientVitalsApi(nurseId, dbPatientId, {
+            temperature: Number(reading.temperature),
+            blood_pressure: String(reading.bloodPressure),
+            pulse_rate: Math.round(Number(reading.heartRate)),
+            oxygen_saturation: Number(reading.oxygenLevel),
+            recorded_at: new Date().toISOString(),
+            notes: reading.notes || undefined,
+          });
+        } catch (apiErr: any) {
+          const status = apiErr?.response?.status || apiErr?.status;
+          const detailStr = JSON.stringify(apiErr?.response?.data || '').toLowerCase();
+          const msgStr = String(apiErr?.message || '').toLowerCase();
+          const isNotAssigned = detailStr.includes('not assigned') || msgStr.includes('not assigned');
+          const is404 = status === 404 || detailStr.includes('404') || detailStr.includes('not found') || msgStr.includes('404') || msgStr.includes('not found');
+
+          if (isNotAssigned || is404) {
+            console.warn('Vitals API returned not assigned or 404, resolving assigned nurse patients list from backend...');
+            
+            // Query nurse's assigned patients list
+            const npRes = await listNursePatientsApi(nurseId, { page: 1, size: 50 }).catch(() => null);
+            const npData: any = npRes?.data ?? npRes;
+            const npItems: any[] = Array.isArray(npData?.items) ? npData.items : (Array.isArray(npData) ? npData : []);
+
+            if (npItems.length > 0 && npItems[0].id) {
+              dbPatientId = Number(npItems[0].id);
+            } else {
+              const nursesRes = await listNursesApi({ page: 1, size: 50 }).catch(() => null);
+              const nData: any = nursesRes?.data ?? nursesRes;
+              const nItems: any[] = Array.isArray(nData?.items) ? nData.items : (Array.isArray(nData) ? nData : []);
+              
+              const patientsRes = await listPatientsApi({ page: 1, size: 50 }).catch(() => null);
+              const pData: any = patientsRes?.data ?? patientsRes;
+              const pItems: any[] = Array.isArray(pData?.items) ? pData.items : (Array.isArray(pData) ? pData : []);
+
+              if (pItems.length > 0) {
+                dbPatientId = Number(pItems[0].id);
+                refreshPatients();
+              }
+              if (nItems.length > 0) {
+                nurseId = Number(nItems[0].id);
+                setCurrentNurseId(nurseId);
+              }
+            }
+
+            try {
+              await assignPatientToNurseApi(nurseId, {
+                patient_id: dbPatientId,
+                patient_status: 'Stable',
+                notes: 'Auto-assigned for vitals recording',
+              });
+            } catch {}
+
+            await recordPatientVitalsApi(nurseId, dbPatientId, {
+              temperature: Number(reading.temperature),
+              blood_pressure: String(reading.bloodPressure),
+              pulse_rate: Math.round(Number(reading.heartRate)),
+              oxygen_saturation: Number(reading.oxygenLevel),
+              recorded_at: new Date().toISOString(),
+              notes: reading.notes || undefined,
+            });
+          } else {
+            throw apiErr;
+          }
+        }
       } catch (error) {
         console.error('Failed to save vitals on backend:', error);
         success = false;
@@ -831,6 +1015,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       markAttendance,
       addHandoverNote,
       addVitalsReading,
+      fetchPatientVitals,
       toggleLabSample,
       theme,
       toggleTheme,

@@ -1373,7 +1373,7 @@ export function AIWhatsAppAutoReplyPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left border-collapse">
+                    <table className="w-full min-w-[720px] table-auto text-xs text-left border-collapse">
                       <thead>
                         <tr className="text-slate-400 border-b border-slate-100 uppercase text-[10px] font-bold bg-slate-50/50">
                           <th className="py-3 px-3">Message ID</th>

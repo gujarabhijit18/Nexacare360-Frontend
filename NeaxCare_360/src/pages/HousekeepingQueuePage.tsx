@@ -554,7 +554,7 @@ export function HousekeepingQueuePage() {
         /* Table View */
         <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[720px] table-auto text-left text-xs">
               <thead className="bg-slate-50/80 border-b border-slate-200 font-bold uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="p-4">Bed & Location</th>

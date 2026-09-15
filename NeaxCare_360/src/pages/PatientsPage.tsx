@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, Activity, Phone, Mail, Clock,
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
-  MapPin, User, FileText, LayoutList, Grid, LayoutGrid,
+  MapPin, User, FileText, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye,
   Bed, LogOut, Stethoscope, UserPlus,
 } from 'lucide-react';
@@ -54,6 +54,7 @@ import {
   getApiErrorMessage,
   clearApiCache,
   exportPatientsApi,
+  getApiAccessToken,
   uploadPatientsBulkApi,
   downloadPatientsBulkTemplateApi,
   extractPatientRecord,
@@ -332,6 +333,7 @@ function hasActiveFilters(
     city: string;
     state: string;
     status: string;
+    category?: string;
   },
   fromDate = '',
   toDate = ''
@@ -342,6 +344,7 @@ function hasActiveFilters(
     filters.city.trim() !== '' ||
     filters.state.trim() !== '' ||
     filters.status !== 'All' ||
+    (Boolean(filters.category) && filters.category !== 'All') ||
     fromDate !== '' ||
     toDate !== ''
   );
@@ -486,7 +489,6 @@ export function PatientsPage() {
   const [sortBy] = useState('created_at');
   const [sortOrder] = useState<'asc' | 'desc'>('desc');
 
-  const [activeView, setActiveView] = useState<'table' | 'card' | 'grid'>('table');
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState({
@@ -495,6 +497,7 @@ export function PatientsPage() {
     city: '',
     state: '',
     status: 'All',
+    category: 'All',
   });
 
   const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
@@ -594,24 +597,50 @@ export function PatientsPage() {
     setExportingPatients(true);
     setShowExportPopup(false);
     try {
-      const params: Record<string, string> = { format };
-      if (status && status !== 'All') params.status = status;
-      const res = await exportPatientsApi(params);
-      if (res instanceof Blob) {
+      const token = getApiAccessToken();
+      const queryParams = new URLSearchParams();
+      queryParams.append('format', format || 'excel');
+      if (status && status !== 'All' && status !== '--') {
+        queryParams.append('status', status);
+      }
+
+      const apiUrl = `https://api-testing.nexacare360.com/api/v1/patients/export?${queryParams.toString()}`;
+
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const response = await fetch(apiUrl, {
+        method: 'GET',
+        headers,
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
         const ext = format === 'pdf' ? 'pdf' : 'xlsx';
-        saveBlobAsFile(res, `patients_export.${ext}`);
-        showToast(`Patients exported as ${ext.toUpperCase()} successfully`, 'success');
-      } else if (typeof res === 'string' && res.length > 0) {
-        const byteString = atob(res);
-        const ab = new ArrayBuffer(byteString.length);
-        const ia = new Uint8Array(ab);
-        for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
-        const ext = format === 'pdf' ? 'pdf' : 'xlsx';
-        const blob = new Blob([ab], { type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        saveBlobAsFile(blob, `patients_export.${ext}`);
-        showToast(`Patients exported as ${ext.toUpperCase()} successfully`, 'success');
+        saveBlobAsFile(blob, `patients_export_${new Date().toISOString().split('T')[0]}.${ext}`);
+        showToast(`Patients exported as ${format.toUpperCase()} successfully`, 'success');
       } else {
-        showToast('Export completed', 'success');
+        const params: Record<string, string> = { format };
+        if (status && status !== 'All' && status !== '--') params.status = status;
+        const res = await exportPatientsApi(params);
+        if (res instanceof Blob) {
+          const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+          saveBlobAsFile(res, `patients_export_${new Date().toISOString().split('T')[0]}.${ext}`);
+          showToast(`Patients exported as ${format.toUpperCase()} successfully`, 'success');
+        } else if (typeof res === 'string' && res.length > 0) {
+          const byteString = atob(res);
+          const ab = new ArrayBuffer(byteString.length);
+          const ia = new Uint8Array(ab);
+          for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
+          const ext = format === 'pdf' ? 'pdf' : 'xlsx';
+          const blob = new Blob([ab], { type: format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+          saveBlobAsFile(blob, `patients_export_${new Date().toISOString().split('T')[0]}.${ext}`);
+          showToast(`Patients exported as ${format.toUpperCase()} successfully`, 'success');
+        } else {
+          showToast('Patients exported successfully', 'success');
+        }
       }
     } catch (err) {
       showApiError(err);
@@ -945,6 +974,25 @@ export function PatientsPage() {
         }
       }
 
+      if (filters.category && filters.category !== 'All') {
+        if (filters.category === 'this_month') {
+          const nowMonth = new Date().toISOString().slice(0, 7);
+          items = items.filter((p) => String(p.created_at || '').startsWith(nowMonth));
+        } else if (filters.category === 'today_discharge') {
+          items = items.filter((p) => {
+            const historyLogs = p.medical_history || '';
+            const status = String(p.status || '').toLowerCase();
+            return status === 'inactive' || historyLogs.toLowerCase().includes('discharg');
+          });
+        } else if (filters.category === 'ipd') {
+          items = items.filter(hasActiveBedAllocation);
+        } else if (filters.category === 'opd') {
+          items = items.filter((p) => p.status === 'active' && !hasActiveBedAllocation(p));
+        } else if (filters.category === 'new_today') {
+          items = items.filter((p) => String(p.created_at || '').split('T')[0] === todayStr);
+        }
+      }
+
       setPatients(items);
       setAllPatients(items);
       applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
@@ -1033,6 +1081,7 @@ export function PatientsPage() {
       city: '',
       state: '',
       status: 'All',
+      category: 'All',
     });
     setSearchQuery('');
     setDebouncedSearch('');
@@ -1630,195 +1679,300 @@ export function PatientsPage() {
             onRefresh={() => fetchPatients(true)}
             loading={loading}
           />
-          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs overflow-x-auto max-w-full">
-            {[
-              { id: 'table', label: 'List View', icon: LayoutList },
-              { id: 'card', label: 'Card View', icon: Grid },
-              { id: 'grid', label: 'Grid View', icon: LayoutGrid },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = activeView === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveView(tab.id as typeof activeView)}
-                  title={tab.label}
-                  className={`flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-lg text-xs font-semibold transition-all shrink-0 whitespace-nowrap ${active
-                    ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
-                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
-                    }`}
-                >
-                  <Icon size={14} className="shrink-0" />
-                  <span className="hidden sm:inline">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
       </div>
 
-      <BentoGrid className="grid-cols-2 md:grid-cols-4 gap-2.5 lg:gap-3">
+      <BentoGrid className="grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-2 sm:gap-2.5 lg:gap-3">
+        {/* 1. Total Patients */}
         <BentoCell>
           <div
-            onClick={() => setFilters((f) => ({ ...f, status: 'All' }))}
-            className={`relative bg-white border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 ${filters.status === 'All'
-              ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30 pr-20 sm:pr-5'
-              : 'border-slate-200 hover:border-blue-300'
-              }`}
+            onClick={() => {
+              setFromDate('');
+              setToDate('');
+              setAppliedFromDate('');
+              setAppliedToDate('');
+              setFilters((f) => ({ ...f, status: 'All', category: 'All' }));
+            }}
+            className={`relative bg-white border rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-2.5 sm:gap-3 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 overflow-hidden ${
+              filters.status === 'All' && (!filters.category || filters.category === 'All') && !appliedFromDate && !appliedToDate
+                ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30'
+                : 'border-slate-200 hover:border-blue-300'
+            }`}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFilters((f) => ({ ...f, status: 'All' }));
+                setFromDate('');
+                setToDate('');
+                setAppliedFromDate('');
+                setAppliedToDate('');
+                setFilters((f) => ({ ...f, status: 'All', category: 'All' }));
               }
             }}
           >
-            {filters.status === 'All' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs">
-                Selected
-              </span>
-            )}
-            <div className={`p-2.5 sm:p-3 rounded-xl transition-colors shrink-0 ${filters.status === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
-              }`}>
-              <Users size={20} />
+            <div className={`p-2 sm:p-2.5 rounded-xl transition-colors shrink-0 ${
+              filters.status === 'All' && (!filters.category || filters.category === 'All') && !appliedFromDate && !appliedToDate ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+            }`}>
+              <Users size={18} />
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider truncate">
                 Total Patients
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{totalPatients}</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums truncate">{totalPatients}</h3>
             </div>
           </div>
         </BentoCell>
+
+        {/* 2. Active */}
         <BentoCell>
           <div
-            onClick={() => setFilters((f) => ({ ...f, status: 'active' }))}
-            className={`relative bg-white border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 ${filters.status === 'active'
-              ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30 pr-20 sm:pr-5'
-              : 'border-slate-200 hover:border-emerald-300'
-              }`}
+            onClick={() => setFilters((f) => ({ ...f, status: 'active', category: 'All' }))}
+            className={`relative bg-white border rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-2.5 sm:gap-3 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 overflow-hidden ${
+              filters.status === 'active' && (!filters.category || filters.category === 'All')
+                ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
+                : 'border-slate-200 hover:border-emerald-300'
+            }`}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFilters((f) => ({ ...f, status: 'active' }));
+                setFilters((f) => ({ ...f, status: 'active', category: 'All' }));
               }
             }}
           >
-            {filters.status === 'active' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-2xs">
-                Selected
-              </span>
-            )}
-            <div className={`p-2.5 sm:p-3 rounded-xl transition-colors shrink-0 ${filters.status === 'active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
-              }`}>
-              <UserCheck size={20} />
+            <div className={`p-2 sm:p-2.5 rounded-xl transition-colors shrink-0 ${
+              filters.status === 'active' && (!filters.category || filters.category === 'All') ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
+            }`}>
+              <UserCheck size={18} />
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider truncate">
                 Active
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{activeCount}</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums truncate">{activeCount}</h3>
             </div>
           </div>
         </BentoCell>
+
+        {/* 3. Inactive */}
         <BentoCell>
           <div
-            onClick={() => setFilters((f) => ({ ...f, status: 'inactive' }))}
-            className={`relative bg-white border rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 ${filters.status === 'inactive'
-              ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30 pr-20 sm:pr-5'
-              : 'border-slate-200 hover:border-amber-300'
-              }`}
+            onClick={() => setFilters((f) => ({ ...f, status: 'inactive', category: 'All' }))}
+            className={`relative bg-white border rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-2.5 sm:gap-3 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 overflow-hidden ${
+              filters.status === 'inactive' && (!filters.category || filters.category === 'All')
+                ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30'
+                : 'border-slate-200 hover:border-amber-300'
+            }`}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                setFilters((f) => ({ ...f, status: 'inactive' }));
+                setFilters((f) => ({ ...f, status: 'inactive', category: 'All' }));
               }
             }}
           >
-            {filters.status === 'inactive' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 shadow-2xs">
-                Selected
-              </span>
-            )}
-            <div className={`p-2.5 sm:p-3 rounded-xl transition-colors shrink-0 ${filters.status === 'inactive' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
-              }`}>
-              <ShieldAlert size={20} />
+            <div className={`p-2 sm:p-2.5 rounded-xl transition-colors shrink-0 ${
+              filters.status === 'inactive' && (!filters.category || filters.category === 'All') ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
+            }`}>
+              <ShieldAlert size={18} />
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider truncate">
                 Inactive
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{inactiveCount}</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums truncate">{inactiveCount}</h3>
             </div>
           </div>
         </BentoCell>
+
+        {/* 4. This Month */}
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
-            <div className="p-2.5 sm:p-3 bg-purple-50 text-purple-600 rounded-xl shrink-0">
-              <Calendar size={20} />
+          <div
+            onClick={() => {
+              const now = new Date();
+              const startStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+              const todayDateStr = now.toISOString().split('T')[0];
+              setFromDate(startStr);
+              setToDate(todayDateStr);
+              setAppliedFromDate(startStr);
+              setAppliedToDate(todayDateStr);
+              setFilters((f) => ({ ...f, status: 'All', category: 'this_month' }));
+            }}
+            className={`relative bg-white border rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-2.5 sm:gap-3 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 overflow-hidden ${
+              filters.category === 'this_month'
+                ? 'border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/30'
+                : 'border-slate-200 hover:border-purple-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                const now = new Date();
+                const startStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+                const todayDateStr = now.toISOString().split('T')[0];
+                setFromDate(startStr);
+                setToDate(todayDateStr);
+                setAppliedFromDate(startStr);
+                setAppliedToDate(todayDateStr);
+                setFilters((f) => ({ ...f, status: 'All', category: 'this_month' }));
+              }
+            }}
+          >
+            <div className={`p-2 sm:p-2.5 rounded-xl transition-colors shrink-0 ${
+              filters.category === 'this_month' ? 'bg-purple-600 text-white' : 'bg-purple-50 text-purple-600'
+            }`}>
+              <Calendar size={18} />
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider truncate">
                 This Month
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{thisMonthCount}</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums truncate">{thisMonthCount}</h3>
             </div>
           </div>
         </BentoCell>
+
+        {/* 5. Today Discharge */}
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
-            <div className="p-2.5 sm:p-3 bg-rose-50 text-rose-600 rounded-xl shrink-0">
-              <LogOut size={20} />
+          <div
+            onClick={() => setFilters((f) => ({ ...f, category: 'today_discharge' }))}
+            className={`relative bg-white border rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-2.5 sm:gap-3 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 overflow-hidden ${
+              filters.category === 'today_discharge'
+                ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30'
+                : 'border-slate-200 hover:border-rose-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, category: 'today_discharge' }));
+              }
+            }}
+          >
+            <div className={`p-2 sm:p-2.5 rounded-xl transition-colors shrink-0 ${
+              filters.category === 'today_discharge' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-600'
+            }`}>
+              <LogOut size={18} />
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider truncate">
                 Today Discharge
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{todayDischargeCount}</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums truncate">{todayDischargeCount}</h3>
             </div>
           </div>
         </BentoCell>
+
+        {/* 6. IPD */}
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
-            <div className="p-2.5 sm:p-3 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
-              <Bed size={20} />
+          <div
+            onClick={() => setFilters((f) => ({ ...f, category: 'ipd' }))}
+            className={`relative bg-white border rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-2.5 sm:gap-3 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 overflow-hidden ${
+              filters.category === 'ipd'
+                ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/30'
+                : 'border-slate-200 hover:border-indigo-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, category: 'ipd' }));
+              }
+            }}
+          >
+            <div className={`p-2 sm:p-2.5 rounded-xl transition-colors shrink-0 ${
+              filters.category === 'ipd' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'
+            }`}>
+              <Bed size={18} />
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider truncate">
                 IPD
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{ipdCount}</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums truncate">{ipdCount}</h3>
             </div>
           </div>
         </BentoCell>
+
+        {/* 7. OPD */}
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
-            <div className="p-2.5 sm:p-3 bg-cyan-50 text-cyan-600 rounded-xl shrink-0">
-              <Stethoscope size={20} />
+          <div
+            onClick={() => setFilters((f) => ({ ...f, category: 'opd' }))}
+            className={`relative bg-white border rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-2.5 sm:gap-3 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 overflow-hidden ${
+              filters.category === 'opd'
+                ? 'border-cyan-500 ring-2 ring-cyan-500/20 bg-cyan-50/30'
+                : 'border-slate-200 hover:border-cyan-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, category: 'opd' }));
+              }
+            }}
+          >
+            <div className={`p-2 sm:p-2.5 rounded-xl transition-colors shrink-0 ${
+              filters.category === 'opd' ? 'bg-cyan-600 text-white' : 'bg-cyan-50 text-cyan-600'
+            }`}>
+              <Stethoscope size={18} />
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider truncate">
                 OPD
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{opdCount}</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums truncate">{opdCount}</h3>
             </div>
           </div>
         </BentoCell>
+
+        {/* 8. New Today */}
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center gap-3 sm:gap-4 min-w-0">
-            <div className="p-2.5 sm:p-3 bg-teal-50 text-teal-600 rounded-xl shrink-0">
-              <UserPlus size={20} />
+          <div
+            onClick={() => {
+              const todayDateStr = new Date().toISOString().split('T')[0];
+              setFromDate(todayDateStr);
+              setToDate(todayDateStr);
+              setAppliedFromDate(todayDateStr);
+              setAppliedToDate(todayDateStr);
+              setFilters((f) => ({ ...f, status: 'All', category: 'new_today' }));
+            }}
+            className={`relative bg-white border rounded-2xl p-3 sm:p-4 shadow-xs flex items-center gap-2.5 sm:gap-3 cursor-pointer transition-all duration-200 hover:shadow-md select-none min-w-0 overflow-hidden ${
+              filters.category === 'new_today'
+                ? 'border-teal-500 ring-2 ring-teal-500/20 bg-teal-50/30'
+                : 'border-slate-200 hover:border-teal-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                const todayDateStr = new Date().toISOString().split('T')[0];
+                setFromDate(todayDateStr);
+                setToDate(todayDateStr);
+                setAppliedFromDate(todayDateStr);
+                setAppliedToDate(todayDateStr);
+                setFilters((f) => ({ ...f, status: 'All', category: 'new_today' }));
+              }
+            }}
+          >
+            <div className={`p-2 sm:p-2.5 rounded-xl transition-colors shrink-0 ${
+              filters.category === 'new_today' ? 'bg-teal-600 text-white' : 'bg-teal-50 text-teal-600'
+            }`}>
+              <UserPlus size={18} />
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider break-words">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="text-[10px] sm:text-xs text-slate-500 font-semibold uppercase tracking-wider truncate">
                 New Today
               </p>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 break-words">{newTodayCount}</h3>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums truncate">{newTodayCount}</h3>
             </div>
           </div>
         </BentoCell>
@@ -1826,7 +1980,7 @@ export function PatientsPage() {
 
 
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs min-w-0 overflow-x-auto">
-        <div className="flex flex-nowrap items-center gap-2 p-3 sm:p-4 min-w-max xl:min-w-0 w-full">
+        <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4 w-full min-w-0">
           <div className="relative shrink-0 w-[12rem] sm:w-[14rem] md:w-[16rem] lg:flex-1 lg:min-w-[10rem] lg:max-w-[18rem]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
           <Input
@@ -1889,7 +2043,7 @@ export function PatientsPage() {
           onChange={handleBulkUploadPatients}
           />
 
-          <div className="flex flex-nowrap items-center gap-2 ml-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
           {activeRole !== 'nurse' && (
             <Button
               onClick={openAddModal}
@@ -1946,8 +2100,8 @@ export function PatientsPage() {
                 onChange={(e) => setExportFormat(e.target.value as 'excel' | 'pdf')}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
               >
-                <option value="excel">Excel (.xlsx)</option>
-                <option value="pdf">PDF (.pdf)</option>
+                <option value="excel">excel</option>
+                <option value="pdf">pdf</option>
               </select>
             </div>
             <div>
@@ -1958,8 +2112,8 @@ export function PatientsPage() {
                 className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
               >
                 <option value="">All</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
+                <option value="active">active</option>
+                <option value="inactive">inactive</option>
               </select>
             </div>
           </div>
@@ -1992,29 +2146,16 @@ export function PatientsPage() {
         </div>
       )}
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeView}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.2 }}
-          className="min-w-0 w-full"
-        >
-          {loading && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5 lg:gap-6">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="bg-white border border-slate-200 rounded-2xl p-5 h-40 animate-pulse"
-                />
-              ))}
-            </div>
-          )}
+      <div className="min-w-0 w-full">
+        {loading && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center animate-pulse text-slate-400 font-semibold text-sm">
+            Loading patients list...
+          </div>
+        )}
 
-          {!loading && activeView === 'table' && (
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
-              <div className="min-w-0 w-full overflow-x-auto">
+        {!loading && (
+          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
+            <div className="min-w-0 w-full overflow-x-auto">
               <AISmartTable
                 title=""
                 columns={[
@@ -2057,7 +2198,6 @@ export function PatientsPage() {
                     label: 'Actions',
                     render: (r) => {
                       const numericId = (r as { numericId: number }).numericId;
-                      const currentStatus = String(r.status);
                       return (
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <ViewActionButton
@@ -2094,204 +2234,19 @@ export function PatientsPage() {
                 data={tableData}
                 hidePagination
               />
-              </div>
-              {patients.length === 0 && (
-                <p className="text-center py-12 text-slate-400 italic">
-                  {appliedFromDate || appliedToDate
-                    ? 'No patients found for the selected date range.'
-                    : debouncedSearch.trim()
-                      ? 'No patients match your search.'
-                      : 'No patients found.'}
-                </p>
-              )}
             </div>
-          )}
-
-          {!loading && activeView === 'card' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5 lg:gap-6 min-w-0">
-              {patients.map((patient) => (
-                <div
-                  key={patient.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between hover:border-cyan-500/50 hover:shadow-md transition-all min-w-0"
-                >
-                  <div>
-                    <div className="flex justify-between items-start">
-                      <img
-                        src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(patient))}&background=e0f2fe&color=0369a1`}
-                        alt=""
-                        className="h-11 w-11 rounded-xl border border-slate-100"
-                      />
-                      {(() => {
-                        const isActive = patient.status === 'active';
-                        return (
-                          <button
-                            type="button"
-                            disabled={activeRole === 'nurse'}
-                            onClick={() => handleToggleStatus(patient.id, patient.status)}
-                            className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${isActive ? 'bg-emerald-500' : 'bg-rose-500'
-                              } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
-                            title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
-                          >
-                            <div
-                              className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${isActive ? 'transform translate-x-6' : 'transform translate-x-0'
-                                }`}
-                            />
-                          </button>
-                        );
-                      })()}
-                    </div>
-                    <div className="mt-3 min-w-0">
-                      <h3 className="font-bold text-slate-800 text-sm break-words">{displayName(patient)}</h3>
-                      <p className="text-[11px] text-slate-500 mt-0.5 break-words">
-                        {patient.patient_code ?? patient.id} · {ageFromDob(patient.dob)} Yrs ·{' '}
-                        {patient.gender}
-                      </p>
-                    </div>
-                    <div className="space-y-1.5 text-xs text-slate-600 pt-3 mt-3 border-t border-slate-100 min-w-0">
-                      <p className="flex items-start gap-1.5 font-mono break-all">
-                        <Phone size={12} className="text-slate-400 shrink-0 mt-0.5" /> {format10DigitPhone(patient.phone)}
-                      </p>
-                      <p className="flex items-start gap-1.5 break-words">
-                        <MapPin size={12} className="text-slate-400 shrink-0 mt-0.5" /> {patient.city || '—'}
-                      </p>
-                      {formatBedAllocationLabel(patient.bed_allocation) && (
-                        <p className="flex items-center gap-1.5">
-                          <LayoutGrid size={12} className="text-slate-400" /> {formatBedAllocationLabel(patient.bed_allocation)}
-                        </p>
-                      )}
-                      <p className="flex items-center gap-1.5">
-                        <Heart size={12} className="text-slate-400" />{' '}
-                        {patient.blood_group || '—'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap justify-end gap-1">
-                    <ViewActionButton
-                      onClick={() => openPatientDrawer(patient.id)}
-                      title="View Details"
-                      size={13}
-                    />
-                    {activeRole !== 'nurse' && (
-                      <>
-                        <button
-                          onClick={() => openEditModal(patient)}
-                          className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
-                          title="Edit Record"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          onClick={() => requestDelete(patient.id)}
-                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg"
-                          title="Delete Record"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {patients.length === 0 && (
-                <div className="col-span-full text-center py-12 text-slate-400 italic">
-                  {appliedFromDate || appliedToDate
-                    ? 'No patients found for the selected date range.'
-                    : debouncedSearch.trim()
-                      ? 'No patients match your search.'
-                      : 'No patients found.'}
-                </div>
-              )}
-            </div>
-          )}
-
-          {!loading && activeView === 'grid' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 lg:gap-6 min-w-0">
-              {patients.map((patient) => (
-                <div
-                  key={patient.id}
-                  className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 flex gap-3 sm:gap-4 hover:shadow-xs transition min-w-0"
-                >
-                  <div className="flex flex-col items-center">
-                    <img
-                      src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(patient))}&background=e0f2fe&color=0369a1`}
-                      alt=""
-                      className="h-12 w-12 rounded-xl border border-slate-100"
-                    />
-                    <span className="text-[10px] text-slate-400 font-bold mt-1.5">
-                      {patient.patient_code ?? patient.id}
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0 flex flex-col justify-between">
-                    <div className="min-w-0">
-                      <div className="flex justify-between items-start gap-2">
-                        <h4 className="font-bold text-slate-800 text-sm break-words min-w-0 flex-1">{displayName(patient)}</h4>
-                        {(() => {
-                          const isActive = patient.status === 'active';
-                          return (
-                            <button
-                              type="button"
-                              disabled={activeRole === 'nurse'}
-                              onClick={() => handleToggleStatus(patient.id, patient.status)}
-                              className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${isActive ? 'bg-emerald-500' : 'bg-rose-500'
-                                } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
-                              title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
-                            >
-                              <div
-                                className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${isActive ? 'transform translate-x-6' : 'transform translate-x-0'
-                                  }`}
-                              />
-                            </button>
-                          );
-                        })()}
-                      </div>
-                      <p className="text-[10px] text-slate-400 break-words">
-                        {patient.gender} · {patient.blood_group || '—'}
-                        {formatBedAllocationLabel(patient.bed_allocation)
-                          ? ` · ${formatBedAllocationLabel(patient.bed_allocation)}`
-                          : ''}
-                      </p>
-                    </div>
-                    <div className="flex justify-end gap-1 mt-2">
-                      <ViewActionButton
-                        onClick={() => openPatientDrawer(patient.id)}
-                        title="View Details"
-                        size={13}
-                      />
-                      {activeRole !== 'nurse' && (
-                        <>
-                          <button
-                            onClick={() => openEditModal(patient)}
-                            className="p-1 text-slate-500 hover:text-amber-600"
-                            title="Edit Record"
-                          >
-                            <Edit2 size={13} />
-                          </button>
-                          <button
-                            onClick={() => requestDelete(patient.id)}
-                            className="p-1 text-slate-500 hover:text-rose-600"
-                            title="Delete Record"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {patients.length === 0 && (
-                <div className="col-span-full text-center py-12 text-slate-400 italic">
-                  {appliedFromDate || appliedToDate
-                    ? 'No patients found for the selected date range.'
-                    : debouncedSearch.trim()
-                      ? 'No patients match your search.'
-                      : 'No patients found.'}
-                </div>
-              )}
-            </div>
-          )}
-        </motion.div>
-      </AnimatePresence>
+            {patients.length === 0 && (
+              <p className="text-center py-12 text-slate-400 italic">
+                {appliedFromDate || appliedToDate
+                  ? 'No patients found for the selected date range.'
+                  : debouncedSearch.trim()
+                    ? 'No patients match your search.'
+                    : 'No patients found.'}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
 
       {!loading && pagination.total > 0 && (
         <div className="min-w-0 w-full overflow-x-auto">
@@ -2461,48 +2416,52 @@ export function PatientsPage() {
                   <DetailViewField label="Condition Status" value={selectedPatient.condition_status} />
                 </DetailViewGrid>
 
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Bed Allocation</p>
-                {isBedAllocationObject(selectedPatient.bed_allocation) ? (
-                  <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                    <DetailViewField label="Bed" value={selectedPatient.bed_allocation.bed_name} />
-                    <DetailViewField label="Bed Type" value={selectedPatient.bed_allocation.bed_type} />
-                    <DetailViewField
-                      label="Room"
-                      value={
-                        selectedPatient.bed_allocation.room_name ||
-                        (selectedPatient.bed_allocation.room_number
-                          ? String(selectedPatient.bed_allocation.room_number)
-                          : undefined)
-                      }
-                    />
-                    <DetailViewField
-                      label="Floor"
-                      value={
-                        selectedPatient.bed_allocation.floor_name ||
-                        (selectedPatient.bed_allocation.floor_number
-                          ? String(selectedPatient.bed_allocation.floor_number)
-                          : undefined)
-                      }
-                    />
-                    <DetailViewField
-                      label="Allocated"
-                      value={formatDateTime(selectedPatient.bed_allocation.allocation_time || undefined)}
-                      variant="mono"
-                    />
-                    <DetailViewField
-                      label="Admission"
-                      value={formatDateTime(selectedPatient.bed_allocation.admission_date || undefined)}
-                      variant="mono"
-                    />
-                  </DetailViewGrid>
-                ) : (
-                  <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                    <DetailViewField
-                      label="Bed Allocation"
-                      value={formatBedAllocationLabel(selectedPatient.bed_allocation) || undefined}
-                      fullWidth
-                    />
-                  </DetailViewGrid>
+                {hasActiveBedAllocation(selectedPatient) && (
+                  <>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Bed Allocation</p>
+                    {isBedAllocationObject(selectedPatient.bed_allocation) ? (
+                      <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <DetailViewField label="Bed" value={selectedPatient.bed_allocation.bed_name} />
+                        <DetailViewField label="Bed Type" value={selectedPatient.bed_allocation.bed_type} />
+                        <DetailViewField
+                          label="Room"
+                          value={
+                            selectedPatient.bed_allocation.room_name ||
+                            (selectedPatient.bed_allocation.room_number
+                              ? String(selectedPatient.bed_allocation.room_number)
+                              : undefined)
+                          }
+                        />
+                        <DetailViewField
+                          label="Floor"
+                          value={
+                            selectedPatient.bed_allocation.floor_name ||
+                            (selectedPatient.bed_allocation.floor_number
+                              ? String(selectedPatient.bed_allocation.floor_number)
+                              : undefined)
+                          }
+                        />
+                        <DetailViewField
+                          label="Allocated"
+                          value={formatDateTime(selectedPatient.bed_allocation.allocation_time || undefined)}
+                          variant="mono"
+                        />
+                        <DetailViewField
+                          label="Admission"
+                          value={formatDateTime(selectedPatient.bed_allocation.admission_date || undefined)}
+                          variant="mono"
+                        />
+                      </DetailViewGrid>
+                    ) : (
+                      <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <DetailViewField
+                          label="Bed Allocation"
+                          value={formatBedAllocationLabel(selectedPatient.bed_allocation) || undefined}
+                          fullWidth
+                        />
+                      </DetailViewGrid>
+                    )}
+                  </>
                 )}
 
                 {Array.isArray(selectedPatient.bed_history) && selectedPatient.bed_history.length > 0 && (

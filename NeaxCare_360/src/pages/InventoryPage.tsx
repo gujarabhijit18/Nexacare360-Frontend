@@ -142,6 +142,7 @@ interface StockSummary {
   total_registered_items?: number;
   stock_alerts?: number;
   active_warehouse_units?: number;
+  inactive_warehouse_units?: number;
   total_vendors?: number;
 }
 
@@ -1868,7 +1869,15 @@ export const InventoryPage: React.FC = () => {
     }
 
     try {
-      const res = await updateWarehouseApi(wh.id, { is_active: updatedStatus });
+      const payload = {
+        name: wh.name || 'Unnamed',
+        code: wh.code || `WH-${wh.id}`,
+        location: wh.location || 'Unknown',
+        capacity: wh.capacity || 1000,
+        description: wh.description || '',
+        is_active: updatedStatus
+      };
+      const res = await updateWarehouseApi(wh.id, payload);
       if (res?.success || (res as any)?.id || res?.data) {
         toast.success(`Warehouse marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
       } else {
@@ -2556,7 +2565,7 @@ export const InventoryPage: React.FC = () => {
           {!(activeTab === 'vendors' && !hasVendorPermission('create')) && (
             <button
               onClick={handleDynamicButtonClick}
-              className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-sm cursor-pointer flex-1 sm:flex-none min-w-0"
+              className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-sm cursor-pointer shrink-0"
             >
               <Plus size={14} className="shrink-0" />
               <span className="truncate">{getDynamicButtonLabel()}</span>
@@ -2566,17 +2575,17 @@ export const InventoryPage: React.FC = () => {
       </div>
 
       {/* Main KPI / Summary Row - Rendered above section tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-9 gap-2 min-w-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-10 gap-2 min-w-0">
         {/* 1. Total Items */}
-        <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Items: ${stockSummary?.total_items ?? total}`}>
+        <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Items: ${stockSummary?.total_items ?? 0}`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
             <span className="text-[9px] font-bold uppercase text-slate-400 leading-snug break-words min-w-0 flex-1" title="Total Items">Total Items</span>
             <div className="p-1 rounded-md bg-indigo-50 text-indigo-600 shrink-0">
               <Package size={12} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-slate-900 leading-tight block tabular-nums" title={`${stockSummary?.total_items ?? total}`}>
-            {stockSummary?.total_items ?? total}
+          <span className="text-sm sm:text-base font-black text-slate-900 leading-tight block tabular-nums" title={`${stockSummary?.total_items ?? 0}`}>
+            {stockSummary?.total_items ?? 0}
           </span>
         </div>
 
@@ -2594,15 +2603,15 @@ export const InventoryPage: React.FC = () => {
         </div>
 
         {/* 3. Low Stock */}
-        <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Low Stock: ${stockSummary?.low_stock_count ?? lowStockCount} SKUs`}>
+        <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Low Stock: ${stockSummary?.low_stock_count ?? 0} SKUs`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
             <span className="text-[9px] font-bold uppercase text-amber-800 leading-snug break-words min-w-0 flex-1" title="Low Stock">Low Stock</span>
             <div className="p-1 rounded-md bg-amber-100/80 text-amber-700 shrink-0">
-              <AlertTriangle size={12} className={(stockSummary?.low_stock_count ?? lowStockCount) > 0 ? "animate-pulse" : ""} />
+              <AlertTriangle size={12} className={(stockSummary?.low_stock_count ?? 0) > 0 ? "animate-pulse" : ""} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-amber-900 leading-tight block tabular-nums" title={`${stockSummary?.low_stock_count ?? lowStockCount} SKUs`}>
-            {stockSummary?.low_stock_count ?? lowStockCount} SKUs
+          <span className="text-sm sm:text-base font-black text-amber-900 leading-tight block tabular-nums" title={`${stockSummary?.low_stock_count ?? 0} SKUs`}>
+            {stockSummary?.low_stock_count ?? 0} SKUs
           </span>
         </div>
 
@@ -2633,54 +2642,67 @@ export const InventoryPage: React.FC = () => {
         </div>
 
         {/* 6. Registered Items */}
-        <div className="p-2.5 rounded-xl border border-purple-200 bg-purple-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Registered Items: ${dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
+        <div className="p-2.5 rounded-xl border border-purple-200 bg-purple-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Registered Items: ${stockSummary?.total_registered_items ?? 0}`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
             <span className="text-[9px] font-bold uppercase text-purple-800 leading-snug break-words min-w-0 flex-1" title="Registered Items">Registered Items</span>
             <div className="p-1 rounded-md bg-purple-100/80 text-purple-600 shrink-0">
               <Layers size={12} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-purple-900 leading-tight block tabular-nums" title={`${dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
-            {dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}
+          <span className="text-sm sm:text-base font-black text-purple-900 leading-tight block tabular-nums" title={`${stockSummary?.total_registered_items ?? 0}`}>
+            {stockSummary?.total_registered_items ?? 0}
           </span>
         </div>
 
         {/* 7. Stock Alerts */}
-        <div className="p-2.5 rounded-xl border border-orange-200 bg-orange-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Stock Alerts: ${dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
+        <div className="p-2.5 rounded-xl border border-orange-200 bg-orange-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Stock Alerts: ${stockSummary?.stock_alerts ?? 0}`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
             <span className="text-[9px] font-bold uppercase text-orange-800 leading-snug break-words min-w-0 flex-1" title="Stock Alerts">Stock Alerts</span>
             <div className="p-1 rounded-md bg-orange-100/80 text-orange-600 shrink-0">
-              <Bell size={12} className={(dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? 0) > 0 ? "animate-pulse" : ""} />
+              <Bell size={12} className={(stockSummary?.stock_alerts ?? 0) > 0 ? "animate-pulse" : ""} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-orange-900 leading-tight block tabular-nums" title={`${dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
-            {dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}
+          <span className="text-sm sm:text-base font-black text-orange-900 leading-tight block tabular-nums" title={`${stockSummary?.stock_alerts ?? 0}`}>
+            {stockSummary?.stock_alerts ?? 0}
           </span>
         </div>
 
         {/* 8. Active Warehouse */}
-        <div className="p-2.5 rounded-xl border border-teal-200 bg-teal-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Active Warehouse: ${dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}`}>
+        <div className="p-2.5 rounded-xl border border-teal-200 bg-teal-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Active Warehouse: ${stockSummary?.active_warehouse_units ?? 0}`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
             <span className="text-[9px] font-bold uppercase text-teal-800 leading-snug break-words min-w-0 flex-1" title="Active Warehouse">Active Warehouse</span>
             <div className="p-1 rounded-md bg-teal-100/80 text-teal-600 shrink-0">
               <Building size={12} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-teal-900 leading-tight block tabular-nums" title={`${dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}`}>
-            {dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}
+          <span className="text-sm sm:text-base font-black text-teal-900 leading-tight block tabular-nums" title={`${stockSummary?.active_warehouse_units ?? 0}`}>
+            {stockSummary?.active_warehouse_units ?? 0}
           </span>
         </div>
 
-        {/* 9. Total Vendors */}
-        <div className="p-2.5 rounded-xl border border-sky-200 bg-sky-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Vendors: ${dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}`}>
+        {/* 9. Inactive Warehouse */}
+        <div className="p-2.5 rounded-xl border border-slate-300 bg-slate-100/60 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Inactive Warehouse: ${stockSummary?.inactive_warehouse_units ?? 0}`}>
+          <div className="flex items-start justify-between gap-1.5 min-w-0">
+            <span className="text-[9px] font-bold uppercase text-slate-600 leading-snug break-words min-w-0 flex-1" title="Inactive Warehouse">Inactive Warehouse</span>
+            <div className="p-1 rounded-md bg-slate-200/80 text-slate-500 shrink-0">
+              <Building size={12} />
+            </div>
+          </div>
+          <span className="text-sm sm:text-base font-black text-slate-700 leading-tight block tabular-nums" title={`${stockSummary?.inactive_warehouse_units ?? 0}`}>
+            {stockSummary?.inactive_warehouse_units ?? 0}
+          </span>
+        </div>
+
+        {/* 10. Total Vendors */}
+        <div className="p-2.5 rounded-xl border border-sky-200 bg-sky-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Vendors: ${stockSummary?.total_vendors ?? 0}`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
             <span className="text-[9px] font-bold uppercase text-sky-800 leading-snug break-words min-w-0 flex-1" title="Total Vendors">Total Vendors</span>
             <div className="p-1 rounded-md bg-sky-100/80 text-sky-600 shrink-0">
               <Users size={12} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-sky-900 leading-tight block tabular-nums" title={`${dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}`}>
-            {dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}
+          <span className="text-sm sm:text-base font-black text-sky-900 leading-tight block tabular-nums" title={`${stockSummary?.total_vendors ?? 0}`}>
+            {stockSummary?.total_vendors ?? 0}
           </span>
         </div>
       </div>
@@ -3679,15 +3701,15 @@ export const InventoryPage: React.FC = () => {
                   <DetailViewField label="Expiry Date" value={viewItemData.expiry_date} variant="mono" />
                   <DetailViewField
                     label="Warehouse"
-                    value={viewItemData.warehouse_name || getWarehouseName(viewItemData.warehouse_id)}
+                    value={(viewItemData.warehouse_name && viewItemData.warehouse_name !== 'N/A') ? viewItemData.warehouse_name : (viewItemData.warehouse?.name || getWarehouseName(viewItemData.warehouse_id))}
                   />
                   <DetailViewField
                     label="Vendor"
-                    value={viewItemData.vendor_name || getVendorName(viewItemData.vendor_id)}
+                    value={(viewItemData.vendor_name && viewItemData.vendor_name !== 'N/A') ? viewItemData.vendor_name : (viewItemData.vendor?.name || getVendorName(viewItemData.vendor_id))}
                   />
                   <DetailViewField
                     label="Department"
-                    value={viewItemData.department_name || getDepartmentName(viewItemData.department_id)}
+                    value={(viewItemData.department_name && viewItemData.department_name !== 'N/A') ? viewItemData.department_name : (viewItemData.department?.name || getDepartmentName(viewItemData.department_id))}
                   />
                   <DetailViewField
                     label="Status"

@@ -229,7 +229,7 @@ export interface CreatePatientPayload {
   relationship_to_guardian?: string;
 }
 
-export interface UpdatePatientPayload extends Partial<CreatePatientPayload> {}
+export interface UpdatePatientPayload extends Partial<CreatePatientPayload> { }
 
 export declare const getApiErrorMessage: (error: unknown) => string;
 
@@ -1507,6 +1507,11 @@ export interface BedIcuAnalytics {
 }
 
 export declare const listFloorsApi: () => Promise<ApiResponse<BedApiFloor[]>>;
+export declare const getFloorApi: (floorId: number | string) => Promise<ApiResponse<BedApiFloor>>;
+export declare const listBedsApi: (params?: Record<string, unknown>) => Promise<ApiResponse<BedApiBed[]>>;
+export declare const getBedApi: (bedId: number | string) => Promise<ApiResponse<BedApiBed>>;
+export declare const getCleaningQueueApi: (params?: Record<string, unknown>) => Promise<ApiResponse<BedApiBed[]>>;
+export declare const markBedCleaningCompleteApi: (bedId: number | string, payload?: Record<string, unknown>) => Promise<ApiResponse<unknown>>;
 export declare const createFloorApi: (payload: {
   number: number;
   name: string;
@@ -1559,6 +1564,46 @@ export declare const listBedActivityLogsApi: (params?: Record<string, unknown>) 
 >;
 export declare const getBedAnalyticsSummaryApi: () => Promise<ApiResponse<BedAnalyticsSummary>>;
 export declare const getBedIcuAnalyticsApi: () => Promise<ApiResponse<BedIcuAnalytics>>;
+
+export interface RoomTariff {
+  id: number;
+  room_type: string;
+  daily_charge?: number;
+  daily_rate?: number;
+  nursing_charge_per_day?: number;
+  doctor_visit_charge?: number;
+  description?: string;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateRoomTariffPayload {
+  room_type: string;
+  daily_charge?: number;
+  daily_rate?: number;
+  nursing_charge_per_day?: number;
+  doctor_visit_charge?: number;
+  description?: string;
+  is_active?: boolean;
+}
+
+export declare const listRoomTariffsApi: (
+  params?: Record<string, unknown>
+) => Promise<ApiResponse<RoomTariff[] | { items: RoomTariff[] }>>;
+export declare const getRoomTariffByIdApi: (
+  tariffId: number | string
+) => Promise<ApiResponse<RoomTariff>>;
+export declare const createRoomTariffApi: (
+  payload: CreateRoomTariffPayload
+) => Promise<ApiResponse<RoomTariff>>;
+export declare const updateRoomTariffApi: (
+  tariffId: number | string,
+  payload: Partial<CreateRoomTariffPayload>
+) => Promise<ApiResponse<RoomTariff>>;
+export declare const deleteRoomTariffApi: (
+  tariffId: number | string
+) => Promise<ApiResponse<unknown>>;
 
 export interface IcuDeviceApi {
   id: number;
@@ -1697,11 +1742,16 @@ export declare const getConsumptionReportsApi: (params?: Record<string, any>) =>
 export declare const getPharmacyInventoryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacySalesReportApi: (params?: Record<string, any>) => Promise<any>;
+export declare const getPharmacyExpiryAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const downloadPharmacyInvoiceApi: (id: number | string) => Promise<any>;
+export declare const dispensePrescriptionApi: (
+  prescriptionId: number | string,
+  payload?: Record<string, any>
+) => Promise<ApiResponse<any>>;
 
 export interface Department {
   department_id: number;
@@ -2092,6 +2142,7 @@ export interface VitalsPayload {
   pulse_rate: number;
   oxygen_saturation: number;
   recorded_at: string;
+  notes?: string;
 }
 
 export interface VitalsResponseData {
@@ -2103,6 +2154,7 @@ export interface VitalsResponseData {
   pulse_rate: number;
   oxygen_saturation: number;
   recorded_at: string;
+  notes?: string;
   created_at: string;
   updated_at: string;
 }
@@ -2112,6 +2164,25 @@ export declare const recordPatientVitalsApi: (
   patientId: number | string,
   payload: VitalsPayload
 ) => Promise<ApiResponse<VitalsResponseData>>;
+
+export declare const listPatientVitalsApi: (
+  patientId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
+export declare const listNursesApi: (
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
+export declare const assignPatientToNurseApi: (
+  nurseId: number | string,
+  payload: { patient_id: number; patient_status?: string; notes?: string }
+) => Promise<ApiResponse<any>>;
+
+export declare const listNursePatientsApi: (
+  nurseId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
 
 export interface ApiNurseTask {
   id: number;
@@ -3001,6 +3072,10 @@ export declare const getPharmacySalesReportApi: (params?: Record<string, any>) =
 export declare const downloadPharmacySalesReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
+export declare const getPharmacyExpiryAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getExpiryAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getLowStockAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;

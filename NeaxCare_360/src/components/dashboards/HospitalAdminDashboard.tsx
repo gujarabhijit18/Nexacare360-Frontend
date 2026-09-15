@@ -135,7 +135,7 @@ export function HospitalAdminDashboard() {
       console.log('Fetching admin dashboard...');
       const response = await getAdminDashboardApi();
       console.log('Admin dashboard response:', response);
-      
+
       if (response?.success && response?.data) {
         setDashboard(response.data);
         setLastUpdated(new Date());
@@ -167,22 +167,10 @@ export function HospitalAdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const loadDashboard = async () => {
-      if (isMounted) {
-        await fetchDashboard(false);
-      }
-    };
-
-    loadDashboard();
-
-    return () => {
-      isMounted = false;
-    };
+    fetchDashboard(false);
   }, [fetchDashboard]);
 
   const handleRefresh = useCallback(() => {
@@ -191,44 +179,44 @@ export function HospitalAdminDashboard() {
 
   const metrics = dashboard
     ? [
-        {
-          title: 'Total Patients',
-          value: String(dashboard.total_patients ?? 0),
-          icon: Users,
-          color: 'blue' as const,
-          page: 'patients',
-        },
-        {
-          title: 'Total Doctors',
-          value: String(dashboard.total_doctors ?? 0),
-          icon: UserCheck,
-          color: 'emerald' as const,
-          page: 'doctor-management',
-        },
-        {
-          title: 'Appointments',
-          value: String(dashboard.total_appointments ?? 0),
-          icon: Calendar,
-          color: 'amber' as const,
-          page: 'appointments',
-          appointmentList: 'all' as const,
-        },
-        {
-          title: "Today's Appointments",
-          value: String(dashboard.today_appointments ?? 0),
-          icon: CalendarCheck,
-          color: 'cyan' as const,
-          page: 'appointments',
-          appointmentList: 'today' as const,
-        },
-        {
-          title: 'Revenue Summary',
-          value: `Rs. ${(dashboard.revenue_summary ?? 0).toLocaleString()}`,
-          icon: TrendingUp,
-          color: 'purple' as const,
-          page: 'reports',
-        },
-      ]
+      {
+        title: 'Total Patients',
+        value: String(dashboard.total_patients ?? 0),
+        icon: Users,
+        color: 'blue' as const,
+        page: 'patients',
+      },
+      {
+        title: 'Total Doctors',
+        value: String(dashboard.total_doctors ?? 0),
+        icon: UserCheck,
+        color: 'emerald' as const,
+        page: 'doctor-management',
+      },
+      {
+        title: 'Appointments',
+        value: String(dashboard.total_appointments ?? 0),
+        icon: Calendar,
+        color: 'amber' as const,
+        page: 'appointments',
+        appointmentList: 'all' as const,
+      },
+      {
+        title: "Today's Appts",
+        value: String(dashboard.today_appointments ?? 0),
+        icon: CalendarCheck,
+        color: 'cyan' as const,
+        page: 'appointments',
+        appointmentList: 'today' as const,
+      },
+      {
+        title: 'Revenue',
+        value: `Rs. ${(dashboard.revenue_summary ?? 0).toLocaleString()}`,
+        icon: TrendingUp,
+        color: 'purple' as const,
+        page: 'reports',
+      },
+    ]
     : [];
 
   return (
@@ -260,7 +248,7 @@ export function HospitalAdminDashboard() {
 
       {/* Loading State */}
       {loading && (
-        <BentoGrid className="lg:grid-cols-5">
+        <BentoGrid className="lg:grid-cols-3 2xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, index) => (
             <BentoCell key={index}>
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 animate-pulse">
@@ -285,7 +273,7 @@ export function HospitalAdminDashboard() {
       {/* Main Content */}
       {!loading && !error && dashboard && (
         <div className="w-full space-y-3 sm:space-y-4">
-          <BentoGrid className="lg:grid-cols-5">
+          <BentoGrid className="lg:grid-cols-3 2xl:grid-cols-5">
             {metrics.map((metric) => (
               <BentoCell key={metric.title}>
                 <AdminKpiStatCard
@@ -323,8 +311,8 @@ export function HospitalAdminDashboard() {
                     <p className="text-xs sm:text-sm text-slate-400 text-center">No department data available.</p>
                   </div>
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-0 table-fixed text-sm">
+                  <div className="w-full overflow-x-auto min-w-0 table-scroll-safe">
+                    <table className="w-full min-w-[720px] table-auto text-sm">
                       <thead>
                         <tr className="border-b border-white/20">
                           <th className="text-left py-2 sm:py-3 px-3 sm:px-4 font-semibold text-slate-300 text-xs uppercase tracking-wider whitespace-nowrap">

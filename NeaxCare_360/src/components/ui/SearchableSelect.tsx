@@ -110,7 +110,7 @@ export function SearchableSelect({
   };
 
   return (
-    <div ref={containerRef} className={`relative w-full ${className}`}>
+    <div ref={containerRef} className={`relative w-full min-w-0 ${className}`}>
       {/* Trigger Button */}
       <button
         type="button"

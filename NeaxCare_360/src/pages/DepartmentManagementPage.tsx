@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2
+  Plus, Search, Edit2, Trash2, Building, Shield, Loader2
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -28,21 +28,88 @@ import {
   updateDepartmentApi,
   deleteDepartmentApi,
   getApiErrorMessage,
-  listDoctorsApi,
-  listStaffApi,
 } from '@/api/api';
 import type { Department, PaginatedDepartments } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 
-function unwrapDepartmentsPaginated(res: { data?: PaginatedDepartments }): PaginatedDepartments {
-  const data = res?.data;
+type DepartmentRow = Department & {
+  department_code?: string;
+  staff_linked?: number;
+  clinician_count?: number;
+};
+
+function normalizeDepartmentRow(row: unknown): DepartmentRow {
+  const r = (row ?? {}) as Record<string, unknown>;
+  const departmentId = Number(r.department_id ?? r.id ?? 0);
+  const staffLinkedRaw = r.staff_linked ?? r.clinician_count ?? r.clinicians_count;
+  const staffLinked =
+    staffLinkedRaw != null && staffLinkedRaw !== '' ? Number(staffLinkedRaw) : undefined;
+
   return {
-    items: data?.items ?? [],
-    total: data?.total ?? 0,
-    page: data?.page ?? 1,
-    size: data?.size ?? 20,
-    pages: data?.pages ?? 1,
+    department_id: departmentId,
+    department_name: String(r.department_name ?? r.name ?? '').trim(),
+    department_code: r.department_code != null ? String(r.department_code) : undefined,
+    created_at: r.created_at != null ? String(r.created_at) : undefined,
+    updated_at: r.updated_at != null ? String(r.updated_at) : undefined,
+    staff_linked: Number.isFinite(staffLinked) ? staffLinked : undefined,
+  };
+}
+
+function unwrapDepartmentsPaginated(res: unknown): PaginatedDepartments & { items: DepartmentRow[] } {
+  const root = res as { data?: unknown };
+  const payload =
+    root?.data && typeof root.data === 'object' && !Array.isArray(root.data)
+      ? (root.data as PaginatedDepartments)
+      : (root as PaginatedDepartments);
+
+  const itemsRaw = Array.isArray(payload?.items)
+    ? payload.items
+    : Array.isArray(root?.data)
+      ? (root.data as unknown[])
+      : [];
+
+  const items = itemsRaw
+    .map((item) => normalizeDepartmentRow(item))
+    .filter((dept) => dept.department_id > 0 && dept.department_name);
+
+  const total = Number(payload?.total) || items.length;
+  const size = Number(payload?.size) || 100;
+  const pages = Number(payload?.pages) || Math.max(1, Math.ceil(total / size));
+
+  return {
+    items,
+    total,
+    page: Number(payload?.page) || 1,
+    size,
+    pages,
+  };
+}
+
+async function fetchAllDepartmentsFromApi(): Promise<PaginatedDepartments & { items: DepartmentRow[] }> {
+  const firstPage = unwrapDepartmentsPaginated(await listDepartmentsApi({ page: 1, size: 100 }));
+  let items = [...firstPage.items];
+
+  if (firstPage.pages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: firstPage.pages - 1 }, (_, index) =>
+        listDepartmentsApi({ page: index + 2, size: firstPage.size })
+      )
+    );
+    items = [...items, ...rest.flatMap((res) => unwrapDepartmentsPaginated(res).items)];
+  }
+
+  const seen = new Set<number>();
+  const deduped = items.filter((dept) => {
+    if (seen.has(dept.department_id)) return false;
+    seen.add(dept.department_id);
+    return true;
+  });
+
+  return {
+    ...firstPage,
+    items: deduped,
+    total: firstPage.total || deduped.length,
   };
 }
 
@@ -58,10 +125,20 @@ function formatDateTime(iso?: string) {
   }
 }
 
-function getDepartmentCode(dept?: Partial<Department> | null) {
+function getDepartmentCode(dept?: Partial<DepartmentRow> | null) {
   if (!dept) return '';
-  const departmentCode = (dept as Department & { department_code?: string }).department_code;
-  return String(departmentCode ?? dept.department_id ?? '').trim();
+  return String(dept.department_code ?? dept.department_id ?? '').trim();
+}
+
+function getStaffLinkedCount(dept?: Partial<DepartmentRow> | null): number {
+  if (!dept) return 0;
+  if (typeof dept.staff_linked === 'number' && Number.isFinite(dept.staff_linked)) {
+    return dept.staff_linked;
+  }
+  if (typeof dept.clinician_count === 'number' && Number.isFinite(dept.clinician_count)) {
+    return dept.clinician_count;
+  }
+  return 0;
 }
 
 
@@ -70,7 +147,8 @@ export function DepartmentManagementPage() {
   const pageTitle = 'Department Management';
   const pageSubtitle = 'Admin Portal • Manage hospital departments and clinical units';
 
-  const [allDepartments, setAllDepartments] = useState<Department[]>([]);
+  const [allDepartments, setAllDepartments] = useState<DepartmentRow[]>([]);
+  const [departmentsTotal, setDepartmentsTotal] = useState(0);
   const [departmentCodes, setDepartmentCodes] = useState<Record<string, string>>(() => {
     if (typeof window === 'undefined') return {};
     try {
@@ -80,8 +158,6 @@ export function DepartmentManagementPage() {
       return {};
     }
   });
-  const [allDoctors, setAllDoctors] = useState<any[]>([]);
-  const [allStaff, setAllStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pagination, setPagination] = useState({
@@ -131,26 +207,13 @@ export function DepartmentManagementPage() {
   const fetchDepartments = useCallback(async () => {
     setLoading(true);
     try {
-      const [res, docsRes, staffRes] = await Promise.all([
-        listDepartmentsApi({
-          page: 1,
-          size: 20,
-        }),
-        listDoctorsApi({ size: 20 }).catch(() => null),
-        listStaffApi({ size: 20 }).catch(() => null),
-      ]);
-
-      const paginated = unwrapDepartmentsPaginated(res);
+      const paginated = await fetchAllDepartmentsFromApi();
       setAllDepartments(paginated.items);
+      setDepartmentsTotal(paginated.total || paginated.items.length);
       setPagination((p) => ({
         ...p,
         total: paginated.total || paginated.items.length,
       }));
-
-      const docs = docsRes?.data?.items || docsRes?.data || [];
-      const staff = staffRes?.data?.items || staffRes?.data || [];
-      setAllDoctors(Array.isArray(docs) ? docs : []);
-      setAllStaff(Array.isArray(staff) ? staff : []);
     } catch (err) {
       setAllDepartments([]);
       const msg = getApiErrorMessage(err);
@@ -168,9 +231,9 @@ export function DepartmentManagementPage() {
     fetchDepartments();
   }, [fetchDepartments]);
 
-  const getDisplayDepartmentCode = useCallback((dept?: Partial<Department> | null) => {
+  const getDisplayDepartmentCode = useCallback((dept?: Partial<DepartmentRow> | null) => {
     if (!dept) return '';
-    const apiCode = (dept as Department & { department_code?: string }).department_code;
+    const apiCode = dept.department_code;
     const mappedCode =
       dept.department_id != null ? departmentCodes[String(dept.department_id)] : undefined;
     return String(apiCode ?? mappedCode ?? getDepartmentCode(dept)).trim();
@@ -215,7 +278,7 @@ export function DepartmentManagementPage() {
     try {
       const res = await getDepartmentByIdApi(dept.department_id);
       if (res?.data) {
-        setDeptDetail(res.data);
+        setDeptDetail(normalizeDepartmentRow(res.data));
       }
     } catch (err) {
       showApiError(err);
@@ -242,9 +305,10 @@ export function DepartmentManagementPage() {
     try {
       const res = await getDepartmentByIdApi(dept.department_id);
       if (res?.data) {
-        setEditingDeptId(res.data.department_id);
-        setDeptIdInput(getDisplayDepartmentCode(res.data));
-        setDeptNameInput(res.data.department_name);
+        const normalized = normalizeDepartmentRow(res.data);
+        setEditingDeptId(normalized.department_id);
+        setDeptIdInput(getDisplayDepartmentCode(normalized));
+        setDeptNameInput(normalized.department_name);
       }
     } catch (err) {
       showApiError(err);
@@ -302,15 +366,15 @@ export function DepartmentManagementPage() {
   };
 
   const requestDeptDelete = (id: number) => {
-    const staffCount = getStaffCountForDepartment(id);
+    const deptRow = allDepartments.find((d) => d.department_id === id);
+    const staffCount = getStaffLinkedCount(deptRow);
     if (staffCount > 0) {
       toast.warning(`Cannot delete department. There are currently ${staffCount} staff members assigned to it. Reassign them first.`);
       return;
     }
-    const dept = allDepartments.find((d) => d.department_id === id);
     setDeleteConfirm({
       id,
-      label: dept?.department_name ?? String(id),
+      label: deptRow?.department_name ?? String(id),
     });
   };
 
@@ -334,113 +398,110 @@ export function DepartmentManagementPage() {
   const selectedDept =
     deptDetail ?? allDepartments.find((d) => d.department_id === selectedDeptId) ?? null;
 
-  const getStaffCountForDepartment = useCallback((departmentId: number): number => {
-    const dept = allDepartments.find((d) => d.department_id === departmentId);
-    const deptName = dept?.department_name || '';
-
-    const docCount = allDoctors.filter((d) => {
-      const dDeptId = (d as any).department_id;
-      const dDeptName = d.department;
-      return (
-        (dDeptId != null && Number(dDeptId) === departmentId) ||
-        (dDeptName && String(dDeptName).toLowerCase() === deptName.toLowerCase())
-      );
-    }).length;
-
-    const staffCount = allStaff.filter((s) => {
-      const sDeptId = (s as any).department_id;
-      const sDeptName = s.department;
-      return (
-        (sDeptId != null && Number(sDeptId) === departmentId) ||
-        (sDeptName && String(sDeptName).toLowerCase() === deptName.toLowerCase())
-      );
-    }).length;
-
-    return docCount + staffCount;
-  }, [allDepartments, allDoctors, allStaff]);
-
   const totalStaffLinked = allDepartments.reduce(
-    (sum, d) => sum + getStaffCountForDepartment(d.department_id),
+    (sum, d) => sum + getStaffLinkedCount(d),
     0
   );
 
   return (
-    <ResponsiveLayout className={`min-h-full space-y-6 ${pageBg} text-slate-800 p-4 md:p-6`} fullWidth padding="none">
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+    <ResponsiveLayout
+      className={`min-h-full min-w-0 max-w-full space-y-4 sm:space-y-5 md:space-y-6 ${pageBg} text-slate-800 px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6`}
+      fullWidth
+      padding="none"
+      fluid
+    >
+      <div className="mx-auto w-full min-w-0 max-w-[96rem] space-y-4 sm:space-y-5 md:space-y-6">
+      <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4 border-b border-slate-200 pb-3 sm:pb-4 min-w-0">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[clamp(1.25rem,2.5vw+0.75rem,1.875rem)] font-bold tracking-tight text-slate-900 break-words leading-tight">
             {pageTitle}
           </h1>
-          <p className="text-slate-500 text-sm mt-0.5">{pageSubtitle}</p>
+          <p className="text-slate-500 text-xs sm:text-sm mt-1 break-words leading-snug">
+            {pageSubtitle}
+          </p>
         </div>
-        <RefreshButton
-          onRefresh={fetchDepartments}
-          loading={loading}
-        />
-      </div>
+        <div className="shrink-0 w-full sm:w-auto flex justify-start sm:justify-end">
+          <RefreshButton
+            onRefresh={fetchDepartments}
+            loading={loading}
+          />
+        </div>
+      </header>
 
-      <BentoGrid>
-        <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
-              <Building size={20} />
+      <BentoGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-3 sm:gap-4 lg:gap-5">
+        <BentoCell className="min-w-0">
+          <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl p-4 sm:p-5 shadow-sm flex items-center gap-3 sm:gap-4 hover:border-cyan-500/20 transition duration-200 min-w-0 h-full">
+            <div className="p-2.5 sm:p-3 bg-purple-50 text-purple-600 rounded-xl shrink-0">
+              <Building size={20} className="w-5 h-5" aria-hidden />
             </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] text-slate-400 font-bold uppercase tracking-wider break-words">
                 Total Departments
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{allDepartments.length}</h3>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 tabular-nums">
+                {departmentsTotal || allDepartments.length}
+              </h3>
             </div>
           </div>
         </BentoCell>
-        <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
-              <Shield size={20} />
+        <BentoCell className="min-w-0">
+          <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl p-4 sm:p-5 shadow-sm flex items-center gap-3 sm:gap-4 hover:border-cyan-500/20 transition duration-200 min-w-0 h-full">
+            <div className="p-2.5 sm:p-3 bg-emerald-50 text-emerald-600 rounded-xl shrink-0">
+              <Shield size={20} className="w-5 h-5" aria-hidden />
             </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] text-slate-400 font-bold uppercase tracking-wider break-words">
                 Staff Linked
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{totalStaffLinked}</h3>
+              <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 tabular-nums">{totalStaffLinked}</h3>
             </div>
           </div>
         </BentoCell>
       </BentoGrid>
 
-      <div className="space-y-4">
-        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[240px]">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+      <div className="space-y-3 sm:space-y-4 min-w-0">
+        <div className="bg-white border border-slate-200 p-3 sm:p-4 rounded-xl sm:rounded-2xl shadow-sm flex flex-col sm:flex-row sm:flex-wrap sm:items-stretch gap-3 min-w-0">
+          <div className="relative w-full min-w-0 flex-1 sm:min-w-[12rem]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" aria-hidden />
             <Input
-              className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
+              className="w-full min-w-0 pl-10 pr-3 h-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 text-sm"
               placeholder="Search by department code or name..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search departments"
             />
           </div>
           <Button
             onClick={openAddDeptModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+            className="w-full sm:w-auto shrink-0 bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs sm:text-sm py-2.5 px-4 shadow-sm sm:ml-auto"
           >
-            <Plus size={14} className="mr-1" /> Add Department
+            <Plus size={14} className="mr-1 shrink-0" aria-hidden /> Add Department
           </Button>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-          <table className="w-full text-left border-collapse">
+        <div className="bg-white border border-slate-200 rounded-xl sm:rounded-2xl shadow-sm min-w-0 max-w-full overflow-hidden">
+          <p className="sr-only">Department list table. Scroll horizontally on small screens to view all columns.</p>
+          <div
+            className="w-full max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]"
+            role="region"
+            aria-label="Departments table"
+            tabIndex={0}
+          >
+          <table className="w-full min-w-[40rem] md:min-w-[48rem] table-auto text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                <th className="p-4">Sr No</th>
-                <th className="p-4">Department Code</th>
-                <th className="p-4">Department Name</th>
-                <th className="p-4">Created At</th>
-                <th className="p-4">Updated At</th>
-                <th className="p-4">Clinician Count</th>
-                <th className="p-4 text-right">Actions</th>
+              <tr className="bg-slate-50 border-b border-slate-100 text-[10px] sm:text-[11px] uppercase font-bold text-slate-400 tracking-wider">
+                <th className="p-2 sm:p-3 md:p-4 whitespace-nowrap">Sr No</th>
+                <th className="p-2 sm:p-3 md:p-4 min-w-[6rem]">Department Code</th>
+                <th className="p-2 sm:p-3 md:p-4 min-w-[7rem]">Department Name</th>
+                <th className="p-2 sm:p-3 md:p-4 min-w-[8.5rem]">Created At</th>
+                <th className="p-2 sm:p-3 md:p-4 min-w-[8.5rem]">Updated At</th>
+                <th className="p-2 sm:p-3 md:p-4 whitespace-nowrap">Clinician Count</th>
+                <th className="p-2 sm:p-3 md:p-4 text-right sticky right-0 z-[1] bg-slate-50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.35)] min-w-[7rem]">
+                  Actions
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+            <tbody className="divide-y divide-slate-100 text-[11px] sm:text-xs text-slate-700">
               {loading ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-slate-400">
@@ -459,26 +520,30 @@ export function DepartmentManagementPage() {
                 </tr>
               ) : (
                 paginatedDepartments.items.map((dept, index) => {
-                  const staffCount = getStaffCountForDepartment(dept.department_id);
+                  const staffCount = getStaffLinkedCount(dept);
                   const serialNumber = (paginatedDepartments.page - 1) * pagination.size + index + 1;
                   return (
                     <tr
                       key={dept.department_id}
-                      className="hover:bg-slate-50/50 transition-colors cursor-pointer"
+                      className="group hover:bg-slate-50/50 transition-colors cursor-pointer"
                       onClick={() => openViewDept(dept)}
                     >
-                      <td className="p-4 font-semibold text-slate-700">{serialNumber}</td>
-                      <td className="p-4 font-mono text-cyan-600 font-bold">{getDisplayDepartmentCode(dept)}</td>
-                      <td className="p-4 font-semibold text-slate-900"><ExpandableText text={dept.department_name} maxLength={25} /></td>
-                      <td className="p-4 text-slate-500">{formatDateTime(dept.created_at)}</td>
-                      <td className="p-4 text-slate-500">{formatDateTime(dept.updated_at)}</td>
-                      <td className="p-4">
-                        <Badge variant="secondary" className="px-2 py-0.5">
+                      <td className="p-2 sm:p-3 md:p-4 font-semibold text-slate-700 whitespace-nowrap tabular-nums">{serialNumber}</td>
+                      <td className="p-2 sm:p-3 md:p-4 font-mono text-cyan-600 font-bold break-all max-w-[10rem] sm:max-w-none">
+                        {getDisplayDepartmentCode(dept)}
+                      </td>
+                      <td className="p-2 sm:p-3 md:p-4 font-semibold text-slate-900 min-w-0 max-w-[12rem] sm:max-w-[16rem]">
+                        <ExpandableText text={dept.department_name} maxLength={25} />
+                      </td>
+                      <td className="p-2 sm:p-3 md:p-4 text-slate-500 break-words min-w-[8rem]">{formatDateTime(dept.created_at)}</td>
+                      <td className="p-2 sm:p-3 md:p-4 text-slate-500 break-words min-w-[8rem]">{formatDateTime(dept.updated_at)}</td>
+                      <td className="p-2 sm:p-3 md:p-4 whitespace-nowrap">
+                        <Badge variant="secondary" className="px-2 py-0.5 text-[10px] sm:text-xs max-w-full truncate">
                           {staffCount} Clinicians
                         </Badge>
                       </td>
-                      <td className="p-4 text-right">
-                        <div className="flex justify-end gap-1.5">
+                      <td className="p-2 sm:p-3 md:p-4 text-right sticky right-0 z-[1] bg-white group-hover:bg-slate-50/50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.2)]">
+                        <div className="flex justify-end flex-wrap gap-1 sm:gap-1.5">
                           <span onClick={(e) => e.stopPropagation()}>
                             <ViewActionButton
                               onClick={() => openViewDept(dept)}
@@ -514,6 +579,7 @@ export function DepartmentManagementPage() {
               )}
             </tbody>
           </table>
+          </div>
           {!loading && paginatedDepartments.pages > 1 && (
             <Pagination
               page={paginatedDepartments.page}
@@ -522,33 +588,34 @@ export function DepartmentManagementPage() {
               pageSize={pagination.size}
               onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
               onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
+              className="min-w-0"
             />
           )}
         </div>
       </div>
 
       <Sheet open={selectedDeptId != null} onOpenChange={(open) => { if (!open) { setSelectedDeptId(null); setDeptDetail(null); } }}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Department Details</SheetTitle>
-            <div className="flex items-center gap-2">
+        <SheetContent className="max-w-[min(32rem,calc(100vw-0.75rem))] sm:max-w-md md:max-w-lg">
+          <SheetHeader className="flex-col items-stretch gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+            <SheetTitle className="min-w-0 text-base sm:text-lg break-words pr-2">Department Details</SheetTitle>
+            <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto shrink-0">
               {selectedDept && (
                 <>
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => openEditDeptModal(selectedDept)}
-                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
+                    className="border-slate-200 hover:bg-slate-50 text-slate-700 flex-1 sm:flex-none min-w-0"
                   >
-                    <Edit2 size={12} className="mr-1" /> Edit
+                    <Edit2 size={12} className="mr-1 shrink-0" /> Edit
                   </Button>
                   <Button
                     size="sm"
                     variant="destructive"
                     onClick={() => requestDeptDelete(selectedDept.department_id)}
-                    className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
+                    className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex-1 sm:flex-none min-w-0"
                   >
-                    <Trash2 size={12} className="mr-1" /> Delete
+                    <Trash2 size={12} className="mr-1 shrink-0" /> Delete
                   </Button>
                 </>
               )}
@@ -556,7 +623,7 @@ export function DepartmentManagementPage() {
             </div>
           </SheetHeader>
 
-          <SheetBody>
+          <SheetBody className="px-4 sm:px-6 min-w-0">
             {drawerLoading ? (
               <div className="flex justify-center py-12 gap-2 text-slate-400">
                 <Loader2 className="animate-spin" size={20} />
@@ -564,15 +631,15 @@ export function DepartmentManagementPage() {
               </div>
             ) : selectedDept ? (
               <DetailViewBody showClose={false}>
-                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                  <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-slate-200 shadow-sm">
-                    <Building size={24} />
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-slate-50 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-100 min-w-0">
+                  <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-slate-200 shadow-sm shrink-0 self-start">
+                    <Building size={24} className="w-6 h-6" aria-hidden />
                   </div>
-                  <div>
-                    <h2 className="text-lg font-bold text-slate-900 leading-tight">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight break-words">
                       {selectedDept.department_name}
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                    <p className="text-[11px] sm:text-xs text-slate-400 mt-1 font-mono break-all">
                       Department Code: {getDisplayDepartmentCode(selectedDept)}
                     </p>
                   </div>
@@ -586,9 +653,9 @@ export function DepartmentManagementPage() {
                   <DetailViewField
                     label="Linked Clinicians"
                     value={
-                      getStaffCountForDepartment(selectedDept.department_id) === 0
+                      getStaffLinkedCount(selectedDept as DepartmentRow) === 0
                         ? 'No Staff Assigned'
-                        : `${getStaffCountForDepartment(selectedDept.department_id)} staff`
+                        : `${getStaffLinkedCount(selectedDept as DepartmentRow)} staff`
                     }
                     fullWidth
                   />
@@ -600,16 +667,16 @@ export function DepartmentManagementPage() {
       </Sheet>
 
       <Sheet open={showDeptModal} onOpenChange={(open) => { if (!open) setShowDeptModal(false); }}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>
+        <SheetContent className="max-w-[min(28rem,calc(100vw-0.75rem))] sm:max-w-md">
+          <SheetHeader className="flex-row items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
+            <SheetTitle className="min-w-0 text-base sm:text-lg break-words pr-2">
               {deptModalMode === 'add' ? 'Add Department' : 'Edit Department'}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
 
-          <SheetBody>
-            <form onSubmit={handleDeptSubmit} className="space-y-4">
+          <SheetBody className="px-4 sm:px-6">
+            <form onSubmit={handleDeptSubmit} className="space-y-4 min-w-0">
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-slate-500">
                   Department Code
@@ -618,7 +685,7 @@ export function DepartmentManagementPage() {
                   placeholder="e.g. DEP-108"
                   value={deptIdInput}
                   onChange={(e) => setDeptIdInput(e.target.value)}
-                  className="h-10 text-xs font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40"
+                  className="w-full min-w-0 h-10 text-xs sm:text-sm font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40"
                   required
                 />
               </div>
@@ -632,24 +699,24 @@ export function DepartmentManagementPage() {
                   value={deptNameInput}
                   onChange={(e) => setDeptNameInput(e.target.value)}
                   maxLength={15}
-                  className="h-10 text-xs font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-100"
+                  className="w-full min-w-0 h-10 text-xs sm:text-sm font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-100"
                   required
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-4">
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2 sm:pt-4">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setShowDeptModal(false)}
-                  className="border-slate-200 text-slate-700 bg-white hover:bg-slate-50"
+                  className="w-full sm:w-auto border-slate-200 text-slate-700 bg-white hover:bg-slate-50"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                  className="w-full sm:w-auto bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
                 >
                   {submitting ? (
                     <span className="inline-flex items-center gap-1.5">
@@ -677,6 +744,7 @@ export function DepartmentManagementPage() {
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
       />
+      </div>
     </ResponsiveLayout>
   );
 }

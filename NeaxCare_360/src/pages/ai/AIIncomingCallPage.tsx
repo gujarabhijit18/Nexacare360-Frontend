@@ -649,7 +649,7 @@ export function AIIncomingCallPage() {
                     Loading AI voice appointments (`booking_source=ai_voice`)...
                   </div>
                 ) : (
-                  <table className="w-full text-xs text-left">
+                  <table className="w-full min-w-[720px] table-auto text-xs text-left">
                     <thead>
                       <tr className="uppercase text-slate-400 font-extrabold tracking-wider border-b border-slate-100 pb-2">
                         <th className="pb-3 pr-2 text-center w-12">Sr No.</th>

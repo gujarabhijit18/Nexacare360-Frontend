@@ -274,7 +274,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
   return (
     <aside
-      className={`h-screen flex flex-col z-30 transition-[width] duration-300 ease-in-out select-none ${widthClass} ${
+      className={`h-screen flex flex-col shrink-0 min-w-0 z-30 transition-[width] duration-300 ease-in-out select-none ${widthClass} ${
         mobile ? '' : 'sticky top-0'
       } ${
         isDark

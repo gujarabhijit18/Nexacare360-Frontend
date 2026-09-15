@@ -961,7 +961,7 @@ export function ReceptionDashboard() {
           </div>
 
           <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
-            <table className="w-full table-fixed text-left text-xs text-slate-700">
+            <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold shadow-2xs">
                 <tr>
                   <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 pl-6 pr-3 whitespace-nowrap`}>S.No.</th>
