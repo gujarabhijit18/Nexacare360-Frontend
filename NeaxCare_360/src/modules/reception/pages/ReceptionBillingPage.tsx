@@ -153,7 +153,7 @@ export function ReceptionBillingPage() {
   const [genPatientName, setGenPatientName] = useState('');
   const [genPatientId, setGenPatientId] = useState('');
   const [genAppointmentId, setGenAppointmentId] = useState('');
-  const [genFee, setGenFee] = useState('500');
+  const [genFee, setGenFee] = useState('0');
   const [genTax, setGenTax] = useState('');
   const [genDiscountPercent, setGenDiscountPercent] = useState('0');
   const [genDiscount, setGenDiscount] = useState('0');
@@ -170,7 +170,7 @@ export function ReceptionBillingPage() {
     setGenPatientName('');
     setGenPatientId('');
     setGenAppointmentId('');
-    setGenFee('500');
+    setGenFee('0');
     setGenTax('');
     setGenDiscountPercent('0');
     setGenDiscount('0');
@@ -597,7 +597,11 @@ export function ReceptionBillingPage() {
 
   const handleAppointmentChange = (apptId: string) => {
     setGenAppointmentId(apptId);
-    if (!apptId) return;
+    if (!apptId) {
+      setGenFee('0');
+      setGenDiscount('0');
+      return;
+    }
 
     const appt = patientAppointments.find((a) => String(a.id) === String(apptId)) || appointments.find((a) => String(a.id) === String(apptId));
     if (appt) {
@@ -617,30 +621,47 @@ export function ReceptionBillingPage() {
         setGenDueDate(validMinDate);
       }
 
-      let fee = (appt as any).consultation_fee ?? (appt as any).consultationFee ?? (appt as any).fee;
+      let fee =
+        (appt as any).consultation_fee ??
+        (appt as any).consultationFee ??
+        (appt as any).fee ??
+        (appt as any).doctor?.consultation_fee ??
+        (appt as any).doctor?.consultationFee ??
+        (appt as any).doctor?.fee;
 
-      const doc = doctors.find((d: any) => String(d.id || d.doctorId || '') === String(appt.doctorId || '')) ||
+      const apptDocId = String(appt.doctorId || (appt as any).doctor_id || (appt as any).doctor?.id || '').trim();
+      const apptDocName = String(
+        appt.doctorName ||
+        (appt as any).doctor_name ||
+        (appt as any).physician ||
+        (appt as any).physicianName ||
+        (appt as any).doctor?.name ||
+        `${(appt as any).doctor?.first_name || ''} ${(appt as any).doctor?.last_name || ''}`.trim() ||
+        ''
+      ).toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+
+      const doc = doctors.find((d: any) => {
+        const dIdStr = String(d.id || d.doctorId || d.doctor_id || '').trim();
+        return Boolean(dIdStr && apptDocId && dIdStr === apptDocId);
+      }) ||
         doctors.find((d: any) => {
-          const cleanDocName = String(appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-          const cleanDName = String(d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-          return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
+          const cleanDName = String(d.name || d.doctor_name || d.doctorName || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+          return Boolean(apptDocName && cleanDName && (cleanDName.includes(apptDocName) || apptDocName.includes(cleanDName)));
         });
 
       if (doc) {
-        const docFee = doc.consultation_fee ?? (doc as any).consultationFee ?? (doc as any).fee;
+        const docFee = doc.consultation_fee ?? (doc as any).consultationFee ?? (doc as any).fee ?? (doc as any).consultation_charge ?? (doc as any).consultationCharge;
         if (docFee != null && !isNaN(Number(docFee)) && Number(docFee) > 0) {
           fee = docFee;
         }
       }
 
-      if (fee != null && !isNaN(Number(fee)) && Number(fee) > 0) {
-        setGenFee(String(fee));
-        const feeNum = Number(fee);
-        const percent = Number(genDiscountPercent) || 0;
-        if (percent > 0) {
-          const calculatedAmount = (feeNum * percent) / 100;
-          setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
-        }
+      const finalFee = (fee != null && !isNaN(Number(fee)) && Number(fee) > 0) ? Number(fee) : 500;
+      setGenFee(String(finalFee));
+      const percent = Number(genDiscountPercent) || 0;
+      if (percent > 0) {
+        const calculatedAmount = (finalFee * percent) / 100;
+        setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
       }
     }
   };
@@ -651,7 +672,7 @@ export function ReceptionBillingPage() {
       setGenPatientName('');
       setGenPatientId('');
       setGenAppointmentId('');
-      setGenFee('500');
+      setGenFee('0');
       return;
     }
 
@@ -678,6 +699,8 @@ export function ReceptionBillingPage() {
 
     if (matchingAppts.length > 0) {
       handleAppointmentChange(matchingAppts[0].id);
+    } else {
+      setGenFee('0');
     }
   };
 
@@ -1694,19 +1717,29 @@ export function ReceptionBillingPage() {
                     <>
                       <option value="">-- Select Completed Appointment * --</option>
                       {patientAppointments.map((a) => {
-                        let docName = String(a.doctorName || '').trim();
-                        const targetIdStr = String(a.doctorId || '').trim();
+                        let docName = String(
+                          a.doctorName ||
+                          (a as any).doctor_name ||
+                          (a as any).physician ||
+                          (a as any).physicianName ||
+                          (a as any).doctor?.name ||
+                          (a as any).doctor_info?.name ||
+                          `${(a as any).doctor?.first_name || ''} ${(a as any).doctor?.last_name || ''}`.trim() ||
+                          ''
+                        ).trim();
+
+                        const targetIdStr = String(a.doctorId || (a as any).doctor_id || (a as any).doctor?.id || '').trim();
                         const targetIdDigits = targetIdStr.replace(/\D/g, '');
                         const nameDigits = docName.replace(/\D/g, '');
 
                         const matchedDoc = doctors.find((d: any) => {
-                          const dIdStr = String(d.id || d.doctorId || '').trim();
+                          const dIdStr = String(d.id || d.doctorId || d.doctor_id || '').trim();
                           const dIdDigits = dIdStr.replace(/\D/g, '');
                           if (dIdStr && targetIdStr && dIdStr === targetIdStr) return true;
                           if (dIdDigits && targetIdDigits && dIdDigits === targetIdDigits) return true;
                           if (dIdDigits && nameDigits && dIdDigits === nameDigits) return true;
-                          const dName = String(d.name || d.doctor_name || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '');
-                          if (dName && docName && dName.toLowerCase().includes(docName.toLowerCase())) return true;
+                          const dName = String(d.name || d.doctor_name || d.doctorName || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '');
+                          if (dName && docName && (dName.toLowerCase().includes(docName.toLowerCase()) || docName.toLowerCase().includes(dName.toLowerCase()))) return true;
                           return false;
                         });
 
@@ -1714,22 +1747,16 @@ export function ReceptionBillingPage() {
                           docName = safeDoctorName(matchedDoc, docName);
                         } else if (!docName || docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName) || /^(Dr\.\s*)?\d+$/.test(docName)) {
                           if (nameDigits && doctors.length > 0) {
-                            const fallbackDoc = doctors.find((doc: any) => String(doc.id || '').includes(nameDigits)) || doctors[0];
-                            docName = safeDoctorName(fallbackDoc, 'Doctor');
-                          } else if (doctors.length > 0) {
-                            const d = doctors.find((doc: any) => {
-                              const dn = String(doc.name || doc.first_name || '');
-                              return dn && !dn.includes('#');
-                            }) || doctors[0];
-                            docName = safeDoctorName(d, 'Doctor');
+                            const fallbackDoc = doctors.find((doc: any) => String(doc.id || doc.doctorId || doc.doctor_id || '').includes(nameDigits));
+                            if (fallbackDoc) docName = safeDoctorName(fallbackDoc, 'Doctor');
                           }
                         }
 
                         if (docName && (docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName))) {
                           const digits = docName.replace(/\D/g, '');
                           if (doctors.length > 0) {
-                            const found = doctors.find((doc: any) => String(doc.id || '').includes(digits)) || doctors[0];
-                            docName = safeDoctorName(found, 'Doctor');
+                            const found = doctors.find((doc: any) => String(doc.id || doc.doctorId || doc.doctor_id || '').includes(digits));
+                            if (found) docName = safeDoctorName(found, 'Doctor');
                           }
                         }
 
@@ -1760,7 +1787,7 @@ export function ReceptionBillingPage() {
                   <input
                     type="text"
                     inputMode="decimal"
-                    placeholder="500"
+                    placeholder="0"
                     value={genFee}
                     onKeyDown={blockInvalidNumberKeys}
                     disabled={Boolean(genAppointmentId)}

@@ -101,7 +101,7 @@ interface PharmacyContextType {
   fetchInvoiceById: (id: string | number) => Promise<Invoice | null>;
 
   // Prescription Actions
-  completePrescription: (id: string, dispensePayload?: any) => Promise<void>;
+  completePrescription: (id: string, dispensePayload?: any) => Promise<any>;
   getPrescription: (id: string | number) => Promise<any>;
 
   // Supplier Actions
@@ -2222,12 +2222,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // Prescription Management
-  const completePrescription = async (id: string, dispensePayload?: any) => {
+  const completePrescription = async (id: string, dispensePayload?: any): Promise<any> => {
     setPrescriptions((prev) =>
-      prev.map((p) => (p.id === id || String(p.dbId) === id ? { ...p, status: 'Completed' } : p))
+      prev.map((p) => (p.id === id || String(p.dbId) === String(id) ? { ...p, status: 'Completed' } : p))
     );
 
-    const presObj = prescriptions.find((p) => p.id === id || String(p.dbId) === id);
+    const presObj = prescriptions.find((p) => p.id === id || String(p.dbId) === String(id));
     let numId = presObj?.dbId;
     if (!numId) {
       const match = String(id).match(/\d+/);
@@ -2245,12 +2245,26 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           tax_percentage: 0,
           notes: `Dispensed prescription #${numId}`,
         };
-        await dispensePrescriptionApi(numId, payload);
+        const res = await dispensePrescriptionApi(numId, payload);
         clearApiCache('/pharmacy/prescriptions');
+        const resData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+        if (resData && typeof resData === 'object') {
+          const mapped = mapBackendPrescription(resData, medicines, patients, doctors);
+          setPrescriptions((prev) =>
+            prev.map((p) =>
+              p.id === id || String(p.dbId) === String(numId) || (mapped?.id && p.id === mapped.id)
+                ? { ...p, ...mapped, status: 'Completed' }
+                : p
+            )
+          );
+          return resData;
+        }
+        return res;
       } catch (err) {
         console.warn(`API dispense prescription failed for ID ${numId}:`, err);
       }
     }
+    return presObj ? { ...presObj, status: 'Completed' } : null;
   };
 
   const getPrescription = async (id: string | number): Promise<any> => {

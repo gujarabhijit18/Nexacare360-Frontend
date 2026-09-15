@@ -174,10 +174,10 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                   value={
                     <span
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${String(bill.paymentStatus).toLowerCase() === 'paid'
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                          : String(bill.paymentStatus).toLowerCase() === 'partial'
-                            ? 'bg-amber-50 border-amber-200 text-amber-600'
-                            : 'bg-rose-50 border-rose-200 text-rose-600'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                        : String(bill.paymentStatus).toLowerCase() === 'partial'
+                          ? 'bg-amber-50 border-amber-200 text-amber-600'
+                          : 'bg-rose-50 border-rose-200 text-rose-600'
                         }`}
                     >
                       {bill.paymentStatus}
