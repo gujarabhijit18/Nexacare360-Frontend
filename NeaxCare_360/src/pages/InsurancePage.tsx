@@ -258,7 +258,7 @@ export const InsurancePage: React.FC = () => {
 
                     <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs text-slate-700">
+                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
                                 <thead>
                                     <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
                                         <th className="py-3 px-3">Claim ID</th>

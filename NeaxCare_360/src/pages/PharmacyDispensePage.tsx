@@ -474,7 +474,7 @@ export function PharmacyDispensePage() {
 
                   {/* Medicines Table */}
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[720px] table-auto text-left text-xs">
                       <thead className="bg-slate-50 uppercase font-bold text-[10px] tracking-wider text-slate-500 rounded-lg">
                         <tr>
                           <th className="p-2.5 pl-3">Medicine Name</th>
@@ -632,7 +632,7 @@ export function PharmacyDispensePage() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs">
                 <thead className="bg-slate-50 uppercase font-bold text-[10px] tracking-wider text-slate-500">
                   <tr>
                     <th className="p-3 pl-4">Return ID</th>

@@ -54,8 +54,8 @@ export function DataTable<T>({
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-      <div className="overflow-x-auto">
-        <table className={`w-full text-left text-xs text-slate-800 ${tableLayout === 'fixed' ? 'table-fixed' : 'table-auto'}`}>
+      <div className="overflow-x-auto min-w-0 table-scroll-safe">
+        <table className={`w-full min-w-[720px] text-left text-xs text-slate-800 table-auto ${tableLayout === 'fixed' ? 'table-fixed' : ''}`}>
           <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 z-10">
             <tr className="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
               {columns.map((column) => (

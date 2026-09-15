@@ -1756,21 +1756,21 @@ export function BedAllocationPage() {
           />
           <button
             onClick={() => navigate(`/${activeRole}/room-charges-setup`)}
-            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer flex-1 sm:flex-none min-w-0"
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer shrink-0"
           >
             <IndianRupee className="h-4 w-4 text-slate-400 shrink-0" />
             Room Charges Setup
           </button>
           <button
             onClick={() => openFloorModal('add')}
-            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex-1 sm:flex-none min-w-0"
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white text-xs font-bold shadow-sm transition-all cursor-pointer shrink-0"
           >
             <Plus className="h-4 w-4 shrink-0" />
             Add Floor
           </button>
           <button
             onClick={() => setExportModalOpen(true)}
-            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer flex-1 sm:flex-none min-w-0"
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer shrink-0"
           >
             <Download className="h-4 w-4 text-slate-400" />
             Export Data

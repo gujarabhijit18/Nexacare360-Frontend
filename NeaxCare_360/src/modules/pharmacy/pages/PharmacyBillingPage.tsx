@@ -1916,7 +1916,7 @@ export function PharmacyBillingPage() {
                 <div className="space-y-2">
                   <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Itemized Medicines Breakdown</span>
                   <div className="rounded-xl border border-slate-200 overflow-hidden">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[720px] table-auto text-left text-xs">
                       <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500">
                         <tr>
                           <th className="py-2.5 px-3">Medicine</th>

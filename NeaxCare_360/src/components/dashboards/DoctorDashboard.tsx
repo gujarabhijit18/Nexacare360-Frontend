@@ -186,7 +186,7 @@ export function DoctorDashboard() {
               <p className="text-sm text-slate-400 py-8 text-center">No appointments scheduled for today.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-300">
+                <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-300">
                   <thead className="text-[10px] text-slate-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                     <tr>
                       <th className="px-4 py-3">Token</th>
@@ -292,7 +292,7 @@ export function DoctorDashboard() {
               <p className="text-sm text-slate-400 py-8 text-center">No pending lab reports at this time.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-300">
+                <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-300">
                   <thead className="text-[10px] text-slate-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                     <tr>
                       <th className="px-4 py-3">Report ID</th>
@@ -403,7 +403,7 @@ export function DoctorDashboard() {
               <p className="text-sm text-slate-400 py-8 text-center">No prescriptions generated for today.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-300">
+                <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-300">
                   <thead className="text-[10px] text-slate-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                     <tr>
                       <th className="px-4 py-3">RX Number</th>

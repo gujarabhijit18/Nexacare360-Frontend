@@ -1002,7 +1002,7 @@ export function LoginPage() {
                 </p>
 
                 {/* Login Method Tabs */}
-                <div className="mt-6 flex p-1 bg-slate-100/90 border border-slate-200/60 rounded-2xl gap-1">
+                <div className="mt-6 flex flex-wrap p-1 bg-slate-100/90 border border-slate-200/60 rounded-2xl gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -1011,7 +1011,7 @@ export function LoginPage() {
                       setOtpSent(false);
                       setOtp('');
                     }}
-                    className={`flex-1 py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'email-password'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
@@ -1028,7 +1028,7 @@ export function LoginPage() {
                       setOtpSent(false);
                       setOtp('');
                     }}
-                    className={`flex-1 py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'email-otp'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
@@ -1045,7 +1045,7 @@ export function LoginPage() {
                       setOtpSent(false);
                       setOtp('');
                     }}
-                    className={`flex-1 py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'phone-otp'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
@@ -1145,7 +1145,7 @@ export function LoginPage() {
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-6 gap-2 sm:gap-2.5 mb-2">
+                      <div className="grid grid-cols-6 gap-1 sm:gap-2.5 mb-2 min-w-0">
                         {Array.from({ length: 6 }).map((_, index) => (
                           <input
                             key={index}

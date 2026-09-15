@@ -1049,7 +1049,7 @@ export function PharmacySuppliersPage() {
       {open && (
         <>
           <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
             <h3 className="text-sm font-bold text-white mb-3">{editing ? 'Edit Supplier' : 'Add Supplier'}</h3>
             {validationError && (
               <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-2.5 shadow-md animate-in fade-in duration-200">
@@ -1120,7 +1120,7 @@ export function PharmacySuppliersPage() {
       {viewingSupplier && (
         <>
           <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setViewingSupplier(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-6 shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-6 shadow-2xl animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between mb-4 border-b border-white/5 pb-2.5">
               <h3 className="text-sm font-bold text-white uppercase tracking-wider">Supplier Details</h3>
               <button
@@ -1202,7 +1202,7 @@ export function PharmacySuppliersPage() {
             )}
 
             <div className="overflow-x-auto border border-slate-200 bg-slate-50/50 rounded-xl mb-4">
-              <table className="w-full text-left text-xs text-slate-800">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-800">
                 <thead className="bg-slate-100 text-[11px] uppercase font-bold text-slate-600 border-b border-slate-200">
                   <tr>
                     <th className="py-2.5 px-3 w-10 text-center">#</th>

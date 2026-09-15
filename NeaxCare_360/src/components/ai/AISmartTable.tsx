@@ -49,8 +49,8 @@ export function AISmartTable<T extends object>({
   return (
     <GlassCard className="overflow-hidden p-0">
       {title && <div className="px-6 pt-6 pb-2"><h4 className="font-bold text-sm uppercase tracking-wider text-white">{title}</h4></div>}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto min-w-0 table-scroll-safe">
+        <table className="w-full min-w-[720px] table-auto text-sm">
           <thead>
             <tr className="border-b border-white/5 text-left text-xs uppercase tracking-wider text-slate-400">
               {columns.map((c) => <th key={String(c.key)} className="px-6 py-3 font-semibold">{c.label}</th>)}

@@ -430,7 +430,7 @@ export function AIMessageReminderPage() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
+                  <table className="w-full min-w-[720px] table-auto text-xs text-left">
                     <thead>
                       <tr className="text-slate-500 border-b border-slate-100 uppercase text-[10px] font-bold">
                         <th className="pb-2">ID</th>

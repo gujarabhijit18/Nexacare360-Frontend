@@ -51,7 +51,7 @@ export function Pagination({
 
   return (
     <div
-      className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white ${className}`}
+      className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-3 sm:px-4 py-3 border-t border-slate-100 bg-white min-w-0 ${className}`}
     >
       <div className="flex items-center gap-3">
         <span className="text-xs text-slate-500 font-medium">
@@ -59,7 +59,7 @@ export function Pagination({
         </span>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-center gap-1.5 min-w-0">
         <button
           type="button"
           disabled={!canGoPrev}

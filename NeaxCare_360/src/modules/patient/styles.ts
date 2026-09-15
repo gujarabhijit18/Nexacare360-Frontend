@@ -13,7 +13,7 @@ export const patientSectionTitle = 'text-sm font-bold text-slate-900';
 /** Horizontal scroll container for wide tables — never scrolls the whole page */
 export const patientTableWrap = 'w-full min-w-0 overflow-x-auto overscroll-x-contain';
 export const patientDialogContent =
-  'w-[min(32rem,calc(100vw-2rem))] max-h-[min(90dvh,900px)] overflow-y-auto';
+  'w-[min(32rem,calc(100vw-2rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto';
 export const patientPageHeading =
   'text-xl sm:text-2xl md:text-3xl font-bold text-slate-900 break-words [overflow-wrap:anywhere]';
 export const patientBreakWords = 'break-words [overflow-wrap:anywhere]';

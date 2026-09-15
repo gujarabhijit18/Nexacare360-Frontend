@@ -117,7 +117,7 @@ export function Navbar({}: NavbarProps) {
 
   return (
     <header
-      className={`h-16 w-full sticky top-0 flex items-center justify-between px-4 md:px-6 z-20 border-b transition-colors select-none ${
+      className={`h-16 w-full min-w-0 sticky top-0 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 z-20 border-b transition-colors select-none ${
         isDark
           ? 'bg-[#030712]/90 border-white/10 backdrop-blur-xl shadow-lg'
           : 'bg-white/90 border-slate-200/80 backdrop-blur-xl shadow-xs'

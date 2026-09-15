@@ -34,7 +34,7 @@ export function AIBedOccupancyPage() {
         <>
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Occupancy Heatmap</h3>
-            <div className="grid grid-cols-6 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
               {heatmapLevels.map((level, i) => (
                 <div key={i} className={`aspect-square rounded-lg ${levelColors[level]} flex items-center justify-center text-[10px] font-bold text-slate-700`}>
                   {i + 1}

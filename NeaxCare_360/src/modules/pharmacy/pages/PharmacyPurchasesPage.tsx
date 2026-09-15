@@ -605,7 +605,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     Clear All
                   </button>
                 </div>
-                <table className="w-full text-left border-collapse">
+                <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                   <thead>
                     <tr className="border-b border-white/5 text-[10px] uppercase text-slate-400 font-bold">
                       <th className="p-2.5">Medicine</th>
@@ -781,7 +781,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   Ordered Items ({viewingPurchase.items?.length || 0})
                 </p>
                 <div className="border border-slate-200 rounded-xl bg-slate-50 overflow-hidden">
-                  <table className="w-full text-left border-collapse">
+                  <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-100 text-[9px] uppercase text-slate-500 font-bold">
                         <th className="p-2.5">Medicine Name</th>
@@ -822,7 +822,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       {/* Edit Purchase Modal */}
       {editingPurchase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-3xl rounded-2xl border border-white/10 bg-[#0b0f19] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="w-[min(48rem,calc(100vw-1.5rem))] max-w-3xl rounded-2xl border border-white/10 bg-[#0b0f19] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white">Edit Purchase Order</h3>
@@ -956,7 +956,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             <div className="space-y-1.5">
               <span className="text-[10px] text-slate-400 uppercase font-bold">Items in this Order ({editOrderItems.length})</span>
               <div className="border border-white/10 rounded-xl bg-white/5 overflow-hidden">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                   <thead>
                     <tr className="border-b border-white/10 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
                       <th className="p-2.5">Medicine</th>

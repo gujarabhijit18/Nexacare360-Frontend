@@ -583,7 +583,7 @@ export function AIVoiceReminderPage() {
                     <p className="text-[11px] text-slate-400">There are currently no calls waiting to be processed.</p>
                   </div>
                 ) : (
-                  <table className="w-full text-xs text-left border-collapse">
+                  <table className="w-full min-w-[720px] table-auto text-xs text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
                         <th className="py-2.5 pr-2">Patient / Phone</th>
@@ -721,7 +721,7 @@ export function AIVoiceReminderPage() {
                     <p className="text-[11px] text-slate-400">Try changing your filters or schedule a new reminder.</p>
                   </div>
                 ) : (
-                  <table className="w-full text-xs text-left border-collapse">
+                  <table className="w-full min-w-[720px] table-auto text-xs text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
                         <th className="py-2.5 pr-2">Call ID</th>

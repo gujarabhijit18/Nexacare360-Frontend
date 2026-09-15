@@ -49,7 +49,7 @@ export function DashboardLayout() {
           </div>
         )}
         <Navbar onVoiceOpen={() => setVoiceOpen(true)} />
-        <main className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 md:p-8">
+        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-clip no-scrollbar p-3 sm:p-4 md:p-8 pb-24">
           <Outlet />
         </main>
       </div>
@@ -67,9 +67,9 @@ export function DashboardLayout() {
 
       <AIVoiceAssistant open={voiceOpen} onOpenChange={setVoiceOpen} />
 
-      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
+      <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 sm:right-6 z-50 flex flex-col items-end gap-3 max-w-[calc(100vw-1.5rem)]">
         {chatOpen && (
-          <div className="w-[min(360px,calc(100vw-3rem))] h-[400px] rounded-xl border border-slate-200 bg-white shadow-lg dark:border-white/10 dark:bg-[#0b0f19] dark:shadow-xl p-4 flex flex-col">
+          <div className="w-[min(360px,calc(100vw-3rem))] h-[min(400px,calc(100dvh-8rem))] rounded-xl border border-slate-200 bg-white shadow-lg dark:border-white/10 dark:bg-[#0b0f19] dark:shadow-xl p-4 flex flex-col">
             <div className="flex justify-between items-center mb-3 border-b border-slate-100 dark:border-white/5 pb-2">
               <span className="font-bold text-sm text-slate-900 dark:text-white">AI Chat</span>
               <button
