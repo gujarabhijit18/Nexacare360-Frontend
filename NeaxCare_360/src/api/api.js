@@ -1540,7 +1540,7 @@ export const getPendingAdmissionsApi = async () =>
 export const generateAppointmentTokenApi = generateQueueTokenApi;
 
 // BED ALLOCATION (base /api — not /api/v1)
-const BED_API_BASE_URL = BASE_URL.replace(/\/v1\/?$/, "");
+const BED_API_BASE_URL = BASE_URL + "/beds";
 
 const bedApi = axios.create({
   baseURL: BED_API_BASE_URL,
@@ -1562,6 +1562,21 @@ const handleBedRequest = handleApiRequest;
 
 export const listFloorsApi = async () =>
   handleBedRequest(() => bedApi.get("/floors"));
+
+export const getFloorApi = async (floorId) =>
+  handleBedRequest(() => bedApi.get(`/floors/${floorId}`));
+
+export const listBedsApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/beds", { params }));
+
+export const getBedApi = async (bedId) =>
+  handleBedRequest(() => bedApi.get(`/beds/${bedId}`));
+
+export const getCleaningQueueApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/cleaning-queue", { params }));
+
+export const markBedCleaningCompleteApi = async (bedId, payload = {}) =>
+  handleBedRequest(() => bedApi.patch(`/beds/${bedId}/cleaning-complete`, payload));
 
 export const createFloorApi = async (payload) =>
   handleBedRequest(() => bedApi.post("/floors", payload));

@@ -42,6 +42,7 @@ import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import {
   Dialog,
   DialogContent,
+  DialogTitle,
 } from '@/components/ui/dialog';
 import {
   AreaChart,
@@ -4484,6 +4485,7 @@ export const BillingPage: React.FC = () => {
       {/* CONFIRM DELETE MODAL */}
       <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white border border-slate-200 text-slate-800 rounded-2xl shadow-2xl !translate-y-[-50%] !translate-x-[-50%]">
+          <DialogTitle className="sr-only">Void Invoice Confirmation</DialogTitle>
           <div className="flex items-center gap-3 mb-4">
             <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
               <AlertTriangle className="text-rose-600 h-5 w-5" />

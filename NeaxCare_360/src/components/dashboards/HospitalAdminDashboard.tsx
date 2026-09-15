@@ -202,7 +202,7 @@ export function HospitalAdminDashboard() {
         appointmentList: 'all' as const,
       },
       {
-        title: "Today's Appointments",
+        title: "Today's Appts",
         value: String(dashboard.today_appointments ?? 0),
         icon: CalendarCheck,
         color: 'cyan' as const,
@@ -210,7 +210,7 @@ export function HospitalAdminDashboard() {
         appointmentList: 'today' as const,
       },
       {
-        title: 'Revenue Summary',
+        title: 'Revenue',
         value: `Rs. ${(dashboard.revenue_summary ?? 0).toLocaleString()}`,
         icon: TrendingUp,
         color: 'purple' as const,
@@ -248,7 +248,7 @@ export function HospitalAdminDashboard() {
 
       {/* Loading State */}
       {loading && (
-        <BentoGrid className="lg:grid-cols-5">
+        <BentoGrid className="lg:grid-cols-3 2xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, index) => (
             <BentoCell key={index}>
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 animate-pulse">
@@ -273,7 +273,7 @@ export function HospitalAdminDashboard() {
       {/* Main Content */}
       {!loading && !error && dashboard && (
         <div className="w-full space-y-3 sm:space-y-4">
-          <BentoGrid className="lg:grid-cols-5">
+          <BentoGrid className="lg:grid-cols-3 2xl:grid-cols-5">
             {metrics.map((metric) => (
               <BentoCell key={metric.title}>
                 <AdminKpiStatCard

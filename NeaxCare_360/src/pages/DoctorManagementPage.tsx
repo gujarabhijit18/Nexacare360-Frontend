@@ -1647,11 +1647,7 @@ export function DoctorManagementPage() {
               }
             }}
           >
-            {statusFilter === 'All' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs">
-                Selected
-              </span>
-            )}
+
             <div className={`p-3 rounded-xl transition-colors ${
               statusFilter === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
             }`}>
@@ -1682,11 +1678,7 @@ export function DoctorManagementPage() {
               }
             }}
           >
-            {statusFilter === 'available' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-2xs">
-                Selected
-              </span>
-            )}
+
             <div className={`p-3 rounded-xl transition-colors ${
               statusFilter === 'available' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
             }`}>
@@ -1717,11 +1709,7 @@ export function DoctorManagementPage() {
               }
             }}
           >
-            {statusFilter === 'on_leave' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 shadow-2xs">
-                Selected
-              </span>
-            )}
+
             <div className={`p-3 rounded-xl transition-colors ${
               statusFilter === 'on_leave' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
             }`}>
@@ -2921,25 +2909,58 @@ export function DoctorManagementPage() {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] !bg-white !text-slate-700 p-1 shadow-md">
-                    {(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const).map((day) => {
-                      const dayValue = DAY_TO_API[day];
-                      const checked = selectedScheduleDays.includes(dayValue);
+                    {(() => {
+                      const daysList = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+                      const existingDays = scheduleDoctorId && schedulesByDoctorId[scheduleDoctorId] 
+                        ? schedulesByDoctorId[scheduleDoctorId].map(s => s.day_of_week) 
+                        : [];
+                      const availableDays = daysList.map(d => DAY_TO_API[d]).filter(d => !existingDays.includes(d));
+                      const allAvailableSelected = availableDays.length > 0 && availableDays.every(d => selectedScheduleDays.includes(d));
+
                       return (
-                        <DropdownMenuItem
-                          key={day}
-                          onSelect={(event) => {
-                            event.preventDefault();
-                            setSelectedScheduleDays((previous) => checked
-                              ? previous.filter((value) => value !== dayValue)
-                              : [...previous, dayValue].sort((a, b) => a - b));
-                          }}
-                          className="gap-2 px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50 focus:bg-slate-50"
-                        >
-                          <input type="checkbox" checked={checked} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
-                          <span>{day === 'Mon' ? 'Monday' : day === 'Tue' ? 'Tuesday' : day === 'Wed' ? 'Wednesday' : day === 'Thu' ? 'Thursday' : day === 'Fri' ? 'Friday' : day === 'Sat' ? 'Saturday' : 'Sunday'}</span>
-                        </DropdownMenuItem>
+                        <>
+                          {availableDays.length > 1 && (
+                            <DropdownMenuItem
+                              onSelect={(event) => {
+                                event.preventDefault();
+                                if (allAvailableSelected) {
+                                  setSelectedScheduleDays(selectedScheduleDays.filter(d => !availableDays.includes(d)));
+                                } else {
+                                  setSelectedScheduleDays(Array.from(new Set([...selectedScheduleDays, ...availableDays])).sort((a, b) => a - b));
+                                }
+                              }}
+                              className="flex items-center gap-2 px-2 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none cursor-pointer border-b border-slate-100 mb-1"
+                            >
+                              <input type="checkbox" checked={allAvailableSelected} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
+                              <span>Select All Available</span>
+                            </DropdownMenuItem>
+                          )}
+                          {daysList.map((day) => {
+                            const dayValue = DAY_TO_API[day];
+                            const checked = selectedScheduleDays.includes(dayValue);
+                            const isDisabled = existingDays.includes(dayValue);
+
+                            return (
+                              <DropdownMenuItem
+                                key={day}
+                                disabled={isDisabled}
+                                onSelect={(event) => {
+                                  event.preventDefault();
+                                  if (isDisabled) return;
+                                  setSelectedScheduleDays((previous) => checked
+                                    ? previous.filter((value) => value !== dayValue)
+                                    : [...previous, dayValue].sort((a, b) => a - b));
+                                }}
+                                className={`flex items-center gap-2 px-2 py-1.5 text-xs focus:outline-none ${isDisabled ? 'opacity-50 cursor-not-allowed text-slate-400' : 'text-slate-700 hover:bg-slate-50 focus:bg-slate-50 cursor-pointer'}`}
+                              >
+                                <input type="checkbox" checked={checked} disabled={isDisabled} readOnly className={`h-3.5 w-3.5 ${isDisabled ? 'accent-slate-400' : 'accent-cyan-600'}`} />
+                                <span>{day === 'Mon' ? 'Monday' : day === 'Tue' ? 'Tuesday' : day === 'Wed' ? 'Wednesday' : day === 'Thu' ? 'Thursday' : day === 'Fri' ? 'Friday' : day === 'Sat' ? 'Saturday' : 'Sunday'} {isDisabled && '(Scheduled)'}</span>
+                              </DropdownMenuItem>
+                            );
+                          })}
+                        </>
                       );
-                    })}
+                    })()}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>

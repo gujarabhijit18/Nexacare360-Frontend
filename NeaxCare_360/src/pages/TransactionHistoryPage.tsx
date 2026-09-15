@@ -443,7 +443,7 @@ export const TransactionHistoryPage: React.FC = () => {
     // Create Transaction History State (POST /api/v1/transaction-history)
     const [showCreateHistoryModal, setShowCreateHistoryModal] = useState(false);
     const [historyEventType, setHistoryEventType] = useState('Payment Received');
-    const [historyReferenceNo, setHistoryReferenceNo] = useState('');
+    const [historyTransactionId, setHistoryTransactionId] = useState('');
     const [historyDescription, setHistoryDescription] = useState('');
     const [historyAmount, setHistoryAmount] = useState('');
     const [historyStatus, setHistoryStatus] = useState('completed');
@@ -453,7 +453,7 @@ export const TransactionHistoryPage: React.FC = () => {
     const [submittingCreateHistory, setSubmittingCreateHistory] = useState(false);
     const [historyFormErrors, setHistoryFormErrors] = useState<{
         historyEventType?: string;
-        historyReferenceNo?: string;
+        historyTransactionId?: string;
         historyDescription?: string;
         historyAmount?: string;
         historyStatus?: string;
@@ -465,7 +465,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
     const resetHistoryForm = () => {
         setHistoryEventType('Payment Received');
-        setHistoryReferenceNo('');
+        setHistoryTransactionId('');
         setHistoryDescription('');
         setHistoryAmount('');
         setHistoryStatus('completed');
@@ -473,6 +473,30 @@ export const TransactionHistoryPage: React.FC = () => {
         setHistorySourceId('');
         setHistoryEventDate(new Date().toISOString().substring(0, 16));
         setHistoryFormErrors({});
+    };
+
+    const handleTransactionIdChange = async (val: string) => {
+        setHistoryTransactionId(val);
+        if (historyFormErrors.historyTransactionId) {
+            setHistoryFormErrors((prev) => ({ ...prev, historyTransactionId: undefined, apiError: undefined }));
+        }
+        const numId = Number(val.trim());
+        if (!isNaN(numId) && numId > 0) {
+            try {
+                const res = await getTransactionByIdApi(numId);
+                if (res?.success && res?.data) {
+                    const txn = res.data;
+                    if (txn.amount !== undefined && txn.amount !== null) {
+                        setHistoryAmount(String(txn.amount));
+                    }
+                    if (txn.status) {
+                        setHistoryStatus(String(txn.status).toLowerCase());
+                    }
+                }
+            } catch (err) {
+                // Ignore silent fetch errors
+            }
+        }
     };
 
     const validateCreateHistoryForm = (): boolean => {
@@ -730,7 +754,8 @@ export const TransactionHistoryPage: React.FC = () => {
         try {
             const payload = {
                 event_type: historyEventType.trim() || 'Payment Received',
-                reference_no: historyReferenceNo.trim() || undefined,
+                transaction_id: historyTransactionId.trim() ? Number(historyTransactionId.trim()) || historyTransactionId.trim() : undefined,
+                reference_no: historyTransactionId.trim() || undefined,
                 description: historyDescription.trim(),
                 amount: Number(historyAmount) || 0,
                 status: historyStatus.trim() || 'completed',
@@ -2272,57 +2297,6 @@ export const TransactionHistoryPage: React.FC = () => {
                         </div>
                     </div>
 
-                    {/* Event Summary Section */}
-                    <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm space-y-3">
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
-                                    <Activity size={16} />
-                                </div>
-                                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                                    Event Summary
-                                </h3>
-                            </div>
-                            <span className="text-[11px] font-medium text-slate-400">
-                                Dynamic Event Metrics
-                            </span>
-                        </div>
-
-                        {loadingSummary ? (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-                                {[1, 2, 3, 4, 5].map((i) => (
-                                    <div key={i} className="p-3.5 rounded-xl border border-slate-100 bg-slate-50/50 animate-pulse h-16" />
-                                ))}
-                            </div>
-                        ) : filteredEventEntries.length > 0 ? (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-                                {filteredEventEntries.map(([rawKey, count]) => {
-                                    const title = formatEventTitle(rawKey);
-                                    const style = getEventCardStyle(title);
-                                    return (
-                                        <div
-                                            key={rawKey}
-                                            className={`p-3.5 rounded-xl border bg-white ${style.border} shadow-xs flex items-center justify-between transition-all hover:shadow-sm`}
-                                        >
-                                            <div className="space-y-1 min-w-0">
-                                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate" title={title}>
-                                                    {title}
-                                                </p>
-                                                <p className="text-lg font-bold text-slate-900 tracking-tight leading-none">
-                                                    {count ?? 0}
-                                                </p>
-                                            </div>
-                                            <div className={`p-2 rounded-lg ${style.bg} ${style.color} shrink-0`}>
-                                                {style.icon}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <p className="text-xs text-slate-400 italic">No event count summary available.</p>
-                        )}
-                    </div>
 
                     {/* Count badge */}
                     <div className="flex items-center justify-between">
@@ -2503,29 +2477,24 @@ export const TransactionHistoryPage: React.FC = () => {
                                     {/* Reference No */}
                                     <div>
                                         <label className="block text-xs font-bold text-slate-700 mb-1">
-                                            Reference No
+                                            Transaction ID
                                         </label>
                                         <input
-                                            id="create-history-reference-no"
+                                            id="create-history-transaction-id"
                                             type="text"
-                                            value={historyReferenceNo}
-                                            onChange={(e) => {
-                                                setHistoryReferenceNo(e.target.value);
-                                                if (historyFormErrors.historyReferenceNo) {
-                                                    setHistoryFormErrors((prev) => ({ ...prev, historyReferenceNo: undefined, apiError: undefined }));
-                                                }
-                                            }}
-                                            placeholder="e.g. REF-2026-001"
+                                            value={historyTransactionId}
+                                            onChange={(e) => handleTransactionIdChange(e.target.value)}
+                                            placeholder="e.g. 101 or TXN-2026-001"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                historyFormErrors.historyReferenceNo
+                                                historyFormErrors.historyTransactionId
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
                                                     : 'border-slate-200 focus:border-indigo-500'
                                             }`}
                                         />
-                                        {historyFormErrors.historyReferenceNo && (
+                                        {historyFormErrors.historyTransactionId && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
                                                 <AlertCircle size={12} />
-                                                {historyFormErrors.historyReferenceNo}
+                                                {historyFormErrors.historyTransactionId}
                                             </p>
                                         )}
                                     </div>

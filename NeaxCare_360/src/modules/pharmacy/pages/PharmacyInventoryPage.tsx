@@ -4606,7 +4606,9 @@ export function PharmacyInventoryPage() {
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Department</span>
                     <span className="font-semibold text-slate-800 text-[11px]">
                       {(() => {
-                        if (viewItemData.department_name || viewItemData.departmentName) return viewItemData.department_name || viewItemData.departmentName;
+                        if (viewItemData.department_name && viewItemData.department_name !== 'N/A') return viewItemData.department_name;
+                        if (viewItemData.departmentName && viewItemData.departmentName !== 'N/A') return viewItemData.departmentName;
+                        if (viewItemData.department && typeof viewItemData.department === 'object' && viewItemData.department.name) return viewItemData.department.name;
                         const dId = viewItemData.department_id || viewItemData.departmentId;
                         const found = departments.find((d: any) => String(d.id || d.department_id) === String(dId));
                         return found ? (found.name || found.department_name) : (dId ? `Department #${dId}` : 'Pharmacy Department');
@@ -4617,7 +4619,9 @@ export function PharmacyInventoryPage() {
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Warehouse</span>
                     <span className="font-semibold text-slate-800 text-[11px]">
                       {(() => {
-                        if (viewItemData.warehouse_name || viewItemData.warehouseName) return viewItemData.warehouse_name || viewItemData.warehouseName;
+                        if (viewItemData.warehouse_name && viewItemData.warehouse_name !== 'N/A') return viewItemData.warehouse_name;
+                        if (viewItemData.warehouseName && viewItemData.warehouseName !== 'N/A') return viewItemData.warehouseName;
+                        if (viewItemData.warehouse && typeof viewItemData.warehouse === 'object' && viewItemData.warehouse.name) return viewItemData.warehouse.name;
                         const wId = viewItemData.warehouse_id || viewItemData.warehouseId;
                         const found = warehouses.find((w: any) => String(w.id) === String(wId));
                         return found ? found.name : (wId ? `Warehouse #${wId}` : 'Medical store warehouse');
@@ -4628,7 +4632,9 @@ export function PharmacyInventoryPage() {
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Vendor</span>
                     <span className="font-semibold text-slate-800 text-[11px]">
                       {(() => {
-                        if (viewItemData.vendor_name || viewItemData.vendorName) return viewItemData.vendor_name || viewItemData.vendorName;
+                        if (viewItemData.vendor_name && viewItemData.vendor_name !== 'N/A') return viewItemData.vendor_name;
+                        if (viewItemData.vendorName && viewItemData.vendorName !== 'N/A') return viewItemData.vendorName;
+                        if (viewItemData.vendor && typeof viewItemData.vendor === 'object' && viewItemData.vendor.name) return viewItemData.vendor.name;
                         const vId = viewItemData.vendor_id || viewItemData.vendorId;
                         const found = vendors.find((v: any) => String(v.id) === String(vId));
                         return found ? found.name : 'Primary Pharma Supplier';
