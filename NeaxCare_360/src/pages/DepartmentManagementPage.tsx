@@ -39,18 +39,19 @@ type DepartmentRow = Department & {
   clinician_count?: number;
 };
 
-function normalizeDepartmentRow(row: Record<string, unknown>): DepartmentRow {
-  const departmentId = Number(row.department_id ?? row.id ?? 0);
-  const staffLinkedRaw = row.staff_linked ?? row.clinician_count ?? row.clinicians_count;
+function normalizeDepartmentRow(row: unknown): DepartmentRow {
+  const r = (row ?? {}) as Record<string, unknown>;
+  const departmentId = Number(r.department_id ?? r.id ?? 0);
+  const staffLinkedRaw = r.staff_linked ?? r.clinician_count ?? r.clinicians_count;
   const staffLinked =
     staffLinkedRaw != null && staffLinkedRaw !== '' ? Number(staffLinkedRaw) : undefined;
 
   return {
     department_id: departmentId,
-    department_name: String(row.department_name ?? row.name ?? '').trim(),
-    department_code: row.department_code != null ? String(row.department_code) : undefined,
-    created_at: row.created_at != null ? String(row.created_at) : undefined,
-    updated_at: row.updated_at != null ? String(row.updated_at) : undefined,
+    department_name: String(r.department_name ?? r.name ?? '').trim(),
+    department_code: r.department_code != null ? String(r.department_code) : undefined,
+    created_at: r.created_at != null ? String(r.created_at) : undefined,
+    updated_at: r.updated_at != null ? String(r.updated_at) : undefined,
     staff_linked: Number.isFinite(staffLinked) ? staffLinked : undefined,
   };
 }
@@ -69,7 +70,7 @@ function unwrapDepartmentsPaginated(res: unknown): PaginatedDepartments & { item
       : [];
 
   const items = itemsRaw
-    .map((item) => normalizeDepartmentRow(item as Record<string, unknown>))
+    .map((item) => normalizeDepartmentRow(item))
     .filter((dept) => dept.department_id > 0 && dept.department_name);
 
   const total = Number(payload?.total) || items.length;
@@ -277,7 +278,7 @@ export function DepartmentManagementPage() {
     try {
       const res = await getDepartmentByIdApi(dept.department_id);
       if (res?.data) {
-        setDeptDetail(normalizeDepartmentRow(res.data as Record<string, unknown>));
+        setDeptDetail(normalizeDepartmentRow(res.data));
       }
     } catch (err) {
       showApiError(err);
@@ -304,7 +305,7 @@ export function DepartmentManagementPage() {
     try {
       const res = await getDepartmentByIdApi(dept.department_id);
       if (res?.data) {
-        const normalized = normalizeDepartmentRow(res.data as Record<string, unknown>);
+        const normalized = normalizeDepartmentRow(res.data);
         setEditingDeptId(normalized.department_id);
         setDeptIdInput(getDisplayDepartmentCode(normalized));
         setDeptNameInput(normalized.department_name);
