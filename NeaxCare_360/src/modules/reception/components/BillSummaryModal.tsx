@@ -13,6 +13,19 @@ interface BillSummaryModalProps {
   onDownloadInvoice?: (bill: BillSummaryDetail) => void;
 }
 
+function cleanItemDescription(desc: string): string {
+  if (!desc) return '';
+  let cleaned = String(desc).trim();
+  if (/^consultation\s*fee/i.test(cleaned)) {
+    cleaned = cleaned
+      .replace(/\s*[-–—(]\s*(?:Dr\.?|Doctor)?\s*.*$/i, '')
+      .replace(/\s*for\s*(?:Dr\.?|Doctor)?\s*.*$/i, '')
+      .trim();
+    return cleaned || 'Consultation Fee';
+  }
+  return cleaned;
+}
+
 export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoice }: BillSummaryModalProps) {
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
@@ -70,16 +83,16 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
 
   const effectivePaidAmount = bill
     ? (bill.paymentStatus === 'Paid'
-        ? (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : rawTotal)
-        : (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : 0))
+      ? (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : rawTotal)
+      : (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : 0))
     : 0;
 
   const effectiveBalanceAmount = bill
     ? (bill.paymentStatus === 'Paid' || bill.paymentStatus === 'Cancelled'
-        ? 0
-        : (rawBalance !== undefined && rawBalance !== null
-            ? Math.max(0, rawBalance)
-            : Math.max(0, rawTotal - effectivePaidAmount)))
+      ? 0
+      : (rawBalance !== undefined && rawBalance !== null
+        ? Math.max(0, rawBalance)
+        : Math.max(0, rawTotal - effectivePaidAmount)))
     : 0;
 
   // Filter out tax/discount items from itemsList and normalize consultation item totals
@@ -160,13 +173,12 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                   label="Payment Status"
                   value={
                     <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                        String(bill.paymentStatus).toLowerCase() === 'paid'
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${String(bill.paymentStatus).toLowerCase() === 'paid'
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
                           : String(bill.paymentStatus).toLowerCase() === 'partial'
-                          ? 'bg-amber-50 border-amber-200 text-amber-600'
-                          : 'bg-rose-50 border-rose-200 text-rose-600'
-                      }`}
+                            ? 'bg-amber-50 border-amber-200 text-amber-600'
+                            : 'bg-rose-50 border-rose-200 text-rose-600'
+                        }`}
                     >
                       {bill.paymentStatus}
                     </span>
@@ -204,10 +216,10 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                       <td className="px-4 py-2.5 font-mono font-semibold text-right text-neutral-900">Rs. {consultationFee.toLocaleString()}</td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-2.5 font-medium text-emerald-700">
-                        Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : '(0%)'}
+                      <td className="w-7/12 px-4 py-2.5 font-medium text-emerald-700">
+                        Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : (discountAmount > 0 ? '' : '(0%)')}
                       </td>
-                      <td className="px-4 py-2.5 font-mono font-bold text-right text-emerald-600">
+                      <td className="w-5/12 px-4 py-2.5 font-mono font-bold text-right text-emerald-600 whitespace-nowrap">
                         {discountAmount > 0 ? `-Rs. ${Math.abs(discountAmount).toLocaleString()}` : 'Rs. 0'}
                       </td>
                     </tr>

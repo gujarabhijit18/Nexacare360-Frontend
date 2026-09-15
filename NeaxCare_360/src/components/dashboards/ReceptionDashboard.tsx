@@ -869,14 +869,14 @@ export function ReceptionDashboard() {
       </div>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
-        <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="" icon={Users} color="blue" />
-        <KpiCard title="Today's Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
-        <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
-        <KpiCard title="Waiting Patients" value={`${waitingCount}`} change="Waiting for consultation" icon={Clock} color="amber" />
-        <KpiCard title="Completed Visits" value={`${completedCount}`} change={`Completed on ${selectedDate}`} icon={CheckCircle} color="emerald" />
-        <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
-        <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3.5">
+        <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="Total registered" icon={Users} color="blue" />
+        <KpiCard title="Today's Appointments" value={`${dateScheduledAppts}`} change="Scheduled today" icon={Calendar} color="cyan" />
+        <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Checked in" icon={UserCheck} color="emerald" />
+        <KpiCard title="Waiting Patients" value={`${waitingCount}`} change="Waiting for doctor" icon={Clock} color="amber" />
+        <KpiCard title="Completed Visits" value={`${completedCount}`} change="Completed today" icon={CheckCircle} color="emerald" />
+        <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change="Cancelled today" icon={Ban} color="rose" />
+        <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change="Rescheduled" icon={RefreshCw} color="cyan" />
         <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available" icon={Stethoscope} color="cyan" />
         <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices" icon={Receipt} color="rose" />
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
