@@ -1692,6 +1692,8 @@ export declare const updateTokenStatusApi: (
 
 // Inventory, Warehouse, Vendor API declarations
 export declare const getInventoryDashboardApi: () => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const listInventoryItemsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getInventoryItemByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createInventoryItemApi: (payload: any) => Promise<ApiResponse<any>>;

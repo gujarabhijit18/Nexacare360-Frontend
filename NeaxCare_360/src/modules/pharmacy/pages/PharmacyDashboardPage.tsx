@@ -2,13 +2,18 @@ import { useMemo, useState, useEffect, useCallback } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { usePharmacy } from '../context/PharmacyContext';
-import * as ApiModule from '@/api/api';
-const getPharmacyDashboardApi = (ApiModule as any).getPharmacyDashboardApi || (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
-const getPharmacyDashboardSummaryApi = (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
-const getExpiryAlertsApi = (ApiModule as any).getExpiryAlertsApi || (ApiModule as any).getPharmacyExpiryAlertsApi || (async () => null);
-const getReorderAlertsApi = (ApiModule as any).getReorderAlertsApi || (ApiModule as any).getLowStockAlertsApi || (async () => null);
-const getLowStockAlertsApi = (ApiModule as any).getLowStockAlertsApi || (ApiModule as any).getReorderAlertsApi || (async () => null);
-const listInventoryItemsApi = (ApiModule as any).listInventoryItemsApi || (async () => ({ items: [] }));
+import {
+  getPharmacyDashboardApi,
+  getPharmacyDashboardSummaryApi,
+  getInventoryDashboardApi,
+  getInventoryDashboardStatsApi,
+  getInventoryOverviewApi,
+  getExpiryAlertsApi,
+  getReorderAlertsApi,
+  getLowStockAlertsApi,
+  listInventoryItemsApi,
+  clearApiCache,
+} from '@/api/api';
 
 import {
   DataTable,
@@ -37,26 +42,44 @@ export function PharmacyDashboardPage() {
   const loadDashboardSummary = useCallback(async (filter = timeFilter, sDate = startDate, eDate = endDate) => {
     setLoadingSummary(true);
     try {
+      clearApiCache('/pharmacy');
+      clearApiCache('/inventory');
+
       const params: any = {
         filter,
       };
       if (filter === 'custom' && sDate) params.start_date = sDate;
       if (filter === 'custom' && eDate) params.end_date = eDate;
 
-      const [res, expiryRes, lowStockRes, invItemsRes]: any[] = await Promise.allSettled([
+      const [res, invStatsRes, expiryRes, lowStockRes, invItemsRes]: any[] = await Promise.allSettled([
         getPharmacyDashboardApi(params),
+        getInventoryDashboardStatsApi(params),
         getExpiryAlertsApi({ days: 30 }),
         getReorderAlertsApi({ page: 1, size: 500, limit: 500, pageSize: 500 }),
         listInventoryItemsApi({ page: 1, size: 1000 }),
         fetchLowStockAlerts(),
         fetchExpiryAlerts(30),
+        loadAllData(),
       ]);
+
+      let mergedSummary: any = {};
 
       if (res.status === 'fulfilled') {
         const data = res.value?.data ?? res.value;
         if (data && typeof data === 'object') {
-          setDashboardSummary(data);
+          mergedSummary = { ...mergedSummary, ...data };
         }
+      }
+
+      if (invStatsRes && invStatsRes.status === 'fulfilled') {
+        const invStatsData = invStatsRes.value?.data ?? invStatsRes.value;
+        if (invStatsData && typeof invStatsData === 'object') {
+          mergedSummary = { ...mergedSummary, ...invStatsData };
+        }
+      }
+
+      if (Object.keys(mergedSummary).length > 0) {
+        setDashboardSummary(mergedSummary);
       }
 
       if (expiryRes.status === 'fulfilled') {

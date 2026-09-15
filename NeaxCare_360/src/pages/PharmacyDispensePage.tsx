@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
 import { usePharmacy } from '@/modules/pharmacy/context/PharmacyContext';
-import { updatePrescriptionApi } from '@/api/api';
+import { updatePrescriptionApi, dispensePrescriptionApi } from '@/api/api';
 import {
   Pill,
   Package,
@@ -187,10 +187,29 @@ export function PharmacyDispensePage() {
 
   const handleDispense = async (rx: PrescriptionQueueItem) => {
     try {
-      // Update prescription state via API
-      await updatePrescriptionApi(rx.id, {
-        status: 'DISPENSED',
-      } as any).catch(() => {});
+      const numId = Number(String(rx.id).replace(/\D/g, '')) || 1;
+      const dispensePayload = {
+        payment_mode: 'Cash',
+        payment_status: 'paid',
+        discount_amount: 0,
+        discount_percentage: 0,
+        tax_percentage: 0,
+        notes: `Dispensed prescription ${rx.id}`,
+        items: rx.items.map((it) => ({
+          medicine_name: it.medicineName,
+          quantity: it.quantity,
+          dosage: it.dosage,
+          batch_no: it.batchNo,
+        })),
+      };
+
+      let resData: any = null;
+      if (pharmacy?.completePrescription) {
+        resData = await pharmacy.completePrescription(rx.id, dispensePayload);
+      } else {
+        const res = await dispensePrescriptionApi(numId, dispensePayload);
+        resData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+      }
 
       // Deduct inventory stock for each item
       rx.items.forEach((item) => {
@@ -199,10 +218,43 @@ export function PharmacyDispensePage() {
         }
       });
 
+      // Format updated status and items from backend response body if provided
+      const rawStatus = resData?.status || resData?.dispense_status;
+      const resStatus = rawStatus
+        ? (String(rawStatus).toUpperCase() === 'COMPLETED' || String(rawStatus).toUpperCase() === 'DISPENSED'
+            ? 'DISPENSED'
+            : (String(rawStatus).toUpperCase() as any))
+        : 'DISPENSED';
+
+      const resItems = Array.isArray(resData?.items) && resData.items.length > 0
+        ? resData.items.map((it: any) => {
+            const medName = it.medicine_name || it.medicineName || it.name || 'Medicine';
+            const medMatch = medicines.find((x) => x.name.toLowerCase() === medName.toLowerCase());
+            return {
+              medicineName: medName,
+              dosage: it.dosage || it.dose || '1-0-1',
+              quantity: Number(it.quantity || it.qty || 1),
+              batchNo: it.batch_no || it.batchNo || medMatch?.batchNumber || 'BATCH-2026-X',
+              expiryDate: it.expiry_date || it.expiryDate || medMatch?.expiryDate || '2027-12-31',
+              stockAvailable: Number(it.stock_available || it.stockAvailable || medMatch?.quantity || 50),
+            };
+          })
+        : null;
+
       setQueue((prev) =>
-        prev.map((item) => (item.id === rx.id ? { ...item, status: 'DISPENSED' } : item))
+        prev.map((item) =>
+          item.id === rx.id
+            ? {
+                ...item,
+                status: resStatus,
+                items: resItems || item.items,
+                patientName: resData?.patient_name || resData?.patientName || item.patientName,
+                doctorName: resData?.doctor_name || resData?.doctorName || item.doctorName,
+              }
+            : item
+        )
       );
-      setMessage({ type: 'success', text: `Prescription ${rx.id} dispensed successfully! Inventory stock deducted.` });
+      setMessage({ type: 'success', text: `Prescription ${rx.id} dispensed successfully! Backend updated.` });
       setTimeout(() => setMessage(null), 3000);
     } catch (e) {
       setQueue((prev) =>

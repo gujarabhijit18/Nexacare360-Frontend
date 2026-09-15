@@ -1205,7 +1205,7 @@ export function PharmacyInventoryPage() {
       }
     };
 
-    // 1. Live medicines list matching low stock / out of stock criteria (Standard pharmacy 33 count)
+    // 1. Live medicines list matching low stock / out of stock criteria
     if (Array.isArray(medicines) && medicines.length > 0) {
       medicines.forEach((m) => {
         const qty = Number(m.quantity ?? m.stock_quantity ?? 0);
@@ -1217,29 +1217,37 @@ export function PharmacyInventoryPage() {
       });
     }
 
-    // 2. Direct API Reorder Alerts
-    if (Array.isArray(apiReorderAlerts) && apiReorderAlerts.length > 0) {
-      apiReorderAlerts.forEach((it) => addAlert(it));
-    }
-
-    // 3. PharmacyContext low stock alerts
-    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      lowStockAlerts.forEach((it) => addAlert(it));
-    }
-
-    // 4. Warehouse Inventory Items with low stock
+    // 2. Direct Warehouse Inventory Items with low stock
     if (Array.isArray(inventoryItems) && inventoryItems.length > 0) {
       inventoryItems.forEach((it) => {
         const qty = Number(it.quantity ?? it.stock_quantity ?? 0);
         const reorder = Number(it.reorder_level ?? 10);
-        if (qty <= reorder || it.status === 'Low Stock' || it.status === 'Out of Stock' || qty <= 0) {
+        if (qty <= reorder || it.status === 'Low Stock' || it.status === 'Out of Stock' || it.is_low_stock === true || qty <= 0) {
           addAlert(it);
         }
       });
     }
 
+    // 3. Direct API Reorder Alerts
+    if (Array.isArray(apiReorderAlerts) && apiReorderAlerts.length > 0) {
+      apiReorderAlerts.forEach((it) => addAlert(it));
+    }
+
+    // 4. PharmacyContext low stock alerts
+    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      lowStockAlerts.forEach((it) => addAlert(it));
+    }
+
+    // 5. Stock summary low stock items
+    if (Array.isArray(apiStockSummary?.low_stock_items)) {
+      apiStockSummary.low_stock_items.forEach((it: any) => addAlert(it));
+    }
+    if (Array.isArray(apiStockSummary?.low_stock_medicines)) {
+      apiStockSummary.low_stock_medicines.forEach((it: any) => addAlert(it));
+    }
+
     return Array.from(uniqueMap.values());
-  }, [medicines, apiReorderAlerts, lowStockAlerts, inventoryItems]);
+  }, [medicines, apiReorderAlerts, lowStockAlerts, inventoryItems, apiStockSummary]);
 
   // Unified inventory list combining items from listInventoryItemsApi and activeLowStockAlerts
   const combinedInventoryItems = useMemo(() => {
