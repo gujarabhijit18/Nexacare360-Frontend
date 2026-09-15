@@ -3975,6 +3975,29 @@ export const updateStaffScheduleSlotApi = async (staffId, slotId, payload) =>
   handleApiRequest(() => api.put(`/staff/${staffId}/schedule/${slotId}`, payload));
 
 // NURSES
+export const getNurseDashboardApi = async (params = {}) =>
+  handleApiRequest(async () => {
+    const endpoints = [
+      "/nurses/dashboard",
+      "/nurses/dashboard/stats",
+      "/dashboard/nurse",
+    ];
+    let lastError = null;
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params });
+        if (res && res.data !== undefined) return res;
+      } catch (err) {
+        lastError = err;
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          throw err;
+        }
+      }
+    }
+    if (lastError) throw lastError;
+    return { data: null };
+  });
+
 export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
   handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));
 

@@ -1864,27 +1864,35 @@ export function ReceptionBillingPage() {
                     <div className="bg-slate-100/90 px-3 py-1.5 border-b border-slate-200">
                       <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Bill Details</span>
                     </div>
-                    <table className="w-full text-left text-xs border-collapse">
+                    <table className="w-full text-left text-xs border-collapse table-fixed">
+                      <colgroup>
+                        <col className="w-7/12" />
+                        <col className="w-5/12" />
+                      </colgroup>
                       <tbody className="divide-y divide-slate-200/60 bg-white">
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800">Consultation Fee</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">Rs. {f.toLocaleString()}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">Consultation Fee</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">Rs. {f.toLocaleString()}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800">Discount</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">
+                            Discount {dp > 0 ? `(${dp}%)` : ''}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800">GST</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">
+                            GST {t > 0 ? `(${t}%)` : ''}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
                         <tr className="bg-slate-100/80 font-bold border-t-2 border-slate-200">
-                          <td className="px-3 py-2 text-slate-900 uppercase text-[10px] tracking-wider">Total Payable</td>
-                          <td className="px-3 py-2 font-mono text-right text-xs text-slate-900 font-bold">Rs. {totalPayable.toLocaleString()}</td>
+                          <td className="px-3 py-2 text-slate-900 uppercase text-[10px] tracking-wider truncate">Total Payable</td>
+                          <td className="px-3 py-2 font-mono text-right text-xs text-slate-900 font-bold whitespace-nowrap">Rs. {totalPayable.toLocaleString()}</td>
                         </tr>
                         <tr className="bg-slate-50 font-semibold border-t border-slate-200">
-                          <td className="px-3 py-1.5 text-slate-800 text-[11px]">Payment Due Date</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-700">{genDueDate || 'Today'}</td>
+                          <td className="px-3 py-1.5 text-slate-800 text-[11px] truncate">Payment Due Date</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-700 whitespace-nowrap">{genDueDate || 'Today'}</td>
                         </tr>
                       </tbody>
                     </table>

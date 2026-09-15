@@ -830,6 +830,9 @@ export function PharmacyBillingPage() {
               onChange={(e) => {
                 const presId = e.target.value;
                 setSelectedPrescriptionId(presId);
+                setTaxPercent(0);
+                setDiscountPercent(0);
+                setValidationError(null);
                 if (!presId) {
                   setPatientName('');
                   setItems([]);
@@ -1346,6 +1349,11 @@ export function PharmacyBillingPage() {
 
                     toast.success('Invoice created successfully!');
                     setShowPreview(true);
+                    setSelectedPrescriptionId('');
+                    setPatientName('');
+                    setItems([]);
+                    setTaxPercent(0);
+                    setDiscountPercent(0);
                   } catch (err: any) {
                     console.error('Failed to generate invoice:', err);
                     setValidationError(getApiErrorMessage(err) || 'Failed to create invoice. Please check details.');

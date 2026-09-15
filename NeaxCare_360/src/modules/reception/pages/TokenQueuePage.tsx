@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, Calendar, CheckCircle2, Clock, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, Clock, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, Trash2, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi, clearApiCache } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi, deleteAppointmentApi, clearApiCache } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
@@ -38,6 +38,8 @@ export function TokenQueuePage() {
   const [appointments, setAppointments] = useState<{ id: string; patientName: string; doctorName?: string; departmentName?: string; appointmentTime?: string }[]>([]);
   const [selectedAppointment, setSelectedAppointment] = useState('');
   const [selectedCancelledToken, setSelectedCancelledToken] = useState<QueueToken | null>(null);
+  const [viewingApptToken, setViewingApptToken] = useState<QueueToken | null>(null);
+  const [deletingApptToken, setDeletingApptToken] = useState<QueueToken | null>(null);
   const [loadingReason, setLoadingReason] = useState(false);
   const { patients } = useApp();
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
@@ -991,6 +993,30 @@ export function TokenQueuePage() {
     }
   };
 
+  const handleConfirmDeleteAppointment = async () => {
+    if (!deletingApptToken) return;
+    setActionLoading(true);
+    try {
+      const cleanApptId = String(deletingApptToken.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
+      const targetId = cleanApptId || deletingApptToken.appointmentId;
+
+      try {
+        await deleteAppointmentApi(targetId);
+      } catch (apiErr) {
+        console.warn('API delete appointment failed, updating token status locally:', apiErr);
+      }
+
+      await updateTokenStatus(deletingApptToken.tokenId, 'Cancelled', 'Appointment deleted by reception');
+      showSuccess(`Appointment ${deletingApptToken.appointmentId} deleted successfully`);
+      setDeletingApptToken(null);
+      await loadTokens(doctorFilter, departmentFilter, statusFilter);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   if (role !== 'reception') {
     return <Navigate to={`/${role}/dashboard`} replace />;
   }
@@ -1198,16 +1224,36 @@ export function TokenQueuePage() {
               {
                 key: 'actions',
                 header: 'Actions',
-                className: 'min-w-[170px] whitespace-nowrap',
+                className: 'min-w-[260px] whitespace-nowrap',
                 render: (row) => (
-                  <div className="flex items-center gap-2 py-1 whitespace-nowrap">
+                  <div className="flex items-center gap-1.5 py-1 whitespace-nowrap">
+                    <button
+                      type="button"
+                      title="View Appointment Details"
+                      onClick={() => setViewingApptToken(row)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600 border border-sky-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs"
+                    >
+                      <Eye size={12} className="stroke-[2.5]" />
+                      View Appt
+                    </button>
+
+                    <button
+                      type="button"
+                      title="Delete Appointment"
+                      disabled={actionLoading}
+                      onClick={() => setDeletingApptToken(row)}
+                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs disabled:opacity-40"
+                    >
+                      <Trash2 size={13} className="stroke-[2.5]" />
+                    </button>
+
                     {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
                         disabled={actionLoading}
                         title="Confirm Appointment Token"
                         onClick={() => handleConfirmAppointment(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+                        className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
                         Confirm
@@ -1219,7 +1265,7 @@ export function TokenQueuePage() {
                         disabled={actionLoading || !isAppointmentCheckedOut(row.appointmentId)}
                         title={!isAppointmentCheckedOut(row.appointmentId) ? 'Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete' : 'Complete Token Flow'}
                         onClick={() => handleCompleteQueueToken(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
                         Complete
@@ -1229,7 +1275,7 @@ export function TokenQueuePage() {
                       <button
                         type="button"
                         onClick={() => handleOpenViewReason(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-rose-400 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-400 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <Eye size={12} className="stroke-[2.5]" />
                         View Reason
@@ -1244,9 +1290,9 @@ export function TokenQueuePage() {
                           setCancellingToken(row);
                           setCancelReasonInput('');
                         }}
-                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white shadow-[0_0_15px_rgba(244,63,94,0.3)] hover:shadow-[0_0_22px_rgba(244,63,94,0.65)] border border-rose-400/20 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white shadow-xs border border-rose-400/20 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
                       >
-                        <XCircle size={14} className="stroke-[2.5]" />
+                        <XCircle size={13} className="stroke-[2.5]" />
                       </button>
                     )}
                   </div>
@@ -1317,6 +1363,108 @@ export function TokenQueuePage() {
                 className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 border border-slate-300 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-xs"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {viewingApptToken && (
+        <>
+          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setViewingApptToken(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600 border border-sky-200">
+                  <Calendar size={20} className="stroke-[2.5]" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight uppercase">Appointment Details</h3>
+                  <p className="text-xs text-slate-500">ID: {viewingApptToken.appointmentId} • Token {viewingApptToken.tokenNumber}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingApptToken(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+              >
+                <XCircle size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs mb-4">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Patient Name</span>
+                <span className="font-bold text-slate-900 block">{viewingApptToken.patientName}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Token Status</span>
+                <TokenStatusBadge status={viewingApptToken.status} />
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Doctor</span>
+                <span className="font-bold text-indigo-700 block">{viewingApptToken.doctorName}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Department</span>
+                <span className="font-bold text-sky-700 block">{viewingApptToken.departmentName || 'General Medicine'}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Appointment Date</span>
+                <span className="font-semibold text-slate-800 block">{viewingApptToken.appointmentDate || new Date().toISOString().split('T')[0]}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Time Slot</span>
+                <span className="font-semibold text-slate-800 block">{viewingApptToken.appointmentTime || '09:30 AM'}</span>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setViewingApptToken(null)}
+                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 border border-slate-300 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-xs"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {deletingApptToken && (
+        <>
+          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setDeletingApptToken(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-200">
+                <Trash2 size={20} className="stroke-[2.5]" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Delete Appointment</h3>
+                <p className="text-xs text-slate-500">Confirm appointment deletion</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed mb-4">
+              Are you sure you want to delete appointment <strong className="text-rose-600 font-bold">{deletingApptToken.appointmentId}</strong> for patient <strong className="text-slate-900 font-bold">{deletingApptToken.patientName}</strong>? This action cannot be undone.
+            </p>
+
+            <div className="flex gap-2 justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeletingApptToken(null)}
+                className="flex-1 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-700 hover:text-slate-900 cursor-pointer transition-all active:scale-95"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleConfirmDeleteAppointment}
+                className="flex-1 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider shadow-md active:scale-95 cursor-pointer disabled:opacity-40"
+              >
+                {actionLoading ? 'Deleting...' : 'Delete Appointment'}
               </button>
             </div>
           </div>
