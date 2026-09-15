@@ -1866,7 +1866,7 @@ export function PrescriptionManagementPage() {
                   <div className="space-y-2">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Medicines / Items</span>
                     <div className="border border-slate-150 rounded-xl overflow-hidden">
-                      <table className="w-full text-left border-collapse text-[11px]">
+                      <table className="w-full min-w-[720px] table-auto text-left border-collapse text-[11px]">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-150 text-slate-500 font-bold uppercase text-[9px] tracking-wider">
                             <th className="p-3">Medicine Name</th>

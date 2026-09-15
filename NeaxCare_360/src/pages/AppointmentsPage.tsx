@@ -2240,7 +2240,7 @@ export const AppointmentsPage: React.FC = () => {
       </div>
 
       {/* View Switcher Controls - Clean Light Theme */}
-      <div className="flex flex-row flex-nowrap items-center gap-2 xl:gap-3 p-2.5 border border-slate-200 bg-white shadow-sm rounded-2xl overflow-x-auto">
+      <div className="flex flex-row flex-wrap items-center gap-2 xl:gap-3 p-2.5 border border-slate-200 bg-white shadow-sm rounded-2xl overflow-x-auto min-w-0">
 
         {/* Navigation for Date Ranges — hidden while advanced filter is active or list view */}
         <div className="flex items-center gap-2 shrink-0 min-w-0">
@@ -2391,7 +2391,7 @@ export const AppointmentsPage: React.FC = () => {
         </div>
 
         {/* Status Filter & View Selection Controls */}
-        <div className="flex flex-row flex-nowrap items-center gap-1.5 lg:gap-2 ml-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 ml-auto shrink-0">
           {/* Status Filter Pill Tabs */}
           <div className="flex gap-0.5 p-0.5 rounded-xl border bg-slate-50 border-slate-200/80 shadow-xs shrink-0">
             {(['All', 'Scheduled', 'Completed', 'Cancelled'] as const).map((tab) => {
@@ -2897,7 +2897,7 @@ export const AppointmentsPage: React.FC = () => {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-600">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-600">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-400 text-[10px] uppercase font-bold">
                     <th className="py-2.5 px-3">Sr No</th>

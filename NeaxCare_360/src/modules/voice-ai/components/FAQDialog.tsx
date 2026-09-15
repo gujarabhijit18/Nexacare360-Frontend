@@ -79,7 +79,7 @@ export function FAQDialog({ open, initial, saving, onClose, onSave }: FAQDialogP
         if (!next) onClose();
       }}
     >
-      <DialogContent className="max-w-xl bg-white text-slate-900 border-slate-200">
+      <DialogContent className="max-w-[min(36rem,calc(100vw-1.5rem))] bg-white text-slate-900 border-slate-200">
         <DialogHeader>
           <DialogTitle className="text-slate-900">
             {initial ? 'Edit FAQ' : 'Add FAQ'}

@@ -69,7 +69,7 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-w-[min(56rem,calc(100vw-1.5rem))]">
         <DialogHeader className="flex flex-row items-center justify-between">
           <DialogTitle>Export History</DialogTitle>
           <Button
@@ -107,7 +107,7 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
                       <th className="p-4">ID</th>

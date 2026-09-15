@@ -2556,7 +2556,7 @@ export const InventoryPage: React.FC = () => {
           {!(activeTab === 'vendors' && !hasVendorPermission('create')) && (
             <button
               onClick={handleDynamicButtonClick}
-              className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-sm cursor-pointer flex-1 sm:flex-none min-w-0"
+              className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-sm cursor-pointer shrink-0"
             >
               <Plus size={14} className="shrink-0" />
               <span className="truncate">{getDynamicButtonLabel()}</span>

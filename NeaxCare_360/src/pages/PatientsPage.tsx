@@ -1980,7 +1980,7 @@ export function PatientsPage() {
 
 
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs min-w-0 overflow-x-auto">
-        <div className="flex flex-nowrap items-center gap-2 p-3 sm:p-4 min-w-max xl:min-w-0 w-full">
+        <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4 w-full min-w-0">
           <div className="relative shrink-0 w-[12rem] sm:w-[14rem] md:w-[16rem] lg:flex-1 lg:min-w-[10rem] lg:max-w-[18rem]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
           <Input
@@ -2043,7 +2043,7 @@ export function PatientsPage() {
           onChange={handleBulkUploadPatients}
           />
 
-          <div className="flex flex-nowrap items-center gap-2 ml-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
           {activeRole !== 'nurse' && (
             <Button
               onClick={openAddModal}

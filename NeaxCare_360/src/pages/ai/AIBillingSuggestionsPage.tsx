@@ -59,7 +59,7 @@ export function AIBillingSuggestionsPage() {
           </ChartCardShell>
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Pending Payments</h3>
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[720px] table-auto text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase text-slate-500 border-b">
                   <th className="pb-2">Patient</th>

@@ -90,7 +90,6 @@
     background-color: #030712;
     color: #f3f4f6;
     font-family: var(--font-sans);
-    overflow-x: hidden;
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -666,9 +665,19 @@ html:not(.dark) {
 .line-clamp-2 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 
-/* Safe horizontal scroll for tables */
-.table-scroll-safe { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.table-scroll-safe table { width: 100%; min-width: min-content; }
+/* Safe horizontal scroll for tables (page itself must not scroll sideways) */
+.table-scroll-safe {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.table-scroll-safe table {
+  width: 100%;
+  min-width: min-content;
+}
 
 /* Prevent element overlap */
 .no-overlap { position: relative; z-index: 1; }
@@ -687,48 +696,20 @@ html:not(.dark) {
 /* Safe clickable area */
 .min-touch-target { min-height: 44px; min-width: 44px; }
 
-/* Prevent horizontal scroll on body and lock page scroll */
-html {
-  overflow: hidden;
+html, body, #root {
   width: 100%;
+  min-height: 100%;
+}
+
+html {
   height: 100%;
 }
 
-body, #root {
-  overflow: hidden;
-  width: 100%;
-  height: 100vh;
-  max-height: 100vh;
-}
-
-
-/* ==========================================
-   SCROLL LOCK - Only main content scrolls
-   ========================================== */
-
-/* Lock page scroll - only main area scrolls */
-html, body {
-  position: fixed;
-  width: 100%;
-  height: 100vh;
-  overflow: hidden;
-}
-
-#root {
-  width: 100%;
-  height: 100vh;
-  overflow: hidden;
-}
-
-/* Only main content area scrolls */
+/* Dashboard shells own vertical scroll; do not clip nested table overflow-x-auto */
 main {
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
   -webkit-overflow-scrolling: touch;
-  height: 100% !important;
 }
 
-/* Smooth scroll behavior */
 main::-webkit-scrollbar {
   width: 8px;
 }

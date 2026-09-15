@@ -2482,7 +2482,7 @@ export function PharmacyInventoryPage() {
                 <p className="text-xs text-slate-500 italic py-6 text-center">No sales records available.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                  <table className="w-full min-w-[720px] table-auto text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 text-slate-400 font-semibold text-[11px]">
                         <th className="py-2.5 px-3">Rank</th>
@@ -3973,7 +3973,7 @@ export function PharmacyInventoryPage() {
       {modalOpen && (
         <>
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
             <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Log Stock Adjustment</h3>
               <button
@@ -4094,7 +4094,7 @@ export function PharmacyInventoryPage() {
 
             <form onSubmit={handleSaveBulkItems} className="space-y-4">
               <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-xl bg-slate-50/50 p-1">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full min-w-[720px] table-auto text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500 bg-slate-100/70">
                       <th className="py-2.5 px-2 w-10 text-center">#</th>
@@ -4570,7 +4570,7 @@ export function PharmacyInventoryPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Quantity</span>
                     <span className="font-mono font-bold text-slate-800 text-xs">{viewItemData.quantity ?? 0}</span>
@@ -4980,7 +4980,7 @@ export function PharmacyInventoryPage() {
       {showViewTxModal && (
         <>
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewTxModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
             <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Stock Transaction Details</h3>
               <button

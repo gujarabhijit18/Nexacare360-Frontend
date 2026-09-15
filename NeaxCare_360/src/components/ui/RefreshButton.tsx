@@ -70,8 +70,8 @@ export function RefreshButton({
       title={title}
       aria-label={title}
       className={cn(
-        'inline-flex items-center justify-center gap-2 min-h-10 py-2.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50/60 active:bg-indigo-100 text-indigo-600 shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white',
-        showText ? 'px-3.5 sm:px-4 min-w-0' : 'min-w-10 px-3',
+        'inline-flex shrink-0 items-center justify-center gap-2 min-h-10 py-2.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50/60 active:bg-indigo-100 text-indigo-600 shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white',
+        showText ? 'px-3.5 sm:px-4' : 'min-w-10 px-3',
         className
       )}
     >

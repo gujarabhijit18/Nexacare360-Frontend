@@ -33,7 +33,7 @@ export function PatientPortalLayout() {
         <div className="shrink-0 min-w-0">
           <PatientHeader />
         </div>
-        <main className="flex-1 overflow-y-auto overflow-x-clip min-h-0 min-w-0 p-3 sm:p-4 md:p-6 lg:p-8 bg-slate-100 overscroll-contain">
+        <main className="flex-1 overflow-y-auto min-h-0 min-w-0 p-3 sm:p-4 md:p-6 lg:p-8 pb-24 bg-slate-100 overscroll-contain">
           <Outlet />
         </main>
       </div>

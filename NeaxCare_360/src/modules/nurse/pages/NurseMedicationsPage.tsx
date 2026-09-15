@@ -641,7 +641,7 @@ export function NurseMedicationsPage() {
       {activeTab === 'schedule' ? (
         <>
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[720px] table-auto text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
                 <tr>
                   <th className="py-3.5 px-4">Log ID</th>
@@ -757,7 +757,7 @@ export function NurseMedicationsPage() {
       ) : (
         <>
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[720px] table-auto text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
                 <tr>
                   <th className="py-3.5 px-4">Medication ID</th>

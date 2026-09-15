@@ -782,7 +782,7 @@ export function EmergencyTriagePage() {
         /* Pure White Table Card */
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full min-w-[720px] table-auto text-left text-xs border-collapse">
               <thead className="bg-slate-50 uppercase font-bold text-[11px] tracking-wider text-slate-500 border-b border-slate-200">
                 <tr>
                   <th className="p-3.5 pl-5">ESI Priority</th>

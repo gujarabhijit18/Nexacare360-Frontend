@@ -83,7 +83,6 @@ import {
   InitiateDischargePayload,
   ProcedureCharge,
 } from '@/types/discharge';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { DialogDescription } from '@radix-ui/react-dialog';
 
 // Utility functions
@@ -201,11 +200,11 @@ const buildBedLineFromContext = (
   return joinDisplayParts(floorLabel, roomLabel, bedLabel, bed.type ?? bed.bed_type);
 };
 
-const DISCHARGE_TABLE_CELL = 'px-3 py-3 align-top max-w-0';
+const DISCHARGE_TABLE_CELL = 'px-3 py-3 align-top whitespace-nowrap';
 const DISCHARGE_TEXT_CELL = 'text-xs font-semibold text-slate-900';
-const FINAL_BILL_SR_CELL = 'px-2 py-3 align-top text-center w-10 min-w-[2.5rem] max-w-[3rem]';
-const FINAL_BILL_PATIENT_CELL = 'px-2 py-3 align-top max-w-0';
-const FINAL_BILL_GROSS_CELL = 'px-2 py-3 align-top max-w-0 text-right whitespace-nowrap';
+const FINAL_BILL_SR_CELL = 'px-2 py-3 align-top text-center w-10 min-w-[2.5rem]';
+const FINAL_BILL_PATIENT_CELL = 'px-2 py-3 align-top whitespace-nowrap';
+const FINAL_BILL_GROSS_CELL = 'px-2 py-3 align-top text-right whitespace-nowrap';
 
 const formatDoctorDisplayName = (raw: string): string => {
   const name = cleanDisplayValue(raw);
@@ -889,7 +888,6 @@ const DischargeWorkflowFooter = ({
 // Main Page
 const DischargeClearancesPage: React.FC = () => {
   const toast = useToast();
-  const isMobile = useMediaQuery('(max-width: 768px)');
 
   // State
   const [activeDischarges, setActiveDischarges] = useState<ActiveDischarge[]>([]);
@@ -2056,14 +2054,14 @@ const DischargeClearancesPage: React.FC = () => {
           >
             <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin text-blue-600' : 'text-slate-500'}`} />
           </button>
-          <div className="hidden md:block relative">
+          <div className="relative min-w-0 w-full sm:w-auto">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               type="text"
               placeholder="Search..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-xs"
+              className="w-full sm:w-auto min-w-0 pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-xs"
             />
           </div>
           <button
@@ -2071,18 +2069,17 @@ const DischargeClearancesPage: React.FC = () => {
               setInitiateFormErrors({});
               setInitiateDischargeDlgOpen(true);
             }}
-            className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors font-medium shadow-sm"
+            className="flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors font-medium shadow-sm shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">Initiate Discharge</span>
+            <span>Initiate Discharge</span>
           </button>
         </div>
       </div>
 
       <div className="w-full space-y-6">
         {/* Statistics */}
-        {!isMobile && (
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
             <StatCard
               label="Active Discharges"
               value={stats.active}
@@ -2114,7 +2111,6 @@ const DischargeClearancesPage: React.FC = () => {
               color="bg-green-100 text-green-600"
             />
           </div>
-        )}
 
         {/* Tab buttons */}
         <div className="flex gap-2 mb-6 border-b border-gray-200">
@@ -2176,8 +2172,8 @@ const DischargeClearancesPage: React.FC = () => {
               </div>
             ) : (
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1000px] table-fixed">
+                <div className="overflow-x-auto min-w-0 table-scroll-safe">
+                  <table className="w-full min-w-[1000px] table-auto">
                     <colgroup>
                       <col className="w-[4%]" />
                       <col className="w-[12%]" />
@@ -2367,8 +2363,8 @@ const DischargeClearancesPage: React.FC = () => {
               </div>
             ) : (
               <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1080px] table-fixed">
+                <div className="overflow-x-auto min-w-0 table-scroll-safe">
+                  <table className="w-full min-w-[1080px] table-auto">
                     <colgroup>
                       <col style={{ width: '3.5%' }} />
                       <col style={{ width: '13%' }} />

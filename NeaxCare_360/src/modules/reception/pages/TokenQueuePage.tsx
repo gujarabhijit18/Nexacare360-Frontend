@@ -1523,7 +1523,7 @@ export function TokenQueuePage() {
       {callModalOpen && (
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCallModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
             <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600 border border-sky-200">

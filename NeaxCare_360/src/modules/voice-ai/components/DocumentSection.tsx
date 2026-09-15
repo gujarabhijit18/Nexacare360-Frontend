@@ -281,7 +281,7 @@ export function DocumentSection({
       />
 
       <Dialog open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent className="max-w-2xl bg-white text-slate-900 border-slate-200">
+        <DialogContent className="max-w-[min(42rem,calc(100vw-1.5rem))] bg-white text-slate-900 border-slate-200">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-slate-900">{viewing?.title}</DialogTitle>
           </DialogHeader>

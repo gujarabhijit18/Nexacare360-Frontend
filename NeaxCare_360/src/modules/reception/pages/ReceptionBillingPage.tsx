@@ -1864,11 +1864,15 @@ export function ReceptionBillingPage() {
                     <div className="bg-slate-100/90 px-3 py-1.5 border-b border-slate-200">
                       <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Bill Details</span>
                     </div>
+<<<<<<< HEAD
                     <table className="w-full text-left text-xs border-collapse table-fixed">
                       <colgroup>
                         <col className="w-7/12" />
                         <col className="w-5/12" />
                       </colgroup>
+=======
+                    <table className="w-full min-w-[720px] table-auto text-left text-xs border-collapse">
+>>>>>>> ed6557f123f8f491870176c39df707320e833817
                       <tbody className="divide-y divide-slate-200/60 bg-white">
                         <tr>
                           <td className="px-3 py-1.5 font-medium text-slate-800 truncate">Consultation Fee</td>

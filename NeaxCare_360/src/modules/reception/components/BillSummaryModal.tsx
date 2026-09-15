@@ -205,7 +205,11 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bill Details</span>
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Component & Amount</span>
                 </div>
+<<<<<<< HEAD
                 <table className="w-full text-left text-xs border-collapse table-fixed">
+=======
+                <table className="w-full min-w-[720px] table-auto text-left text-xs border-collapse">
+>>>>>>> ed6557f123f8f491870176c39df707320e833817
                   <thead>
                     <tr className="border-b border-slate-200 bg-white/80 text-[11px] text-slate-600 uppercase tracking-wider font-bold">
                       <th className="w-7/12 px-4 py-2 text-left">Component</th>

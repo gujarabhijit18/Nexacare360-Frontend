@@ -311,8 +311,8 @@ export function HospitalAdminDashboard() {
                     <p className="text-xs sm:text-sm text-slate-400 text-center">No department data available.</p>
                   </div>
                 ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="w-full min-w-0 table-fixed text-sm">
+                  <div className="w-full overflow-x-auto min-w-0 table-scroll-safe">
+                    <table className="w-full min-w-[720px] table-auto text-sm">
                       <thead>
                         <tr className="border-b border-white/20">
                           <th className="text-left py-2 sm:py-3 px-3 sm:px-4 font-semibold text-slate-300 text-xs uppercase tracking-wider whitespace-nowrap">

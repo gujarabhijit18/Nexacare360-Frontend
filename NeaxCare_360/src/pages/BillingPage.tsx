@@ -2705,7 +2705,7 @@ export const BillingPage: React.FC = () => {
               ) : (
                 <div className="space-y-4">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-700">
+                    <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
                       <thead>
                         <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
                           <th className="py-3.5 px-3">SR. NO.</th>
@@ -3174,7 +3174,7 @@ export const BillingPage: React.FC = () => {
                       ) : (
                         <div className="space-y-3">
                           <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs text-slate-700">
+                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
                               <thead>
                                 <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
                                   <th className="py-3 px-3">Bill Number</th>
@@ -3349,7 +3349,7 @@ export const BillingPage: React.FC = () => {
                                   <div key={key} className="p-5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-3">
                                     <h5 className="font-bold text-xs uppercase tracking-wider text-slate-900">{formattedLabel}</h5>
                                     <div className="overflow-x-auto">
-                                      <table className="w-full text-left text-xs text-slate-700">
+                                      <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
                                         <thead>
                                           <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
                                             {Object.keys(val[0]).map((col) => (
@@ -3525,7 +3525,8 @@ export const BillingPage: React.FC = () => {
                         {isPharmacy ? 'Pharmacy Items & Medicines' : 'Consultation & Service Items'}
                       </h4>
                       <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                        <table className="w-full text-left text-xs">
+                        <div className="overflow-x-auto min-w-0 table-scroll-safe">
+                        <table className="w-full min-w-[720px] table-auto text-left text-xs">
                           <thead className="bg-slate-100/50 border-b border-slate-200 text-[9px] uppercase text-slate-500 font-bold">
                             <tr>
                               <th className="py-2.5 px-3">
@@ -3584,6 +3585,7 @@ export const BillingPage: React.FC = () => {
                             )}
                           </tbody>
                         </table>
+                        </div>
                       </div>
                     </div>
 

@@ -38,7 +38,7 @@ export function PrescriptionCard({ prescription }: { prescription: Prescription 
 
       {expanded && (
         <div className={`px-5 pb-5 ${patientTableWrap} border-t border-slate-100`}>
-          <table className="w-full text-xs mt-4">
+          <table className="w-full min-w-[720px] table-auto text-xs mt-4">
             <thead>
               <tr className="border-b border-slate-200 text-left text-slate-500">
                 <th className="py-2 pr-3">Medicine</th>

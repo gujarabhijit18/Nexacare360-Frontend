@@ -203,7 +203,7 @@ export function RadiologyModulePage() {
         </div>
 
         <div className={`overflow-x-auto rounded-xl border shadow-sm ${theme === 'dark' ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'}`}>
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[720px] table-auto text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-800/50 uppercase font-bold text-slate-500 border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="p-3">Order ID</th>

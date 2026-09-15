@@ -256,7 +256,7 @@ export function LabAnalyticsPage() {
         </div>
 
         <div className="overflow-x-auto text-xs">
-          <table className="w-full text-left">
+          <table className="w-full min-w-[720px] table-auto text-left">
             <thead>
               <tr className="border-b border-white/10 text-slate-400 text-[10px] uppercase font-bold">
                 <th className="py-2.5">Category Name</th>
