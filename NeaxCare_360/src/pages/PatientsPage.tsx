@@ -2416,48 +2416,52 @@ export function PatientsPage() {
                   <DetailViewField label="Condition Status" value={selectedPatient.condition_status} />
                 </DetailViewGrid>
 
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Bed Allocation</p>
-                {isBedAllocationObject(selectedPatient.bed_allocation) ? (
-                  <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                    <DetailViewField label="Bed" value={selectedPatient.bed_allocation.bed_name} />
-                    <DetailViewField label="Bed Type" value={selectedPatient.bed_allocation.bed_type} />
-                    <DetailViewField
-                      label="Room"
-                      value={
-                        selectedPatient.bed_allocation.room_name ||
-                        (selectedPatient.bed_allocation.room_number
-                          ? String(selectedPatient.bed_allocation.room_number)
-                          : undefined)
-                      }
-                    />
-                    <DetailViewField
-                      label="Floor"
-                      value={
-                        selectedPatient.bed_allocation.floor_name ||
-                        (selectedPatient.bed_allocation.floor_number
-                          ? String(selectedPatient.bed_allocation.floor_number)
-                          : undefined)
-                      }
-                    />
-                    <DetailViewField
-                      label="Allocated"
-                      value={formatDateTime(selectedPatient.bed_allocation.allocation_time || undefined)}
-                      variant="mono"
-                    />
-                    <DetailViewField
-                      label="Admission"
-                      value={formatDateTime(selectedPatient.bed_allocation.admission_date || undefined)}
-                      variant="mono"
-                    />
-                  </DetailViewGrid>
-                ) : (
-                  <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                    <DetailViewField
-                      label="Bed Allocation"
-                      value={formatBedAllocationLabel(selectedPatient.bed_allocation) || undefined}
-                      fullWidth
-                    />
-                  </DetailViewGrid>
+                {hasActiveBedAllocation(selectedPatient) && (
+                  <>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Bed Allocation</p>
+                    {isBedAllocationObject(selectedPatient.bed_allocation) ? (
+                      <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <DetailViewField label="Bed" value={selectedPatient.bed_allocation.bed_name} />
+                        <DetailViewField label="Bed Type" value={selectedPatient.bed_allocation.bed_type} />
+                        <DetailViewField
+                          label="Room"
+                          value={
+                            selectedPatient.bed_allocation.room_name ||
+                            (selectedPatient.bed_allocation.room_number
+                              ? String(selectedPatient.bed_allocation.room_number)
+                              : undefined)
+                          }
+                        />
+                        <DetailViewField
+                          label="Floor"
+                          value={
+                            selectedPatient.bed_allocation.floor_name ||
+                            (selectedPatient.bed_allocation.floor_number
+                              ? String(selectedPatient.bed_allocation.floor_number)
+                              : undefined)
+                          }
+                        />
+                        <DetailViewField
+                          label="Allocated"
+                          value={formatDateTime(selectedPatient.bed_allocation.allocation_time || undefined)}
+                          variant="mono"
+                        />
+                        <DetailViewField
+                          label="Admission"
+                          value={formatDateTime(selectedPatient.bed_allocation.admission_date || undefined)}
+                          variant="mono"
+                        />
+                      </DetailViewGrid>
+                    ) : (
+                      <DetailViewGrid className="grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <DetailViewField
+                          label="Bed Allocation"
+                          value={formatBedAllocationLabel(selectedPatient.bed_allocation) || undefined}
+                          fullWidth
+                        />
+                      </DetailViewGrid>
+                    )}
+                  </>
                 )}
 
                 {Array.isArray(selectedPatient.bed_history) && selectedPatient.bed_history.length > 0 && (

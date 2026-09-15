@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { PatientSidebar } from '../components/PatientSidebar';
 import { PatientHeader } from '../components/PatientHeader';
 
 export function PatientPortalLayout() {
   const [mobileNav, setMobileNav] = useState(false);
-  const isMobile = useMediaQuery('(max-width: 768px)');
+  const isMobile = useMediaQuery('(max-width: 767px)');
 
   return (
     <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-slate-100 text-slate-900 min-w-0">
@@ -17,6 +17,7 @@ export function PatientPortalLayout() {
       {isMobile && (
         <Sheet open={mobileNav} onOpenChange={setMobileNav}>
           <SheetContent side="left" className="p-0 w-72 max-w-[85vw] bg-white border-r border-slate-200">
+            <SheetTitle className="sr-only">Patient Portal Navigation</SheetTitle>
             <PatientSidebar mobile onNavigate={() => setMobileNav(false)} />
           </SheetContent>
         </Sheet>

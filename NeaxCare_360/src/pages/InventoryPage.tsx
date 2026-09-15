@@ -3679,15 +3679,15 @@ export const InventoryPage: React.FC = () => {
                   <DetailViewField label="Expiry Date" value={viewItemData.expiry_date} variant="mono" />
                   <DetailViewField
                     label="Warehouse"
-                    value={viewItemData.warehouse_name || getWarehouseName(viewItemData.warehouse_id)}
+                    value={(viewItemData.warehouse_name && viewItemData.warehouse_name !== 'N/A') ? viewItemData.warehouse_name : (viewItemData.warehouse?.name || getWarehouseName(viewItemData.warehouse_id))}
                   />
                   <DetailViewField
                     label="Vendor"
-                    value={viewItemData.vendor_name || getVendorName(viewItemData.vendor_id)}
+                    value={(viewItemData.vendor_name && viewItemData.vendor_name !== 'N/A') ? viewItemData.vendor_name : (viewItemData.vendor?.name || getVendorName(viewItemData.vendor_id))}
                   />
                   <DetailViewField
                     label="Department"
-                    value={viewItemData.department_name || getDepartmentName(viewItemData.department_id)}
+                    value={(viewItemData.department_name && viewItemData.department_name !== 'N/A') ? viewItemData.department_name : (viewItemData.department?.name || getDepartmentName(viewItemData.department_id))}
                   />
                   <DetailViewField
                     label="Status"

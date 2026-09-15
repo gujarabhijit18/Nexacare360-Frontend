@@ -1690,7 +1690,7 @@ export function BedAllocationPage() {
       if (exportBedType && exportBedType !== 'All') params.append('bed_type', exportBedType);
 
       const token = getApiAccessToken();
-      const apiUrl = `https://api-testing.nexacare360.com/api/export?${params.toString()}`;
+      const apiUrl = `https://api-testing.nexacare360.com/api/v1/beds/export?${params.toString()}`;
 
       const headers: Record<string, string> = {};
       if (token) {
@@ -3277,6 +3277,33 @@ export function BedAllocationPage() {
 
               <div className="space-y-3">
                 <div>
+                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Select Patient (Doctor Recommended)</label>
+                  <select
+                    value={selectedPatientId}
+                    onChange={(e) => {
+                      setSelectedPatientId(e.target.value);
+                      setAllocationFloorId('');
+                      setAllocationRoomId('');
+                      setAllocationBedId('');
+                    }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                  >
+                    <option value="">
+                      {doctorSuggestedPatients.length > 0 ? '-- Choose Doctor-Recommended Patient --' : 'No doctor-recommended patients available'}
+                    </option>
+                    {doctorSuggestedPatients.map((p) => {
+                      const referral = awaitingAdmissions.find((item) => item.patientId === p.id);
+                      const wardLabel = referral?.recommendedWard ? ` · ${referral.recommendedWard}` : '';
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.disease}){wardLabel}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Target Location (Manual Select)</label>
                   {suggestedWard && (
                     <p className="text-[10px] text-emerald-700 font-medium mb-2 break-words">
@@ -3364,32 +3391,6 @@ export function BedAllocationPage() {
                 )}
               </div>
 
-              <div>
-                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Select Patient (Doctor Recommended)</label>
-                <select
-                  value={selectedPatientId}
-                  onChange={(e) => {
-                    setSelectedPatientId(e.target.value);
-                    setAllocationFloorId('');
-                    setAllocationRoomId('');
-                    setAllocationBedId('');
-                  }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
-                >
-                  <option value="">
-                    {doctorSuggestedPatients.length > 0 ? '-- Choose Doctor-Recommended Patient --' : 'No doctor-recommended patients available'}
-                  </option>
-                  {doctorSuggestedPatients.map((p) => {
-                    const referral = awaitingAdmissions.find((item) => item.patientId === p.id);
-                    const wardLabel = referral?.recommendedWard ? ` · ${referral.recommendedWard}` : '';
-                    return (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.disease}){wardLabel}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
 
               <div>
                 <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Admission Date</label>

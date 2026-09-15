@@ -1507,6 +1507,11 @@ export interface BedIcuAnalytics {
 }
 
 export declare const listFloorsApi: () => Promise<ApiResponse<BedApiFloor[]>>;
+export declare const getFloorApi: (floorId: number | string) => Promise<ApiResponse<BedApiFloor>>;
+export declare const listBedsApi: (params?: Record<string, unknown>) => Promise<ApiResponse<BedApiBed[]>>;
+export declare const getBedApi: (bedId: number | string) => Promise<ApiResponse<BedApiBed>>;
+export declare const getCleaningQueueApi: (params?: Record<string, unknown>) => Promise<ApiResponse<BedApiBed[]>>;
+export declare const markBedCleaningCompleteApi: (bedId: number | string, payload?: Record<string, unknown>) => Promise<ApiResponse<unknown>>;
 export declare const createFloorApi: (payload: {
   number: number;
   name: string;

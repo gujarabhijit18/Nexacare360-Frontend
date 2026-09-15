@@ -347,7 +347,7 @@ export function LabDashboard() {
       </div>
 
       {/* KPI Grid — Row 2: Secondary metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
         {loading ? (
           Array.from({ length: 5 }).map((_, i) => <KpiSkeleton key={i} />)
         ) : (

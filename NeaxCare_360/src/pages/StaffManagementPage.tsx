@@ -550,7 +550,7 @@ export function StaffManagementPage() {
         </div>
 
         {/* View Mode & Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
           {activeTab === 'staff' && (
             <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
               <button
@@ -615,17 +615,16 @@ export function StaffManagementPage() {
         </div>
       </div>
 
-      <div className={activeTab === 'staff' ? 'block' : 'hidden'}>
-          {/* Stats Cards */}
-      <BentoGrid>
-        <BentoCell>
+      <div className={activeTab === 'staff' ? 'block space-y-3' : 'hidden'}>
+        {/* Stats Cards */}
+        {/* Unified Top Metric Cards */}
+        <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 md:gap-3">
           <div
             onClick={() => setStatusFilter('All')}
-            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
-              statusFilter === 'All'
-                ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30'
-                : 'border-slate-200 hover:border-blue-300'
-            }`}
+            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${statusFilter === 'All'
+              ? 'border-blue-500 ring-1 ring-blue-500/20 bg-blue-50/30'
+              : 'border-slate-200 hover:border-blue-300'
+              }`}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -635,30 +634,22 @@ export function StaffManagementPage() {
               }
             }}
           >
-            {statusFilter === 'All' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs">
-                Selected
-              </span>
-            )}
-            <div className={`p-3 rounded-xl transition-colors ${
-              statusFilter === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
-            }`}>
-              <UserCheck size={20} />
-            </div>
             <div>
-              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Total Staff</p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{stats.total_staff}</h3>
+              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider leading-tight">Total</p>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">{stats.total_staff}</h3>
+            </div>
+            <div className={`p-2 rounded-lg transition-colors ${statusFilter === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+              }`}>
+              <UserCheck size={16} />
             </div>
           </div>
-        </BentoCell>
-        <BentoCell>
+
           <div
             onClick={() => setStatusFilter('Active')}
-            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
-              statusFilter === 'Active'
-                ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
-                : 'border-slate-200 hover:border-emerald-300'
-            }`}
+            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${statusFilter === 'Active'
+              ? 'border-emerald-500 ring-1 ring-emerald-500/20 bg-emerald-50/30'
+              : 'border-slate-200 hover:border-emerald-300'
+              }`}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -668,30 +659,22 @@ export function StaffManagementPage() {
               }
             }}
           >
-            {statusFilter === 'Active' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-2xs">
-                Selected
-              </span>
-            )}
-            <div className={`p-3 rounded-xl transition-colors ${
-              statusFilter === 'Active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
-            }`}>
-              <CheckCircle2 size={20} />
-            </div>
             <div>
-              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Active Staff</p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{stats.active_staff}</h3>
+              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider leading-tight">Active</p>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">{stats.active_staff}</h3>
+            </div>
+            <div className={`p-2 rounded-lg transition-colors ${statusFilter === 'Active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
+              }`}>
+              <CheckCircle2 size={16} />
             </div>
           </div>
-        </BentoCell>
-        <BentoCell>
+
           <div
             onClick={() => setStatusFilter('Inactive')}
-            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
-              statusFilter === 'Inactive'
-                ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30'
-                : 'border-slate-200 hover:border-rose-300'
-            }`}
+            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${statusFilter === 'Inactive'
+              ? 'border-rose-500 ring-1 ring-rose-500/20 bg-rose-50/30'
+              : 'border-slate-200 hover:border-rose-300'
+              }`}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -701,460 +684,412 @@ export function StaffManagementPage() {
               }
             }}
           >
-            {statusFilter === 'Inactive' && (
-              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 shadow-2xs">
-                Selected
-              </span>
-            )}
-            <div className={`p-3 rounded-xl transition-colors ${
-              statusFilter === 'Inactive' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-600'
-            }`}>
-              <ShieldAlert size={20} />
-            </div>
             <div>
-              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Inactive Staff</p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{stats.inactive_staff}</h3>
+              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider leading-tight">Inactive</p>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">{stats.inactive_staff}</h3>
+            </div>
+            <div className={`p-2 rounded-lg transition-colors ${statusFilter === 'Inactive' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-600'
+              }`}>
+              <ShieldAlert size={16} />
             </div>
           </div>
-        </BentoCell>
-      </BentoGrid>
 
-      {/* Role Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <div
-          onClick={() => setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'))}
-          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Nurse'
-            ? 'border-sky-500 ring-2 ring-sky-500/20 bg-sky-50/30'
-            : 'border-slate-200 hover:border-sky-300'
-            }`}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'));
-            }
-          }}
-        >
-          {roleFilter === 'Nurse' && (
-            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-700 border border-sky-200 shadow-2xs">
-              Selected
-            </span>
-          )}
-          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Nurse' ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-600'
-            }`}>
-            <Heart size={20} />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Nurse</p>
-            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Nurse'] ?? 0}</h3>
-          </div>
-        </div>
-
-        <div
-          onClick={() => setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'))}
-          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Receptionist'
-            ? 'border-violet-500 ring-2 ring-violet-500/20 bg-violet-50/30'
-            : 'border-slate-200 hover:border-violet-300'
-            }`}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'));
-            }
-          }}
-        >
-          {roleFilter === 'Receptionist' && (
-            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-700 border border-violet-200 shadow-2xs">
-              Selected
-            </span>
-          )}
-          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Receptionist' ? 'bg-violet-600 text-white' : 'bg-violet-50 text-violet-600'
-            }`}>
-            <UsersRound size={20} />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Receptionist</p>
-            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Receptionist'] ?? 0}</h3>
-          </div>
-        </div>
-
-        <div
-          onClick={() => setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'))}
-          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Accountant'
-            ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30'
-            : 'border-slate-200 hover:border-amber-300'
-            }`}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'));
-            }
-          }}
-        >
-          {roleFilter === 'Accountant' && (
-            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 shadow-2xs">
-              Selected
-            </span>
-          )}
-          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Accountant' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
-            }`}>
-            <Calculator size={20} />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Accountant</p>
-            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Accountant'] ?? 0}</h3>
-          </div>
-        </div>
-
-        <div
-          onClick={() => setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'))}
-          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Pharmacist'
-            ? 'border-teal-500 ring-2 ring-teal-500/20 bg-teal-50/30'
-            : 'border-slate-200 hover:border-teal-300'
-            }`}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'));
-            }
-          }}
-        >
-          {roleFilter === 'Pharmacist' && (
-            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-700 border border-teal-200 shadow-2xs">
-              Selected
-            </span>
-          )}
-          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Pharmacist' ? 'bg-teal-600 text-white' : 'bg-teal-50 text-teal-600'
-            }`}>
-            <Pill size={20} />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Pharmacist</p>
-            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Pharmacist'] ?? 0}</h3>
-          </div>
-        </div>
-
-        <div
-          onClick={() => setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'))}
-          className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Lab Technician'
-            ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-50/30'
-            : 'border-slate-200 hover:border-indigo-300'
-            }`}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'));
-            }
-          }}
-        >
-          {roleFilter === 'Lab Technician' && (
-            <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200 shadow-2xs">
-              Selected
-            </span>
-          )}
-          <div className={`p-3 rounded-xl transition-colors ${roleFilter === 'Lab Technician' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'
-            }`}>
-            <FlaskConical size={20} />
-          </div>
-          <div>
-            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Lab Technician</p>
-            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{roleCounts['Lab Technician'] ?? 0}</h3>
-          </div>
-        </div>
-      </div>
-      {/* Filters Bar */}
-      <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <Input
-            className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-emerald-500"
-            placeholder="Search by ID, name, email or code..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-
-        {/* Filters */}
-        <select
-          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
-          value={roleFilter}
-          onChange={(e) => setRoleFilter(e.target.value)}
-        >
-          <option value="All">All Roles</option>
-          {STAFF_ROLES.map((r) => (
-            <option key={r} value={r}>
-              {ROLE_DISPLAY_NAMES[r] || r}
-            </option>
-          ))}
-        </select>
-
-        <select
-          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
-          value={deptFilter}
-          onChange={(e) => setDeptFilter(e.target.value)}
-        >
-          <option value="All">All Departments</option>
-          {departments.map((d) => (
-            <option key={d.department_id} value={String(d.department_id)}>
-              {d.department_name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option value="All">All Statuses</option>
-          <option value="Active">Active</option>
-          <option value="Inactive">Inactive</option>
-        </select>
-
-        {(searchQuery || roleFilter !== 'All' || deptFilter !== 'All' || statusFilter !== 'All') && (
-          <button
-            onClick={() => {
-              setSearchQuery('');
-              setRoleFilter('All');
-              setDeptFilter('All');
-              setStatusFilter('All');
+          <div
+            onClick={() => setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'))}
+            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Nurse'
+              ? 'border-sky-500 ring-1 ring-sky-500/20 bg-sky-50/30'
+              : 'border-slate-200 hover:border-sky-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'));
+              }
             }}
-            className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold flex items-center gap-1"
           >
-            Clear Filters <X size={12} />
-          </button>
-        )}
-      </div>
+            <div>
+              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider leading-tight">Nurse</p>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">{roleCounts['Nurse'] ?? 0}</h3>
+            </div>
+            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Nurse' ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-600'
+              }`}>
+              <Heart size={16} />
+            </div>
+          </div>
 
-      {/* Main Staff content */}
-      {loading ? (
-        viewMode === 'table' ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-4"><TableSkeleton /></div>
-        ) : (
-          <GridSkeleton />
-        )
-      ) : error ? (
-        <div className="text-center py-16 bg-white border border-slate-200 rounded-2xl text-rose-500">
-          <ShieldAlert size={36} className="mx-auto mb-2" />
-          <p className="font-semibold">{error}</p>
-          <Button onClick={fetchStaff} className="mt-4 bg-emerald-600 text-white hover:bg-emerald-700 text-xs">
-            Retry Loading
-          </Button>
+          <div
+            onClick={() => setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'))}
+            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Receptionist'
+              ? 'border-violet-500 ring-1 ring-violet-500/20 bg-violet-50/30'
+              : 'border-slate-200 hover:border-violet-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'));
+              }
+            }}
+          >
+            <div>
+              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider leading-tight">Reception</p>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">{roleCounts['Receptionist'] ?? 0}</h3>
+            </div>
+            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Receptionist' ? 'bg-violet-600 text-white' : 'bg-violet-50 text-violet-600'
+              }`}>
+              <UsersRound size={16} />
+            </div>
+          </div>
+
+          <div
+            onClick={() => setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'))}
+            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Accountant'
+              ? 'border-amber-500 ring-1 ring-amber-500/20 bg-amber-50/30'
+              : 'border-slate-200 hover:border-amber-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'));
+              }
+            }}
+          >
+            <div>
+              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider leading-tight">Accountant</p>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">{roleCounts['Accountant'] ?? 0}</h3>
+            </div>
+            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Accountant' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
+              }`}>
+              <Calculator size={16} />
+            </div>
+          </div>
+
+          <div
+            onClick={() => setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'))}
+            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Pharmacist'
+              ? 'border-teal-500 ring-1 ring-teal-500/20 bg-teal-50/30'
+              : 'border-slate-200 hover:border-teal-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'));
+              }
+            }}
+          >
+            <div>
+              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider leading-tight">Pharmacist</p>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">{roleCounts['Pharmacist'] ?? 0}</h3>
+            </div>
+            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Pharmacist' ? 'bg-teal-600 text-white' : 'bg-teal-50 text-teal-600'
+              }`}>
+              <Pill size={16} />
+            </div>
+          </div>
+
+          <div
+            onClick={() => setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'))}
+            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Lab Technician'
+              ? 'border-indigo-500 ring-1 ring-indigo-500/20 bg-indigo-50/30'
+              : 'border-slate-200 hover:border-indigo-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'));
+              }
+            }}
+          >
+            <div>
+              <p className="text-[9px] text-slate-500 font-bold uppercase tracking-wider leading-tight">Lab Tech</p>
+              <h3 className="text-base font-bold text-slate-900 mt-0.5">{roleCounts['Lab Technician'] ?? 0}</h3>
+            </div>
+            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Lab Technician' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'
+              }`}>
+              <FlaskConical size={16} />
+            </div>
+          </div>
         </div>
-      ) : filteredStaffList.length === 0 ? (
-        <div className="text-center py-16 bg-white border border-dashed border-slate-200 rounded-2xl text-slate-400">
-          <Search size={36} className="mx-auto text-slate-300 mb-2" />
-          <p className="italic">No staff members match the filters or search query.</p>
+        {/* Filters Bar */}
+        <div className="bg-white border border-slate-200 p-2.5 rounded-xl shadow-xs flex flex-wrap items-center gap-2 md:gap-3">
+          {/* Search */}
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+            <Input
+              className="pl-9 h-9 text-xs bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-emerald-500 rounded-lg"
+              placeholder="Search by ID, name, email or code..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+
+          {/* Filters */}
+          <select
+            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white border border-slate-200 px-3 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+          >
+            <option value="All">All Roles</option>
+            {STAFF_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_DISPLAY_NAMES[r] || r}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white border border-slate-200 px-3 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
+            value={deptFilter}
+            onChange={(e) => setDeptFilter(e.target.value)}
+          >
+            <option value="All">All Departments</option>
+            {departments.map((d) => (
+              <option key={d.department_id} value={String(d.department_id)}>
+                {d.department_name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className="flex-1 sm:flex-none min-w-[130px] h-9 rounded-lg bg-white border border-slate-200 px-3 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="All">All Statuses</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+
+          {(searchQuery || roleFilter !== 'All' || deptFilter !== 'All' || statusFilter !== 'All') && (
+            <button
+              onClick={() => {
+                setSearchQuery('');
+                setRoleFilter('All');
+                setDeptFilter('All');
+                setStatusFilter('All');
+              }}
+              className="text-xs text-emerald-600 hover:text-emerald-700 font-semibold flex items-center gap-1 h-9 px-2"
+            >
+              Clear Filters <X size={12} />
+            </button>
+          )}
         </div>
-      ) : viewMode === 'table' ? (
-        /* TABLE VIEW */
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] table-auto text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                  <th className="p-4">Sr. No.</th>
-                  <th className="p-4">Staff Code</th>
-                  <th className="p-4">Name & Email</th>
-                  <th className="p-4">Role</th>
-                  <th className="p-4">Department</th>
-                  <th className="p-4">Phone</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                {filteredStaffList.map((staff, idx) => {
-                  const dept = departments.find((d) => d.department_id === staff.department_id);
-                  const srNo = (pagination.page - 1) * pagination.size + idx + 1;
-                  return (
-                    <tr
-                      key={staff.id}
-                      onClick={() => handleSelectStaff(staff)}
-                      className="hover:bg-slate-50/50 transition-colors cursor-pointer group"
-                    >
-                      <td className="p-4 font-bold text-slate-500">{srNo}</td>
-                      <td className="p-4 font-mono font-bold text-slate-500">{staff.staff_code}</td>
-                      <td className="p-4">
-                        <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
-                            {getInitials(staff.full_name)}
-                          </div>
+
+        {/* Main Staff content */}
+        {loading ? (
+          viewMode === 'table' ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-4"><TableSkeleton /></div>
+          ) : (
+            <GridSkeleton />
+          )
+        ) : error ? (
+          <div className="text-center py-16 bg-white border border-slate-200 rounded-2xl text-rose-500">
+            <ShieldAlert size={36} className="mx-auto mb-2" />
+            <p className="font-semibold">{error}</p>
+            <Button onClick={fetchStaff} className="mt-4 bg-emerald-600 text-white hover:bg-emerald-700 text-xs">
+              Retry Loading
+            </Button>
+          </div>
+        ) : filteredStaffList.length === 0 ? (
+          <div className="text-center py-16 bg-white border border-dashed border-slate-200 rounded-2xl text-slate-400">
+            <Search size={36} className="mx-auto text-slate-300 mb-2" />
+            <p className="italic">No staff members match the filters or search query.</p>
+          </div>
+        ) : viewMode === 'table' ? (
+          /* TABLE VIEW */
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] table-auto text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                    <th className="px-4 py-3">Sr. No.</th>
+                    <th className="px-4 py-3">Staff Code</th>
+                    <th className="px-4 py-3">Name & Email</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Department</th>
+                    <th className="px-4 py-3">Phone</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm text-slate-700">
+                  {filteredStaffList.map((staff, idx) => {
+                    const dept = departments.find((d) => d.department_id === staff.department_id);
+                    const srNo = (pagination.page - 1) * pagination.size + idx + 1;
+                    return (
+                      <tr
+                        key={staff.id}
+                        onClick={() => handleSelectStaff(staff)}
+                        className="hover:bg-slate-50/50 transition-colors cursor-pointer group"
+                      >
+                        <td className="px-4 py-3 font-medium text-slate-500">{srNo}</td>
+                        <td className="px-4 py-3 font-medium text-slate-700">{staff.staff_code}</td>
+                        <td className="px-4 py-3">
                           <div>
                             <div className="font-semibold text-slate-900 group-hover:text-emerald-600 transition-colors">
                               <ExpandableText text={staff.full_name} maxLength={22} />
                             </div>
-                            <div className="text-[10px] text-slate-400"><ExpandableText text={staff.email} maxLength={25} /></div>
+                            <div className="text-xs text-slate-500 mt-0.5"><ExpandableText text={staff.email} maxLength={25} /></div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <Badge variant="secondary" className="bg-slate-100 text-slate-700">
+                        </td>
+                        <td className="px-4 py-3 font-medium text-slate-700">
                           {ROLE_DISPLAY_NAMES[staff.role_name] || staff.role_name}
-                        </Badge>
-                      </td>
-                      <td className="p-4">
-                        <div className="font-medium text-slate-800"><ExpandableText text={dept?.department_name || 'Unassigned'} maxLength={20} /></div>
-                        <div className="text-[9px] text-slate-400">ID: {staff.department_id}</div>
-                      </td>
-                      <td className="p-4 text-slate-600">{stripCountryCode(staff.phone) || '—'}</td>
-                      <td className="p-4" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-2">
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-slate-800"><ExpandableText text={dept?.department_name || 'Unassigned'} maxLength={20} /></div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-600 font-medium">{stripCountryCode(staff.phone) || '—'}</td>
+                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                           <button
-                            onClick={(e) => handleToggleStatus(staff, e)}
+                            type="button"
                             disabled={!isAdmin}
-                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-200'
-                              } ${!isAdmin ? 'cursor-not-allowed opacity-60' : ''}`}
-                            aria-label={`Toggle status for ${staff.full_name}`}
+                            onClick={(e) => handleToggleStatus(staff, e)}
+                            className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${staff.status === 1 ? 'bg-emerald-500' : 'bg-rose-500'
+                              } ${!isAdmin ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
+                            title={isAdmin ? 'Click to toggle status' : undefined}
                           >
-                            <span
-                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${staff.status === 1 ? 'translate-x-4' : 'translate-x-0'
+                            <div
+                              className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${staff.status === 1 ? 'transform translate-x-6' : 'transform translate-x-0'
                                 }`}
                             />
                           </button>
-                          <span className={`text-[10px] font-bold ${staff.status === 1 ? 'text-emerald-700' : 'text-slate-500'
-                            }`}>
-                            {staff.status === 1 ? 'Active' : 'Inactive'}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-end gap-1.5">
-                          <ViewActionButton
-                            onClick={() => handleSelectStaff(staff)}
-                            title="View Details"
-                            size={14}
-                          />
-                          {isAdmin && (
-                            <>
-                              <button
-                                onClick={(e) => openEditStaffModal(staff, e)}
-                                className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
-                                title="Edit Details"
-                              >
-                                <Edit2 size={13} />
-                              </button>
-                              <button
-                                onClick={(e) => requestStaffDelete(staff, e)}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
-                                title="Delete Profile"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex justify-end gap-1.5">
+                            <ViewActionButton
+                              onClick={() => handleSelectStaff(staff)}
+                              title="View Details"
+                              size={14}
+                            />
+                            {isAdmin && (
+                              <>
+                                <button
+                                  onClick={(e) => openEditStaffModal(staff, e)}
+                                  className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
+                                  title="Edit Details"
+                                >
+                                  <Edit2 size={13} />
+                                </button>
+                                <button
+                                  onClick={(e) => requestStaffDelete(staff, e)}
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
+                                  title="Delete Profile"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      ) : (
-        /* GRID VIEW */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredStaffList.map((staff) => {
-            const dept = departments.find((d) => d.department_id === staff.department_id);
-            return (
-              <div
-                key={staff.id}
-                onClick={() => handleSelectStaff(staff)}
-                className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-emerald-500/40 hover:shadow-md transition-all duration-300 group cursor-pointer relative"
-              >
-                <div className="flex justify-between items-start">
-                  <div className="flex gap-3">
-                    <div className="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm shrink-0 border border-emerald-100">
-                      {getInitials(staff.full_name)}
+        ) : (
+          /* GRID VIEW */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4 md:gap-6">
+            {filteredStaffList.map((staff) => {
+              const dept = departments.find((d) => d.department_id === staff.department_id);
+              return (
+                <div
+                  key={staff.id}
+                  onClick={() => handleSelectStaff(staff)}
+                  className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-emerald-500/40 hover:shadow-md transition-all duration-300 group cursor-pointer relative"
+                >
+                  <div className="flex justify-between items-start">
+                    <div className="flex gap-3">
+                      <div className="h-12 w-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm shrink-0 border border-emerald-100">
+                        {getInitials(staff.full_name)}
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-slate-900 group-hover:text-emerald-600 transition-colors">
+                          {staff.full_name}
+                        </h4>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {staff.staff_code} • {ROLE_DISPLAY_NAMES[staff.role_name] || staff.role_name}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="font-bold text-slate-900 group-hover:text-emerald-600 transition-colors">
-                        {staff.full_name}
-                      </h4>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {staff.staff_code} • {ROLE_DISPLAY_NAMES[staff.role_name] || staff.role_name}
-                      </p>
-                    </div>
+
+                    <button
+                      onClick={(e) => handleToggleStatus(staff, e)}
+                      disabled={!isAdmin}
+                      className={`capitalize px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${staff.status === 1
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                        : 'bg-slate-100 border-slate-200 text-slate-400'
+                        }`}
+                    >
+                      {staff.status === 1 ? 'Active' : 'Inactive'}
+                    </button>
                   </div>
 
-                  <button
-                    onClick={(e) => handleToggleStatus(staff, e)}
-                    disabled={!isAdmin}
-                    className={`capitalize px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${staff.status === 1
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                      : 'bg-slate-100 border-slate-200 text-slate-400'
-                      }`}
-                  >
-                    {staff.status === 1 ? 'Active' : 'Inactive'}
-                  </button>
-                </div>
+                  <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
+                    <p className="flex items-center gap-2">
+                      <Building size={12} className="text-slate-400 shrink-0" />
+                      <span className="font-medium text-slate-800">{dept?.department_name || 'Unassigned'}</span>
+                    </p>
+                    <p className="flex items-center gap-2">
+                      <Phone size={12} className="text-slate-400 shrink-0" />
+                      <span>{stripCountryCode(staff.phone) || '—'}</span>
+                    </p>
+                    <p className="flex items-center gap-2">
+                      <Mail size={12} className="text-slate-400 shrink-0" />
+                      <span className="truncate">{staff.email}</span>
+                    </p>
+                  </div>
 
-                <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
-                  <p className="flex items-center gap-2">
-                    <Building size={12} className="text-slate-400 shrink-0" />
-                    <span className="font-medium text-slate-800">{dept?.department_name || 'Unassigned'}</span>
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <Phone size={12} className="text-slate-400 shrink-0" />
-                    <span>{stripCountryCode(staff.phone) || '—'}</span>
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <Mail size={12} className="text-slate-400 shrink-0" />
-                    <span className="truncate">{staff.email}</span>
-                  </p>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs">
-                  <span className="text-[10px] text-slate-400">Created: {new Date(staff.created_at).toLocaleDateString()}</span>
-                  <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                    {isAdmin && (
-                      <>
-                        <button
-                          onClick={(e) => openEditStaffModal(staff, e)}
-                          className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
-                          title="Edit Details"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          onClick={(e) => requestStaffDelete(staff, e)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
-                          title="Delete Profile"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </>
-                    )}
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs">
+                    <span className="text-[10px] text-slate-400">Created: {new Date(staff.created_at).toLocaleDateString()}</span>
+                    <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                      {isAdmin && (
+                        <>
+                          <button
+                            onClick={(e) => openEditStaffModal(staff, e)}
+                            className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
+                            title="Edit Details"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                          <button
+                            onClick={(e) => requestStaffDelete(staff, e)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
+                            title="Delete Profile"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        )}
 
-      {/* Pagination */}
-      {!loading && pagination.total > 0 && (
-        <Pagination
-          page={pagination.page}
-          totalPages={pagination.pages}
-          totalItems={pagination.total}
-          pageSize={pagination.size}
-          onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
-          onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
-        />
-      )}
+        {/* Pagination */}
+        {!loading && pagination.total > 0 && (
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.pages}
+            totalItems={pagination.total}
+            pageSize={pagination.size}
+            onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
+            onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
+          />
+        )}
       </div>
 
       <div className={activeTab === 'schedule' ? 'block' : 'hidden'}>
@@ -1168,20 +1103,11 @@ export function StaffManagementPage() {
       <Sheet open={selectedStaff != null} onOpenChange={(open) => { if (!open) setSelectedStaff(null); }}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>Roster Profile</SheetTitle>
+            <SheetTitle>Staff Details</SheetTitle>
             <div className="flex items-center gap-2">
               {selectedStaff && isAdmin && (
                 <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setActiveTab('schedule');
-                    }}
-                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
-                  >
-                    <Calendar size={12} className="mr-1" /> View Schedule
-                  </Button>
+
                   <Button
                     size="sm"
                     variant="outline"
@@ -1229,13 +1155,13 @@ export function StaffManagementPage() {
                   <DetailViewField
                     label="Department"
                     value={departments.find((d) => d.department_id === selectedStaff.department_id)?.department_name || 'None Assigned'}
+                    variant="highlight"
                   />
-                  <DetailViewField label="Department ID" value={selectedStaff.department_id} variant="highlight" />
                   <DetailViewField label="Role" value={ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name} />
                   <DetailViewField label="Phone" value={stripCountryCode(selectedStaff.phone)} variant="mono" />
-                  <DetailViewField label="Email" value={selectedStaff.email} fullWidth />
+                  <DetailViewField label="Email" value={selectedStaff.email} />
                   <DetailViewField label="Registered On" value={formatDetailDate(selectedStaff.created_at)} variant="mono" />
-                  <DetailViewField label="Last Updated" value={formatDetailDate(selectedStaff.updated_at)} variant="mono" fullWidth />
+                  <DetailViewField label="Last Updated" value={formatDetailDate(selectedStaff.updated_at)} variant="mono" />
                 </DetailViewGrid>
               </DetailViewBody>
             )}
@@ -1394,7 +1320,7 @@ export function StaffManagementPage() {
               )}
 
               {/* Department */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-500">Department Assign <span className="text-rose-500">*</span></label>
                   <select

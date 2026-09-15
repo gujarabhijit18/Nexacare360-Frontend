@@ -3,7 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Sparkles, X, Menu } from 'lucide-react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Navbar } from '@/components/layout/Navbar';
-import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AIChatWidget } from '@/components/ai/AIChatWidget';
 import { AIVoiceAssistant } from '@/components/ai/AIVoiceAssistant';
 import { useApp } from '@/context/AppContext';
@@ -16,7 +16,7 @@ export function DashboardLayout() {
   const [chatOpen, setChatOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
-  const isMobile = useMediaQuery('(max-width: 768px)');
+  const isMobile = useMediaQuery('(max-width: 767px)');
 
   return (
     <div
@@ -28,6 +28,7 @@ export function DashboardLayout() {
       {isMobile && (
         <Sheet open={mobileNav} onOpenChange={setMobileNav}>
           <SheetContent side="left" className="p-0 w-72 max-w-[85vw] bg-white dark:bg-[#0b0f19]">
+            <SheetTitle className="sr-only">Navigation</SheetTitle>
             <Sidebar
               mobile
               onOpenAI={() => {
@@ -40,15 +41,7 @@ export function DashboardLayout() {
         </Sheet>
       )}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        {isMobile && (
-          <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-200 dark:border-white/5 lg:hidden bg-white dark:bg-[#0b0f19]">
-            <Button variant="ghost" size="icon" onClick={() => setMobileNav(true)}>
-              <Menu size={20} />
-            </Button>
-            <span className="font-bold text-sm text-slate-800 dark:text-cyan-400">NexaCare AI 360</span>
-          </div>
-        )}
-        <Navbar onVoiceOpen={() => setVoiceOpen(true)} />
+        <Navbar onVoiceOpen={() => setVoiceOpen(true)} onOpenMenu={() => setMobileNav(true)} />
         <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-clip no-scrollbar p-3 sm:p-4 md:p-8 pb-24">
           <Outlet />
         </main>
@@ -56,6 +49,7 @@ export function DashboardLayout() {
 
       <Sheet open={aiSheetOpen} onOpenChange={setAiSheetOpen}>
         <SheetContent side="right" className="flex flex-col bg-white dark:bg-[#0b0f19]">
+          <SheetTitle className="sr-only">AI Assistant</SheetTitle>
           <div className="py-2 border-b border-slate-200 dark:border-white/10 mb-4">
             <h2 className="text-lg font-bold text-slate-900 dark:text-cyan-400">AI Assistant</h2>
           </div>

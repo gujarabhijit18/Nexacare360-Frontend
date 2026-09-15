@@ -2615,7 +2615,9 @@ export const AppointmentsPage: React.FC = () => {
                               </div>
                               <div className="flex items-center justify-between mt-2 pt-2 border-t border-black/[0.04] text-[10px]">
                                 <span className="font-semibold text-slate-600 truncate">{appt.doctorName} ({appt.specialty})</span>
-                                <span className="px-2 py-0.5 rounded bg-white/90 font-bold border border-black/5 text-[9px] text-slate-800 shrink-0">{appt.type}</span>
+                                <span className="px-2 py-0.5 rounded bg-white/90 font-bold border border-black/5 text-[9px] text-slate-800 shrink-0">
+                                  {appt.admissionRecommended || String(appt.type).toUpperCase() === 'IPD' || String(appt.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (appt.status === 'Completed' || appt.status === 'Checked-Out' ? 'Completed' : 'OPD')}
+                                </span>
                               </div>
                             </div>
                           );
@@ -2936,7 +2938,9 @@ export const AppointmentsPage: React.FC = () => {
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 font-semibold text-[10px]">{appt.type}</span>
+                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 font-semibold text-[10px]">
+                          {appt.admissionRecommended || String(appt.type).toUpperCase() === 'IPD' || String(appt.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (appt.status === 'Completed' || appt.status === 'Checked-Out' ? 'Completed' : 'OPD')}
+                        </span>
                       </td>
                       <td className="py-3 px-3">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border
@@ -3147,7 +3151,10 @@ export const AppointmentsPage: React.FC = () => {
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
               <DetailViewBody showClose={false}>
                 <DetailViewGrid>
-                  <DetailViewField label="Visit Type" value={selectedApptDetails.type} />
+                  <DetailViewField 
+                    label="Visit Type" 
+                    value={selectedApptDetails.admissionRecommended || String(selectedApptDetails.type).toUpperCase() === 'IPD' || String(selectedApptDetails.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (selectedApptDetails.status === 'Completed' || selectedApptDetails.status === 'Checked-Out' ? 'Completed' : 'OPD')} 
+                  />
                   <DetailViewField label="Physician" value={selectedApptDetails.doctorName} />
                   <DetailViewField
                     label="Date"
