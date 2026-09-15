@@ -37,7 +37,7 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
-import { patientCard, patientInput, patientSelect } from '../styles';
+import { patientCard, patientInput, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const CONSULTATION_TYPES: ConsultationType[] = ['In-Person', 'Video', 'Follow-up'];
@@ -376,7 +376,7 @@ export function PatientAppointmentsPage() {
       />
 
       {/* Summary stats */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         {summaryCards.map(({ key, label, value, hint, icon: Icon, accent }) => {
           const active = filter === key;
           return (
@@ -572,7 +572,7 @@ export function PatientAppointmentsPage() {
           />
         ) : (
           <div className={`${patientCard} overflow-hidden`}>
-            <div className="overflow-x-auto">
+            <div className={patientTableWrap}>
               <table className="w-full min-w-[1000px] text-left">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50">
@@ -712,7 +712,7 @@ export function PatientAppointmentsPage() {
 
       {/* View dialog */}
       <Dialog open={Boolean(viewAppt)} onOpenChange={(open) => !open && setViewAppt(null)}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader>
             <DialogTitle className="text-slate-900">{viewAppt?.id}</DialogTitle>
           </DialogHeader>
@@ -756,7 +756,7 @@ export function PatientAppointmentsPage() {
         open={Boolean(rescheduleAppt)}
         onOpenChange={(open) => !open && setRescheduleAppt(null)}
       >
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader>
             <DialogTitle className="text-slate-900">Reschedule Appointment</DialogTitle>
           </DialogHeader>
@@ -795,7 +795,7 @@ export function PatientAppointmentsPage() {
 
       {/* Cancel dialog */}
       <Dialog open={Boolean(cancelAppt)} onOpenChange={(open) => !open && setCancelAppt(null)}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader>
             <DialogTitle className="text-slate-900">Cancel Appointment?</DialogTitle>
           </DialogHeader>

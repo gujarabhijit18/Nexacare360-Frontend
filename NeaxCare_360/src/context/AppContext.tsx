@@ -271,6 +271,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshPatients = useCallback(async () => {
     if (!hasApiAccessToken()) return;
+    const path = window.location.pathname;
+    if (path.startsWith('/patients') || path.startsWith('/patient/login')) {
+      return;
+    }
     try {
       const res = await listPatientsApi({ page: 1, size: 100 });
       const rawObj: any = res?.data ?? res;

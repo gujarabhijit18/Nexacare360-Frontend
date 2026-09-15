@@ -162,19 +162,34 @@ export const resetSessionExpiredFlag = () => {
   isLoggingOut = false;
 };
 
+/** Authenticated patient portal (`/patient/dashboard`, …) — not public `/patients` AI site. */
+const isPatientPortalPath = (pathname) => /^\/patient\//.test(pathname);
+
+/** Public pages where stale staff tokens must not redirect or show staff login toasts. */
+const isPublicBrowsePath = (pathname) =>
+  pathname === "/patients" ||
+  pathname.startsWith("/patients/") ||
+  pathname === "/patient/login";
+
 export const handleGlobalSessionExpiration = () => {
+  const path = window.location.pathname;
+
   clearApiTokens();
   localStorage.removeItem("nexacare_session");
+
+  if (isPublicBrowsePath(path)) {
+    resetSessionExpiredFlag();
+    return;
+  }
 
   if (!isLoggingOut && !isSessionExpiredToastShown) {
     isSessionExpiredToastShown = true;
     toast.error("Your session has expired. Please log in again.", { duration: 5000 });
   }
 
-  const isPatientRoute = window.location.pathname.startsWith("/patient");
-  const loginPath = isPatientRoute ? "/patient/login" : "/login";
+  const loginPath = isPatientPortalPath(path) ? "/patient/login" : "/login";
 
-  if (!window.location.pathname.includes("/login")) {
+  if (!path.includes("/login")) {
     window.location.replace(loginPath);
   }
 };
@@ -1593,6 +1608,21 @@ export const getBedAnalyticsSummaryApi = async () =>
 export const getBedIcuAnalyticsApi = async () =>
   handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
 
+// ROOM TARIFF MASTER
+export const listRoomTariffsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/tariffs/rooms", { params }));
+
+export const getRoomTariffByIdApi = async (tariffId) =>
+  handleApiRequest(() => api.get(`/tariffs/rooms/${tariffId}`));
+
+export const createRoomTariffApi = async (payload) =>
+  handleApiRequest(() => api.post("/tariffs/rooms", payload));
+
+export const updateRoomTariffApi = async (tariffId, payload) =>
+  handleApiRequest(() => api.put(`/tariffs/rooms/${tariffId}`, payload));
+
+export const deleteRoomTariffApi = async (tariffId) =>
+  handleApiRequest(() => api.delete(`/tariffs/rooms/${tariffId}`));
 
 // BILLING & PAYMENTS
 export const createBillApi = async (payload) =>

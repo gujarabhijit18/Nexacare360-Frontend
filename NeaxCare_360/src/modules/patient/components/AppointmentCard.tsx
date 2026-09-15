@@ -6,7 +6,7 @@ import { StatusBadge } from './StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { patientCardHover, patientInput } from '../styles';
+import { patientCardHover, patientInput, patientDialogContent } from '../styles';
 
 interface AppointmentCardProps {
   appointment: Appointment;
@@ -61,7 +61,7 @@ export function AppointmentCard({ appointment }: AppointmentCardProps) {
       </div>
 
       <Dialog open={viewOpen} onOpenChange={setViewOpen}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader><DialogTitle className="text-slate-900">{appointment.id}</DialogTitle></DialogHeader>
           <div className="space-y-2 text-sm text-slate-700">
             <p><strong>Doctor:</strong> {appointment.doctorName}</p>
@@ -77,7 +77,7 @@ export function AppointmentCard({ appointment }: AppointmentCardProps) {
       </Dialog>
 
       <Dialog open={rescheduleOpen} onOpenChange={setRescheduleOpen}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader><DialogTitle className="text-slate-900">Reschedule Appointment</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <div>
@@ -96,7 +96,7 @@ export function AppointmentCard({ appointment }: AppointmentCardProps) {
       </Dialog>
 
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader><DialogTitle className="text-slate-900">Cancel Appointment?</DialogTitle></DialogHeader>
           <p className="text-sm text-slate-500">Are you sure you want to cancel this appointment?</p>
           <div className="flex gap-2 mt-4">

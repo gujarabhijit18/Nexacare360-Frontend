@@ -1,3 +1,5 @@
+import { patientActionRow, patientPageHeading } from '../styles';
+
 export function PatientPageHeader({
   title,
   subtitle,
@@ -8,12 +10,14 @@ export function PatientPageHeader({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-slate-900">{title}</h1>
-        {subtitle && <p className="text-slate-500 text-sm mt-1">{subtitle}</p>}
+    <div className="mb-6 flex flex-col gap-4 min-w-0">
+      <div className="min-w-0">
+        <h1 className={patientPageHeading}>{title}</h1>
+        {subtitle && (
+          <p className="text-slate-500 text-sm mt-1 break-words [overflow-wrap:anywhere]">{subtitle}</p>
+        )}
       </div>
-      {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
+      {action && <div className={patientActionRow}>{action}</div>}
     </div>
   );
 }

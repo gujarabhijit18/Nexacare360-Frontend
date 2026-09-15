@@ -5,7 +5,7 @@ import type { MedicalRecord } from '../types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { patientCardHover } from '../styles';
+import { patientCardHover, patientDialogContent } from '../styles';
 
 export function RecordCard({ record }: { record: MedicalRecord }) {
   const { showToast } = usePatientPortal();
@@ -31,7 +31,7 @@ export function RecordCard({ record }: { record: MedicalRecord }) {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-white border-slate-200 text-slate-900">
+        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
           <DialogHeader><DialogTitle className="text-slate-900">{record.id} — Medical Record</DialogTitle></DialogHeader>
           <div className="space-y-2 text-sm text-slate-700">
             <p><strong>Visit Date:</strong> {record.visitDate}</p>

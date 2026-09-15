@@ -16,6 +16,7 @@ import { DoctorManagementPage } from '@/pages/DoctorManagementPage';
 import { StaffManagementPage } from '@/pages/StaffManagementPage';
 import { DepartmentManagementPage } from '@/pages/DepartmentManagementPage';
 import { BedAllocationPage } from '@/pages/BedAllocationPage';
+import { RoomChargesSetupPage } from '@/pages/RoomChargesSetupPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { ConfirmVisitListPage } from '@/pages/ConfirmVisitListPage';
 import { BillingPage } from '@/pages/BillingPage';
@@ -89,9 +90,12 @@ import {
   PatientRecordsPage,
   PatientLabReportsPage,
   PatientPrescriptionsPage,
+  PatientBillingPage,
+  PatientDocumentsPage,
+  PatientDischargeSummaryPage,
+  PatientHealthSummaryPage,
   PatientNotificationsPage,
   PatientSettingsPage,
-  HospitalSelectionPage,
   PatientSelectionPage,
 } from '@/modules/patient/pages';
 
@@ -136,14 +140,6 @@ export function AppRoutes() {
       <Route path="/patients" element={<PatientAIAssistantPage />} />
       <Route path="/patient/login" element={<PatientAuthLayout><PatientLoginPage /></PatientAuthLayout>} />
       <Route
-        path="/patient/select-hospital"
-        element={
-          <PatientPortalGuard>
-            <HospitalSelectionPage />
-          </PatientPortalGuard>
-        }
-      />
-      <Route
         path="/patient/select-patient"
         element={
           <PatientPortalGuard>
@@ -167,6 +163,10 @@ export function AppRoutes() {
         <Route path="records" element={<PatientRecordsPage />} />
         <Route path="lab-reports" element={<PatientLabReportsPage />} />
         <Route path="prescriptions" element={<PatientPrescriptionsPage />} />
+        <Route path="billing" element={<PatientBillingPage />} />
+        <Route path="documents" element={<PatientDocumentsPage />} />
+        <Route path="discharge-summary" element={<PatientDischargeSummaryPage />} />
+        <Route path="health-summary" element={<PatientHealthSummaryPage />} />
         <Route path="notifications" element={<PatientNotificationsPage />} />
         <Route path="settings" element={<PatientSettingsPage />} />
       </Route>
@@ -229,6 +229,7 @@ export function AppRoutes() {
         <Route path="department-management" element={<DepartmentManagementPage />} />
         <Route path="staff-management" element={<StaffManagementPage />} />
         <Route path="bed-allocation" element={<BedAllocationPage />} />
+        <Route path="room-charges-setup" element={<RoomChargesSetupPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="confirm-visit-list" element={<ConfirmVisitListPage />} />
         <Route path="billing" element={<BillingPage />} />

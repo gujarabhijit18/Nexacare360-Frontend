@@ -312,12 +312,37 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       setSelectedPatientId(null);
       setActiveSession(null);
 
-      // STEP 1: Always route to Hospital Selection Screen after login
-      setAuthStep('select-hospital');
-      navigate('/patient/select-hospital');
+      // Hospital selection page removed - auto-select first hospital for this phone
+      const linkedForPhone = ALL_LINKED_PATIENTS.filter((p) => p.phone === cleaned);
+      const hospitalIds = Array.from(new Set(linkedForPhone.flatMap((p) => p.hospitalIds)));
+      const hospitalsForPhone = hospitalIds.length > 0 ? mockHospitals.filter((h) => hospitalIds.includes(h.id)) : mockHospitals;
+      const autoHospitalId = hospitalsForPhone[0]?.id || mockHospitals[0]?.id;
+      if (autoHospitalId) {
+        setSelectedHospitalId(autoHospitalId);
+        try {
+          const authStored = sessionStorage.getItem('nexacare_patient_auth');
+          if (authStored) {
+            const parsed = JSON.parse(authStored);
+            parsed.hospitalId = autoHospitalId;
+            sessionStorage.setItem('nexacare_patient_auth', JSON.stringify(parsed));
+          }
+        } catch {}
+        const patientsForHospital = ALL_LINKED_PATIENTS.filter((p) => p.phone === cleaned && p.hospitalIds.includes(autoHospitalId));
+        if (patientsForHospital.length === 1) {
+          commitSession(autoHospitalId, patientsForHospital[0].patientId);
+          setAuthStep('select-patient');
+          navigate('/patient/dashboard', { replace: true });
+          return true;
+        }
+        setAuthStep('select-patient');
+        navigate('/patient/select-patient', { replace: true });
+        return true;
+      }
+      setAuthStep('select-patient');
+      navigate('/patient/select-patient');
       return true;
     },
-    [navigate]
+    [navigate, commitSession]
   );
 
   const selectHospital = useCallback(
@@ -351,11 +376,9 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   );
 
   const switchHospital = useCallback(() => {
-    setSelectedHospitalId(null);
-    setSelectedPatientId(null);
-    setAuthStep('select-hospital');
-    navigate('/patient/select-hospital');
-    showToast('Select a hospital to continue');
+    // Hospital selection page removed - keep current hospital or auto-select first
+    showToast('Hospital selection is now automatic');
+    navigate('/patient/select-patient', { replace: true });
   }, [navigate, showToast]);
 
   const switchPatient = useCallback(() => {

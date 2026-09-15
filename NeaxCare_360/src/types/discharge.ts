@@ -67,7 +67,10 @@ export interface FinalBill {
   gross_total: number;
   discount: number;
   discount_amount?: number;
+  discount_reason?: string;
   tax: number;
+  tax_rate?: number;
+  tax_amount?: number;
   net_total: number;
   advance_adjusted: number;
   balance_amount: number;
@@ -102,7 +105,9 @@ export interface GatePass {
 }
 
 export interface InitiateDischargePayload {
+  patient_id: number;
   appointment_id: number;
+  bed_id: number;
   diagnosis_at_discharge: string;
   treatment_summary: string;
   condition_on_discharge: 'Stable' | 'Improved' | 'Recovered' | 'Critical' | 'Referred';
@@ -142,11 +147,11 @@ export interface FinalBillListItem {
   patient_id: number;
   patient_name?: string;
   gross_total: number;
-  discount: number;
+  discount?: number;
   discount_amount?: number;
   net_total: number;
   advance_adjusted: number;
-  balance: number;
+  balance?: number;
   balance_amount?: number;
   refund_amount?: number;
   status: string;
@@ -154,6 +159,7 @@ export interface FinalBillListItem {
   created_at: string;
 }
 
+/** Legacy paginated shape; API may also return `FinalBillListItem[]` directly in `data`. */
 export interface FinalBillListResponse {
   items: FinalBillListItem[];
   total: number;
@@ -161,6 +167,8 @@ export interface FinalBillListResponse {
   size: number;
   pages: number;
 }
+
+export type FinalBillsApiData = FinalBillListItem[] | FinalBillListResponse;
 
 export interface FinalBillsParams {
   skip?: number;

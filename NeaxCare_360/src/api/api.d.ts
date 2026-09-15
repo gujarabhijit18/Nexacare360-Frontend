@@ -1560,6 +1560,46 @@ export declare const listBedActivityLogsApi: (params?: Record<string, unknown>) 
 export declare const getBedAnalyticsSummaryApi: () => Promise<ApiResponse<BedAnalyticsSummary>>;
 export declare const getBedIcuAnalyticsApi: () => Promise<ApiResponse<BedIcuAnalytics>>;
 
+export interface RoomTariff {
+  id: number;
+  room_type: string;
+  daily_charge?: number;
+  daily_rate?: number;
+  nursing_charge_per_day?: number;
+  doctor_visit_charge?: number;
+  description?: string;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateRoomTariffPayload {
+  room_type: string;
+  daily_charge?: number;
+  daily_rate?: number;
+  nursing_charge_per_day?: number;
+  doctor_visit_charge?: number;
+  description?: string;
+  is_active?: boolean;
+}
+
+export declare const listRoomTariffsApi: (
+  params?: Record<string, unknown>
+) => Promise<ApiResponse<RoomTariff[] | { items: RoomTariff[] }>>;
+export declare const getRoomTariffByIdApi: (
+  tariffId: number | string
+) => Promise<ApiResponse<RoomTariff>>;
+export declare const createRoomTariffApi: (
+  payload: CreateRoomTariffPayload
+) => Promise<ApiResponse<RoomTariff>>;
+export declare const updateRoomTariffApi: (
+  tariffId: number | string,
+  payload: Partial<CreateRoomTariffPayload>
+) => Promise<ApiResponse<RoomTariff>>;
+export declare const deleteRoomTariffApi: (
+  tariffId: number | string
+) => Promise<ApiResponse<unknown>>;
+
 export interface IcuDeviceApi {
   id: number;
   bed_id: number;
@@ -1858,8 +1898,10 @@ export interface LabSample {
   sample_code: string;
   sample_type: string;
   collected_at: string;
+  collection_date?: string;
   collected_by: number;
   status: string;
+  volume?: string;
   notes: string;
   created_at: string;
 }
@@ -1867,6 +1909,9 @@ export interface LabSample {
 export declare const collectSampleApi: (payload: {
   test_order_id: number;
   sample_type: string;
+  collection_date?: string;
+  status?: string;
+  volume?: string;
   notes?: string;
 }) => Promise<ApiResponse<LabSample>>;
 

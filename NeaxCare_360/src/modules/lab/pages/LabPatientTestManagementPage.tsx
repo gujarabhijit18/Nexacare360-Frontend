@@ -9,7 +9,7 @@ import { useLab } from '../context/LabContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
-import { listLabTestsApi, listDoctorsApi, hasApiAccessToken } from '@/api/api';
+import { listLabTestsApi, listDoctorsApi, hasApiAccessToken, createLabTestApi, listDepartmentsApi } from '@/api/api';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import {
   DetailViewBody,
@@ -35,6 +35,9 @@ export function LabPatientTestManagementPage() {
   const { registerPatientTest, testOrders, refreshOrders } = useLab();
   const { toast } = useToast();
 
+  // Active Tab state (Create New Lab Test is default 1st tab)
+  const [activeTab, setActiveTab] = useState<'create-lab-test' | 'patient-test-registration'>('create-lab-test');
+
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   
@@ -59,6 +62,81 @@ export function LabPatientTestManagementPage() {
   const [labTests, setLabTests] = useState<LabTest[]>([]);
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
 
+  // Create New Lab Test Form State
+  const [newTestCode, setNewTestCode] = useState('');
+  const [newTestName, setNewTestName] = useState('');
+  const [newTestCategory, setNewTestCategory] = useState('Biochemistry');
+  const [newSampleType, setNewSampleType] = useState('Blood');
+  const [newTestPrice, setNewTestPrice] = useState('');
+  const [newTurnaroundHours, setNewTurnaroundHours] = useState('24');
+  const [newNormalRange, setNewNormalRange] = useState('');
+  const [newTestDescription, setNewTestDescription] = useState('');
+  const [newTestStatus, setNewTestStatus] = useState<'Active' | 'Inactive'>('Active');
+  const [masterTestSearchQuery, setMasterTestSearchQuery] = useState('');
+  const [isCreatingTest, setIsCreatingTest] = useState(false);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('1');
+
+  const handleCreateLabTestSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTestName || !newTestPrice) {
+      toast.error('Please fill in Test Name and Price.');
+      return;
+    }
+
+    setIsCreatingTest(true);
+    try {
+      const payload: any = {
+        test_name: newTestName.trim(),
+        category: newTestCategory || 'Biochemistry',
+        description: newTestDescription.trim() || 'Laboratory Diagnostic Test',
+        price: Number(newTestPrice),
+        sample_type: newSampleType.toLowerCase(),
+        turnaround_hours: Number(newTurnaroundHours) || 24,
+        normal_range: newNormalRange.trim() || 'Normal',
+        department_id: selectedDepartmentId ? Number(selectedDepartmentId) : 1
+      };
+
+      const res = await createLabTestApi(payload);
+
+      if (res?.success && res?.data) {
+        toast.success(res.message || `Lab Test "${res.data.test_name}" created successfully!`);
+
+        // Use actual API response data returned from backend
+        if (res.data) setLabTests(prev => [res.data as typeof prev[number], ...prev]);
+
+        // Reset Form
+        setNewTestCode('');
+        setNewTestName('');
+        setNewTestCategory('Biochemistry');
+        setNewSampleType('Blood');
+        setNewTestPrice('');
+        setNewTurnaroundHours('24');
+        setNewNormalRange('');
+        setNewTestDescription('');
+        setNewTestStatus('Active');
+      } else {
+        toast.error(res?.message || 'Failed to create lab test.');
+      }
+    } catch (err: any) {
+      showApiError(err, 'Failed to create lab test.');
+    } finally {
+      setIsCreatingTest(false);
+    }
+  };
+
+  const filteredMasterTests = useMemo(() => {
+    return labTests.filter(t => {
+      const q = masterTestSearchQuery.toLowerCase().trim();
+      if (!q) return true;
+      return (
+        (t.test_code && t.test_code.toLowerCase().includes(q)) ||
+        (t.test_name && t.test_name.toLowerCase().includes(q)) ||
+        (t.category && t.category.toLowerCase().includes(q)) ||
+        (t.sample_type && t.sample_type.toLowerCase().includes(q))
+      );
+    });
+  }, [labTests, masterTestSearchQuery]);
+
   useEffect(() => {
     const fetchLabTestsAndDoctors = async () => {
       if (!hasApiAccessToken()) return;
@@ -73,7 +151,6 @@ export function LabPatientTestManagementPage() {
 
         if (testsRes?.success && testsRes?.data?.items) {
           const apiItems = testsRes.data.items;
-          const merged = [...apiItems];
           setLabTests(apiItems);
           if (apiItems.length > 0) {
             setTestType(apiItems[0].test_name);
@@ -236,301 +313,535 @@ export function LabPatientTestManagementPage() {
       fullWidth
       padding="none"
     >
-      <div className="flex justify-between items-start">
+      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Patient Test Registration</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Register new patients for laboratory diagnostics or select existing ones.</p>
+          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
+            {activeTab === 'create-lab-test' ? 'Create New Lab Test' : 'Patient Test Registration'}
+          </h1>
+          <p className="text-slate-400 text-sm mt-0.5">
+            {activeTab === 'create-lab-test'
+              ? 'Add new diagnostic test definitions to the laboratory master catalog.'
+              : 'Register new patients for laboratory diagnostics or select existing ones.'}
+          </p>
         </div>
-        <RefreshButton onRefresh={refreshOrders} />
+        <div className="flex items-center gap-3">
+          <div className="flex gap-2 bg-white/5 border border-white/10 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setActiveTab('create-lab-test')}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'create-lab-test'
+                  ? 'bg-cyan-500 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+              }`}
+            >
+              Create New Lab Test
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('patient-test-registration')}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'patient-test-registration'
+                  ? 'bg-cyan-500 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+              }`}
+            >
+              Patient Test Registration
+            </button>
+          </div>
+          <RefreshButton onRefresh={refreshOrders} />
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Registration Form */}
-        <div className="lg:col-span-1">
-          <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
-            <div className="flex justify-between items-center pb-2 border-b border-white/5">
-              <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                <Plus size={16} className="text-cyan-400" />
-                Register Lab Test
-              </h3>
-              <button onClick={handleResetForm} className="text-[10px] text-slate-400 hover:text-white">Clear</button>
-            </div>
+      {/* Tab 1: Create New Lab Test UI */}
+      {activeTab === 'create-lab-test' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left: Create New Lab Test Form */}
+          <div className="lg:col-span-1">
+            <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+              <div className="flex justify-between items-center pb-2 border-b border-white/5">
+                <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                  <Plus size={16} className="text-cyan-400" />
+                  New Lab Test Definition
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewTestCode('');
+                    setNewTestName('');
+                    setNewTestCategory('Biochemistry');
+                    setNewSampleType('Blood');
+                    setNewTestPrice('');
+                    setNewTurnaroundHours('24');
+                    setNewNormalRange('');
+                    setNewTestDescription('');
+                    setNewTestStatus('Active');
+                  }}
+                  className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
 
-            {/* Existing Patient Dropdown selection */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Search Existing Patient</label>
-              <select
-                className="w-full rounded-xl bg-white/5 border border-white/10 p-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                value={selectedPatientId}
-                onChange={(e) => {
-                  if (e.target.value === 'new') {
-                    handleResetForm();
-                  } else {
-                    handleSelectPatient(e.target.value);
-                  }
-                }}
-              >
-                <option className="bg-[#0b0f19]" value="new">-- Register New Patient --</option>
-                {patients.map(p => (
-                  <option key={p.id} className="bg-[#0b0f19]" value={p.id}>{p.name}</option>
-                ))}
-              </select>
-            </div>
-
-            <form onSubmit={handleRegister} className="space-y-3.5 text-xs">
-              <div className="space-y-2.5 p-3 rounded-xl bg-white/5 border border-white/5">
-                <p className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Patient Demographics</p>
-                
+              <form onSubmit={handleCreateLabTestSubmit} className="space-y-3 text-xs">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Patient Name *</label>
+                  <label className="text-[9px] font-semibold text-slate-400">Test Code *</label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                    placeholder="Enter name"
-                    value={patientName}
-                    disabled={!isNewPatient}
-                    onChange={(e) => setPatientName(e.target.value)}
+                    placeholder="E.g., CBC-101, LPT-202"
+                    value={newTestCode}
+                    onChange={(e) => setNewTestCode(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-slate-400">Test Name *</label>
+                  <Input
+                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                    placeholder="E.g., Complete Blood Count"
+                    value={newTestName}
+                    onChange={(e) => setNewTestName(e.target.value)}
                     required
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Age *</label>
-                    <Input
-                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                      placeholder="Age"
-                      type="number"
-                      value={patientAge}
-                      disabled={!isNewPatient}
-                      onChange={(e) => setPatientAge(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Gender *</label>
+                    <label className="text-[9px] font-semibold text-slate-400">Category / Dept</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={patientGender}
-                      disabled={!isNewPatient}
-                      onChange={(e) => setPatientGender(e.target.value as any)}
+                      value={newTestCategory}
+                      onChange={(e) => setNewTestCategory(e.target.value)}
                     >
-                      <option className="bg-[#0b0f19]" value="Male">Male</option>
-                      <option className="bg-[#0b0f19]" value="Female">Female</option>
+                      <option className="bg-[#0b0f19]" value="Biochemistry">Biochemistry</option>
+                      <option className="bg-[#0b0f19]" value="Hematology">Hematology</option>
+                      <option className="bg-[#0b0f19]" value="Microbiology">Microbiology</option>
+                      <option className="bg-[#0b0f19]" value="Pathology">Pathology</option>
+                      <option className="bg-[#0b0f19]" value="Immunology">Immunology</option>
+                      <option className="bg-[#0b0f19]" value="Radiology">Radiology</option>
+                      <option className="bg-[#0b0f19]" value="Cardiology">Cardiology</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Sample Specimen</label>
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={newSampleType}
+                      onChange={(e) => setNewSampleType(e.target.value)}
+                    >
+                      <option className="bg-[#0b0f19]" value="Blood">Blood</option>
+                      <option className="bg-[#0b0f19]" value="Urine">Urine</option>
+                      <option className="bg-[#0b0f19]" value="Stool">Stool</option>
+                      <option className="bg-[#0b0f19]" value="Saliva">Saliva</option>
+                      <option className="bg-[#0b0f19]" value="Sputum">Sputum</option>
+                      <option className="bg-[#0b0f19]" value="Tissue">Tissue</option>
                       <option className="bg-[#0b0f19]" value="Other">Other</option>
                     </select>
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Contact Number *</label>
-                  <Input
-                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                    placeholder="Mobile number"
-                    value={patientContact}
-                    disabled={!isNewPatient}
-                    onChange={(e) => setPatientContact(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Address</label>
-                  <Input
-                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                    placeholder="Residential Address"
-                    value={patientAddress}
-                    disabled={!isNewPatient}
-                    onChange={(e) => setPatientAddress(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2.5 p-3 rounded-xl bg-white/5 border border-white/5">
-                <p className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Test Details</p>
-
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1 col-span-2">
-                    <label className="text-[9px] font-semibold text-slate-400">Auto Generated Lab ID</label>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Price (₹ / $) *</label>
                     <Input
-                      className="h-8 text-xs bg-white/5 border-white/10 text-slate-400 font-mono"
-                      value={previewLabTestId}
-                      disabled
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      placeholder="E.g., 500"
+                      type="number"
+                      value={newTestPrice}
+                      onChange={(e) => setNewTestPrice(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Turnaround (Hours)</label>
+                    <Input
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      placeholder="E.g., 24"
+                      type="number"
+                      value={newTurnaroundHours}
+                      onChange={(e) => setNewTurnaroundHours(e.target.value)}
                     />
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Test Type</label>
-                  <select
-                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={selectedTestId}
-                    onChange={(e) => {
-                      setSelectedTestId(e.target.value);
-                      const test = labTests.find(t => String(t.id) === e.target.value);
-                      if (test) {
-                        setTestType(test.test_name);
-                      } else {
-                        setTestType(e.target.value);
-                      }
-                    }}
-                  >
-                    <option className="bg-[#0b0f19]" value="">
-                      {labTests.length > 0 ? 'Select test type' : 'No tests available'}
-                    </option>
-                    {labTests.map(t => (
-                      <option key={t.id} className="bg-[#0b0f19]" value={String(t.id)}>{t.test_name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Referred Doctor</label>
-                    <select
-                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={selectedDoctorId}
-                      onChange={(e) => {
-                        setSelectedDoctorId(e.target.value);
-                        const doc = doctorsList.find(d => String(d.id) === e.target.value);
-                        if (doc) {
-                          setReferredDoctor(`Dr. ${doc.first_name} ${doc.last_name}`);
-                        } else {
-                          setReferredDoctor(e.target.value);
-                        }
-                      }}
-                    >
-                      <option className="bg-[#0b0f19]" value="">
-                        {doctorsList.length > 0 ? 'Select referred doctor' : 'No doctors available'}
-                      </option>
-                      {doctorsList.map(d => (
-                        <option key={d.id} className="bg-[#0b0f19]" value={String(d.id)}>
-                          Dr. {d.first_name} {d.last_name} ({d.specialization})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Priority</label>
-                    <select
-                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={priority}
-                      onChange={(e) => setPriority(e.target.value as any)}
-                    >
-                      <option className="bg-[#0b0f19]" value="Normal">Normal</option>
-                      <option className="bg-[#0b0f19]" value="Urgent">Urgent</option>
-                      <option className="bg-[#0b0f19]" value="Critical">Critical (STAT)</option>
-                    </select>
-                  </div>
+                  <label className="text-[9px] font-semibold text-slate-400">Normal Range Reference</label>
+                  <Input
+                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                    placeholder="E.g., 4.5 - 11.0 x10^3/uL"
+                    value={newNormalRange}
+                    onChange={(e) => setNewNormalRange(e.target.value)}
+                  />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Remarks / Clinical Notes</label>
+                  <label className="text-[9px] font-semibold text-slate-400">Status</label>
+                  <select
+                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={newTestStatus}
+                    onChange={(e) => setNewTestStatus(e.target.value as any)}
+                  >
+                    <option className="bg-[#0b0f19]" value="Active">Active</option>
+                    <option className="bg-[#0b0f19]" value="Inactive">Inactive</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-slate-400">Description / Clinical Notes</label>
                   <textarea
-                    className="w-full min-h-[60px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    placeholder="Enter special remarks..."
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
+                    className="w-full min-h-[50px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    placeholder="Enter clinical guidelines or test notes..."
+                    value={newTestDescription}
+                    onChange={(e) => setNewTestDescription(e.target.value)}
+                  />
+                </div>
+
+                <Button type="submit" disabled={isCreatingTest} className="w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold h-9 mt-2 disabled:opacity-50">
+                  {isCreatingTest ? 'Creating Lab Test...' : <><Plus size={14} className="mr-1.5" /> Save Lab Test</>}
+                </Button>
+              </form>
+            </GlassCard>
+          </div>
+
+          {/* Right: Master Lab Tests Catalog Table */}
+          <div className="lg:col-span-2">
+            <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
+                <h3 className="font-bold text-sm text-white">Laboratory Test Catalog</h3>
+                <div className="relative w-full sm:w-64">
+                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <Input
+                    className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-slate-400"
+                    placeholder="Search test code, name, category..."
+                    value={masterTestSearchQuery}
+                    onChange={(e) => setMasterTestSearchQuery(e.target.value)}
                   />
                 </div>
               </div>
 
-              <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold h-9">
-                Generate Test ID & Register
-              </Button>
-            </form>
-          </GlassCard>
-        </div>
-
-        {/* Right: Existing Registrations list */}
-        <div className="lg:col-span-2">
-          <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
-            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
-              <h3 className="font-bold text-sm text-white">Pending Registrations</h3>
-              <div className="relative w-full sm:w-64">
-                <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-                <Input
-                  className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-slate-400"
-                  placeholder="Search by patient, order, test..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+              <div className="overflow-hidden">
+                <AISmartTable
+                  title=""
+                  columns={[
+                    { key: 'test_code', label: 'Test Code', render: (row) => row.test_code || `LT-${row.id}` },
+                    { key: 'test_name', label: 'Test Name' },
+                    { key: 'category', label: 'Category' },
+                    { key: 'sample_type', label: 'Sample Type' },
+                    { key: 'price', label: 'Price', render: (row) => `₹${row.price}` },
+                    { key: 'turnaround_hours', label: 'Turnaround', render: (row) => `${row.turnaround_hours || 24} hrs` },
+                    {
+                      key: 'is_active',
+                      label: 'Status',
+                      render: (row) => (
+                        <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${
+                          row.is_active !== false
+                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                            : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                        }`}>
+                          {row.is_active !== false ? 'Active' : 'Inactive'}
+                        </span>
+                      )
+                    }
+                  ]}
+                  data={filteredMasterTests}
                 />
               </div>
-            </div>
-
-            <div className="overflow-hidden">
-              <AISmartTable
-                title=""
-                columns={[
-                  { key: 'id', label: 'Order ID' },
-                  { key: 'patientName', label: 'Patient Name' },
-                  { key: 'testType', label: 'Test Type' },
-                  { key: 'doctorName', label: 'Doctor' },
-                  {
-                    key: 'priority',
-                    label: 'Priority',
-                    render: (row) => (
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                        row.priority === 'Critical' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' :
-                        row.priority === 'Urgent' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
-                        'bg-blue-500/10 text-blue-500 border border-blue-500/20'
-                      }`}>
-                        {row.priority}
-                      </span>
-                    )
-                  },
-                  {
-                    key: 'status',
-                    label: 'Status',
-                    render: (row) => (
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
-                        row.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
-                        row.status === 'Completed' ? 'bg-purple-500/10 text-purple-500 border border-purple-500/20' :
-                        row.status === 'In Progress' ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' :
-                        'bg-amber-500/10 text-amber-500'
-                      }`}>
-                        {row.status}
-                      </span>
-                    )
-                  },
-                  {
-                    key: 'actions',
-                    label: 'Actions',
-                    render: (row) => (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => {
-                            setSelectedOrder({
-                              ...row,
-                              labTestId: `L-${row.id.split('-')[1]}`,
-                              patientAge: '',
-                              patientGender: '',
-                              patientContact: '',
-                              registrationDate: row.orderDate,
-                              remarks: row.notes,
-                            });
-                            setShowSlipModal(true);
-                          }}
-                          className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
-                          title="Print Registration Slip"
-                        >
-                          <Printer size={12} />
-                        </button>
-                        <ViewActionButton
-                          onClick={() => viewHistory(row.patientName)}
-                          title="View History"
-                          size={12}
-                          variant="dark"
-                        />
-                      </div>
-                    )
-                  }
-                ]}
-                data={filteredOrders}
-              />
-            </div>
-          </GlassCard>
+            </GlassCard>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Tab 2: Patient Test Registration UI */}
+      {activeTab === 'patient-test-registration' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left: Registration Form */}
+          <div className="lg:col-span-1">
+            <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+              <div className="flex justify-between items-center pb-2 border-b border-white/5">
+                <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                  <Plus size={16} className="text-cyan-400" />
+                  Register Lab Test
+                </h3>
+                <button onClick={handleResetForm} className="text-[10px] text-slate-400 hover:text-white">Clear</button>
+              </div>
+
+              {/* Existing Patient Dropdown selection */}
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Search Existing Patient</label>
+                <select
+                  className="w-full rounded-xl bg-white/5 border border-white/10 p-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  value={selectedPatientId}
+                  onChange={(e) => {
+                    if (e.target.value === 'new') {
+                      handleResetForm();
+                    } else {
+                      handleSelectPatient(e.target.value);
+                    }
+                  }}
+                >
+                  <option className="bg-[#0b0f19]" value="new">-- Register New Patient --</option>
+                  {patients.map(p => (
+                    <option key={p.id} className="bg-[#0b0f19]" value={p.id}>{p.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <form onSubmit={handleRegister} className="space-y-3.5 text-xs">
+                <div className="space-y-2.5 p-3 rounded-xl bg-white/5 border border-white/5">
+                  <p className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Patient Demographics</p>
+                  
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Patient Name *</label>
+                    <Input
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      placeholder="Enter name"
+                      value={patientName}
+                      disabled={!isNewPatient}
+                      onChange={(e) => setPatientName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-semibold text-slate-400">Age *</label>
+                      <Input
+                        className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                        placeholder="Age"
+                        type="number"
+                        value={patientAge}
+                        disabled={!isNewPatient}
+                        onChange={(e) => setPatientAge(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-semibold text-slate-400">Gender *</label>
+                      <select
+                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        value={patientGender}
+                        disabled={!isNewPatient}
+                        onChange={(e) => setPatientGender(e.target.value as any)}
+                      >
+                        <option className="bg-[#0b0f19]" value="Male">Male</option>
+                        <option className="bg-[#0b0f19]" value="Female">Female</option>
+                        <option className="bg-[#0b0f19]" value="Other">Other</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Contact Number *</label>
+                    <Input
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      placeholder="Mobile number"
+                      value={patientContact}
+                      disabled={!isNewPatient}
+                      onChange={(e) => setPatientContact(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Address</label>
+                    <Input
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      placeholder="Residential Address"
+                      value={patientAddress}
+                      disabled={!isNewPatient}
+                      onChange={(e) => setPatientAddress(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2.5 p-3 rounded-xl bg-white/5 border border-white/5">
+                  <p className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Test Details</p>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1 col-span-2">
+                      <label className="text-[9px] font-semibold text-slate-400">Auto Generated Lab ID</label>
+                      <Input
+                        className="h-8 text-xs bg-white/5 border-white/10 text-slate-400 font-mono"
+                        value={previewLabTestId}
+                        disabled
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Test Type</label>
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={selectedTestId}
+                      onChange={(e) => {
+                        setSelectedTestId(e.target.value);
+                        const test = labTests.find(t => String(t.id) === e.target.value);
+                        if (test) {
+                          setTestType(test.test_name);
+                        } else {
+                          setTestType(e.target.value);
+                        }
+                      }}
+                    >
+                      <option className="bg-[#0b0f19]" value="">
+                        {labTests.length > 0 ? 'Select test type' : 'No tests available'}
+                      </option>
+                      {labTests.map(t => (
+                        <option key={t.id} className="bg-[#0b0f19]" value={String(t.id)}>{t.test_name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-semibold text-slate-400">Referred Doctor</label>
+                      <select
+                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        value={selectedDoctorId}
+                        onChange={(e) => {
+                          setSelectedDoctorId(e.target.value);
+                          const doc = doctorsList.find(d => String(d.id) === e.target.value);
+                          if (doc) {
+                            setReferredDoctor(`Dr. ${doc.first_name} ${doc.last_name}`);
+                          } else {
+                            setReferredDoctor(e.target.value);
+                          }
+                        }}
+                      >
+                        <option className="bg-[#0b0f19]" value="">
+                          {doctorsList.length > 0 ? 'Select referred doctor' : 'No doctors available'}
+                        </option>
+                        {doctorsList.map(d => (
+                          <option key={d.id} className="bg-[#0b0f19]" value={String(d.id)}>
+                            Dr. {d.first_name} {d.last_name} ({d.specialization})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-semibold text-slate-400">Priority</label>
+                      <select
+                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        value={priority}
+                        onChange={(e) => setPriority(e.target.value as any)}
+                      >
+                        <option className="bg-[#0b0f19]" value="Normal">Normal</option>
+                        <option className="bg-[#0b0f19]" value="Urgent">Urgent</option>
+                        <option className="bg-[#0b0f19]" value="Critical">Critical (STAT)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Remarks / Clinical Notes</label>
+                    <textarea
+                      className="w-full min-h-[60px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      placeholder="Enter special remarks..."
+                      value={remarks}
+                      onChange={(e) => setRemarks(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <Button type="submit" className="w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold h-9">
+                  Generate Test ID & Register
+                </Button>
+              </form>
+            </GlassCard>
+          </div>
+
+          {/* Right: Existing Registrations list */}
+          <div className="lg:col-span-2">
+            <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
+                <h3 className="font-bold text-sm text-white">Pending Registrations</h3>
+                <div className="relative w-full sm:w-64">
+                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <Input
+                    className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-slate-400"
+                    placeholder="Search by patient, order, test..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-hidden">
+                <AISmartTable
+                  title=""
+                  columns={[
+                    { key: 'id', label: 'Order ID' },
+                    { key: 'patientName', label: 'Patient Name' },
+                    { key: 'testType', label: 'Test Type' },
+                    { key: 'doctorName', label: 'Doctor' },
+                    {
+                      key: 'priority',
+                      label: 'Priority',
+                      render: (row) => (
+                        <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                          row.priority === 'Critical' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' :
+                          row.priority === 'Urgent' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
+                          'bg-blue-500/10 text-blue-500 border border-blue-500/20'
+                        }`}>
+                          {row.priority}
+                        </span>
+                      )
+                    },
+                    {
+                      key: 'status',
+                      label: 'Status',
+                      render: (row) => (
+                        <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
+                          row.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
+                          row.status === 'Completed' ? 'bg-purple-500/10 text-purple-500 border border-purple-500/20' :
+                          row.status === 'In Progress' ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' :
+                          'bg-amber-500/10 text-amber-500'
+                        }`}>
+                          {row.status}
+                        </span>
+                      )
+                    },
+                    {
+                      key: 'actions',
+                      label: 'Actions',
+                      render: (row) => (
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => {
+                              setSelectedOrder({
+                                ...row,
+                                labTestId: `L-${row.id.split('-')[1]}`,
+                                patientAge: '',
+                                patientGender: '',
+                                patientContact: '',
+                                registrationDate: row.orderDate,
+                                remarks: row.notes,
+                              });
+                              setShowSlipModal(true);
+                            }}
+                            className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
+                            title="Print Registration Slip"
+                          >
+                            <Printer size={12} />
+                          </button>
+                          <ViewActionButton
+                            onClick={() => viewHistory(row.patientName)}
+                            title="View History"
+                            size={12}
+                            variant="dark"
+                          />
+                        </div>
+                      )
+                    }
+                  ]}
+                  data={filteredOrders}
+                />
+              </div>
+            </GlassCard>
+          </div>
+        </div>
+      )}
 
       {/* Slip Modal */}
       <Sheet open={showSlipModal && !!selectedOrder} onOpenChange={(val) => { if (!val) setShowSlipModal(false); }}>

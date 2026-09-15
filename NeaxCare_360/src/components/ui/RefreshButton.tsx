@@ -27,7 +27,7 @@ export interface RefreshButtonProps {
 
 /**
  * Reusable RefreshButton Component
- * Renders a square, rounded light-blue bordered button with a centered blue refresh icon.
+ * Renders a rounded light-blue bordered button with a refresh icon and optional label.
  * Supports smooth spinning loading animation during API data re-fetching.
  */
 export function RefreshButton({
@@ -37,7 +37,7 @@ export function RefreshButton({
   isRefreshing,
   title = 'Refresh',
   size = 18,
-  showText = false,
+  showText = true,
   text = 'Refresh',
   className,
   disabled = false,
@@ -70,7 +70,8 @@ export function RefreshButton({
       title={title}
       aria-label={title}
       className={cn(
-        'flex items-center justify-center gap-2 min-h-10 min-w-10 px-3 py-2.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50/60 active:bg-indigo-100 text-indigo-600 shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white',
+        'inline-flex items-center justify-center gap-2 min-h-10 py-2.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50/60 active:bg-indigo-100 text-indigo-600 shadow-xs transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white',
+        showText ? 'px-3.5 sm:px-4 min-w-0' : 'min-w-10 px-3',
         className
       )}
     >
@@ -82,7 +83,7 @@ export function RefreshButton({
         )}
       />
       {showText && (
-        <span className="font-bold text-sm text-indigo-600 select-none">
+        <span className="font-bold text-xs sm:text-sm text-indigo-600 select-none whitespace-nowrap">
           {isSpinning ? 'Refreshing...' : text}
         </span>
       )}

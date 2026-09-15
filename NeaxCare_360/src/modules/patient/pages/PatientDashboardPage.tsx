@@ -20,7 +20,7 @@ import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, StatusBadge, SkeletonCard } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { patientCard, patientCardHover } from '../styles';
+import { patientCard, patientCardHover, patientSectionHeader } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PatientDashboardPage() {
@@ -192,11 +192,11 @@ export function PatientDashboardPage() {
               <p className="text-[10px] font-bold uppercase tracking-wide text-amber-700 flex items-center gap-1">
                 <AlertTriangle size={11} /> Allergies
               </p>
-              <p className="text-sm font-semibold text-slate-800 mt-1.5">{patient.allergies || 'None recorded'}</p>
+              <p className="text-sm font-semibold text-slate-800 mt-1.5 break-words [overflow-wrap:anywhere]">{patient.allergies || 'None recorded'}</p>
             </div>
             <div className="rounded-xl border border-violet-100 bg-violet-50/60 p-3">
               <p className="text-[10px] font-bold uppercase tracking-wide text-violet-700">Chronic Conditions</p>
-              <p className="text-sm font-semibold text-slate-800 mt-1.5">
+              <p className="text-sm font-semibold text-slate-800 mt-1.5 break-words [overflow-wrap:anywhere]">
                 {patient.chronicDiseases || 'None recorded'}
               </p>
             </div>
@@ -204,7 +204,7 @@ export function PatientDashboardPage() {
               <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 flex items-center gap-1">
                 <Pill size={11} /> Current Medications
               </p>
-              <p className="text-sm font-semibold text-slate-800 mt-1.5">
+              <p className="text-sm font-semibold text-slate-800 mt-1.5 break-words [overflow-wrap:anywhere]">
                 {patient.currentMedications || 'None recorded'}
               </p>
             </div>
@@ -218,18 +218,20 @@ export function PatientDashboardPage() {
               <p className="text-[11px] font-mono text-slate-500 mt-0.5">{patient.insuranceNumber}</p>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-            <span className="flex items-center gap-1">
-              <Phone size={12} className="text-slate-400" />
-              Emergency: {patient.emergencyContactName} ({patient.emergencyContactRelationship}) ·{' '}
-              {patient.emergencyContactPhone}
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600 break-words [overflow-wrap:anywhere]">
+            <span className="flex items-start gap-1 min-w-0">
+              <Phone size={12} className="text-slate-400 shrink-0 mt-0.5" />
+              <span>
+                Emergency: {patient.emergencyContactName} ({patient.emergencyContactRelationship}) ·{' '}
+                {patient.emergencyContactPhone}
+              </span>
             </span>
           </div>
         </div>
       </div>
 
       {/* Health module stats (not appointment stats) */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-4 gap-3">
         {healthStats.map(({ title, value, hint, icon: Icon, accent, to }) => (
           <button
             key={title}
@@ -254,7 +256,7 @@ export function PatientDashboardPage() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {/* Prescriptions */}
         <section className={`${patientCard} p-5`}>
-          <div className="flex items-center justify-between mb-4">
+          <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <Pill size={16} className="text-emerald-600" />
               <h3 className="text-sm font-bold text-slate-900">Latest Prescriptions</h3>
@@ -294,7 +296,7 @@ export function PatientDashboardPage() {
 
         {/* Lab reports */}
         <section className={`${patientCard} p-5`}>
-          <div className="flex items-center justify-between mb-4">
+          <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <FlaskConical size={16} className="text-amber-600" />
               <h3 className="text-sm font-bold text-slate-900">Lab Reports</h3>
@@ -353,7 +355,7 @@ export function PatientDashboardPage() {
 
         {/* Medical records */}
         <section className={`${patientCard} p-5`}>
-          <div className="flex items-center justify-between mb-4">
+          <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <FileText size={16} className="text-violet-600" />
               <h3 className="text-sm font-bold text-slate-900">Recent Medical Records</h3>
@@ -389,7 +391,7 @@ export function PatientDashboardPage() {
 
         {/* Alerts */}
         <section className={`${patientCard} p-5`}>
-          <div className="flex items-center justify-between mb-4">
+          <div className={patientSectionHeader + ' mb-4'}>
             <div className="flex items-center gap-2">
               <Bell size={16} className="text-rose-600" />
               <h3 className="text-sm font-bold text-slate-900">Unread Alerts</h3>

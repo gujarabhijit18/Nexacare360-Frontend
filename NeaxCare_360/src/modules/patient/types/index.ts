@@ -3,7 +3,7 @@ export type ConsultationType = 'In-Person' | 'Video' | 'Follow-up';
 export type LabReportStatus = 'Pending' | 'Completed';
 export type NotificationCategory = 'Appointments' | 'Reports' | 'Medicines' | 'Billing' | 'General';
 export type PortalLanguage = 'en' | 'hi' | 'mr';
-export type AuthStep = 'phone' | 'otp' | 'select-hospital' | 'select-patient';
+export type AuthStep = 'phone' | 'otp' | 'select-patient';
 
 
 export interface PatientProfile {

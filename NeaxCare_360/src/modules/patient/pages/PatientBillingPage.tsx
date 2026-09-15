@@ -1,0 +1,330 @@
+import { useState, useMemo, useEffect } from 'react';
+import { Eye, Download, Receipt, Calendar, Stethoscope, Search, IndianRupee } from 'lucide-react';
+import { usePatientPortal } from '../context/PatientPortalContext';
+import { PatientPageHeader, EmptyState, SkeletonList, StatusBadge } from '../components';
+import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Pagination } from '@/components/ui/Pagination';
+import { patientCard, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+
+const STATUS_OPTIONS = ['All Status', 'Paid', 'Pending', 'Partially Paid'] as const;
+const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
+
+interface PatientBill {
+  id: string;
+  date: string;
+  department: string;
+  doctor: string;
+  description: string;
+  amount: number;
+  paid: number;
+  status: 'Paid' | 'Pending' | 'Partially Paid';
+  mode: string;
+}
+
+function formatDate(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function formatINR(n: number): string {
+  return `₹${n.toLocaleString('en-IN')}`;
+}
+
+export function PatientBillingPage() {
+  const { records, appointments, patient, selectedHospital, isLoading, showToast } = usePatientPortal();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>('All Status');
+  const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
+  const [viewBill, setViewBill] = useState<PatientBill | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, dateFilter]);
+
+  const bills: PatientBill[] = useMemo(() => {
+    const fromRecords: PatientBill[] = records.map((r, i) => {
+      const base = 1200 + ((r.id.charCodeAt(r.id.length - 1) || 65) * 37 + i * 613) % 8500;
+      const status: PatientBill['status'] = i % 3 === 0 ? 'Pending' : i % 3 === 1 ? 'Partially Paid' : 'Paid';
+      const paid = status === 'Paid' ? base : status === 'Partially Paid' ? Math.round(base * 0.6) : 0;
+      return {
+        id: `BILL-${r.id.replace('REC-', '')}${String(100 + i)}`,
+        date: r.visitDate,
+        department: 'General Medicine',
+        doctor: r.doctor,
+        description: r.diagnosis,
+        amount: base,
+        paid,
+        status,
+        mode: status === 'Pending' ? '—' : i % 2 === 0 ? 'UPI' : 'Card',
+      };
+    });
+    const fromAppts: PatientBill[] = appointments.slice(0, 4).map((a, i) => {
+      const fee = a.fee ?? 600 + i * 150;
+      return {
+        id: `BILL-APT-${a.id.slice(-3)}${i}`,
+        date: a.date,
+        department: a.department,
+        doctor: a.doctorName,
+        description: `Consultation — ${a.consultationType}`,
+        amount: fee,
+        paid: a.status === 'Cancelled' ? 0 : fee,
+        status: a.status === 'Cancelled' ? 'Pending' : 'Paid',
+        mode: a.status === 'Cancelled' ? '—' : 'UPI',
+      };
+    });
+    return [...fromRecords, ...fromAppts].sort((a, b) => b.date.localeCompare(a.date));
+  }, [records, appointments]);
+
+  const filtered = useMemo(() => {
+    const now = new Date();
+    const query = search.trim().toLowerCase();
+    return bills.filter((b) => {
+      const matchSearch =
+        !query ||
+        b.id.toLowerCase().includes(query) ||
+        b.doctor.toLowerCase().includes(query) ||
+        b.department.toLowerCase().includes(query) ||
+        b.description.toLowerCase().includes(query);
+      if (!matchSearch) return false;
+      if (statusFilter !== 'All Status' && b.status !== statusFilter) return false;
+      const d = new Date(b.date);
+      if (Number.isNaN(d.getTime())) return dateFilter === 'All Dates';
+      if (dateFilter === 'This Month') {
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      }
+      if (dateFilter === 'Last 3 Months') {
+        const ago = new Date(now);
+        ago.setMonth(now.getMonth() - 3);
+        return d >= ago;
+      }
+      if (dateFilter === 'This Year') {
+        return d.getFullYear() === now.getFullYear();
+      }
+      return true;
+    });
+  }, [bills, search, statusFilter, dateFilter]);
+
+  const hasActiveFilters = search.trim() !== '' || statusFilter !== 'All Status' || dateFilter !== 'All Dates';
+
+  const totals = useMemo(() => {
+    const billed = bills.reduce((s, b) => s + b.amount, 0);
+    const paid = bills.reduce((s, b) => s + b.paid, 0);
+    return { billed, paid, due: billed - paid };
+  }, [bills]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedData = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
+  if (isLoading) return <SkeletonList count={3} />;
+
+  return (
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
+      <PatientPageHeader
+        title="Billing & Payments"
+        subtitle={`${patient.fullName} (${patient.uhid}) · ${selectedHospital?.name ?? 'Your Hospital'} — invoices & payment status`}
+        action={<RefreshButton />}
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {[
+          { label: 'Total Billed', value: formatINR(totals.billed), cls: 'bg-indigo-50 text-indigo-600' },
+          { label: 'Total Paid', value: formatINR(totals.paid), cls: 'bg-emerald-50 text-emerald-600' },
+          { label: 'Outstanding Due', value: formatINR(totals.due), cls: 'bg-rose-50 text-rose-600' },
+        ].map((s) => (
+          <div key={s.label} className={`${patientCard} p-4 flex items-center gap-3`}>
+            <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${s.cls}`}>
+              <IndianRupee size={18} />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{s.label}</p>
+              <p className="text-lg font-extrabold text-slate-900">{s.value}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className={`${patientCard} p-4`}>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-sm">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by bill ID, doctor, or department..."
+              aria-label="Search bills"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as (typeof STATUS_OPTIONS)[number])}
+              className={patientSelect}
+              aria-label="Filter by status"
+            >
+              {STATUS_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+            <select
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value as (typeof DATE_OPTIONS)[number])}
+              className={patientSelect}
+              aria-label="Filter by date"
+            >
+              {DATE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>{opt}</option>
+              ))}
+            </select>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => { setSearch(''); setStatusFilter('All Status'); setDateFilter('All Dates'); }}
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 whitespace-nowrap"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          title="No bills found"
+          message={hasActiveFilters ? 'No bills match your search or filter.' : 'No billing records for this patient yet.'}
+        />
+      ) : (
+        <div className={`${patientCard} overflow-hidden`}>
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <Receipt size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Invoices</p>
+                <p className="text-[11px] text-slate-500">
+                  Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} bill{filtered.length === 1 ? '' : 's'}
+                  {' · '}<span className="font-medium text-slate-600">{statusFilter}</span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className={patientTableWrap}>
+            <table className="w-full min-w-[980px] text-left">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Sr No</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Bill ID</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Date</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Doctor</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Description</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Amount</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Status</th>
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedData.map((bill, index) => (
+                  <tr key={bill.id} className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80">
+                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                      {(safePage - 1) * pageSize + index + 1}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">{bill.id}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                        <Calendar size={12} className="text-slate-400" />
+                        {formatDate(bill.date)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-slate-900">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Stethoscope size={12} className="text-indigo-500" />
+                        {bill.doctor}
+                      </span>
+                    </td>
+                    <td className="max-w-[240px] px-4 py-3 text-xs text-slate-600">
+                      <span className="line-clamp-2" title={bill.description}>{bill.description}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-sm font-bold text-slate-900">{formatINR(bill.amount)}</td>
+                    <td className="whitespace-nowrap px-4 py-3"><StatusBadge status={bill.status} /></td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-2 text-xs" onClick={() => setViewBill(bill)}>
+                          <Eye size={12} /> View
+                        </Button>
+                        <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-2 text-xs" onClick={() => showToast('Invoice downloaded (demo)')}>
+                          <Download size={12} /> Invoice
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+          />
+        </div>
+      )}
+
+      <Dialog open={!!viewBill} onOpenChange={(open) => !open && setViewBill(null)}>
+        <DialogContent className={`${patientDialogContent} max-w-lg border-slate-200 bg-white text-slate-900`}>
+          <DialogHeader>
+            <DialogTitle className="text-slate-900">{viewBill?.id} — Invoice</DialogTitle>
+          </DialogHeader>
+          {viewBill && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm">
+                <p className="font-semibold text-slate-900">{patient.fullName} · {patient.uhid}</p>
+                <p className="text-xs text-slate-500">{selectedHospital?.name} · {viewBill.department}</p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {[
+                  ['Bill Date', formatDate(viewBill.date)],
+                  ['Doctor', viewBill.doctor],
+                  ['Bill Amount', formatINR(viewBill.amount)],
+                  ['Amount Paid', formatINR(viewBill.paid)],
+                  ['Balance Due', formatINR(viewBill.amount - viewBill.paid)],
+                  ['Payment Mode', viewBill.mode],
+                ].map(([k, v]) => (
+                  <div key={k} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{k}</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">{v}</p>
+                  </div>
+                ))}
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Description</p>
+                <p className="mt-1 text-sm text-slate-700">{viewBill.description}</p>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => { showToast('Invoice downloaded (demo)'); setViewBill(null); }}>
+                  <Download size={12} /> Download
+                </Button>
+                <Button size="sm" onClick={() => setViewBill(null)}>Close</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </ResponsiveLayout>
+  );
+}
