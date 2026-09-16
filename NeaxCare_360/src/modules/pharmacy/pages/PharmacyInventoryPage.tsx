@@ -1122,7 +1122,7 @@ export function PharmacyInventoryPage() {
         reference_type: 'PURCHASE_ORDER',
       };
 
-      // Execute PUT (sync item quantity) and POST (log transaction) in parallel cleanly
+      // Execute PUT (sync item quantity and cost) and POST (log transaction) in parallel
       await Promise.allSettled([
         updateInventoryItemApi(itemNumericId, itemUpdatePayload),
         createStockTransactionApi(txPayload)
@@ -1131,7 +1131,7 @@ export function PharmacyInventoryPage() {
       // 3. Immediately update local item state and transactions
       setInventoryItems((prev) =>
         prev.map((i) =>
-          String(i.id) === String(restockItem.id)
+          String(i.id) === String(restockItem.id) || String(i.id) === String(itemNumericId)
             ? { ...i, quantity: newTotalQty, unit_cost: unitCost > 0 ? unitCost : i.unit_cost }
             : i
         )
@@ -1141,7 +1141,7 @@ export function PharmacyInventoryPage() {
         id: Date.now(),
         transaction_number: `STK-${new Date().toISOString().replace(/\D/g, '').slice(0, 8)}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
         item_id: itemNumericId,
-        item_name: restockItem.name,
+        item_name: itemName,
         warehouse_id: whId,
         warehouse_name: warehouses.find((w) => String(w.id) === String(whId))?.name || 'Main Warehouse',
         transaction_type: 'INWARD',
@@ -1156,26 +1156,31 @@ export function PharmacyInventoryPage() {
       setShowRestockModal(false);
       setRestockItem(null);
 
-      // 4. Update matching medicine in context and refresh data
+      // 4. Update matching medicine in context
       const matchMed = medicines.find(
         (m) =>
           String(m.id) === String(restockItem.id) ||
-          String(m.name).toLowerCase().trim() === String(restockItem.name).toLowerCase().trim()
+          String(m.id) === String(itemNumericId) ||
+          String(m.name).toLowerCase().trim() === itemName.toLowerCase().trim()
       );
       if (matchMed && updateMedicine) {
         updateMedicine({
           ...matchMed,
           quantity: newTotalQty,
+          price: unitCost > 0 ? unitCost : matchMed.price,
           status: newTotalQty <= (matchMed.reorderLevel || 10) ? (newTotalQty <= 0 ? 'Out of Stock' : 'Low Stock') : 'In Stock',
         }).catch(() => { });
       }
 
+      toast.success(`Restocked ${itemName} (+${addQty} units). Total stock: ${newTotalQty}`);
+
+      // Targeted background refetch without triggering redundant duplicate loadAllData calls
       loadInventoryItems();
+      loadTransactions();
       loadStockSummary();
-      fetchLowStockAlerts();
-      loadAllData();
     } catch (err) {
       console.error('Failed to restock item:', err);
+      toast.error('Failed to restock item. Please check network connection.');
     } finally {
       setSubmittingRestock(false);
     }
@@ -1655,7 +1660,12 @@ export function PharmacyInventoryPage() {
     }
   };
 
+  const hasInitialLoadedRef = useRef(false);
+
   useEffect(() => {
+    if (hasInitialLoadedRef.current) return;
+    hasInitialLoadedRef.current = true;
+
     loadWarehouses();
     loadVendors();
     loadDepartments();
@@ -1663,9 +1673,7 @@ export function PharmacyInventoryPage() {
     loadTransactions();
     loadReorderAlerts();
     loadStockSummary();
-    loadConsumptionReports(selectedPeriod);
     loadDashboardStats();
-    fetchSalesReport(selectedPeriod);
   }, []);
 
   useEffect(() => {

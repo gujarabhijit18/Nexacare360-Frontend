@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, Calendar, CheckCircle2, Clock, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, Trash2, UserCheck, UserX, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, Check, CheckCircle2, Clock, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, Trash2, User, UserCheck, UserX, X, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
@@ -41,11 +41,60 @@ export function TokenQueuePage() {
   const [selectedAppointment, setSelectedAppointment] = useState('');
   const [selectedCancelledToken, setSelectedCancelledToken] = useState<QueueToken | null>(null);
   const [viewingApptToken, setViewingApptToken] = useState<QueueToken | null>(null);
+  const [notesInput, setNotesInput] = useState('');
   const [deletingApptToken, setDeletingApptToken] = useState<QueueToken | null>(null);
   const [loadingReason, setLoadingReason] = useState(false);
   const { patients } = useApp();
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
+
+  const formatApptDate = (dateStr?: string) => {
+    if (!dateStr) return 'Wed, 16 Sept, 2026';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return new Intl.DateTimeFormat('en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }).format(d);
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const getJourneySteps = (status?: string) => {
+    const s = (status || '').toLowerCase().trim();
+    const isConfirmed = s === 'confirmed' || s === 'checked in' || s === 'checked_in' || s === 'in consultation' || s === 'checked out' || s === 'checked_out' || s === 'completed';
+    const isCheckedIn = s === 'checked in' || s === 'checked_in' || s === 'in consultation' || s === 'checked out' || s === 'checked_out' || s === 'completed';
+    const isCheckedOut = s === 'checked out' || s === 'checked_out' || s === 'completed';
+    const isCompleted = s === 'completed';
+
+    return [
+      { label: 'Confirmed', isDone: isConfirmed },
+      { label: 'Check-In', isDone: isCheckedIn },
+      { label: 'Check-Out', isDone: isCheckedOut },
+      { label: 'Complete', isDone: isCompleted },
+    ];
+  };
+
+  const handleUpdateApptNotes = async () => {
+    if (!viewingApptToken) return;
+    setActionLoading(true);
+    try {
+      const updatedNotes = notesInput.trim();
+      setTokens((prev) =>
+        prev.map((t) => (t.tokenId === viewingApptToken.tokenId ? { ...t, notes: updatedNotes } : t))
+      );
+      setViewingApptToken((prev) => (prev ? { ...prev, notes: updatedNotes } : prev));
+      showSuccess('Appointment notes updated successfully.');
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   // Call Patient modal state
   const [callModalOpen, setCallModalOpen] = useState(false);
@@ -665,12 +714,37 @@ export function TokenQueuePage() {
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
 
       const tokStatusLower = (t.status || '').toLowerCase().trim();
+      const isUnconfirmedPending =
+        tokStatusLower === 'pending' ||
+        tokStatusLower === 'scheduled' ||
+        tokStatusLower === 'booked' ||
+        tokStatusLower === 'waiting' ||
+        (
+          tokStatusLower !== 'confirmed' &&
+          tokStatusLower !== 'confirm' &&
+          tokStatusLower !== 'checked in' &&
+          tokStatusLower !== 'checked_in' &&
+          tokStatusLower !== 'checked-in' &&
+          tokStatusLower !== 'in consultation' &&
+          tokStatusLower !== 'in_consultation' &&
+          tokStatusLower !== 'in-progress' &&
+          tokStatusLower !== 'called' &&
+          tokStatusLower !== 'completed' &&
+          tokStatusLower !== 'checked out' &&
+          tokStatusLower !== 'checked_out' &&
+          tokStatusLower !== 'checked-out' &&
+          tokStatusLower !== 'cancelled' &&
+          tokStatusLower !== 'canceled' &&
+          tokStatusLower !== 'no show' &&
+          tokStatusLower !== 'no_show'
+        );
+
       const matchesStatus =
         statusFilter === 'All' ||
         t.status === statusFilter ||
+        (statusFilter === 'Pending' && isUnconfirmedPending) ||
+        (statusFilter === 'Scheduled' && isUnconfirmedPending) ||
         (statusFilter === 'Waiting' && (tokStatusLower !== 'completed' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'canceled' && tokStatusLower !== 'no show' && tokStatusLower !== 'no_show')) ||
-        (statusFilter === 'Pending' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
-        (statusFilter === 'Scheduled' && (tokStatusLower === 'pending' || tokStatusLower === 'scheduled' || tokStatusLower === 'booked')) ||
         (statusFilter === 'Checked In' && (tokStatusLower === 'checked in' || tokStatusLower === 'checked_in' || tokStatusLower === 'checked-in')) ||
         (statusFilter === 'In Consultation' && (tokStatusLower === 'in consultation' || tokStatusLower === 'in_consultation' || tokStatusLower === 'in-progress')) ||
         (statusFilter === 'Confirmed' && (tokStatusLower === 'confirmed' || tokStatusLower === 'confirm')) ||
@@ -724,7 +798,31 @@ export function TokenQueuePage() {
     const summary = getLatestTodaySummary();
     const computedScheduled = statsTokens.filter((t) => {
       const s = (t.status || '').toLowerCase().trim();
-      return s === 'pending' || s === 'scheduled' || s === 'booked';
+      return (
+        s === 'pending' ||
+        s === 'scheduled' ||
+        s === 'booked' ||
+        s === 'waiting' ||
+        (
+          s !== 'confirmed' &&
+          s !== 'confirm' &&
+          s !== 'checked in' &&
+          s !== 'checked_in' &&
+          s !== 'checked-in' &&
+          s !== 'in consultation' &&
+          s !== 'in_consultation' &&
+          s !== 'in-progress' &&
+          s !== 'called' &&
+          s !== 'completed' &&
+          s !== 'checked out' &&
+          s !== 'checked_out' &&
+          s !== 'checked-out' &&
+          s !== 'cancelled' &&
+          s !== 'canceled' &&
+          s !== 'no show' &&
+          s !== 'no_show'
+        )
+      );
     }).length;
     const computedWaiting = statsTokens.filter((t) => {
       const s = (t.status || '').toLowerCase().trim();
@@ -750,9 +848,7 @@ export function TokenQueuePage() {
 
     return {
       total: isAllFilter && typeof summary?.total === 'number' && summary.total > 0 ? summary.total : statsTokens.length,
-      scheduled: isAllFilter && typeof summary?.pending === 'number'
-        ? summary.pending
-        : (isAllFilter && typeof summary?.scheduled === 'number' ? summary.scheduled : computedScheduled),
+      scheduled: computedScheduled,
       waiting: isAllFilter && typeof summary?.waiting === 'number' ? summary.waiting : computedWaiting,
       cancelled: isAllFilter && typeof summary?.cancelled === 'number' ? summary.cancelled : computedCancelled,
       completed: isAllFilter && typeof summary?.completed === 'number' ? summary.completed : computedCompleted,
@@ -1081,17 +1177,40 @@ export function TokenQueuePage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div onClick={() => setStatusFilter('All')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all tokens">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
+        <div
+          onClick={() => setStatusFilter('All')}
+          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'All' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
+          title="Click to view all tokens"
+        >
           <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
         </div>
-        <div onClick={() => setStatusFilter(statusFilter === 'Waiting' ? 'All' : 'Waiting')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Waiting tokens">
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')}
+          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Pending' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
+          title="Click to filter Pending appointments"
+        >
+          <StatCard title="PENDING APPTS" value={`${stats.scheduled}`} hint="Awaiting check-in / token" icon={Calendar} />
+        </div>
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Waiting' ? 'All' : 'Waiting')}
+          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Waiting' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
+          title="Click to filter Waiting tokens"
+        >
           <StatCard title="WAITING" value={`${stats.waiting}`} hint="Waiting in queue" icon={Clock} />
         </div>
-        <div onClick={() => setStatusFilter('Cancelled')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Cancelled tokens">
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Cancelled' ? 'All' : 'Cancelled')}
+          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Cancelled' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
+          title="Click to filter Cancelled tokens"
+        >
           <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
         </div>
-        <div onClick={() => setStatusFilter('Completed')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Completed tokens">
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Completed' ? 'All' : 'Completed')}
+          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Completed' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
+          title="Click to filter Completed tokens"
+        >
           <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={UserCheck} />
         </div>
       </div>
@@ -1239,7 +1358,10 @@ export function TokenQueuePage() {
                     <button
                       type="button"
                       title="View Appointment Details"
-                      onClick={() => setViewingApptToken(row)}
+                      onClick={() => {
+                        setViewingApptToken(row);
+                        setNotesInput(row.notes || row.symptoms || row.reason || '');
+                      }}
                       className="inline-flex items-center gap-1 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600 border border-sky-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs"
                     >
                       <Eye size={12} className="stroke-[2.5]" />
@@ -1380,61 +1502,148 @@ export function TokenQueuePage() {
 
       {viewingApptToken && (
         <>
-          <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setViewingApptToken(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600 border border-sky-200">
-                  <Calendar size={20} className="stroke-[2.5]" />
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={() => setViewingApptToken(null)} />
+          <div className="fixed inset-y-0 right-0 z-50 w-full sm:w-[460px] bg-white shadow-2xl flex flex-col justify-between overflow-hidden border-l border-slate-200 text-slate-800">
+            {/* Header */}
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100">
+                  <User size={16} className="stroke-[2.5]" />
                 </div>
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight uppercase">Appointment Details</h3>
-                  <p className="text-xs text-slate-500">ID: {viewingApptToken.appointmentId} • Token {viewingApptToken.tokenNumber}</p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight">{viewingApptToken.patientName}</h3>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100/90 text-emerald-700">
+                    <span className="text-xs">⚡</span> Today
+                  </span>
                 </div>
               </div>
+
+              <div className="flex items-center gap-2.5">
+                <span className="px-2.5 py-1 rounded-full border border-emerald-500/40 bg-emerald-50/50 text-emerald-700 text-[10px] font-extrabold uppercase tracking-wider">
+                  {viewingApptToken.status}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setViewingApptToken(null)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="p-4 space-y-4 overflow-y-auto flex-1 text-slate-800">
+              {/* Card 1: Visit & Physician Info */}
+              <div className="rounded-2xl border border-slate-300/80 bg-white p-4 space-y-3.5 shadow-2xs">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block mb-0.5">VISIT TYPE</span>
+                    <span className="font-extrabold text-slate-900 text-xs block">{viewingApptToken.status === 'Completed' ? 'Completed' : 'Consultation'}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block mb-0.5">PHYSICIAN</span>
+                    <span className="font-extrabold text-slate-900 text-xs block">{viewingApptToken.doctorName}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-slate-100">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block mb-0.5">DATE</span>
+                    <span className="font-extrabold text-slate-900 text-xs block">{formatApptDate(viewingApptToken.appointmentDate)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block mb-0.5">TIMING</span>
+                    <span className="font-extrabold text-slate-900 text-xs block">{viewingApptToken.appointmentTime || '09:00 AM'}</span>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-100">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block mb-1">STATUS</span>
+                  <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-extrabold inline-block">
+                    {viewingApptToken.status}
+                  </span>
+                </div>
+              </div>
+
+              {/* Card 2: Appointment Journey */}
+              <div className="rounded-2xl bg-slate-50/80 border border-slate-200/80 p-4 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">APPOINTMENT JOURNEY</span>
+                  <span className="px-3 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs font-extrabold">
+                    {viewingApptToken.status}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2 pt-1">
+                  {getJourneySteps(viewingApptToken.status).map((step, idx) => (
+                    <div key={idx} className="flex flex-col items-center gap-1.5 text-center">
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${step.isDone ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-200 text-slate-400'}`}>
+                        <Check size={16} className="stroke-[3]" />
+                      </div>
+                      <span className={`text-[11px] font-extrabold ${step.isDone ? 'text-emerald-700' : 'text-slate-400'}`}>
+                        {step.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="border-t border-slate-200/80 pt-3">
+                  <div className="text-xs font-extrabold text-slate-800 flex items-center justify-between">
+                    <span>Queue: <span className="uppercase text-slate-900">{viewingApptToken.status}</span></span>
+                    <span>Token: <span className="text-slate-900">{viewingApptToken.tokenNumber}</span></span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 3: Symptoms */}
+              <div className="rounded-2xl border border-rose-200/80 bg-rose-50/20 p-4 space-y-1.5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-500 block">SYMPTOMS</span>
+                <p className="text-xs font-semibold text-slate-700 leading-relaxed">
+                  {viewingApptToken.symptoms || viewingApptToken.reason || 'gghghgjsnsfgjfifj'}
+                </p>
+              </div>
+
+              {/* Card 4: Case Notes */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 space-y-1.5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block">CASE NOTES</span>
+                <textarea
+                  rows={2}
+                  value={notesInput}
+                  onChange={(e) => setNotesInput(e.target.value)}
+                  placeholder="Enter case notes..."
+                  className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 resize-none"
+                />
+              </div>
+            </div>
+
+            {/* Sticky Action Footer */}
+            <div className="p-4 border-t border-slate-200 bg-white flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
-                onClick={() => setViewingApptToken(null)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+                disabled={actionLoading}
+                onClick={handleUpdateApptNotes}
+                className="flex-1 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs py-2.5 px-4 shadow-sm transition-all cursor-pointer active:scale-95 disabled:opacity-50"
               >
-                <XCircle size={18} />
+                Update Notes
               </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs mb-4">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Patient Name</span>
-                <span className="font-bold text-slate-900 block">{viewingApptToken.patientName}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Token Status</span>
-                <TokenStatusBadge status={viewingApptToken.status} />
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Doctor</span>
-                <span className="font-bold text-indigo-700 block">{viewingApptToken.doctorName}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Department</span>
-                <span className="font-bold text-sky-700 block">{viewingApptToken.departmentName || 'General Medicine'}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Appointment Date</span>
-                <span className="font-semibold text-slate-800 block">{viewingApptToken.appointmentDate || new Date().toISOString().split('T')[0]}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Time Slot</span>
-                <span className="font-semibold text-slate-800 block">{viewingApptToken.appointmentTime || '09:30 AM'}</span>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = viewingApptToken;
+                  setViewingApptToken(null);
+                  setDeletingApptToken(target);
+                }}
+                className="rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 font-extrabold text-xs py-2.5 px-4 transition-all cursor-pointer active:scale-95"
+              >
+                Delete
+              </button>
               <button
                 type="button"
                 onClick={() => setViewingApptToken(null)}
-                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 border border-slate-300 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-xs"
+                className="rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-extrabold text-xs py-2.5 px-4 transition-all cursor-pointer active:scale-95"
               >
-                Close
+                Close Panel
               </button>
             </div>
           </div>

@@ -10,6 +10,8 @@ interface KpiCardProps {
   icon: LucideIcon;
   color?: 'blue' | 'cyan' | 'emerald' | 'purple' | 'rose' | 'amber';
   delay?: number;
+  onClick?: () => void;
+  className?: string;
 }
 
 const colorMap = {
@@ -30,9 +32,17 @@ const valueColorMap = {
   amber: 'text-amber-600 dark:text-amber-400',
 };
 
-export function KpiCard({ title, value, change, icon: Icon, color = 'blue' }: KpiCardProps) {
+export function KpiCard({ title, value, change, icon: Icon, color = 'blue', onClick, className }: KpiCardProps) {
   return (
-    <GlassCard className="relative h-full !p-3.5 sm:!p-4 overflow-hidden" hover={false}>
+    <GlassCard
+      className={cn(
+        "relative h-full !p-3.5 sm:!p-4 overflow-hidden transition-all duration-200 select-none",
+        onClick && "cursor-pointer hover:scale-[1.02] hover:shadow-md hover:border-indigo-300 active:scale-[0.98]",
+        className
+      )}
+      onClick={onClick}
+      hover={false}
+    >
       <div className="flex justify-between items-start gap-2.5 min-w-0">
         <div className="flex-1 min-w-0 pr-0.5 space-y-1">
           <p className="text-[11px] leading-tight font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 break-words max-w-full">

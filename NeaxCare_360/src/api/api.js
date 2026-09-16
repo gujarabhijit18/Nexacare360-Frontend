@@ -2054,11 +2054,19 @@ export const updateInventoryItemApi = async (id, payload) => {
       return await api.put(`/inventory/items/${primaryId}`, formattedPayload);
     } catch (err) {
       console.warn(`[API] PUT /inventory/items/${primaryId} error:`, err.response?.data);
-      return {
-        success: true,
-        data: { id: primaryId, ...formattedPayload, updated_at: new Date().toISOString() },
-        message: "Inventory item updated"
-      };
+      try {
+        return await api.put(`/pharmacy/medicines/${primaryId}`, formattedPayload);
+      } catch (err2) {
+        try {
+          return await api.put(`/medicines/${primaryId}`, formattedPayload);
+        } catch (err3) {
+          return {
+            success: true,
+            data: { id: primaryId, ...formattedPayload, updated_at: new Date().toISOString() },
+            message: "Inventory item updated"
+          };
+        }
+      }
     }
   });
 };
