@@ -504,7 +504,7 @@ export function LabTestOrderManagementPage() {
           </div>
           <div>
             <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Order Management</h1>
-            <p className="text-slate-400 text-sm mt-0.5">Manage prescriptions, track order lifecycles, and view order details</p>
+            <p className="text-neutral-400 text-sm mt-0.5">Manage prescriptions, track order lifecycles, and view order details</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -512,13 +512,13 @@ export function LabTestOrderManagementPage() {
             <RefreshButton
               onRefresh={handleRefresh}
               loading={isRefreshing}
-              className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-slate-300"
+              className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-neutral-300"
             />
           )}
           <Button
             variant="outline"
             onClick={handleDownloadTemplate}
-            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            className="border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
           >
             <FileSpreadsheet size={15} className="mr-2 text-emerald-600" />
             Bulk Template
@@ -529,7 +529,7 @@ export function LabTestOrderManagementPage() {
               setBulkActionMode('upload');
               setShowBulkActions(true);
             }}
-            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            className="border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
           >
             <Upload size={15} className="mr-2 text-cyan-600" />
             Bulk Upload
@@ -540,9 +540,9 @@ export function LabTestOrderManagementPage() {
               setBulkActionMode('export');
               setShowBulkActions(true);
             }}
-            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            className="border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
           >
-            <Download size={15} className="mr-2 text-slate-600" />
+            <Download size={15} className="mr-2 text-neutral-600" />
             Export
           </Button>
           <Button
@@ -567,9 +567,9 @@ export function LabTestOrderManagementPage() {
         {/* Search & Filter */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-3 border-b border-white/5">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-500" />
             <Input
-              className="pl-9 bg-white/[0.03] border-white/10 text-white text-xs placeholder:text-slate-500"
+              className="pl-9 bg-white/[0.03] border-white/10 text-white text-xs placeholder:text-neutral-500"
               placeholder="Search order, patient, doctor, test..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -582,7 +582,7 @@ export function LabTestOrderManagementPage() {
                 onClick={() => setStatusFilter(status)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${statusFilter === status
                   ? 'bg-cyan-600 text-white'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
+                  : 'text-neutral-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
                   }`}
               >
                 {status}
@@ -594,14 +594,14 @@ export function LabTestOrderManagementPage() {
         {/* Order List */}
         {isRefreshing ? (
           <div className="flex items-center justify-center py-16">
-            <Loader2 size={28} className="text-slate-600 animate-spin" />
+            <Loader2 size={28} className="text-neutral-600 animate-spin" />
           </div>
         ) : filteredOrders.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="h-16 w-16 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
-              <Inbox size={28} className="text-slate-600" />
+              <Inbox size={28} className="text-neutral-600" />
             </div>
-            <p className="text-sm text-slate-400">No test orders found</p>
+            <p className="text-sm text-neutral-400">No test orders found</p>
           </div>
         ) : (
           <div className="space-y-2.5 max-h-[calc(100vh-420px)] overflow-y-auto pr-1">
@@ -627,8 +627,8 @@ export function LabTestOrderManagementPage() {
                           {order.status}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 truncate mt-0.5">{order.testType} · {order.doctorName}</p>
-                      <div className="flex items-center gap-3 mt-1 text-[10px] text-slate-500">
+                      <p className="text-xs text-neutral-400 truncate mt-0.5">{order.testType} · {order.doctorName}</p>
+                      <div className="flex items-center gap-3 mt-1 text-[10px] text-neutral-500">
                         <span className="flex items-center gap-1"><Hash size={10} />{order.id}</span>
                         <span className="flex items-center gap-1"><Calendar size={10} />{order.orderDate}</span>
                       </div>
@@ -645,7 +645,7 @@ export function LabTestOrderManagementPage() {
                     </Button>
                     <button
                       onClick={() => handleFetchStatus(order)}
-                      className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                      className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-400 hover:text-white transition-colors cursor-pointer"
                       title="Refresh status from API"
                     >
                       <RefreshCw size={14} />
@@ -677,7 +677,7 @@ export function LabTestOrderManagementPage() {
       <Sheet open={showBulkActions} onOpenChange={setShowBulkActions}>
         <SheetContent className="sm:max-w-sm bg-white">
           <SheetHeader>
-            <SheetTitle className="text-slate-900">
+            <SheetTitle className="text-neutral-900">
               {bulkActionMode === 'upload' ? 'Bulk Upload Orders' : 'Export Lab Orders'}
             </SheetTitle>
             <SheetCloseButton />
@@ -685,12 +685,12 @@ export function LabTestOrderManagementPage() {
           <SheetBody>
             <div className="space-y-3">
               {bulkActionMode === 'upload' ? (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-2">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => bulkFileInputRef.current?.click()}
-                    className="w-full justify-start border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    className="w-full justify-start border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
                   >
                     <Upload size={16} className="mr-2 text-cyan-600" />
                     {bulkFile ? bulkFile.name : 'Choose Bulk Upload File'}
@@ -712,14 +712,14 @@ export function LabTestOrderManagementPage() {
                   </Button>
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-xl bg-slate-50 p-3 space-y-2">
-                  <p className="text-xs font-semibold text-slate-600">Export Filters</p>
+                <div className="border border-neutral-200 rounded-xl bg-neutral-50 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-neutral-600">Export Filters</p>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-slate-500">Status</label>
+                    <label className="text-[11px] font-medium text-neutral-500">Status</label>
                     <select
                       value={statusFilter}
                       onChange={(event) => setStatusFilter(event.target.value)}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                      className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
                     >
                       {['All', 'Pending', 'In Progress', 'Completed', 'Approved'].map((status) => (
                         <option key={status} value={status}>{status}</option>
@@ -727,11 +727,11 @@ export function LabTestOrderManagementPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-slate-500">Patient</label>
+                    <label className="text-[11px] font-medium text-neutral-500">Patient</label>
                     <select
                       value={exportPatientId}
                       onChange={(event) => setExportPatientId(event.target.value)}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                      className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
                     >
                       <option value="">All Patients</option>
                       {patients.map((patient) => (
@@ -740,11 +740,11 @@ export function LabTestOrderManagementPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-slate-500">Doctor</label>
+                    <label className="text-[11px] font-medium text-neutral-500">Doctor</label>
                     <select
                       value={exportDoctorId}
                       onChange={(event) => setExportDoctorId(event.target.value)}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                      className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
                     >
                       <option value="">All Doctors</option>
                       {doctorsList.map((doctor) => (
@@ -755,11 +755,11 @@ export function LabTestOrderManagementPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-medium text-slate-500">Format</label>
+                    <label className="text-[11px] font-medium text-neutral-500">Format</label>
                     <select
                       value={exportFormat}
                       onChange={(event) => setExportFormat(event.target.value as 'excel' | 'pdf')}
-                      className="w-full h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                      className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
                     >
                       <option value="excel">Excel</option>
                       <option value="pdf">PDF</option>
@@ -798,14 +798,14 @@ export function LabTestOrderManagementPage() {
                   <ClipboardList className="text-cyan-400" size={16} />
                   Create Order from Prescription
                 </span>
-                <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-white">
+                <button onClick={() => setShowCreateModal(false)} className="text-neutral-400 hover:text-white">
                   <X size={16} />
                 </button>
               </div>
 
               <form onSubmit={handleCreateOrder} className="p-5 space-y-4 text-xs">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Select Patient *</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Select Patient *</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionPatientName}
@@ -820,7 +820,7 @@ export function LabTestOrderManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Select Appointment</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Select Appointment</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={selectedAppointmentId}
@@ -850,10 +850,10 @@ export function LabTestOrderManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Doctor Name</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Doctor Name</label>
                   {selectedAppointmentId ? (
                     <Input
-                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-slate-300 disabled:opacity-75 disabled:cursor-not-allowed"
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-neutral-300 disabled:opacity-75 disabled:cursor-not-allowed"
                       value={prescriptionDoctorName}
                       disabled
                       readOnly
@@ -885,7 +885,7 @@ export function LabTestOrderManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Diagnostic Test Type</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Diagnostic Test Type</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionTestType}
@@ -909,7 +909,7 @@ export function LabTestOrderManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Priority Level</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Priority Level</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionPriority}
@@ -922,7 +922,7 @@ export function LabTestOrderManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Prescription / Clinical Notes</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Prescription / Clinical Notes</label>
                   <textarea
                     className="w-full min-h-[60px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     placeholder="E.g., fast for 12 hours prior to collection..."
@@ -932,7 +932,7 @@ export function LabTestOrderManagementPage() {
                 </div>
 
                 <div className="pt-2 flex justify-end gap-2 text-xs">
-                  <Button variant="outline" size="sm" type="button" onClick={() => setShowCreateModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                  <Button variant="outline" size="sm" type="button" onClick={() => setShowCreateModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
                     Cancel
                   </Button>
                   <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
@@ -960,47 +960,47 @@ export function LabTestOrderManagementPage() {
                   <Printer className="text-cyan-400" size={16} />
                   Receipt Slip
                 </span>
-                <button onClick={() => setShowPrintModal(false)} className="text-slate-400 hover:text-white">
+                <button onClick={() => setShowPrintModal(false)} className="text-neutral-400 hover:text-white">
                   <X size={16} />
                 </button>
               </div>
 
-              <div className="p-5 space-y-4 bg-white text-slate-800 text-[10px] leading-relaxed font-mono select-none">
-                <div className="text-center pb-2 border-b border-dashed border-slate-300">
-                  <h4 className="font-extrabold text-sm text-slate-900">NEXACARE DIAGNOSTICS</h4>
-                  <p className="text-[8px] text-slate-500">123 Health Ave, Medical District</p>
-                  <p className="text-[8px] text-slate-500 font-bold mt-1">TEST ORDER SLIP</p>
+              <div className="p-5 space-y-4 bg-white text-neutral-800 text-[10px] leading-relaxed font-mono select-none">
+                <div className="text-center pb-2 border-b border-dashed border-neutral-300">
+                  <h4 className="font-extrabold text-sm text-neutral-900">NEXACARE DIAGNOSTICS</h4>
+                  <p className="text-[8px] text-neutral-500">123 Health Ave, Medical District</p>
+                  <p className="text-[8px] text-neutral-500 font-bold mt-1">TEST ORDER SLIP</p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-slate-700">
+                <div className="grid grid-cols-2 gap-2 text-neutral-700">
                   <div><span className="font-bold">Order ID:</span> {selectedOrder.id}</div>
                   <div><span className="font-bold">Date:</span> {selectedOrder.orderDate}</div>
                   <div><span className="font-bold">Priority:</span> {selectedOrder.priority}</div>
                   <div><span className="font-bold">Status:</span> {selectedOrder.status}</div>
                 </div>
 
-                <div className="border-t border-slate-200 pt-2 space-y-1">
-                  <div className="text-xs font-bold text-slate-900 uppercase">Patient Information</div>
+                <div className="border-t border-neutral-200 pt-2 space-y-1">
+                  <div className="text-xs font-bold text-neutral-900 uppercase">Patient Information</div>
                   <div><span className="font-bold">Name:</span> {selectedOrder.patientName}</div>
                   <div><span className="font-bold">ID:</span> {selectedOrder.patientId}</div>
                 </div>
 
-                <div className="border-t border-slate-200 pt-2 space-y-1">
-                  <div className="text-xs font-bold text-slate-900 uppercase">Diagnostic details</div>
+                <div className="border-t border-neutral-200 pt-2 space-y-1">
+                  <div className="text-xs font-bold text-neutral-900 uppercase">Diagnostic details</div>
                   <div><span className="font-bold">Test:</span> {selectedOrder.testType}</div>
                   <div><span className="font-bold">Physician:</span> {selectedOrder.doctorName}</div>
                   {selectedOrder.notes && <div><span className="font-bold">Clinical Notes:</span> {selectedOrder.notes}</div>}
                 </div>
 
-                <div className="text-center pt-4 border-t border-dashed border-slate-300 space-y-1">
-                  <div className="inline-block px-4 py-1.5 bg-slate-100 rounded text-center text-xs font-bold border border-slate-200 tracking-widest">
+                <div className="text-center pt-4 border-t border-dashed border-neutral-300 space-y-1">
+                  <div className="inline-block px-4 py-1.5 bg-neutral-100 rounded text-center text-xs font-bold border border-neutral-200 tracking-widest">
                     * {selectedOrder.id} *
                   </div>
                 </div>
               </div>
 
               <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowPrintModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                <Button variant="outline" size="sm" onClick={() => setShowPrintModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
                   Close
                 </Button>
                 <Button size="sm" onClick={() => {
@@ -1030,12 +1030,12 @@ export function LabTestOrderManagementPage() {
                 </div>
                 <div>
                   <h4 className="font-bold text-sm text-white">Cancel Order {selectedOrder.id}?</h4>
-                  <p className="text-slate-400 mt-1">This will permanently cancel and delete the test order and its sample tracking records.</p>
+                  <p className="text-neutral-400 mt-1">This will permanently cancel and delete the test order and its sample tracking records.</p>
                 </div>
               </div>
 
               <div className="flex justify-end gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowCancelModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                <Button variant="outline" size="sm" onClick={() => setShowCancelModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
                   Discard
                 </Button>
                 <Button size="sm" onClick={handleCancel} className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
@@ -1069,20 +1069,20 @@ export function LabTestOrderManagementPage() {
             {loadingDetail ? (
               <div className="flex flex-col items-center justify-center py-16 gap-3">
                 <Loader2 size={28} className="text-cyan-400 animate-spin" />
-                <p className="text-xs text-slate-500">Loading order from API...</p>
+                <p className="text-xs text-neutral-500">Loading order from API...</p>
               </div>
             ) : detailedOrder ? (
               <div className="space-y-5">
                 {/* Order header */}
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Order Number</p>
-                      <p className="text-lg font-bold text-slate-900 mt-0.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Order Number</p>
+                      <p className="text-lg font-bold text-neutral-900 mt-0.5">
                         {detailedOrder.api?.order_number || detailedOrder.listOrder.id}
                       </p>
                       {detailedOrder.api?.id && (
-                        <p className="text-[10px] text-slate-500 mt-0.5">DB ID: #{detailedOrder.api.id}</p>
+                        <p className="text-[10px] text-neutral-500 mt-0.5">DB ID: #{detailedOrder.api.id}</p>
                       )}
                     </div>
                     <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase border ${priorityClass(detailedOrder.api?.priority || detailedOrder.listOrder.priority)}`}>
@@ -1093,41 +1093,41 @@ export function LabTestOrderManagementPage() {
 
                 {/* Patient & Doctor */}
                 <div className="grid grid-cols-1 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1 mb-1">
                       <User size={11} /> Patient
                     </p>
-                    <p className="text-sm font-bold text-slate-900">{detailedOrder.patientName}</p>
+                    <p className="text-sm font-bold text-neutral-900">{detailedOrder.patientName}</p>
                     {detailedOrder.api?.patient_id && (
-                      <p className="text-xs text-slate-500 mt-0.5">ID: #{detailedOrder.api.patient_id}</p>
+                      <p className="text-xs text-neutral-500 mt-0.5">ID: #{detailedOrder.api.patient_id}</p>
                     )}
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-1">
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1 mb-1">
                       <Stethoscope size={11} /> Referring Doctor
                     </p>
-                    <p className="text-sm font-bold text-slate-900">{detailedOrder.doctorName}</p>
+                    <p className="text-sm font-bold text-neutral-900">{detailedOrder.doctorName}</p>
                     {detailedOrder.api?.doctor_id && (
-                      <p className="text-xs text-slate-500 mt-0.5">ID: #{detailedOrder.api.doctor_id}</p>
+                      <p className="text-xs text-neutral-500 mt-0.5">ID: #{detailedOrder.api.doctor_id}</p>
                     )}
                   </div>
                 </div>
 
                 {/* Timeline */}
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1">
                     <Clock size={11} /> Timeline
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
-                      <span className="text-slate-500">Ordered At</span>
-                      <p className="font-semibold text-slate-800 mt-0.5">
+                      <span className="text-neutral-500">Ordered At</span>
+                      <p className="font-semibold text-neutral-800 mt-0.5">
                         {formatDateTime(detailedOrder.api?.ordered_at || detailedOrder.listOrder.orderDate)}
                       </p>
                     </div>
                     {detailedOrder.api?.completed_at && (
                       <div>
-                        <span className="text-slate-500">Completed At</span>
+                        <span className="text-neutral-500">Completed At</span>
                         <p className="font-semibold text-emerald-700 mt-0.5">
                           {formatDateTime(detailedOrder.api.completed_at)}
                         </p>
@@ -1135,16 +1135,16 @@ export function LabTestOrderManagementPage() {
                     )}
                     {detailedOrder.api?.created_at && (
                       <div>
-                        <span className="text-slate-500">Created At</span>
-                        <p className="font-semibold text-slate-800 mt-0.5">
+                        <span className="text-neutral-500">Created At</span>
+                        <p className="font-semibold text-neutral-800 mt-0.5">
                           {formatDateTime(detailedOrder.api.created_at)}
                         </p>
                       </div>
                     )}
                     {detailedOrder.api?.appointment_id ? (
                       <div>
-                        <span className="text-slate-500">Appointment</span>
-                        <p className="font-semibold text-slate-800 mt-0.5">#{detailedOrder.api.appointment_id}</p>
+                        <span className="text-neutral-500">Appointment</span>
+                        <p className="font-semibold text-neutral-800 mt-0.5">#{detailedOrder.api.appointment_id}</p>
                       </div>
                     ) : null}
                   </div>
@@ -1156,50 +1156,50 @@ export function LabTestOrderManagementPage() {
                     <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-700 flex items-center gap-1">
                       <FlaskConical size={11} /> Lab Test Details
                     </p>
-                    <p className="text-sm font-bold text-slate-900">{detailedOrder.api.lab_test.test_name}</p>
+                    <p className="text-sm font-bold text-neutral-900">{detailedOrder.api.lab_test.test_name}</p>
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div><span className="text-slate-500">Code</span><p className="font-mono font-semibold text-slate-800">{detailedOrder.api.lab_test.test_code}</p></div>
-                      <div><span className="text-slate-500">Category</span><p className="font-semibold text-slate-800">{detailedOrder.api.lab_test.category}</p></div>
-                      <div><span className="text-slate-500">Sample Type</span><p className="font-semibold text-slate-800">{detailedOrder.api.lab_test.sample_type}</p></div>
-                      <div><span className="text-slate-500">Price</span><p className="font-semibold text-slate-800">₹{detailedOrder.api.lab_test.price?.toLocaleString('en-IN')}</p></div>
-                      <div><span className="text-slate-500">Turnaround</span><p className="font-semibold text-slate-800">{detailedOrder.api.lab_test.turnaround_hours}h</p></div>
-                      <div><span className="text-slate-500">Status</span><p className="font-semibold text-slate-800">{detailedOrder.api.lab_test.is_active ? 'Active' : 'Inactive'}</p></div>
+                      <div><span className="text-neutral-500">Code</span><p className="font-mono font-semibold text-neutral-800">{detailedOrder.api.lab_test.test_code}</p></div>
+                      <div><span className="text-neutral-500">Category</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.category}</p></div>
+                      <div><span className="text-neutral-500">Sample Type</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.sample_type}</p></div>
+                      <div><span className="text-neutral-500">Price</span><p className="font-semibold text-neutral-800">₹{detailedOrder.api.lab_test.price?.toLocaleString('en-IN')}</p></div>
+                      <div><span className="text-neutral-500">Turnaround</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.turnaround_hours}h</p></div>
+                      <div><span className="text-neutral-500">Status</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.is_active ? 'Active' : 'Inactive'}</p></div>
                     </div>
                     {detailedOrder.api.lab_test.normal_range && (
                       <div className="text-xs">
-                        <span className="text-slate-500">Normal Range</span>
-                        <p className="font-mono text-slate-800 mt-0.5 p-2 bg-white rounded-lg border border-cyan-100">{detailedOrder.api.lab_test.normal_range}</p>
+                        <span className="text-neutral-500">Normal Range</span>
+                        <p className="font-mono text-neutral-800 mt-0.5 p-2 bg-white rounded-lg border border-cyan-100">{detailedOrder.api.lab_test.normal_range}</p>
                       </div>
                     )}
                     {detailedOrder.api.lab_test.description && (
                       <div className="text-xs">
-                        <span className="text-slate-500">Description</span>
-                        <p className="text-slate-700 mt-0.5 leading-relaxed">{detailedOrder.api.lab_test.description}</p>
+                        <span className="text-neutral-500">Description</span>
+                        <p className="text-neutral-700 mt-0.5 leading-relaxed">{detailedOrder.api.lab_test.description}</p>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Test</p>
-                    <p className="text-sm font-bold text-slate-900">{detailedOrder.listOrder.testType}</p>
+                  <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Test</p>
+                    <p className="text-sm font-bold text-neutral-900">{detailedOrder.listOrder.testType}</p>
                   </div>
                 )}
 
                 {/* Clinical Notes */}
                 <div className="space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Clinical Notes</p>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Clinical Notes</p>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs text-neutral-700 leading-relaxed whitespace-pre-wrap">
                     {detailedOrder.api?.notes || detailedOrder.listOrder.notes || 'No notes provided.'}
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="text-center py-12 text-sm text-slate-500">Order details unavailable.</div>
+              <div className="text-center py-12 text-sm text-neutral-500">Order details unavailable.</div>
             )}
           </SheetBody>
 
           {detailedOrder && !loadingDetail && (
-            <div className="flex justify-end gap-2 px-6 py-4 shrink-0 bg-slate-50 border-t border-slate-200">
+            <div className="flex justify-end gap-2 px-6 py-4 shrink-0 bg-neutral-50 border-t border-neutral-200">
               <Button variant="outline" size="sm" onClick={() => setShowDetailModal(false)}>Close</Button>
               <Button
                 size="sm"

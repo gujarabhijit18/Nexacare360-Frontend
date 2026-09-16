@@ -255,9 +255,9 @@ const defaultFormState: VoiceConfigFormData = {
 };
 
 const inputClassNames =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all';
+  'w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2 text-sm text-neutral-900 shadow-sm placeholder:text-neutral-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all';
 const selectClassNames =
-  'w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all';
+  'w-full rounded-xl border border-neutral-300 bg-white px-3.5 py-2 text-sm text-neutral-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all';
 
 export function VoiceAiControlCenterPage() {
   const { toast } = useToast();
@@ -993,16 +993,16 @@ export function VoiceAiControlCenterPage() {
 
   return (
     <ResponsiveLayout className="space-y-6 text-left relative pb-8" fullWidth padding="none" noOverflow>
-      <header className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-5 md:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
+      <header className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-5 md:p-6 rounded-2xl bg-white border border-neutral-200 shadow-sm">
         <div className="flex items-start gap-3 min-w-0">
           <div className="h-11 w-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
             <Mic size={20} aria-hidden />
           </div>
           <div className="min-w-0">
-            <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
+            <h1 className="text-2xl md:text-3xl font-extrabold text-neutral-900 tracking-tight">
               Hospital Voice AI
             </h1>
-            <p className="text-sm text-slate-500 mt-1 max-w-2xl">
+            <p className="text-sm text-neutral-500 mt-1 max-w-2xl">
               Manage your hospital&apos;s AI voice communication, knowledge base, analytics and
               callback workflow.
             </p>
@@ -1022,9 +1022,9 @@ export function VoiceAiControlCenterPage() {
       {activeSection === 'voice-configuration' && (
         <section id="voice-configuration" className="space-y-4">
           {configLoading ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm flex flex-col items-center justify-center py-16 space-y-4">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-8 shadow-sm flex flex-col items-center justify-center py-16 space-y-4">
               <Loader2 className="h-8 w-8 text-indigo-600 animate-spin" />
-              <p className="text-sm font-medium text-slate-600">Loading voice configuration...</p>
+              <p className="text-sm font-medium text-neutral-600">Loading voice configuration...</p>
             </div>
           ) : configError ? (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center space-y-3 shadow-sm">
@@ -1032,7 +1032,7 @@ export function VoiceAiControlCenterPage() {
                 <AlertCircle size={20} />
                 <span>Error Loading Configuration</span>
               </div>
-              <p className="text-sm text-slate-600 max-w-md mx-auto">{configError}</p>
+              <p className="text-sm text-neutral-600 max-w-md mx-auto">{configError}</p>
               <Button type="button" onClick={fetchVoiceConfig} variant="outline" className="border-red-200 text-red-700 hover:bg-red-100">
                 Retry
               </Button>
@@ -1040,11 +1040,11 @@ export function VoiceAiControlCenterPage() {
           ) : (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
               {/* Voice Configuration Form Card */}
-              <form onSubmit={handleSaveVoiceConfiguration} className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6 shadow-sm space-y-5">
-                <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <form onSubmit={handleSaveVoiceConfiguration} className="rounded-2xl border border-neutral-200 bg-white p-5 md:p-6 shadow-sm space-y-5">
+                <div className="flex items-center justify-between gap-3 border-b border-neutral-100 pb-4">
                   <div>
-                    <h3 className="text-lg font-bold text-slate-900">Voice Configuration</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <h3 className="text-lg font-bold text-neutral-900">Voice Configuration</h3>
+                    <p className="text-xs text-neutral-500 mt-0.5">
                       {configExists
                         ? 'Update existing telephony and AI voice settings.'
                         : 'Create a new voice configuration for your hospital.'}
@@ -1072,7 +1072,7 @@ export function VoiceAiControlCenterPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-left">
                   {/* Telephony Provider */}
                   <div>
-                    <label htmlFor="telephony_provider" className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label htmlFor="telephony_provider" className="block text-xs font-semibold text-neutral-700 mb-1">
                       Telephony Provider <span className="text-red-500">*</span>
                     </label>
                     <select
@@ -1091,7 +1091,7 @@ export function VoiceAiControlCenterPage() {
 
                   {/* Voice Gender */}
                   <div>
-                    <label htmlFor="voice_gender" className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label htmlFor="voice_gender" className="block text-xs font-semibold text-neutral-700 mb-1">
                       Voice Gender <span className="text-red-500">*</span>
                     </label>
                     <select
@@ -1111,7 +1111,7 @@ export function VoiceAiControlCenterPage() {
 
                   {/* Voice Profile */}
                   <div>
-                    <label htmlFor="voice_profile" className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label htmlFor="voice_profile" className="block text-xs font-semibold text-neutral-700 mb-1">
                       Voice Profile
                     </label>
                     <select
@@ -1130,7 +1130,7 @@ export function VoiceAiControlCenterPage() {
 
                   {/* Default Language */}
                   <div>
-                    <label htmlFor="default_language" className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label htmlFor="default_language" className="block text-xs font-semibold text-neutral-700 mb-1">
                       Default Language <span className="text-red-500">*</span>
                     </label>
                     <select
@@ -1152,7 +1152,7 @@ export function VoiceAiControlCenterPage() {
 
                   {/* Reception Number */}
                   <div>
-                    <label htmlFor="reception_number" className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label htmlFor="reception_number" className="block text-xs font-semibold text-neutral-700 mb-1">
                       Reception Number
                     </label>
                     <Input
@@ -1170,7 +1170,7 @@ export function VoiceAiControlCenterPage() {
 
                   {/* Retry Count */}
                   <div>
-                    <label htmlFor="retry_count" className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label htmlFor="retry_count" className="block text-xs font-semibold text-neutral-700 mb-1">
                       Retry Count
                     </label>
                     <Input
@@ -1189,7 +1189,7 @@ export function VoiceAiControlCenterPage() {
 
                   {/* From Number */}
                   <div>
-                    <label htmlFor="from_number" className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label htmlFor="from_number" className="block text-xs font-semibold text-neutral-700 mb-1">
                       From Number
                     </label>
                     <Input
@@ -1207,7 +1207,7 @@ export function VoiceAiControlCenterPage() {
 
                   {/* Inbound DID */}
                   <div>
-                    <label htmlFor="inbound_did" className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label htmlFor="inbound_did" className="block text-xs font-semibold text-neutral-700 mb-1">
                       Inbound DID
                     </label>
                     <Input
@@ -1223,14 +1223,14 @@ export function VoiceAiControlCenterPage() {
                   {/* Exotel Provider Specific Fields */}
                   {formState.telephony_provider === 'exotel' && (
                     <>
-                      <div className="md:col-span-2 pt-2 border-t border-slate-100">
-                        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                      <div className="md:col-span-2 pt-2 border-t border-neutral-100">
+                        <h4 className="text-xs font-bold text-neutral-800 uppercase tracking-wider">
                           Exotel Credentials
                         </h4>
                       </div>
 
                       <div>
-                        <label htmlFor="exotel_sid" className="block text-xs font-semibold text-slate-700 mb-1">
+                        <label htmlFor="exotel_sid" className="block text-xs font-semibold text-neutral-700 mb-1">
                           Exotel SID <span className="text-red-500">*</span>
                         </label>
                         <Input
@@ -1247,7 +1247,7 @@ export function VoiceAiControlCenterPage() {
                       </div>
 
                       <div>
-                        <label htmlFor="exotel_subdomain" className="block text-xs font-semibold text-slate-700 mb-1">
+                        <label htmlFor="exotel_subdomain" className="block text-xs font-semibold text-neutral-700 mb-1">
                           Exotel Subdomain <span className="text-red-500">*</span>
                         </label>
                         <Input
@@ -1264,7 +1264,7 @@ export function VoiceAiControlCenterPage() {
                       </div>
 
                       <div>
-                        <label htmlFor="exotel_api_key" className="block text-xs font-semibold text-slate-700 mb-1">
+                        <label htmlFor="exotel_api_key" className="block text-xs font-semibold text-neutral-700 mb-1">
                           Exotel API Key <span className="text-red-500">*</span>
                         </label>
                         <div className="relative">
@@ -1279,7 +1279,7 @@ export function VoiceAiControlCenterPage() {
                           <button
                             type="button"
                             onClick={() => setShowApiKey((v) => !v)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-600"
                             aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
                           >
                             {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -1291,7 +1291,7 @@ export function VoiceAiControlCenterPage() {
                       </div>
 
                       <div>
-                        <label htmlFor="exotel_api_token" className="block text-xs font-semibold text-slate-700 mb-1">
+                        <label htmlFor="exotel_api_token" className="block text-xs font-semibold text-neutral-700 mb-1">
                           Exotel API Token <span className="text-red-500">*</span>
                         </label>
                         <div className="relative">
@@ -1306,7 +1306,7 @@ export function VoiceAiControlCenterPage() {
                           <button
                             type="button"
                             onClick={() => setShowApiToken((v) => !v)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-600"
                             aria-label={showApiToken ? 'Hide API token' : 'Show API token'}
                           >
                             {showApiToken ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -1321,10 +1321,10 @@ export function VoiceAiControlCenterPage() {
                 </div>
 
                 {/* Active / Inactive Status Toggle */}
-                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                <div className="flex items-center justify-between rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
                   <div>
-                    <p className="text-xs font-semibold text-slate-900">Voice Configuration Status</p>
-                    <p className="text-xs text-slate-500">Enable or disable automated voice AI handling</p>
+                    <p className="text-xs font-semibold text-neutral-900">Voice Configuration Status</p>
+                    <p className="text-xs text-neutral-500">Enable or disable automated voice AI handling</p>
                   </div>
                   <button
                     type="button"
@@ -1333,7 +1333,7 @@ export function VoiceAiControlCenterPage() {
                     onClick={() => updateFormField('is_active', !formState.is_active)}
                     className={cn(
                       'relative h-7 w-12 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-                      formState.is_active ? 'bg-emerald-500' : 'bg-slate-300'
+                      formState.is_active ? 'bg-emerald-500' : 'bg-neutral-300'
                     )}
                   >
                     <span
@@ -1374,7 +1374,7 @@ export function VoiceAiControlCenterPage() {
       )}
 
       {activeSection === 'faqs' && (
-        <section id="faqs" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm">
+        <section id="faqs" className="rounded-2xl border border-neutral-200 bg-white p-4 md:p-6 shadow-sm">
           {faqError && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 mb-4 text-sm text-red-700 flex items-center gap-2">
               <AlertCircle size={16} className="shrink-0" />
@@ -1409,7 +1409,7 @@ export function VoiceAiControlCenterPage() {
       )}
 
       {activeSection === 'policies' && (
-        <section id="policies" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm">
+        <section id="policies" className="rounded-2xl border border-neutral-200 bg-white p-4 md:p-6 shadow-sm">
           <PolicySection
             policies={policies}
             loading={policyLoading}
@@ -1426,7 +1426,7 @@ export function VoiceAiControlCenterPage() {
       )}
 
       {activeSection === 'documents' && (
-        <section id="documents" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm">
+        <section id="documents" className="rounded-2xl border border-neutral-200 bg-white p-4 md:p-6 shadow-sm">
           <DocumentSection
             documents={documents}
             loading={docLoading}
@@ -1443,7 +1443,7 @@ export function VoiceAiControlCenterPage() {
       )}
 
       {activeSection === 'analytics' && (
-        <section id="analytics" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm overflow-hidden isolate relative">
+        <section id="analytics" className="rounded-2xl border border-neutral-200 bg-white p-4 md:p-6 shadow-sm overflow-hidden isolate relative">
           <AnalyticsSection
             data={analyticsSummary}
             range={analyticsRange}
@@ -1456,7 +1456,7 @@ export function VoiceAiControlCenterPage() {
       )}
 
       {activeSection === 'callback-tickets' && (
-        <section id="callback-tickets" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm relative z-0">
+        <section id="callback-tickets" className="rounded-2xl border border-neutral-200 bg-white p-4 md:p-6 shadow-sm relative z-0">
           <CallbackTickets
             tickets={tickets}
             loading={ticketLoading}

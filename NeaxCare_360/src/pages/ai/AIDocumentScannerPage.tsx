@@ -24,27 +24,27 @@ export function AIDocumentScannerPage() {
         <>
           <div
             onClick={handleScan}
-            className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-10 text-center cursor-pointer hover:border-indigo-400 transition-colors"
+            className="rounded-2xl border-2 border-dashed border-neutral-300 bg-neutral-50 p-10 text-center cursor-pointer hover:border-indigo-400 transition-colors"
           >
-            <Upload className="h-8 w-8 text-slate-400 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-slate-700">{scanning ? 'Extracting text...' : 'Upload medical document'}</p>
+            <Upload className="h-8 w-8 text-neutral-400 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-neutral-700">{scanning ? 'Extracting text...' : 'Upload medical document'}</p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-3">Extracted Text</h3>
-            <pre className="text-xs text-slate-700 whitespace-pre-wrap font-mono bg-slate-50 p-4 rounded-xl max-h-48 overflow-y-auto">{ocrPreviewText}</pre>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-3">Extracted Text</h3>
+            <pre className="text-xs text-neutral-700 whitespace-pre-wrap font-mono bg-neutral-50 p-4 rounded-xl max-h-48 overflow-y-auto">{ocrPreviewText}</pre>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">File Analytics</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">File Analytics</h3>
             <div className="space-y-2">
               {documentScans.map((d) => (
                 <button
                   key={d.id}
                   type="button"
                   onClick={() => setSelected(d)}
-                  className={`w-full text-left p-3 rounded-xl border ${selected.id === d.id ? 'border-indigo-300 bg-indigo-50' : 'border-slate-100 bg-slate-50'}`}
+                  className={`w-full text-left p-3 rounded-xl border ${selected.id === d.id ? 'border-indigo-300 bg-indigo-50' : 'border-neutral-100 bg-neutral-50'}`}
                 >
                   <p className="font-bold text-xs">{d.fileName}</p>
-                  <p className="text-[10px] text-slate-500">{d.type} · {d.confidence}% · {d.extractedLines} lines</p>
+                  <p className="text-[10px] text-neutral-500">{d.type} · {d.confidence}% · {d.extractedLines} lines</p>
                 </button>
               ))}
             </div>

@@ -21,7 +21,7 @@ export function DashboardLayout() {
   return (
     <div
       className={`flex h-screen overflow-hidden bg-grid-pattern ${
-        theme === 'dark' ? 'bg-[#030712] text-slate-100' : 'bg-slate-100 text-slate-900'
+        theme === 'dark' ? 'bg-[#030712] text-neutral-100' : 'bg-neutral-100 text-neutral-900'
       }`}
     >
       {!isMobile && <Sidebar onOpenAI={() => setAiSheetOpen(true)} />}
@@ -42,7 +42,7 @@ export function DashboardLayout() {
       )}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         <Navbar onVoiceOpen={() => setVoiceOpen(true)} onOpenMenu={() => setMobileNav(true)} />
-        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-clip no-scrollbar p-3 sm:p-4 md:p-8 pb-24">
+        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-clip scrollbar-dark p-3 sm:p-4 md:p-8 pb-24">
           <Outlet />
         </main>
       </div>
@@ -50,8 +50,8 @@ export function DashboardLayout() {
       <Sheet open={aiSheetOpen} onOpenChange={setAiSheetOpen}>
         <SheetContent side="right" className="flex flex-col bg-white dark:bg-[#0b0f19]">
           <SheetTitle className="sr-only">AI Assistant</SheetTitle>
-          <div className="py-2 border-b border-slate-200 dark:border-white/10 mb-4">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-cyan-400">AI Assistant</h2>
+          <div className="py-2 border-b border-neutral-200 dark:border-white/10 mb-4">
+            <h2 className="text-lg font-bold text-neutral-900 dark:text-cyan-400">AI Assistant</h2>
           </div>
           <div className="flex-1 min-h-[280px]">
             <AIChatWidget compact />
@@ -63,13 +63,13 @@ export function DashboardLayout() {
 
       <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 sm:right-6 z-50 flex flex-col items-end gap-3 max-w-[calc(100vw-1.5rem)]">
         {chatOpen && (
-          <div className="w-[min(360px,calc(100vw-3rem))] h-[min(400px,calc(100dvh-8rem))] rounded-xl border border-slate-200 bg-white shadow-lg dark:border-white/10 dark:bg-[#0b0f19] dark:shadow-xl p-4 flex flex-col">
-            <div className="flex justify-between items-center mb-3 border-b border-slate-100 dark:border-white/5 pb-2">
-              <span className="font-bold text-sm text-slate-900 dark:text-white">AI Chat</span>
+          <div className="w-[min(360px,calc(100vw-3rem))] h-[min(400px,calc(100dvh-8rem))] rounded-xl border border-neutral-200 bg-white shadow-lg dark:border-white/10 dark:bg-[#0b0f19] dark:shadow-xl p-4 flex flex-col">
+            <div className="flex justify-between items-center mb-3 border-b border-neutral-100 dark:border-white/5 pb-2">
+              <span className="font-bold text-sm text-neutral-900 dark:text-white">AI Chat</span>
               <button
                 type="button"
                 onClick={() => setChatOpen(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10"
+                className="p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10"
               >
                 <X size={16} />
               </button>

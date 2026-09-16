@@ -59,14 +59,14 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
           )}
 
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-700">
+            <label className="text-xs font-semibold text-neutral-700">
               Export <span className="text-rose-500">*</span>
             </label>
             <select
               value={exportId}
               onChange={(e) => setExportId(e.target.value)}
               disabled={isLoading}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
             >
               <option value="">Select an export to download</option>
               {data?.items?.map((item) => (
@@ -78,12 +78,12 @@ export function DownloadExportDialog({ open, onOpenChange }: DownloadExportDialo
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+        <div className="flex justify-end gap-2 border-t border-neutral-100 pt-4">
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="border-slate-200 text-slate-700"
+            className="border-neutral-200 text-neutral-700"
             disabled={isExporting}
           >
             Cancel

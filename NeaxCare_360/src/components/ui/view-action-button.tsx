@@ -13,8 +13,8 @@ export interface ViewActionButtonProps {
 
 const variantClasses = {
   default:
-    'border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-indigo-600',
-  dark: 'border-white/10 hover:bg-white/10 text-slate-300 hover:text-white',
+    'border-neutral-200 hover:bg-neutral-100 text-neutral-500 hover:text-indigo-600',
+  dark: 'border-white/10 hover:bg-white/10 text-neutral-300 hover:text-white',
 }
 
 export function ViewActionButton({

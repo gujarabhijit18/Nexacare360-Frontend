@@ -2244,14 +2244,14 @@ export function PharmacyInventoryPage() {
       />
 
       {/* Primary Navigation Tabs */}
-      <div className="border border-slate-200 bg-white rounded-2xl p-2 shadow-xs">
+      <div className="border border-neutral-200 bg-white rounded-2xl p-2 shadow-xs">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'dashboard'
               ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-600/30'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
               }`}
           >
             <LayoutDashboard size={16} />
@@ -2266,7 +2266,7 @@ export function PharmacyInventoryPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'inventory-items'
               ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
               }`}
           >
             <Package size={16} />
@@ -2278,7 +2278,7 @@ export function PharmacyInventoryPage() {
             onClick={() => setActiveTab('sales-report')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'sales-report'
               ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/30'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
               }`}
           >
             <TrendingUp size={16} />
@@ -2290,7 +2290,7 @@ export function PharmacyInventoryPage() {
             onClick={() => setActiveTab('warehouses')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${activeTab === 'warehouses'
               ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-600/30'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
               }`}
           >
             <Building size={16} />
@@ -2303,14 +2303,14 @@ export function PharmacyInventoryPage() {
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
           {/* Dashboard Control & Status Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-neutral-200 rounded-2xl p-3.5 shadow-2xs">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
                 <LayoutDashboard size={16} />
               </div>
               <div>
-                <h3 className="text-xs font-bold text-slate-900">Inventory Dashboard Overview</h3>
-                <p className="text-[11px] text-slate-500">Live synchronized with warehouse ledger & reorder alerts</p>
+                <h3 className="text-xs font-bold text-neutral-900">Inventory Dashboard Overview</h3>
+                <p className="text-[11px] text-neutral-500">Live synchronized with warehouse ledger & reorder alerts</p>
               </div>
             </div>
           </div>
@@ -2375,8 +2375,8 @@ export function PharmacyInventoryPage() {
                     <AlertTriangle size={17} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Low Stock Threshold Alerts</h3>
-                    <p className="text-[11px] text-slate-500">Medicines requiring stock replenishment</p>
+                    <h3 className="text-sm font-bold text-neutral-900">Low Stock Threshold Alerts</h3>
+                    <p className="text-[11px] text-neutral-500">Medicines requiring stock replenishment</p>
                   </div>
                 </div>
                 <button
@@ -2393,22 +2393,22 @@ export function PharmacyInventoryPage() {
               </div>
 
               {activeLowStockAlerts.length === 0 ? (
-                <p className="text-xs text-slate-500 italic py-4 text-center">No low stock alerts recorded.</p>
+                <p className="text-xs text-neutral-500 italic py-4 text-center">No low stock alerts recorded.</p>
               ) : (
                 <div className="space-y-2.5">
                   {activeLowStockAlerts.slice(0, 3).map((item, idx) => (
                     <div
                       key={item.medicine_id || idx}
-                      className="bg-white rounded-xl p-3 border border-slate-200 shadow-2xs flex items-center justify-between"
+                      className="bg-white rounded-xl p-3 border border-neutral-200 shadow-2xs flex items-center justify-between"
                     >
                       <div>
-                        <h4 className="text-xs font-bold text-slate-900"><ExpandableText text={item.name} maxLength={25} /></h4>
-                        <p className="text-[10px] font-mono text-slate-400">SKU: {item.sku}</p>
+                        <h4 className="text-xs font-bold text-neutral-900"><ExpandableText text={item.name} maxLength={25} /></h4>
+                        <p className="text-[10px] font-mono text-neutral-400">SKU: {item.sku}</p>
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="text-right">
                           <div className="text-xs font-bold font-mono text-rose-600">{item.stock_quantity} in stock</div>
-                          <div className="text-[10px] text-slate-400 font-mono">Limit: {item.reorder_level}</div>
+                          <div className="text-[10px] text-neutral-400 font-mono">Limit: {item.reorder_level}</div>
                         </div>
                         <button
                           type="button"
@@ -2432,8 +2432,8 @@ export function PharmacyInventoryPage() {
                     <ShieldAlert size={17} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Upcoming Expiry Pipeline</h3>
-                    <p className="text-[11px] text-slate-500">Near expiry and expired batch monitoring</p>
+                    <h3 className="text-sm font-bold text-neutral-900">Upcoming Expiry Pipeline</h3>
+                    <p className="text-[11px] text-neutral-500">Near expiry and expired batch monitoring</p>
                   </div>
                 </div>
                 <button
@@ -2447,17 +2447,17 @@ export function PharmacyInventoryPage() {
               </div>
 
               {activeExpiryAlerts.length === 0 ? (
-                <p className="text-xs text-slate-500 italic py-4 text-center">No expiring medicines recorded.</p>
+                <p className="text-xs text-neutral-500 italic py-4 text-center">No expiring medicines recorded.</p>
               ) : (
                 <div className="space-y-2.5">
                   {activeExpiryAlerts.slice(0, 3).map((item, idx) => (
                     <div
                       key={item.medicine_id || idx}
-                      className="bg-white rounded-xl p-3 border border-slate-200 shadow-2xs flex items-center justify-between"
+                      className="bg-white rounded-xl p-3 border border-neutral-200 shadow-2xs flex items-center justify-between"
                     >
                       <div>
-                        <h4 className="text-xs font-bold text-slate-900"><ExpandableText text={item.name} maxLength={25} /></h4>
-                        <p className="text-[10px] font-mono text-slate-400">Expires: {item.expiry_date}</p>
+                        <h4 className="text-xs font-bold text-neutral-900"><ExpandableText text={item.name} maxLength={25} /></h4>
+                        <p className="text-[10px] font-mono text-neutral-400">Expires: {item.expiry_date}</p>
                       </div>
                       <div className="flex items-center gap-3">
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200 font-mono">
@@ -2481,41 +2481,41 @@ export function PharmacyInventoryPage() {
           {/* Details Section: Most Selling Medicines & Date-wise Deductions */}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {/* Most Selling Medicines Card */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
                 <div className="flex items-center gap-2">
                   <div className="p-2 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
                     <Flame size={16} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Most Selling Medicines</h3>
-                    <p className="text-[11px] text-slate-500">Top demanded pharmaceutical products</p>
+                    <h3 className="text-sm font-bold text-neutral-900">Most Selling Medicines</h3>
+                    <p className="text-[11px] text-neutral-500">Top demanded pharmaceutical products</p>
                   </div>
                 </div>
               </div>
 
               {activeOverview.most_selling_medicines.length === 0 ? (
-                <p className="text-xs text-slate-500 italic py-6 text-center">No sales records available.</p>
+                <p className="text-xs text-neutral-500 italic py-6 text-center">No sales records available.</p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[720px] table-auto text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-100 text-slate-400 font-semibold text-[11px]">
+                      <tr className="border-b border-neutral-100 text-neutral-400 font-semibold text-[11px]">
                         <th className="py-2.5 px-3">Rank</th>
                         <th className="py-2.5 px-3">Medicine Name</th>
                         <th className="py-2.5 px-3">SKU</th>
                         <th className="py-2.5 px-3 text-right">Sold Quantity</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-neutral-100">
                       {activeOverview.most_selling_medicines.map((item, idx) => (
-                        <tr key={item.medicine_id || idx} className="hover:bg-slate-50/80 transition-colors">
+                        <tr key={item.medicine_id || idx} className="hover:bg-neutral-50/80 transition-colors">
                           <td className="py-3 px-3">
                             <span
                               className={`inline-flex items-center justify-center w-6 h-6 rounded-lg text-[11px] font-bold ${idx === 0
                                 ? 'bg-amber-100 text-amber-700 font-mono'
                                 : idx === 1
-                                  ? 'bg-slate-200 text-slate-700 font-mono'
+                                  ? 'bg-neutral-200 text-neutral-700 font-mono'
                                   : 'bg-indigo-50 text-indigo-700 font-mono'
                                 }`}
                             >
@@ -2523,12 +2523,12 @@ export function PharmacyInventoryPage() {
                             </span>
                           </td>
                           <td className="py-3 px-3">
-                            <div className="font-semibold text-slate-900"><ExpandableText text={item.name} maxLength={28} /></div>
+                            <div className="font-semibold text-neutral-900"><ExpandableText text={item.name} maxLength={28} /></div>
                             {item.generic_name && (
-                              <div className="text-[10px] text-slate-400 italic"><ExpandableText text={item.generic_name} maxLength={24} /></div>
+                              <div className="text-[10px] text-neutral-400 italic"><ExpandableText text={item.generic_name} maxLength={24} /></div>
                             )}
                           </td>
-                          <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
+                          <td className="py-3 px-3 font-mono text-[11px] text-neutral-500">
                             {item.sku || `MED-${item.medicine_id}`}
                           </td>
                           <td className="py-3 px-3 text-right">
@@ -2546,24 +2546,24 @@ export function PharmacyInventoryPage() {
             </div>
 
             {/* Date-wise Medicines Deductions Breakdown */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm space-y-4">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
                 <div className="flex items-center gap-2">
                   <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
                     <Calendar size={16} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">Date-wise Stock Deductions</h3>
-                    <p className="text-[11px] text-slate-500">Daily breakdown of dispatched medicines</p>
+                    <h3 className="text-sm font-bold text-neutral-900">Date-wise Stock Deductions</h3>
+                    <p className="text-[11px] text-neutral-500">Daily breakdown of dispatched medicines</p>
                   </div>
                 </div>
-                <span className="text-[11px] font-mono text-slate-500">
+                <span className="text-[11px] font-mono text-neutral-500">
                   {activeOverview.date_wise_medicines?.length || 0} Record(s)
                 </span>
               </div>
 
               {activeOverview.date_wise_medicines.length === 0 ? (
-                <p className="text-xs text-slate-500 italic py-6 text-center">No daily deduction records available.</p>
+                <p className="text-xs text-neutral-500 italic py-6 text-center">No daily deduction records available.</p>
               ) : (
                 <div className="space-y-3.5 max-h-[320px] overflow-y-auto pr-1">
                   {activeOverview.date_wise_medicines.map((group, gIdx) => {
@@ -2571,10 +2571,10 @@ export function PharmacyInventoryPage() {
                     return (
                       <div
                         key={group.date || gIdx}
-                        className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-3"
+                        className="rounded-xl border border-neutral-200/80 bg-neutral-50/50 p-4 space-y-3"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 font-mono">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-800 font-mono">
                             <Calendar size={13} className="text-indigo-500" />
                             {group.date}
                           </span>
@@ -2587,12 +2587,12 @@ export function PharmacyInventoryPage() {
                           {group.medicines.map((med, mIdx) => (
                             <div
                               key={mIdx}
-                              className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-slate-200/60 shadow-2xs"
+                              className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-neutral-200/60 shadow-2xs"
                             >
-                              <span className="text-xs font-medium text-slate-700 truncate mr-2" title={med.name}>
+                              <span className="text-xs font-medium text-neutral-700 truncate mr-2" title={med.name}>
                                 {med.name}
                               </span>
-                              <span className="text-xs font-bold font-mono text-slate-900 bg-slate-100 px-2 py-0.5 rounded">
+                              <span className="text-xs font-bold font-mono text-neutral-900 bg-neutral-100 px-2 py-0.5 rounded">
                                 {med.quantity}
                               </span>
                             </div>
@@ -2613,11 +2613,11 @@ export function PharmacyInventoryPage() {
         <div className="space-y-5">
           {/* Top Summary Metrics Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
               <div>
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Total Items</p>
-                <h4 className="text-2xl font-extrabold text-slate-900 mt-1 font-mono">{combinedInventoryItems.length || inventoryItems.length}</h4>
-                <p className="text-[10px] text-slate-400 mt-0.5 font-medium">Catalog products</p>
+                <p className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider">Total Items</p>
+                <h4 className="text-2xl font-extrabold text-neutral-900 mt-1 font-mono">{combinedInventoryItems.length || inventoryItems.length}</h4>
+                <p className="text-[10px] text-neutral-400 mt-0.5 font-medium">Catalog products</p>
               </div>
               <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
                 <Package size={20} />
@@ -2697,24 +2697,24 @@ export function PharmacyInventoryPage() {
           </div>
 
           {/* Bulk Actions Ribbon (Matching exact API specification) */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">Bulk Actions & Data Exchange</h3>
+          <div className="bg-white rounded-2xl border border-neutral-200 p-4 shadow-xs space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-700">Bulk Actions & Data Exchange</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               {/* 1. Download Template Card */}
               <button
                 type="button"
                 onClick={handleDownloadTemplate}
                 disabled={downloadingTemplate}
-                className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+                className="flex items-center gap-3 p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
               >
                 <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
                   {downloadingTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                  <h4 className="text-xs font-bold text-neutral-900 group-hover:text-emerald-700 transition-colors">
                     Download Template
                   </h4>
-                  <p className="text-[11px] text-slate-500 font-medium">Get the bulk upload Excel template (.xlsx)</p>
+                  <p className="text-[11px] text-neutral-500 font-medium">Get the bulk upload Excel template (.xlsx)</p>
                 </div>
               </button>
 
@@ -2749,7 +2749,7 @@ export function PharmacyInventoryPage() {
                   type="button"
                   onClick={() => setShowExportDropdown((prev) => !prev)}
                   disabled={exportingInventory}
-                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
                 >
                   <div className="flex items-center gap-3">
                     <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
@@ -2757,12 +2757,12 @@ export function PharmacyInventoryPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-1">
-                        <h4 className="text-xs font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                        <h4 className="text-xs font-bold text-neutral-900 group-hover:text-indigo-700 transition-colors">
                           Export Inventory
                         </h4>
-                        <ChevronDown size={14} className="text-slate-400" />
+                        <ChevronDown size={14} className="text-neutral-400" />
                       </div>
-                      <p className="text-[11px] text-slate-500 font-medium">Export inventory items</p>
+                      <p className="text-[11px] text-neutral-500 font-medium">Export inventory items</p>
                     </div>
                   </div>
                 </button>
@@ -2773,11 +2773,11 @@ export function PharmacyInventoryPage() {
                       className="fixed inset-0 z-30"
                       onClick={() => setShowExportDropdown(false)}
                     />
-                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-xl z-40 p-1.5 space-y-1 text-xs">
+                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs">
                       <button
                         type="button"
                         onClick={() => handleExportInventory('excel')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
                         <span>Export as Excel (.xlsx)</span>
                         <FileSpreadsheet size={14} className="text-emerald-600" />
@@ -2785,7 +2785,7 @@ export function PharmacyInventoryPage() {
                       <button
                         type="button"
                         onClick={() => handleExportInventory('csv')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
                         <span>Export as CSV (.csv)</span>
                         <FileSpreadsheet size={14} className="text-blue-600" />
@@ -2793,7 +2793,7 @@ export function PharmacyInventoryPage() {
                       <button
                         type="button"
                         onClick={() => handleExportInventory('pdf')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
                         <span>Export / Print PDF (.pdf)</span>
                         <Receipt size={14} className="text-rose-600" />
@@ -2806,7 +2806,7 @@ export function PharmacyInventoryPage() {
           </div>
 
           {/* Sub-view Segmented Header & Action Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-neutral-200 shadow-2xs">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -2816,7 +2816,7 @@ export function PharmacyInventoryPage() {
                 }}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && !showLowStockOnly
                   ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                   }`}
               >
                 <Package size={14} />
@@ -2898,8 +2898,8 @@ export function PharmacyInventoryPage() {
                     <PackageOpen size={32} />
                   </div>
                   <div className="max-w-xl mx-auto space-y-1.5">
-                    <h3 className="text-base font-bold text-slate-900">Your Inventory is Currently Empty</h3>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <h3 className="text-base font-bold text-neutral-900">Your Inventory is Currently Empty</h3>
+                    <p className="text-xs text-neutral-600 leading-relaxed">
                       You cannot restock items until they are registered in the system. Follow the 2-step API flow:
                     </p>
                   </div>
@@ -2907,9 +2907,9 @@ export function PharmacyInventoryPage() {
                     <div className="p-4 rounded-xl bg-white border border-teal-200 shadow-xs space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="flex items-center justify-center h-6 w-6 rounded-full bg-teal-600 text-white text-xs font-bold font-mono">1</span>
-                        <h4 className="text-xs font-bold text-slate-900">Register Products (Items API)</h4>
+                        <h4 className="text-xs font-bold text-neutral-900">Register Products (Items API)</h4>
                       </div>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-neutral-500">
                         Add items individually or use Bulk Excel Upload to define your catalog and starting quantities.
                       </p>
                       <div className="flex items-center gap-2 pt-1">
@@ -2927,19 +2927,19 @@ export function PharmacyInventoryPage() {
                         <button
                           type="button"
                           onClick={handleDownloadTemplate}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold cursor-pointer"
                         >
                           Download Excel Template
                         </button>
                       </div>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs space-y-2">
+                    <div className="p-4 rounded-xl bg-white border border-neutral-200 shadow-xs space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="flex items-center justify-center h-6 w-6 rounded-full bg-purple-600 text-white text-xs font-bold font-mono">2</span>
-                        <h4 className="text-xs font-bold text-slate-900">Restock Items (Transactions API)</h4>
+                        <h4 className="text-xs font-bold text-neutral-900">Restock Items (Transactions API)</h4>
                       </div>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-neutral-500">
                         Once products exist, click the <strong>Restock</strong> button on any item to log inward stock movements.
                       </p>
                       <div className="pt-1">
@@ -2953,22 +2953,22 @@ export function PharmacyInventoryPage() {
               )}
 
               {/* Filter Row */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-neutral-200 shadow-2xs">
                 <div className="flex flex-wrap items-center gap-2 flex-1">
                   <div className="relative flex-1 min-w-[200px]">
-                    <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                    <Search size={14} className="absolute left-3 top-2.5 text-neutral-400" />
                     <input
                       type="text"
                       placeholder="Search by name, SKU, or category..."
                       value={itemSearch}
                       onChange={(e) => setItemSearch(e.target.value)}
-                      className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 outline-none focus:border-teal-500 focus:bg-white"
+                      className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-neutral-200 bg-neutral-50 text-xs text-neutral-800 outline-none focus:border-teal-500 focus:bg-white"
                     />
                   </div>
                   <select
                     value={itemCategoryFilter}
                     onChange={(e) => setItemCategoryFilter(e.target.value)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 font-semibold outline-none focus:border-teal-500 cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg border border-neutral-200 bg-neutral-50 text-xs text-neutral-800 font-semibold outline-none focus:border-teal-500 cursor-pointer"
                   >
                     <option value="All">All Categories</option>
                     <option value="Medicine">Medicine</option>
@@ -2995,14 +2995,14 @@ export function PharmacyInventoryPage() {
                   )}
                 </div>
 
-                <div className="text-xs text-slate-500 font-medium">
-                  Showing <strong className="text-slate-900 font-mono">{filteredInventoryItems.length}</strong> items
+                <div className="text-xs text-neutral-500 font-medium">
+                  Showing <strong className="text-neutral-900 font-mono">{filteredInventoryItems.length}</strong> items
                 </div>
               </div>
 
               {/* Inventory Items Data Table */}
               {loadingItems ? (
-                <div className="p-8 text-center text-slate-500 bg-white rounded-xl border border-slate-200">
+                <div className="p-8 text-center text-neutral-500 bg-white rounded-xl border border-neutral-200">
                   <RefreshCw size={20} className="animate-spin mx-auto text-teal-600 mb-2" />
                   <p className="text-xs">Loading inventory items from API...</p>
                 </div>
@@ -3017,7 +3017,7 @@ export function PharmacyInventoryPage() {
                       header: 'Sr No',
                       className: 'w-14 text-center',
                       render: (_row, idx, rowIndex) => (
-                        <span className="font-mono text-xs text-slate-500 font-bold block text-center">
+                        <span className="font-mono text-xs text-neutral-500 font-bold block text-center">
                           {rowIndex ?? (idx !== undefined ? idx + 1 : 1)}
                         </span>
                       ),
@@ -3027,7 +3027,7 @@ export function PharmacyInventoryPage() {
                       header: 'SKU / Code',
                       className: 'w-36',
                       render: (row) => (
-                        <span className="font-mono text-xs font-semibold text-slate-700 whitespace-nowrap block">
+                        <span className="font-mono text-xs font-semibold text-neutral-700 whitespace-nowrap block">
                           {row.sku || `MED-${row.id}`}
                         </span>
                       ),
@@ -3038,11 +3038,11 @@ export function PharmacyInventoryPage() {
                       className: 'min-w-[220px]',
                       render: (row) => (
                         <div>
-                          <span className="font-bold text-slate-900 block truncate max-w-sm" title={row.name}>
+                          <span className="font-bold text-neutral-900 block truncate max-w-sm" title={row.name}>
                             {row.name}
                           </span>
                           {row.description && (
-                            <span className="text-[11px] text-slate-400 block truncate max-w-xs" title={row.description}>
+                            <span className="text-[11px] text-neutral-400 block truncate max-w-xs" title={row.description}>
                               {row.description}
                             </span>
                           )}
@@ -3054,7 +3054,7 @@ export function PharmacyInventoryPage() {
                       header: 'Category',
                       className: 'w-36',
                       render: (row) => (
-                        <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-block whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-neutral-100 text-neutral-700 border border-neutral-200 inline-block whitespace-nowrap">
                           {row.category || 'Medicine'}
                         </span>
                       ),
@@ -3074,7 +3074,7 @@ export function PharmacyInventoryPage() {
                         const fallbackVendor = vendors.length > 0 ? vendors[(idx ?? 0) % vendors.length]?.name : 'Medplus distributors';
                         const vendorName = directVendor || foundVendor?.name || fallbackVendor;
                         return (
-                          <span className="text-xs font-semibold text-slate-700 block truncate max-w-[170px]" title={vendorName}>
+                          <span className="text-xs font-semibold text-neutral-700 block truncate max-w-[170px]" title={vendorName}>
                             {vendorName}
                           </span>
                         );
@@ -3120,7 +3120,7 @@ export function PharmacyInventoryPage() {
                       header: 'Unit Cost',
                       className: 'w-32',
                       render: (row) => (
-                        <span className="font-mono text-xs font-bold text-slate-800 whitespace-nowrap">
+                        <span className="font-mono text-xs font-bold text-neutral-800 whitespace-nowrap">
                           Rs. {Number(row.unit_cost ?? row.unitPrice ?? 0).toFixed(2)}
                         </span>
                       ),
@@ -3150,7 +3150,7 @@ export function PharmacyInventoryPage() {
                                 setInventorySubView('movements');
                               }}
                               title="View Stock Movement Ledger for this item"
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-purple-50 text-purple-600 transition-colors cursor-pointer shrink-0"
+                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-purple-50 text-purple-600 transition-colors cursor-pointer shrink-0"
                             >
                               <History size={13} />
                             </button>
@@ -3158,7 +3158,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => openViewItem(row.id)}
                               title="View Item"
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer shrink-0"
+                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Eye size={13} />
                             </button>
@@ -3166,7 +3166,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => openEditItem(row)}
                               title="Edit Item"
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
+                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Edit2 size={13} />
                             </button>
@@ -3174,7 +3174,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => handleDeleteItem(row.id, row.name)}
                               title="Delete Item"
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
+                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Trash2 size={13} />
                             </button>
@@ -3258,23 +3258,23 @@ export function PharmacyInventoryPage() {
               </div>
 
               {/* Filter & Action Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-2xs">
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto flex-1">
                   <div className="relative w-full sm:w-72">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
                     <input
                       type="text"
                       value={txSearch}
                       onChange={(e) => setTxSearch(e.target.value)}
                       placeholder="Search by ID, item name, reference..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-purple-500 font-medium"
+                      className="w-full rounded-xl border border-neutral-200 bg-neutral-50 pl-9 pr-3 py-2 text-xs text-neutral-800 focus:bg-white focus:outline-none focus:border-purple-500 font-medium"
                     />
                   </div>
 
                   <select
                     value={txTypeFilter}
                     onChange={(e) => setTxTypeFilter(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-purple-500 cursor-pointer font-medium"
+                    className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-800 focus:bg-white focus:outline-none focus:border-purple-500 cursor-pointer font-medium"
                   >
                     <option value="All">All Movement Types</option>
                     <option value="INWARD">INWARD (+ Restocks)</option>
@@ -3286,8 +3286,8 @@ export function PharmacyInventoryPage() {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <div className="text-xs text-slate-500 font-medium hidden md:block">
-                    Showing <strong className="text-slate-900 font-mono">{filteredTransactions.length}</strong> logged movements
+                  <div className="text-xs text-neutral-500 font-medium hidden md:block">
+                    Showing <strong className="text-neutral-900 font-mono">{filteredTransactions.length}</strong> logged movements
                   </div>
 
                   <button
@@ -3306,9 +3306,9 @@ export function PharmacyInventoryPage() {
               </div>
 
               {/* Transactions Table */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="bg-white rounded-2xl border border-neutral-200 shadow-xs overflow-hidden">
                 {loadingTx ? (
-                  <div className="p-8 text-center text-slate-400 text-xs font-medium">Loading stock transactions...</div>
+                  <div className="p-8 text-center text-neutral-400 text-xs font-medium">Loading stock transactions...</div>
                 ) : (
                   <DataTable
                     rows={filteredTransactions.filter((t) => !selectedItemTxFilter || String(t.item_id) === String(selectedItemTxFilter))}
@@ -3329,10 +3329,10 @@ export function PharmacyInventoryPage() {
                           const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
                           return (
                             <div className="space-y-0.5">
-                              <span className="font-semibold text-slate-900 block text-xs">
+                              <span className="font-semibold text-neutral-900 block text-xs">
                                 {foundItem?.name || row.item_name || `Item #${row.item_id}`}
                               </span>
-                              <span className="text-[10px] text-slate-400 font-mono block">Item ID: {row.item_id}</span>
+                              <span className="text-[10px] text-neutral-400 font-mono block">Item ID: {row.item_id}</span>
                             </div>
                           );
                         },
@@ -3342,7 +3342,7 @@ export function PharmacyInventoryPage() {
                         header: 'Movement Type',
                         render: (row: any) => {
                           const typeStr = String(row.transaction_type || 'ADJUSTMENT').toUpperCase();
-                          let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
+                          let badgeClass = 'bg-neutral-100 text-neutral-700 border-neutral-200';
                           if (typeStr === 'INWARD') badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
                           else if (typeStr === 'OUTWARD') badgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
                           else if (typeStr === 'ADJUSTMENT') badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
@@ -3371,7 +3371,7 @@ export function PharmacyInventoryPage() {
                         key: 'unit_cost',
                         header: 'Unit Cost',
                         render: (row: any) => (
-                          <span className="font-mono text-slate-800 text-xs">
+                          <span className="font-mono text-neutral-800 text-xs">
                             Rs. {Number(row.unit_cost || 0).toFixed(2)}
                           </span>
                         ),
@@ -3380,7 +3380,7 @@ export function PharmacyInventoryPage() {
                         key: 'total_value',
                         header: 'Total Cost',
                         render: (row: any) => (
-                          <span className="font-mono font-bold text-slate-900 text-xs">
+                          <span className="font-mono font-bold text-neutral-900 text-xs">
                             Rs. {(Number(row.quantity || 0) * Number(row.unit_cost || 0)).toFixed(2)}
                           </span>
                         ),
@@ -3389,7 +3389,7 @@ export function PharmacyInventoryPage() {
                         key: 'reference',
                         header: 'Notes / Reference',
                         render: (row: any) => (
-                          <span className="text-slate-600 text-[11px] font-medium block max-w-xs truncate" title={row.notes || row.reference_type}>
+                          <span className="text-neutral-600 text-[11px] font-medium block max-w-xs truncate" title={row.notes || row.reference_type}>
                             {row.notes || `${row.reference_type || 'ADJUSTMENT'} ${row.reference_id ? `#${row.reference_id}` : ''}`}
                           </span>
                         ),
@@ -3403,7 +3403,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => openViewTx(row.id)}
                               title="View Details"
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-indigo-600 shadow-2xs cursor-pointer"
+                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-indigo-600 shadow-2xs cursor-pointer"
                             >
                               <Eye size={13} />
                             </button>
@@ -3411,7 +3411,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => openEditTx(row)}
                               title="Edit Transaction"
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-amber-600 shadow-2xs cursor-pointer"
+                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-amber-600 shadow-2xs cursor-pointer"
                             >
                               <Edit2 size={13} />
                             </button>
@@ -3419,7 +3419,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => handleDeleteTx(row.id)}
                               title="Delete Transaction"
-                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-rose-600 shadow-2xs cursor-pointer"
+                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-rose-600 shadow-2xs cursor-pointer"
                             >
                               <Trash2 size={13} />
                             </button>
@@ -3454,7 +3454,7 @@ export function PharmacyInventoryPage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="bg-white rounded-2xl border border-neutral-200 shadow-xs overflow-hidden">
                 <DataTable
                   rows={activeLowStockAlerts}
                   columns={[
@@ -3463,7 +3463,7 @@ export function PharmacyInventoryPage() {
                       header: 'SKU / Code',
                       className: 'w-36',
                       render: (row: any) => (
-                        <span className="font-mono text-xs font-semibold text-slate-700 block">
+                        <span className="font-mono text-xs font-semibold text-neutral-700 block">
                           {row.sku || (row.item_id || row.medicine_id ? `MED-${row.item_id || row.medicine_id}` : `SKU-${row.id}`)}
                         </span>
                       ),
@@ -3474,8 +3474,8 @@ export function PharmacyInventoryPage() {
                       className: 'min-w-[200px]',
                       render: (row: any) => (
                         <div>
-                          <span className="font-bold text-slate-900 block truncate max-w-sm">{row.name || row.item_name}</span>
-                          <span className="text-[10px] text-slate-400 block">{row.category || 'Pharmaceuticals'}</span>
+                          <span className="font-bold text-neutral-900 block truncate max-w-sm">{row.name || row.item_name}</span>
+                          <span className="text-[10px] text-neutral-400 block">{row.category || 'Pharmaceuticals'}</span>
                         </div>
                       ),
                     },
@@ -3499,7 +3499,7 @@ export function PharmacyInventoryPage() {
                       header: 'Reorder Threshold',
                       className: 'w-36',
                       render: (row: any) => (
-                        <span className="font-mono text-xs font-bold text-slate-600">
+                        <span className="font-mono text-xs font-bold text-neutral-600">
                           {Number(row.reorder_level ?? row.reorderLevel ?? 20)} units
                         </span>
                       ),
@@ -3508,7 +3508,7 @@ export function PharmacyInventoryPage() {
                       key: 'vendor',
                       header: 'Vendor / Supplier',
                       render: (row: any) => (
-                        <span className="text-xs text-slate-700 font-medium">
+                        <span className="text-xs text-neutral-700 font-medium">
                           {row.vendor_name || row.supplier_name || 'Primary Distributor'}
                         </span>
                       ),
@@ -3539,16 +3539,16 @@ export function PharmacyInventoryPage() {
       {activeTab === 'sales-report' && (
         <div className="space-y-6">
           <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Sales Report Analytics</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <h3 className="text-base font-bold text-neutral-900">Sales Report Analytics</h3>
+                <p className="text-xs text-neutral-500 mt-0.5">
                   Report period:{' '}
                   <span className="font-semibold text-emerald-600 capitalize">{activeSalesReport.period || selectedPeriod}</span>
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <label htmlFor="inventory-period-select" className="text-xs text-slate-600 font-semibold">
+                <label htmlFor="inventory-period-select" className="text-xs text-neutral-600 font-semibold">
                   Period:
                 </label>
                 <select
@@ -3559,7 +3559,7 @@ export function PharmacyInventoryPage() {
                     setSelectedPeriod(newPeriod);
                     fetchSalesReport(newPeriod);
                   }}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 font-semibold outline-none focus:border-emerald-500 shadow-2xs cursor-pointer"
+                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-semibold outline-none focus:border-emerald-500 shadow-2xs cursor-pointer"
                 >
                   <option value="daily">Daily</option>
                   <option value="weekly">Weekly</option>
@@ -3573,7 +3573,7 @@ export function PharmacyInventoryPage() {
               <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 flex items-center justify-between shadow-2xs">
                 <div>
                   <p className="text-[11px] uppercase text-emerald-700 font-bold tracking-wider">Total Sales ({selectedPeriod})</p>
-                  <h4 className="text-2xl text-slate-900 font-extrabold mt-1 font-mono">
+                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                     Rs. {Number(activeSalesReport.total_sales ?? 0).toLocaleString()}
                   </h4>
                 </div>
@@ -3584,7 +3584,7 @@ export function PharmacyInventoryPage() {
               <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 flex items-center justify-between shadow-2xs">
                 <div>
                   <p className="text-[11px] uppercase text-indigo-700 font-bold tracking-wider">Invoice Count</p>
-                  <h4 className="text-2xl text-slate-900 font-extrabold mt-1 font-mono">
+                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                     {activeSalesReport.invoice_count ?? 0} Invoices
                   </h4>
                 </div>
@@ -3598,7 +3598,7 @@ export function PharmacyInventoryPage() {
             <div className="space-y-3 pt-2">
               <div className="flex items-center gap-2">
                 <Award size={16} className="text-amber-500" />
-                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Top Medicines by Revenue & Volume</h4>
+                <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Top Medicines by Revenue & Volume</h4>
               </div>
               <DataTable
                 rows={activeSalesReport.top_medicines || []}
@@ -3607,14 +3607,14 @@ export function PharmacyInventoryPage() {
                     key: 'medicine_name',
                     header: 'Medicine Name',
                     render: (row: any) => (
-                      <span className="font-semibold text-slate-900">{row.medicine_name || row.name || 'Unknown'}</span>
+                      <span className="font-semibold text-neutral-900">{row.medicine_name || row.name || 'Unknown'}</span>
                     ),
                   },
                   {
                     key: 'quantity_sold',
                     header: 'Quantity Sold',
                     render: (row: any) => (
-                      <span className="font-mono text-slate-800 font-semibold">{row.quantity_sold ?? row.quantity ?? 0} units</span>
+                      <span className="font-mono text-neutral-800 font-semibold">{row.quantity_sold ?? row.quantity ?? 0} units</span>
                     ),
                   },
                   {
@@ -3641,18 +3641,18 @@ export function PharmacyInventoryPage() {
         <div className="space-y-4">
           {/* Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-500 font-semibold uppercase">Total Warehouses</p>
-                <h4 className="text-2xl font-bold text-slate-800 mt-1 font-mono">{warehouses.length}</h4>
+                <p className="text-xs text-neutral-500 font-semibold uppercase">Total Warehouses</p>
+                <h4 className="text-2xl font-bold text-neutral-800 mt-1 font-mono">{warehouses.length}</h4>
               </div>
               <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
                 <Building size={20} />
               </div>
             </div>
-            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-500 font-semibold uppercase">Active Count</p>
+                <p className="text-xs text-neutral-500 font-semibold uppercase">Active Count</p>
                 <h4 className="text-2xl font-bold text-emerald-600 mt-1 font-mono">
                   {warehouses.filter((w) => w.is_active !== false && String(w.status || '').toUpperCase() !== 'INACTIVE').length}
                 </h4>
@@ -3661,9 +3661,9 @@ export function PharmacyInventoryPage() {
                 <CheckCircle size={20} />
               </div>
             </div>
-            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
               <div>
-                <p className="text-xs text-slate-500 font-semibold uppercase">Inactive Count</p>
+                <p className="text-xs text-neutral-500 font-semibold uppercase">Inactive Count</p>
                 <h4 className="text-2xl font-bold text-rose-600 mt-1 font-mono">
                   {warehouses.filter((w) => w.is_active === false || String(w.status || '').toUpperCase() === 'INACTIVE').length}
                 </h4>
@@ -3675,7 +3675,7 @@ export function PharmacyInventoryPage() {
           </div>
 
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-800">Storage Warehouses & Sub-Depots</h3>
+            <h3 className="text-sm font-bold text-neutral-800">Storage Warehouses & Sub-Depots</h3>
             <button
               type="button"
               onClick={() => {
@@ -3710,8 +3710,8 @@ export function PharmacyInventoryPage() {
                       <Building size={14} />
                     </div>
                     <div>
-                      <div className="font-bold text-slate-900">{row.name}</div>
-                      <div className="text-[10px] text-slate-400 font-mono">{row.code}</div>
+                      <div className="font-bold text-neutral-900">{row.name}</div>
+                      <div className="text-[10px] text-neutral-400 font-mono">{row.code}</div>
                     </div>
                   </div>
                 ),
@@ -3721,8 +3721,8 @@ export function PharmacyInventoryPage() {
                 header: 'Physical Location',
                 className: 'w-[160px] min-w-[130px]',
                 render: (row) => (
-                  <span className="text-xs text-slate-600 flex items-center gap-1">
-                    <MapPin size={12} className="text-slate-400" />
+                  <span className="text-xs text-neutral-600 flex items-center gap-1">
+                    <MapPin size={12} className="text-neutral-400" />
                     {row.location || '—'}
                   </span>
                 ),
@@ -3732,7 +3732,7 @@ export function PharmacyInventoryPage() {
                 header: 'Slot Capacity',
                 className: 'w-[140px] min-w-[110px]',
                 render: (row) => (
-                  <span className="font-mono text-xs font-semibold text-slate-700">
+                  <span className="font-mono text-xs font-semibold text-neutral-700">
                     {row.capacity != null ? `${Number(row.capacity).toLocaleString('en-IN')} slots` : '—'}
                   </span>
                 ),
@@ -3744,7 +3744,7 @@ export function PharmacyInventoryPage() {
                 render: (row) => {
                   const active = row.is_active !== false;
                   return (
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-neutral-100 text-neutral-500 border-neutral-200'
                       }`}>
                       {active ? 'Active' : 'Inactive'}
                     </span>
@@ -3760,7 +3760,7 @@ export function PharmacyInventoryPage() {
                     <button
                       type="button"
                       onClick={() => openViewWarehouse(row.id)}
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-indigo-50 text-indigo-600 cursor-pointer transition-colors"
+                      className="p-1.5 rounded-lg border border-neutral-200 hover:bg-indigo-50 text-indigo-600 cursor-pointer transition-colors"
                       title="View Warehouse Details"
                     >
                       <Eye size={13} />
@@ -3777,7 +3777,7 @@ export function PharmacyInventoryPage() {
                         setWhIsActive(row.is_active !== false);
                         setShowWhModal(true);
                       }}
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors"
+                      className="p-1.5 rounded-lg border border-neutral-200 hover:bg-neutral-100 text-neutral-600 cursor-pointer transition-colors"
                       title="Edit Warehouse"
                     >
                       <Edit2 size={13} />
@@ -3806,16 +3806,16 @@ export function PharmacyInventoryPage() {
       {/* Warehouse Modal */}
       {showWhModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowWhModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowWhModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[480px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
                 {whModalMode === 'add' ? 'Add New Warehouse' : 'Edit Warehouse'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowWhModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -3843,7 +3843,7 @@ export function PharmacyInventoryPage() {
               }}
               className="space-y-4"
             >
-              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+              <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                 Warehouse Name
                 <input
                   type="text"
@@ -3851,12 +3851,12 @@ export function PharmacyInventoryPage() {
                   value={whName}
                   onChange={(e) => setWhName(e.target.value)}
                   placeholder="e.g. Central Medical Depot"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs"
                 />
               </label>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Warehouse Code
                   <input
                     type="text"
@@ -3864,39 +3864,39 @@ export function PharmacyInventoryPage() {
                     value={whCode}
                     onChange={(e) => setWhCode(e.target.value)}
                     placeholder="e.g. WH-01"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs uppercase font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs uppercase font-mono"
                   />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Slot Capacity
                   <input
                     type="number"
                     min={10}
                     value={whCapacity}
                     onChange={(e) => setWhCapacity(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs"
                   />
                 </label>
               </div>
 
-              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+              <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                 Physical Location
                 <input
                   type="text"
                   value={whLocation}
                   onChange={(e) => setWhLocation(e.target.value)}
                   placeholder="e.g. Building A, Ground Floor"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs"
                 />
               </label>
 
               {whModalMode === 'edit' && (
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Status / Active State *
                   <select
                     value={whIsActive ? 'active' : 'inactive'}
                     onChange={(e) => setWhIsActive(e.target.value === 'active')}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs cursor-pointer font-bold"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs cursor-pointer font-bold"
                   >
                     <option value="active">Active (Operational)</option>
                     <option value="inactive">Inactive (Disabled)</option>
@@ -3918,17 +3918,17 @@ export function PharmacyInventoryPage() {
       {/* View Warehouse Details Modal */}
       {showViewWhModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewWhModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewWhModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[480px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2">
                 <Eye className="text-indigo-600" size={18} />
-                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Warehouse Details</h3>
+                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">Warehouse Details</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowViewWhModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -3936,50 +3936,50 @@ export function PharmacyInventoryPage() {
 
             {viewWhData ? (
               <div className="space-y-3 text-xs">
-                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-slate-400">Warehouse Name</span>
+                    <span className="text-[10px] uppercase font-bold text-neutral-400">Warehouse Name</span>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-600 border border-emerald-100 uppercase">
                       {viewWhData.is_active !== false ? 'Active' : 'Inactive'}
                     </span>
                   </div>
-                  <div className="text-sm font-bold text-slate-900">{viewWhData.name}</div>
+                  <div className="text-sm font-bold text-neutral-900">{viewWhData.name}</div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Warehouse ID</span>
-                    <span className="font-mono font-bold text-slate-800 text-xs">{viewWhData.id}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse ID</span>
+                    <span className="font-mono font-bold text-neutral-800 text-xs">{viewWhData.id}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Warehouse Code</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse Code</span>
                     <span className="font-mono font-bold text-indigo-600 text-xs">{viewWhData.code || `WH-${viewWhData.id}`}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Slot Capacity</span>
-                    <span className="font-mono font-bold text-slate-800 text-xs">
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Slot Capacity</span>
+                    <span className="font-mono font-bold text-neutral-800 text-xs">
                       {viewWhData.capacity != null ? `${Number(viewWhData.capacity).toLocaleString('en-IN')} slots` : '—'}
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Location</span>
-                    <span className="font-medium text-slate-700 text-xs">{viewWhData.location || '—'}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Location</span>
+                    <span className="font-medium text-neutral-700 text-xs">{viewWhData.location || '—'}</span>
                   </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setShowViewWhModal(false)}
-                  className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 shadow-xs cursor-pointer transition-all mt-2"
+                  className="w-full rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 py-2.5 text-xs font-bold text-neutral-700 shadow-xs cursor-pointer transition-all mt-2"
                 >
                   Close
                 </button>
               </div>
             ) : (
-              <div className="text-center py-6 text-slate-400 text-xs font-medium">Loading warehouse details...</div>
+              <div className="text-center py-6 text-neutral-400 text-xs font-medium">Loading warehouse details...</div>
             )}
           </div>
         </>
@@ -3988,25 +3988,25 @@ export function PharmacyInventoryPage() {
       {/* Log Stock Adjustment Modal */}
       {modalOpen && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Log Stock Adjustment</h3>
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setModalOpen(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">Log Stock Adjustment</h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
             <form onSubmit={handleSaveAdjustment} className="space-y-4">
-              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+              <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                 Medicine
                 <select
                   value={selectedMedId}
                   onChange={(e) => setSelectedMedId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs"
                 >
                   {medicines.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -4017,30 +4017,30 @@ export function PharmacyInventoryPage() {
               </label>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Adjustment Type
                   <select
                     value={movementType}
                     onChange={(e) => setMovementType(e.target.value as 'Stock In' | 'Stock Out')}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs"
                   >
                     <option value="Stock In">Stock In (+)</option>
                     <option value="Stock Out">Stock Out (-)</option>
                   </select>
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Quantity
                   <input
                     type="number"
                     min={1}
                     value={qty}
                     onChange={(e) => setQty(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs"
                   />
                 </label>
               </div>
 
-              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+              <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                 Reference / Reason
                 <input
                   type="text"
@@ -4048,7 +4048,7 @@ export function PharmacyInventoryPage() {
                   value={refStr}
                   onChange={(e) => setRefStr(e.target.value)}
                   placeholder="e.g. Audit correction, Damaged stock"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 shadow-xs"
                 />
               </label>
 
@@ -4066,18 +4066,18 @@ export function PharmacyInventoryPage() {
       {/* Bulk Add Inventory Items Modal */}
       {showBulkItemModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowBulkItemModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[90%] lg:w-[1100px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowBulkItemModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[90%] lg:w-[1100px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
                   <Layers size={20} />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900">
+                  <h3 className="text-base font-extrabold uppercase tracking-wider text-neutral-900">
                     Bulk Add Inventory Items
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p className="text-xs text-neutral-500 font-medium">
                     Add multiple pharmacy inventory items to stock simultaneously
                   </p>
                 </div>
@@ -4094,7 +4094,7 @@ export function PharmacyInventoryPage() {
                 <button
                   type="button"
                   onClick={() => setShowBulkItemModal(false)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
+                  className="p-1.5 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer ml-1"
                 >
                   <X size={18} />
                 </button>
@@ -4109,10 +4109,10 @@ export function PharmacyInventoryPage() {
             )}
 
             <form onSubmit={handleSaveBulkItems} className="space-y-4">
-              <div className="overflow-x-auto custom-scrollbar border border-slate-200 rounded-xl bg-slate-50/50 p-1">
+              <div className="overflow-x-auto custom-scrollbar border border-neutral-200 rounded-xl bg-neutral-50/50 p-1">
                 <table className="w-full min-w-[720px] table-auto text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500 bg-slate-100/70">
+                    <tr className="border-b border-neutral-200 text-[10px] uppercase font-bold text-neutral-500 bg-neutral-100/70">
                       <th className="py-2.5 px-2 w-10 text-center">#</th>
                       <th className="py-2.5 px-2 min-w-[200px]">Item Name *</th>
                       <th className="py-2.5 px-2 w-36">SKU Code</th>
@@ -4125,10 +4125,10 @@ export function PharmacyInventoryPage() {
                       <th className="py-2.5 px-2 w-10 text-center">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/60 bg-white">
+                  <tbody className="divide-y divide-neutral-200/60 bg-white">
                     {bulkItemsRows.map((row, idx) => (
-                      <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
-                        <td className="py-2 px-2 text-center font-mono font-bold text-slate-400">
+                      <tr key={row.id} className="hover:bg-neutral-50/70 transition-colors">
+                        <td className="py-2 px-2 text-center font-mono font-bold text-neutral-400">
                           {idx + 1}
                         </td>
                         <td className="py-2 px-2">
@@ -4138,7 +4138,7 @@ export function PharmacyInventoryPage() {
                             placeholder="e.g. Paracetamol 500mg"
                             value={row.name}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'name', e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none bg-white"
+                            className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-200 text-xs font-semibold text-neutral-900 focus:border-indigo-500 focus:outline-none bg-white"
                           />
                         </td>
                         <td className="py-2 px-2">
@@ -4147,14 +4147,14 @@ export function PharmacyInventoryPage() {
                             placeholder="SKU Code"
                             value={row.sku}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'sku', e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono text-slate-700 focus:border-indigo-500 focus:outline-none bg-white"
+                            className="w-full px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-mono text-neutral-700 focus:border-indigo-500 focus:outline-none bg-white"
                           />
                         </td>
                         <td className="py-2 px-2">
                           <select
                             value={row.category}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'category', e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
+                            className="w-full px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
                           >
                             <option value="Pharmaceuticals">Pharmaceuticals</option>
                             <option value="Surgical Supplies">Surgical Supplies</option>
@@ -4170,7 +4170,7 @@ export function PharmacyInventoryPage() {
                             required
                             value={row.quantity}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'quantity', e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono font-bold text-slate-900 focus:border-indigo-500 focus:outline-none bg-white"
+                            className="w-full px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-mono font-bold text-neutral-900 focus:border-indigo-500 focus:outline-none bg-white"
                           />
                         </td>
                         <td className="py-2 px-2">
@@ -4181,14 +4181,14 @@ export function PharmacyInventoryPage() {
                             required
                             value={row.unit_cost}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'unit_cost', e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-mono font-bold text-slate-900 focus:border-indigo-500 focus:outline-none bg-white"
+                            className="w-full px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-mono font-bold text-neutral-900 focus:border-indigo-500 focus:outline-none bg-white"
                           />
                         </td>
                         <td className="py-2 px-2">
                           <select
                             value={row.unit}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'unit', e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
+                            className="w-full px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
                           >
                             <option value="Box">Box</option>
                             <option value="Bottle">Bottle</option>
@@ -4204,7 +4204,7 @@ export function PharmacyInventoryPage() {
                           <select
                             value={row.vendor_id}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'vendor_id', e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
+                            className="w-full px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
                           >
                             {vendors.length > 0 ? (
                               vendors.map((v) => (
@@ -4222,7 +4222,7 @@ export function PharmacyInventoryPage() {
                             type="date"
                             value={row.expiry_date}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'expiry_date', e.target.value)}
-                            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none bg-white"
+                            className="w-full px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-800 focus:border-indigo-500 focus:outline-none bg-white"
                           />
                         </td>
                         <td className="py-2 px-2 text-center">
@@ -4243,14 +4243,14 @@ export function PharmacyInventoryPage() {
               </div>
 
               {/* Summary Bar & Submit Controls */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100 bg-slate-50 p-4 rounded-xl">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-neutral-100 bg-neutral-50 p-4 rounded-xl">
                 <div className="flex items-center gap-4 text-xs">
                   <div>
-                    <span className="text-slate-500 font-medium">Items to Add:</span>{' '}
-                    <span className="font-bold font-mono text-slate-900">{bulkItemsRows.length} items</span>
+                    <span className="text-neutral-500 font-medium">Items to Add:</span>{' '}
+                    <span className="font-bold font-mono text-neutral-900">{bulkItemsRows.length} items</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 font-medium">Est. Total Stock Value:</span>{' '}
+                    <span className="text-neutral-500 font-medium">Est. Total Stock Value:</span>{' '}
                     <span className="font-bold font-mono text-emerald-600">
                       Rs.{' '}
                       {bulkItemsRows
@@ -4264,14 +4264,14 @@ export function PharmacyInventoryPage() {
                   <button
                     type="button"
                     onClick={handleAddBulkRow}
-                    className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-all cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl border border-neutral-300 text-neutral-700 hover:bg-neutral-100 text-xs font-bold transition-all cursor-pointer"
                   >
                     + Add Row
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowBulkItemModal(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-bold transition-all cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-neutral-200 text-neutral-600 hover:bg-neutral-100 text-xs font-bold transition-all cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -4302,16 +4302,16 @@ export function PharmacyInventoryPage() {
       {/* Add / Edit Inventory Item Modal */}
       {showItemModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowItemModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowItemModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
                 {itemModalMode === 'edit' ? 'Edit Inventory Item' : 'Add New Inventory Item'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowItemModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -4319,7 +4319,7 @@ export function PharmacyInventoryPage() {
 
             <form onSubmit={handleCreateOrUpdateItem} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Item Name *
                   <input
                     type="text"
@@ -4327,13 +4327,13 @@ export function PharmacyInventoryPage() {
                     value={itemName}
                     onChange={(e) => setItemName(e.target.value)}
                     placeholder="e.g. Paracetamol 500mg Tablet"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs"
                   />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   <div className="flex items-center justify-between">
                     <span>SKU Code</span>
-                    <span className={`text-[9px] font-mono ${itemSku.length === 15 ? 'text-emerald-600 font-bold' : itemSku.length > 0 ? 'text-slate-500 font-medium' : 'text-slate-400'}`}>
+                    <span className={`text-[9px] font-mono ${itemSku.length === 15 ? 'text-emerald-600 font-bold' : itemSku.length > 0 ? 'text-neutral-500 font-medium' : 'text-neutral-400'}`}>
                       {itemSku.length}/15
                     </span>
                   </div>
@@ -4343,16 +4343,16 @@ export function PharmacyInventoryPage() {
                     value={itemSku}
                     onChange={(e) => setItemSku(e.target.value.slice(0, 15))}
                     placeholder="e.g. MED-PARA-500-001"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   <div className="flex items-center justify-between">
                     <span>Barcode (13 Digits)</span>
-                    <span className={`text-[9px] font-mono ${itemBarcode.length === 13 ? 'text-emerald-600 font-bold' : itemBarcode.length > 0 ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}>
+                    <span className={`text-[9px] font-mono ${itemBarcode.length === 13 ? 'text-emerald-600 font-bold' : itemBarcode.length > 0 ? 'text-amber-600 font-semibold' : 'text-neutral-400'}`}>
                       {itemBarcode.length}/13
                     </span>
                   </div>
@@ -4367,23 +4367,23 @@ export function PharmacyInventoryPage() {
                       setItemBarcode(digitsOnly);
                     }}
                     placeholder="e.g. 8901234567890"
-                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none shadow-xs font-mono transition-all ${itemBarcode.length > 0 && itemBarcode.length !== 13
+                    className={`w-full rounded-xl border bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none shadow-xs font-mono transition-all ${itemBarcode.length > 0 && itemBarcode.length !== 13
                       ? 'border-amber-400 focus:border-amber-500'
                       : itemBarcode.length === 13
                         ? 'border-emerald-400 focus:border-emerald-500'
-                        : 'border-slate-200 focus:border-teal-500'
+                        : 'border-neutral-200 focus:border-teal-500'
                       }`}
                   />
                   {itemBarcode.length > 0 && itemBarcode.length !== 13 && (
                     <span className="text-[9px] text-amber-600 font-semibold block">Must be exactly 13 digits</span>
                   )}
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Category
                   <select
                     value={itemCategory}
                     onChange={(e) => setItemCategory(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
                   >
                     <option value="">Select Category...</option>
                     <option value="Tablet">Tablet</option>
@@ -4398,12 +4398,12 @@ export function PharmacyInventoryPage() {
                     <option value="General Equipment">General Equipment</option>
                   </select>
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Packaging Unit
                   <select
                     value={itemUnit}
                     onChange={(e) => setItemUnit(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
                   >
                     <option value="">Select Packaging Unit...</option>
                     <option value="Box">Box</option>
@@ -4418,7 +4418,7 @@ export function PharmacyInventoryPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Quantity
                   <input
                     type="number"
@@ -4426,10 +4426,10 @@ export function PharmacyInventoryPage() {
                     placeholder="e.g. 250"
                     value={itemQuantity}
                     onChange={(e) => setItemQuantity(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
                   />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Unit Cost (Rs.)
                   <input
                     type="number"
@@ -4438,10 +4438,10 @@ export function PharmacyInventoryPage() {
                     placeholder="e.g. 45.50"
                     value={itemUnitPrice}
                     onChange={(e) => setItemUnitPrice(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
                   />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Reorder Level
                   <input
                     type="number"
@@ -4449,27 +4449,27 @@ export function PharmacyInventoryPage() {
                     placeholder="e.g. 50"
                     value={itemReorderLevel}
                     onChange={(e) => setItemReorderLevel(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Expiry Date
                   <input
                     type="date"
                     value={itemExpiryDate}
                     onChange={(e) => setItemExpiryDate(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
                   />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Department
                   <select
                     value={itemDepartmentId}
                     onChange={(e) => setItemDepartmentId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
                   >
                     <option value="">Select Department...</option>
                     {departments.length > 0 ? (
@@ -4483,12 +4483,12 @@ export function PharmacyInventoryPage() {
                     )}
                   </select>
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Warehouse
                   <select
                     value={itemWarehouseId}
                     onChange={(e) => setItemWarehouseId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
                   >
                     <option value="">Select Warehouse...</option>
                     {warehouses.length > 0 ? (
@@ -4502,12 +4502,12 @@ export function PharmacyInventoryPage() {
                     )}
                   </select>
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Vendor
                   <select
                     value={itemVendorId}
                     onChange={(e) => setItemVendorId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer font-medium"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer font-medium"
                   >
                     <option value="">Select Vendor...</option>
                     {vendors.map((v: any) => (
@@ -4519,14 +4519,14 @@ export function PharmacyInventoryPage() {
                 </label>
               </div>
 
-              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+              <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                 Description / Notes
                 <textarea
                   rows={2}
                   value={itemDescription}
                   onChange={(e) => setItemDescription(e.target.value)}
                   placeholder="e.g. Paracetamol 500mg tablets used for fever and mild to moderate pain relief..."
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs"
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs"
                 />
               </label>
 
@@ -4544,21 +4544,21 @@ export function PharmacyInventoryPage() {
       {/* View Inventory Item Details Modal */}
       {showViewItemModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewItemModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[520px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Inventory Item Details</h3>
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewItemModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[520px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">Inventory Item Details</h3>
               <button
                 type="button"
                 onClick={() => setShowViewItemModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
             {loadingViewItem ? (
-              <div className="text-center py-6 text-slate-400 text-xs font-medium">Loading item details...</div>
+              <div className="text-center py-6 text-neutral-400 text-xs font-medium">Loading item details...</div>
             ) : viewItemData ? (
               <div className="space-y-3 text-xs">
                 <div className="p-3.5 rounded-xl bg-teal-50/50 border border-teal-100 space-y-1">
@@ -4568,51 +4568,51 @@ export function PharmacyInventoryPage() {
                       {viewItemData.is_active !== false ? 'Active' : 'Inactive'}
                     </span>
                   </div>
-                  <div className="text-sm font-bold text-slate-900">{viewItemData.name}</div>
+                  <div className="text-sm font-bold text-neutral-900">{viewItemData.name}</div>
                 </div>
 
                 <div className="grid grid-cols-3 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">SKU Code</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">SKU Code</span>
                     <span className="font-mono font-bold text-teal-600 text-xs">{viewItemData.sku || `ITEM-${viewItemData.id}`}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Barcode</span>
-                    <span className="font-mono font-bold text-slate-700 text-xs">{viewItemData.barcode || '—'}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Barcode</span>
+                    <span className="font-mono font-bold text-neutral-700 text-xs">{viewItemData.barcode || '—'}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Category</span>
-                    <span className="font-semibold text-slate-800 text-xs">{viewItemData.category || 'Tablet'}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Category</span>
+                    <span className="font-semibold text-neutral-800 text-xs">{viewItemData.category || 'Tablet'}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Quantity</span>
-                    <span className="font-mono font-bold text-slate-800 text-xs">{viewItemData.quantity ?? 0}</span>
+                  <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-neutral-400 block">Quantity</span>
+                    <span className="font-mono font-bold text-neutral-800 text-xs">{viewItemData.quantity ?? 0}</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Unit</span>
-                    <span className="font-bold text-slate-800 text-xs">{viewItemData.unit || 'Box'}</span>
+                  <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-neutral-400 block">Unit</span>
+                    <span className="font-bold text-neutral-800 text-xs">{viewItemData.unit || 'Box'}</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Unit Cost</span>
+                  <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
                     <span className="font-mono font-bold text-emerald-600 text-xs">Rs. {Number(viewItemData.unit_cost ?? viewItemData.unitPrice ?? 0).toFixed(2)}</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Reorder</span>
+                  <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-neutral-400 block">Reorder</span>
                     <span className="font-mono font-bold text-amber-600 text-xs">{viewItemData.reorder_level ?? 10}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Expiry Date</span>
-                    <span className="font-mono font-semibold text-slate-800 text-[11px]">{viewItemData.expiry_date || '—'}</span>
+                  <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-neutral-400 block">Expiry Date</span>
+                    <span className="font-mono font-semibold text-neutral-800 text-[11px]">{viewItemData.expiry_date || '—'}</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Department</span>
-                    <span className="font-semibold text-slate-800 text-[11px]">
+                  <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-neutral-400 block">Department</span>
+                    <span className="font-semibold text-neutral-800 text-[11px]">
                       {(() => {
                         if (viewItemData.department_name && viewItemData.department_name !== 'N/A') return viewItemData.department_name;
                         if (viewItemData.departmentName && viewItemData.departmentName !== 'N/A') return viewItemData.departmentName;
@@ -4623,9 +4623,9 @@ export function PharmacyInventoryPage() {
                       })()}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Warehouse</span>
-                    <span className="font-semibold text-slate-800 text-[11px]">
+                  <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-neutral-400 block">Warehouse</span>
+                    <span className="font-semibold text-neutral-800 text-[11px]">
                       {(() => {
                         if (viewItemData.warehouse_name && viewItemData.warehouse_name !== 'N/A') return viewItemData.warehouse_name;
                         if (viewItemData.warehouseName && viewItemData.warehouseName !== 'N/A') return viewItemData.warehouseName;
@@ -4636,9 +4636,9 @@ export function PharmacyInventoryPage() {
                       })()}
                     </span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Vendor</span>
-                    <span className="font-semibold text-slate-800 text-[11px]">
+                  <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-neutral-400 block">Vendor</span>
+                    <span className="font-semibold text-neutral-800 text-[11px]">
                       {(() => {
                         if (viewItemData.vendor_name && viewItemData.vendor_name !== 'N/A') return viewItemData.vendor_name;
                         if (viewItemData.vendorName && viewItemData.vendorName !== 'N/A') return viewItemData.vendorName;
@@ -4652,22 +4652,22 @@ export function PharmacyInventoryPage() {
                 </div>
 
                 {viewItemData.description && (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Description</span>
-                    <span className="text-slate-700 text-xs">{viewItemData.description}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Description</span>
+                    <span className="text-neutral-700 text-xs">{viewItemData.description}</span>
                   </div>
                 )}
 
                 <button
                   type="button"
                   onClick={() => setShowViewItemModal(false)}
-                  className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 shadow-xs cursor-pointer transition-all mt-2"
+                  className="w-full rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 py-2.5 text-xs font-bold text-neutral-700 shadow-xs cursor-pointer transition-all mt-2"
                 >
                   Close
                 </button>
               </div>
             ) : (
-              <div className="text-center py-6 text-slate-400 text-xs font-medium">Item data unavailable.</div>
+              <div className="text-center py-6 text-neutral-400 text-xs font-medium">Item data unavailable.</div>
             )}
           </div>
         </>
@@ -4676,15 +4676,15 @@ export function PharmacyInventoryPage() {
       {/* Restock Inventory Item Modal (Inward Stock Movement) */}
       {showRestockModal && restockItem && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowRestockModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[520px] z-50 rounded-2xl border border-amber-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowRestockModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[520px] z-50 rounded-2xl border border-amber-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs">
                   <PackageCheck size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
                     Restock Inventory Item
                   </h3>
                 </div>
@@ -4692,7 +4692,7 @@ export function PharmacyInventoryPage() {
               <button
                 type="button"
                 onClick={() => setShowRestockModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -4700,29 +4700,29 @@ export function PharmacyInventoryPage() {
 
             <form onSubmit={handleRestockSubmit} className="space-y-4">
               {/* Item Details Summary */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs">
+              <div className="bg-neutral-50 border border-neutral-200 rounded-xl p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-500 font-semibold">Item:</span>
-                  <span className="font-bold text-slate-900 text-right">{restockItem.name}</span>
+                  <span className="text-neutral-500 font-semibold">Item:</span>
+                  <span className="font-bold text-neutral-900 text-right">{restockItem.name}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-200/60">
+                <div className="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-neutral-200/60">
                   <div>
-                    <span className="text-slate-500">SKU: </span>
+                    <span className="text-neutral-500">SKU: </span>
                     <span className="font-mono font-bold text-teal-600">{restockItem.sku || `ITEM-${restockItem.id}`}</span>
                   </div>
                   <div className="text-right">
-                    <span className="text-slate-500">Category: </span>
-                    <span className="font-semibold text-slate-700">{restockItem.category || 'Pharmaceuticals'}</span>
+                    <span className="text-neutral-500">Category: </span>
+                    <span className="font-semibold text-neutral-700">{restockItem.category || 'Pharmaceuticals'}</span>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div>
-                    <span className="text-slate-500">Current Stock: </span>
+                    <span className="text-neutral-500">Current Stock: </span>
                     <span className="font-mono font-bold text-amber-600">{restockItem.quantity ?? 0} {restockItem.unit || 'units'}</span>
                   </div>
                   <div className="text-right">
-                    <span className="text-slate-500">Reorder Alert: </span>
-                    <span className="font-mono font-semibold text-slate-600">{restockItem.reorder_level ?? 10} {restockItem.unit || 'units'}</span>
+                    <span className="text-neutral-500">Reorder Alert: </span>
+                    <span className="font-mono font-semibold text-neutral-600">{restockItem.reorder_level ?? 10} {restockItem.unit || 'units'}</span>
                   </div>
                 </div>
               </div>
@@ -4740,7 +4740,7 @@ export function PharmacyInventoryPage() {
 
               {/* Add Quantity Input */}
               <div className="space-y-1">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Add Quantity ({restockItem.unit || 'Units'}) *
                   <input
                     type="number"
@@ -4749,7 +4749,7 @@ export function PharmacyInventoryPage() {
                     value={restockAddQuantity}
                     onChange={(e) => setRestockAddQuantity(Math.max(1, Number(e.target.value)))}
                     placeholder="e.g. 50"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-900 focus:outline-none focus:border-amber-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-sm font-bold text-neutral-900 focus:outline-none focus:border-amber-500 shadow-xs font-mono"
                   />
                 </label>
                 <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 flex items-center justify-between text-xs">
@@ -4762,7 +4762,7 @@ export function PharmacyInventoryPage() {
 
               {/* Unit Cost & Warehouse Inputs */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Unit Cost (Rs.)
                   <input
                     type="number"
@@ -4770,15 +4770,15 @@ export function PharmacyInventoryPage() {
                     min={0}
                     value={restockUnitCost}
                     onChange={(e) => setRestockUnitCost(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-amber-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-bold text-neutral-800 focus:outline-none focus:border-amber-500 shadow-xs font-mono"
                   />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Target Warehouse
                   <select
                     value={restockWarehouseId}
                     onChange={(e) => setRestockWarehouseId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-amber-500 shadow-xs cursor-pointer font-medium"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-amber-500 shadow-xs cursor-pointer font-medium"
                   >
                     {warehouses.length > 0 ? (
                       warehouses.map((w) => (
@@ -4795,23 +4795,23 @@ export function PharmacyInventoryPage() {
 
               {/* Notes Input */}
               <div className="space-y-1">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Restock Reference / Notes
                   <input
                     type="text"
                     value={restockNotes}
                     onChange={(e) => setRestockNotes(e.target.value)}
                     placeholder="e.g. Monthly restock from vendor"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-amber-500 shadow-xs"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-amber-500 shadow-xs"
                   />
                 </label>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-100">
                 <button
                   type="button"
                   onClick={() => setShowRestockModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-xs font-bold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 text-xs font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -4841,16 +4841,16 @@ export function PharmacyInventoryPage() {
       {/* Add / Edit Stock Transaction Modal */}
       {showTxModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowTxModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[540px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowTxModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[540px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
                 {txModalMode === 'edit' ? 'Edit Stock Transaction' : 'Create Stock Transaction'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowTxModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -4858,12 +4858,12 @@ export function PharmacyInventoryPage() {
 
             <form onSubmit={handleCreateOrUpdateTx} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Item *
                   <select
                     value={txItemId}
                     onChange={(e) => setTxItemId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
                   >
                     {inventoryItems.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -4872,12 +4872,12 @@ export function PharmacyInventoryPage() {
                     ))}
                   </select>
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Transaction Type *
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
                   >
                     <option value="INWARD">INWARD (+ Stock In)</option>
                     <option value="OUTWARD">OUTWARD (- Stock Out)</option>
@@ -4889,17 +4889,17 @@ export function PharmacyInventoryPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Quantity *
                   <input
                     type="number"
                     min={1}
                     value={txQuantity}
                     onChange={(e) => setTxQuantity(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
                   />
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Unit Cost (Rs.)
                   <input
                     type="number"
@@ -4907,18 +4907,18 @@ export function PharmacyInventoryPage() {
                     min={0}
                     value={txUnitCost}
                     onChange={(e) => setTxUnitCost(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
                   />
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Source Warehouse
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
                   >
                     {warehouses.length > 0 ? (
                       warehouses.map((w) => (
@@ -4931,12 +4931,12 @@ export function PharmacyInventoryPage() {
                     )}
                   </select>
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Target Warehouse (for Transfers)
                   <select
                     value={txTargetWarehouseId}
                     onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
                   >
                     <option value="">None / N/A</option>
                     {warehouses.map((w) => (
@@ -4949,12 +4949,12 @@ export function PharmacyInventoryPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Reference Type
                   <select
                     value={txReferenceType}
                     onChange={(e) => setTxReferenceType(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
                   >
                     <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
                     <option value="ADJUSTMENT">ADJUSTMENT</option>
@@ -4964,26 +4964,26 @@ export function PharmacyInventoryPage() {
                     <option value="AUDIT">AUDIT</option>
                   </select>
                 </label>
-                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                   Reference ID
                   <input
                     type="number"
                     value={txReferenceId}
                     onChange={(e) => setTxReferenceId(e.target.value)}
                     placeholder="e.g. 1001"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
                   />
                 </label>
               </div>
 
-              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+              <label className="text-[10px] font-bold uppercase text-neutral-500 block space-y-1">
                 Notes / Audit Trail
                 <textarea
                   rows={2}
                   value={txNotes}
                   onChange={(e) => setTxNotes(e.target.value)}
                   placeholder="e.g. Received new stock of Paracetamol tablets from vendor"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs"
+                  className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-purple-500 shadow-xs"
                 />
               </label>
 
@@ -5001,21 +5001,21 @@ export function PharmacyInventoryPage() {
       {/* View Stock Transaction Details Modal */}
       {showViewTxModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewTxModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Stock Transaction Details</h3>
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewTxModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">Stock Transaction Details</h3>
               <button
                 type="button"
                 onClick={() => setShowViewTxModal(false)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
             {loadingViewTx ? (
-              <div className="text-center py-6 text-slate-400 text-xs font-medium">Loading transaction details...</div>
+              <div className="text-center py-6 text-neutral-400 text-xs font-medium">Loading transaction details...</div>
             ) : viewTxData ? (
               <div className="space-y-3 text-xs">
                 <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-100 space-y-1">
@@ -5025,61 +5025,61 @@ export function PharmacyInventoryPage() {
                       {viewTxData.transaction_type || 'INWARD'}
                     </span>
                   </div>
-                  <div className="text-sm font-bold text-slate-900 font-mono">
+                  <div className="text-sm font-bold text-neutral-900 font-mono">
                     {viewTxData.transaction_number || `#TX-${viewTxData.id}`}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Item ID</span>
-                    <span className="font-mono font-bold text-slate-900 text-xs">{viewTxData.item_id}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Item ID</span>
+                    <span className="font-mono font-bold text-neutral-900 text-xs">{viewTxData.item_id}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Quantity</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Quantity</span>
                     <span className="font-mono font-bold text-emerald-600 text-xs">{viewTxData.quantity}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Unit Cost</span>
-                    <span className="font-mono font-bold text-slate-800 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Unit Cost</span>
+                    <span className="font-mono font-bold text-neutral-800 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Value</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Total Value</span>
                     <span className="font-mono font-bold text-purple-700 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Warehouse ID</span>
-                    <span className="font-mono font-semibold text-slate-800 text-xs">{viewTxData.warehouse_id || 1}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Warehouse ID</span>
+                    <span className="font-mono font-semibold text-neutral-800 text-xs">{viewTxData.warehouse_id || 1}</span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Reference</span>
-                    <span className="font-semibold text-slate-800 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Reference</span>
+                    <span className="font-semibold text-neutral-800 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
                   </div>
                 </div>
 
                 {viewTxData.notes && (
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Notes / Audit Trail</span>
-                    <span className="text-slate-700 text-xs">{viewTxData.notes}</span>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block">Notes / Audit Trail</span>
+                    <span className="text-neutral-700 text-xs">{viewTxData.notes}</span>
                   </div>
                 )}
 
                 <button
                   type="button"
                   onClick={() => setShowViewTxModal(false)}
-                  className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 shadow-xs cursor-pointer transition-all mt-2"
+                  className="w-full rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 py-2.5 text-xs font-bold text-neutral-700 shadow-xs cursor-pointer transition-all mt-2"
                 >
                   Close
                 </button>
               </div>
             ) : (
-              <div className="text-center py-6 text-slate-400 text-xs font-medium">Transaction data unavailable.</div>
+              <div className="text-center py-6 text-neutral-400 text-xs font-medium">Transaction data unavailable.</div>
             )}
           </div>
         </>

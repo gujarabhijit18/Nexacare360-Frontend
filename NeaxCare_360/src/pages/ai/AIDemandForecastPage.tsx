@@ -27,10 +27,10 @@ export function AIDemandForecastPage() {
         <>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {medicineDemand.map((m) => (
-              <div key={m.item} className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div key={m.item} className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm">
                 <p className="font-bold text-sm">{m.item}</p>
                 <p className="text-2xl font-black text-indigo-600 mt-1">{m.change}</p>
-                <p className="text-xs text-slate-500">Predicted: {m.predicted} units</p>
+                <p className="text-xs text-neutral-500">Predicted: {m.predicted} units</p>
               </div>
             ))}
           </div>
@@ -60,10 +60,10 @@ export function AIDemandForecastPage() {
       }
       sidebar={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-2">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-2">Prediction Indicators</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-2">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-2">Prediction Indicators</h3>
             {predictionIndicators.map((p) => (
-              <div key={p.label} className="flex justify-between p-2 rounded-lg bg-slate-50 text-sm">
+              <div key={p.label} className="flex justify-between p-2 rounded-lg bg-neutral-50 text-sm">
                 <span>{p.label}</span>
                 <span className="font-bold text-indigo-600">{p.value}</span>
               </div>

@@ -18,17 +18,17 @@ export function PurchaseCard({ purchase, onView, onEdit, onDelete }: PurchaseCar
           <h4 className="text-sm font-bold text-white">{purchase.id}</h4>
           <StatusBadge status={purchase.deliveryStatus} />
         </div>
-        <p className="text-xs text-slate-300">{purchase.supplier}</p>
+        <p className="text-xs text-neutral-300">{purchase.supplier}</p>
         {purchase.medicines && (
-          <p className="text-[10px] text-slate-400 leading-normal line-clamp-2" title={purchase.medicines}>
+          <p className="text-[10px] text-neutral-400 leading-normal line-clamp-2" title={purchase.medicines}>
             {purchase.medicines}
           </p>
         )}
-        <div className="flex items-center justify-between text-[11px] text-slate-400">
+        <div className="flex items-center justify-between text-[11px] text-neutral-400">
           <span>{purchase.medicineCount} medicines</span>
           <span>Rs. {purchase.totalAmount.toLocaleString()}</span>
         </div>
-        <p className="text-[10px] text-slate-500">Ordered: {purchase.orderDate}</p>
+        <p className="text-[10px] text-neutral-500">Ordered: {purchase.orderDate}</p>
       </div>
 
       <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-white/5">

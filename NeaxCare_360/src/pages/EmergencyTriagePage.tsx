@@ -562,23 +562,23 @@ export function EmergencyTriagePage() {
   const ambulanceArrivals = queue.filter((p) => p.arrivalMode === 'Ambulance').length;
 
   return (
-    <div className="p-4 md:p-6 space-y-6 w-full text-slate-900">
+    <div className="p-4 md:p-6 space-y-6 w-full text-neutral-900">
       {/* Top Banner Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-neutral-200 shadow-sm">
         <div className="flex items-center gap-4">
           <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-2xl text-rose-600 shadow-sm">
             <Flame className="h-7 w-7" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900">
+              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900">
                 Emergency Department (ED) Triage
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-rose-100 text-rose-700 border border-rose-200">
                 Level 1 Trauma Center
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-1 font-medium">
+            <p className="text-xs text-neutral-500 mt-1 font-medium">
               Real-time ESI 1-5 patient intake, trauma resuscitation scoring, bed bay monitoring & fast IPD transfer
             </p>
           </div>
@@ -607,7 +607,7 @@ export function EmergencyTriagePage() {
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
             <span>{message.text}</span>
           </div>
-          <button type="button" onClick={() => setMessage(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button type="button" onClick={() => setMessage(null)} className="text-neutral-400 hover:text-neutral-600 cursor-pointer">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -615,13 +615,13 @@ export function EmergencyTriagePage() {
 
       {/* ED KPI Stats Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
+        <div className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active In ED Queue</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Active In ED Queue</span>
             <div className="text-2xl font-extrabold text-rose-600 mt-1">
               {totalActiveInEd}
             </div>
-            <span className="text-[10px] text-slate-500 font-semibold flex items-center gap-1 mt-0.5">
+            <span className="text-[10px] text-neutral-500 font-semibold flex items-center gap-1 mt-0.5">
               <Clock className="h-3 w-3 text-rose-500" /> Avg Wait: ~12 Mins
             </span>
           </div>
@@ -630,9 +630,9 @@ export function EmergencyTriagePage() {
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
+        <div className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Critical (ESI 1 & 2)</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Critical (ESI 1 & 2)</span>
             <div className="text-2xl font-extrabold text-orange-600 mt-1">
               {criticalEsiCount}
             </div>
@@ -645,9 +645,9 @@ export function EmergencyTriagePage() {
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
+        <div className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Resus Bays Occupied</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Resus Bays Occupied</span>
             <div className="text-2xl font-extrabold text-cyan-600 mt-1">
               {resusOccupancy} / 2
             </div>
@@ -660,9 +660,9 @@ export function EmergencyTriagePage() {
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
+        <div className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm flex items-center justify-between">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Ambulance Inbound</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Ambulance Inbound</span>
             <div className="text-2xl font-extrabold text-emerald-600 mt-1">
               {ambulanceArrivals}
             </div>
@@ -684,7 +684,7 @@ export function EmergencyTriagePage() {
             onClick={() => setEsiFilter(0)}
             className={`px-4 py-2 text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer ${esiFilter === 0
               ? 'bg-rose-600 text-white shadow-rose-600/20'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
           >
             All Patients ({queue.length})
@@ -698,8 +698,8 @@ export function EmergencyTriagePage() {
                 type="button"
                 onClick={() => setEsiFilter(lvl)}
                 className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer flex items-center gap-1.5 ${esiFilter === lvl
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-neutral-900 text-white'
+                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
                   }`}
               >
                 <span>ESI {lvl}</span>
@@ -710,13 +710,13 @@ export function EmergencyTriagePage() {
         </div>
 
         {/* View Toggle */}
-        <div className="bg-slate-100 p-1 rounded-xl flex items-center gap-1">
+        <div className="bg-neutral-100 p-1 rounded-xl flex items-center gap-1">
           <button
             type="button"
             onClick={() => setActiveView('queue')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${activeView === 'queue'
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white text-neutral-900 shadow-sm'
+              : 'text-neutral-600 hover:text-neutral-900'
               }`}
           >
             <List className="h-4 w-4" /> Triage Queue
@@ -725,8 +725,8 @@ export function EmergencyTriagePage() {
             type="button"
             onClick={() => setActiveView('bays')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${activeView === 'bays'
-              ? 'bg-white text-slate-900 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white text-neutral-900 shadow-sm'
+              : 'text-neutral-600 hover:text-neutral-900'
               }`}
           >
             <Grid className="h-4 w-4" /> ED Bay Layout
@@ -735,15 +735,15 @@ export function EmergencyTriagePage() {
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="relative lg:col-span-2">
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3.5 top-3 h-4 w-4 text-neutral-400" />
           <input
             type="text"
             placeholder="Search patient name, UHID, complaint, doctor, bay..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
+            className="w-full pl-10 pr-4 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 font-medium"
           />
         </div>
 
@@ -751,7 +751,7 @@ export function EmergencyTriagePage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer"
+            className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer"
           >
             <option value="All">All ED Statuses</option>
             <option value="ARRIVED">ARRIVED</option>
@@ -767,7 +767,7 @@ export function EmergencyTriagePage() {
           <select
             value={arrivalFilter}
             onChange={(e) => setArrivalFilter(e.target.value)}
-            className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer"
+            className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer"
           >
             <option value="All">All Arrival Modes</option>
             <option value="Ambulance">Ambulance (EMS)</option>
@@ -780,10 +780,10 @@ export function EmergencyTriagePage() {
 
       {activeView === 'queue' ? (
         /* Pure White Table Card */
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] table-auto text-left text-xs border-collapse">
-              <thead className="bg-slate-50 uppercase font-bold text-[11px] tracking-wider text-slate-500 border-b border-slate-200">
+              <thead className="bg-neutral-50 uppercase font-bold text-[11px] tracking-wider text-neutral-500 border-b border-neutral-200">
                 <tr>
                   <th className="p-3.5 pl-5">ESI Priority</th>
                   <th className="p-3.5">Patient Details</th>
@@ -795,11 +795,11 @@ export function EmergencyTriagePage() {
                   <th className="p-3.5 text-right pr-5">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {filteredQueue.map((p) => {
                   const esi = ESI_MAP[p.esiLevel];
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/80 transition">
+                    <tr key={p.id} className="hover:bg-neutral-50/80 transition">
                       <td className="p-3.5 pl-5">
                         <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${esi.badgeBg}`}>
                           ESI Level {p.esiLevel}
@@ -807,20 +807,20 @@ export function EmergencyTriagePage() {
                       </td>
 
                       <td className="p-3.5">
-                        <div className="font-bold text-slate-900">{p.name}</div>
-                        <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                        <div className="font-bold text-neutral-900">{p.name}</div>
+                        <div className="text-[10px] text-neutral-500 font-mono mt-0.5">
                           {p.uhid} · {p.age}y / {p.gender}
                         </div>
                         {p.attendantPhone && (
-                          <div className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
+                          <div className="text-[10px] text-neutral-400 flex items-center gap-1 mt-0.5">
                             <Phone className="h-2.5 w-2.5" /> {p.attendantPhone}
                           </div>
                         )}
                       </td>
 
                       <td className="p-3.5">
-                        <div className="flex items-center gap-1 font-bold text-slate-800">
-                          <Clock className="h-3.5 w-3.5 text-slate-400" /> {p.arrivalTime}
+                        <div className="flex items-center gap-1 font-bold text-neutral-800">
+                          <Clock className="h-3.5 w-3.5 text-neutral-400" /> {p.arrivalTime}
                         </div>
                         <div className="text-[10px] font-semibold text-rose-600 flex items-center gap-1 mt-0.5">
                           {p.arrivalMode === 'Ambulance' && <Ambulance className="h-3 w-3" />}
@@ -829,7 +829,7 @@ export function EmergencyTriagePage() {
                       </td>
 
                       <td className="p-3.5 max-w-xs">
-                        <div className="font-medium text-slate-800 leading-snug truncate" title={p.chiefComplaint}>
+                        <div className="font-medium text-neutral-800 leading-snug truncate" title={p.chiefComplaint}>
                           {p.chiefComplaint}
                         </div>
                         {p.traumaProtocol && p.traumaProtocol !== 'None' && (
@@ -844,15 +844,15 @@ export function EmergencyTriagePage() {
                         <button
                           type="button"
                           onClick={() => handleOpenVitalsModal(p)}
-                          className="p-2 bg-slate-50 border border-slate-200 hover:bg-slate-100 rounded-xl text-left cursor-pointer transition w-full"
+                          className="p-2 bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 rounded-xl text-left cursor-pointer transition w-full"
                         >
-                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-700">
+                          <div className="flex items-center justify-between text-[10px] font-bold text-neutral-700">
                             <span>BP: {p.vitals.bpSystolic}/{p.vitals.bpDiastolic}</span>
                             <span className={p.vitals.spo2 < 92 ? 'text-rose-600 font-extrabold' : 'text-emerald-600'}>
                               SpO2: {p.vitals.spo2}%
                             </span>
                           </div>
-                          <div className="flex items-center justify-between text-[9px] text-slate-500 mt-1">
+                          <div className="flex items-center justify-between text-[9px] text-neutral-500 mt-1">
                             <span>HR: {p.vitals.heartRate} bpm</span>
                             <span>Temp: {p.vitals.temperature}°F</span>
                           </div>
@@ -863,10 +863,10 @@ export function EmergencyTriagePage() {
                         <div className="font-bold text-cyan-700 flex items-center gap-1">
                           <Bed className="h-3.5 w-3.5 text-cyan-600" /> {p.assignedBay}
                         </div>
-                        <div className="text-[10px] font-semibold text-slate-800 mt-0.5">
+                        <div className="text-[10px] font-semibold text-neutral-800 mt-0.5">
                           {p.assignedDoctor}
                         </div>
-                        <div className="text-[9px] text-slate-500">{p.assignedNurse}</div>
+                        <div className="text-[9px] text-neutral-500">{p.assignedNurse}</div>
                       </td>
 
                       <td className="p-3.5">
@@ -896,7 +896,7 @@ export function EmergencyTriagePage() {
                           type="button"
                           onClick={() => handleOpenVitalsModal(p)}
                           title="Update Vitals & Triage Chart"
-                          className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center"
+                          className="p-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center"
                         >
                           <Edit3 className="h-3.5 w-3.5" />
                         </button>
@@ -905,7 +905,7 @@ export function EmergencyTriagePage() {
                           type="button"
                           onClick={() => setSelectedPatientForSlip(p)}
                           title="Print Triage Wristband / Tag"
-                          className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center"
+                          className="p-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center"
                         >
                           <Printer className="h-3.5 w-3.5" />
                         </button>
@@ -921,7 +921,7 @@ export function EmergencyTriagePage() {
                         <button
                           type="button"
                           onClick={() => handleDeletePatient(p.id, p.name)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 transition cursor-pointer inline-flex items-center"
+                          className="p-1.5 text-neutral-400 hover:text-rose-600 transition cursor-pointer inline-flex items-center"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -947,14 +947,14 @@ export function EmergencyTriagePage() {
                   ? isResusBay
                     ? 'border-rose-300'
                     : 'border-cyan-300'
-                  : 'border-slate-200'
+                  : 'border-neutral-200'
                   }`}
               >
                 {/* Bay Header */}
-                <div className="flex items-center justify-between border-b pb-2.5 border-slate-100">
+                <div className="flex items-center justify-between border-b pb-2.5 border-neutral-100">
                   <div className="flex items-center gap-2">
                     <Bed className={`h-4 w-4 ${isResusBay ? 'text-rose-600' : 'text-cyan-600'}`} />
-                    <span className="font-bold text-xs uppercase tracking-wider text-slate-900">{bayName}</span>
+                    <span className="font-bold text-xs uppercase tracking-wider text-neutral-900">{bayName}</span>
                   </div>
                   {isResusBay && (
                     <span className="px-2 py-0.5 bg-rose-100 text-rose-700 text-[9px] font-extrabold rounded uppercase border border-rose-200">
@@ -970,36 +970,36 @@ export function EmergencyTriagePage() {
                       <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-extrabold border ${ESI_MAP[currentOccupant.esiLevel].badgeBg}`}>
                         ESI Level {currentOccupant.esiLevel}
                       </span>
-                      <span className="text-[10px] font-mono font-bold text-slate-500">{currentOccupant.id}</span>
+                      <span className="text-[10px] font-mono font-bold text-neutral-500">{currentOccupant.id}</span>
                     </div>
 
                     <div>
-                      <h4 className="font-bold text-sm text-slate-900">{currentOccupant.name}</h4>
-                      <p className="text-[10px] text-slate-500 font-medium">{currentOccupant.age}y / {currentOccupant.gender} · {currentOccupant.uhid}</p>
+                      <h4 className="font-bold text-sm text-neutral-900">{currentOccupant.name}</h4>
+                      <p className="text-[10px] text-neutral-500 font-medium">{currentOccupant.age}y / {currentOccupant.gender} · {currentOccupant.uhid}</p>
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                      <div className="flex justify-between text-[10px] font-bold text-slate-800">
+                    <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-1">
+                      <div className="flex justify-between text-[10px] font-bold text-neutral-800">
                         <span>BP: {currentOccupant.vitals.bpSystolic}/{currentOccupant.vitals.bpDiastolic}</span>
                         <span className={currentOccupant.vitals.spo2 < 92 ? 'text-rose-600 font-extrabold' : 'text-emerald-600'}>
                           SpO2: {currentOccupant.vitals.spo2}%
                         </span>
                       </div>
-                      <div className="flex justify-between text-[9px] text-slate-500">
+                      <div className="flex justify-between text-[9px] text-neutral-500">
                         <span>HR: {currentOccupant.vitals.heartRate} bpm</span>
                         <span>Pain: {currentOccupant.vitals.painScore}/10</span>
                       </div>
                     </div>
 
-                    <div className="text-[10px] text-slate-600 line-clamp-2 italic">
+                    <div className="text-[10px] text-neutral-600 line-clamp-2 italic">
                       "{currentOccupant.chiefComplaint}"
                     </div>
 
-                    <div className="pt-2 flex items-center justify-between gap-2 border-t border-slate-100">
+                    <div className="pt-2 flex items-center justify-between gap-2 border-t border-neutral-100">
                       <button
                         type="button"
                         onClick={() => handleOpenVitalsModal(currentOccupant)}
-                        className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10px] font-bold transition cursor-pointer"
+                        className="px-3 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-[10px] font-bold transition cursor-pointer"
                       >
                         Chart Vitals
                       </button>
@@ -1015,7 +1015,7 @@ export function EmergencyTriagePage() {
                   </div>
                 ) : (
                   <div className="py-6 text-center space-y-2">
-                    <div className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+                    <div className="text-neutral-400 text-xs font-bold uppercase tracking-wider">
                       BAY VACANT
                     </div>
                     <button
@@ -1038,18 +1038,18 @@ export function EmergencyTriagePage() {
 
       {/* Fast Registration & Intake Modal */}
       {showRegModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 space-y-5 shadow-2xl text-slate-900 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl rounded-2xl border border-neutral-200 bg-white p-6 space-y-5 shadow-2xl text-neutral-900 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-4">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-rose-50 border border-rose-100 text-rose-600 rounded-xl">
                   <Flame className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold tracking-tight text-slate-900">
+                  <h2 className="text-base font-bold tracking-tight text-neutral-900">
                     Emergency Patient Intake Form
                   </h2>
-                  <p className="text-[11px] text-slate-500 font-medium">Quick patient triage & bed bay allocation</p>
+                  <p className="text-[11px] text-neutral-500 font-medium">Quick patient triage & bed bay allocation</p>
                 </div>
               </div>
               <button
@@ -1058,7 +1058,7 @@ export function EmergencyTriagePage() {
                   setShowRegModal(false);
                   setFormErrors({});
                 }}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+                className="text-neutral-400 hover:text-neutral-600 cursor-pointer p-1"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1068,7 +1068,7 @@ export function EmergencyTriagePage() {
               {/* Patient Basic Info */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
+                  <label className="font-semibold text-neutral-700 block mb-1">
                     Patient Full Name <span className="text-rose-600">*</span>
                   </label>
                   <input
@@ -1079,7 +1079,7 @@ export function EmergencyTriagePage() {
                       if (formErrors.name) setFormErrors({ ...formErrors, name: '' });
                     }}
                     placeholder="e.g. John Doe or Unknown Patient #1"
-                    className={`w-full p-2.5 bg-slate-50 border rounded-xl font-medium text-slate-900 outline-none transition ${formErrors.name ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-slate-400'
+                    className={`w-full p-2.5 bg-neutral-50 border rounded-xl font-medium text-neutral-900 outline-none transition ${formErrors.name ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-neutral-200 focus:border-neutral-400'
                       }`}
                   />
                   {formErrors.name && (
@@ -1091,7 +1091,7 @@ export function EmergencyTriagePage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">
+                    <label className="font-semibold text-neutral-700 block mb-1">
                       Age (Years) <span className="text-rose-600">*</span>
                     </label>
                     <input
@@ -1102,7 +1102,7 @@ export function EmergencyTriagePage() {
                         if (formErrors.age) setFormErrors({ ...formErrors, age: '' });
                       }}
                       placeholder="e.g. 35"
-                      className={`w-full p-2.5 bg-slate-50 border rounded-xl font-medium text-slate-900 outline-none transition ${formErrors.age ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-slate-400'
+                      className={`w-full p-2.5 bg-neutral-50 border rounded-xl font-medium text-neutral-900 outline-none transition ${formErrors.age ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-neutral-200 focus:border-neutral-400'
                         }`}
                     />
                     {formErrors.age && (
@@ -1113,11 +1113,11 @@ export function EmergencyTriagePage() {
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-700 block mb-1">Gender</label>
+                    <label className="font-semibold text-neutral-700 block mb-1">Gender</label>
                     <select
                       value={gender}
                       onChange={(e) => setGender(e.target.value)}
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 cursor-pointer font-medium"
+                      className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900 cursor-pointer font-medium"
                     >
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
@@ -1130,7 +1130,7 @@ export function EmergencyTriagePage() {
               {/* Contact Info (Phone & Email) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
+                  <label className="font-semibold text-neutral-700 block mb-1">
                     Patient Phone Number <span className="text-rose-600">*</span>
                   </label>
                   <input
@@ -1143,7 +1143,7 @@ export function EmergencyTriagePage() {
                       if (formErrors.attendantPhone) setFormErrors({ ...formErrors, attendantPhone: '' });
                     }}
                     placeholder="e.g. 9876543210"
-                    className={`w-full p-2.5 bg-slate-50 border rounded-xl text-slate-900 outline-none transition ${formErrors.attendantPhone ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-slate-400'
+                    className={`w-full p-2.5 bg-neutral-50 border rounded-xl text-neutral-900 outline-none transition ${formErrors.attendantPhone ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-neutral-200 focus:border-neutral-400'
                       }`}
                   />
                   {formErrors.attendantPhone && (
@@ -1154,7 +1154,7 @@ export function EmergencyTriagePage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
+                  <label className="font-semibold text-neutral-700 block mb-1">
                     Patient Email Address
                   </label>
                   <input
@@ -1165,7 +1165,7 @@ export function EmergencyTriagePage() {
                       if (formErrors.attendantEmail) setFormErrors({ ...formErrors, attendantEmail: '' });
                     }}
                     placeholder="e.g. family@example.com"
-                    className={`w-full p-2.5 bg-slate-50 border rounded-xl text-slate-900 outline-none transition ${formErrors.attendantEmail ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-slate-400'
+                    className={`w-full p-2.5 bg-neutral-50 border rounded-xl text-neutral-900 outline-none transition ${formErrors.attendantEmail ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-neutral-200 focus:border-neutral-400'
                       }`}
                   />
                   {formErrors.attendantEmail && (
@@ -1179,11 +1179,11 @@ export function EmergencyTriagePage() {
               {/* Triage Priority & Bay Allocation */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">How Patient Arrived</label>
+                  <label className="font-semibold text-neutral-700 block mb-1">How Patient Arrived</label>
                   <select
                     value={arrivalMode}
                     onChange={(e) => setArrivalMode(e.target.value as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium cursor-pointer"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900 font-medium cursor-pointer"
                   >
                     <option value="Walk-in">Walk-in</option>
                     <option value="Ambulance">Ambulance (EMS)</option>
@@ -1193,13 +1193,13 @@ export function EmergencyTriagePage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
+                  <label className="font-semibold text-neutral-700 block mb-1">
                     Triage Urgency (ESI Level) <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={esiLevel}
                     onChange={(e) => setEsiLevel(Number(e.target.value) as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-rose-700 cursor-pointer"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-bold text-rose-700 cursor-pointer"
                   >
                     <option value={1}>ESI 1: Emergency (Immediate Life Threat)</option>
                     <option value={2}>ESI 2: Urgent (High Risk / Severe Pain)</option>
@@ -1210,11 +1210,11 @@ export function EmergencyTriagePage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Assigned Bed Bay</label>
+                  <label className="font-semibold text-neutral-700 block mb-1">Assigned Bed Bay</label>
                   <select
                     value={assignedBay}
                     onChange={(e) => setAssignedBay(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-cyan-700 cursor-pointer"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-bold text-cyan-700 cursor-pointer"
                   >
                     {ED_BAYS.map((b) => (
                       <option key={b} value={b}>{b}</option>
@@ -1224,20 +1224,20 @@ export function EmergencyTriagePage() {
               </div>
 
               {/* Triage Vital Signs Baseline */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-3">
+                <h4 className="font-bold text-xs uppercase tracking-wider text-neutral-700 flex items-center gap-1.5">
                   <Activity className="h-4 w-4 text-rose-600" /> Patient Vital Signs
                 </h4>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">BP (Systolic / Diastolic)</label>
+                    <label className="text-[10px] font-semibold text-neutral-500 block mb-0.5">BP (Systolic / Diastolic)</label>
                     <div className="flex gap-1">
                       <input
                         type="number"
                         value={bpSystolic}
                         onChange={(e) => setBpSystolic(Number(e.target.value))}
-                        className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-slate-900 outline-none ${formErrors.bpSystolic ? 'border-rose-400' : 'border-slate-200'
+                        className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-neutral-900 outline-none ${formErrors.bpSystolic ? 'border-rose-400' : 'border-neutral-200'
                           }`}
                         placeholder="120"
                       />
@@ -1245,7 +1245,7 @@ export function EmergencyTriagePage() {
                         type="number"
                         value={bpDiastolic}
                         onChange={(e) => setBpDiastolic(Number(e.target.value))}
-                        className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-slate-900 outline-none ${formErrors.bpDiastolic ? 'border-rose-400' : 'border-slate-200'
+                        className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-neutral-900 outline-none ${formErrors.bpDiastolic ? 'border-rose-400' : 'border-neutral-200'
                           }`}
                         placeholder="80"
                       />
@@ -1256,12 +1256,12 @@ export function EmergencyTriagePage() {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">Heart Rate (bpm)</label>
+                    <label className="text-[10px] font-semibold text-neutral-500 block mb-0.5">Heart Rate (bpm)</label>
                     <input
                       type="number"
                       value={heartRate}
                       onChange={(e) => setHeartRate(Number(e.target.value))}
-                      className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-slate-900 outline-none ${formErrors.heartRate ? 'border-rose-400' : 'border-slate-200'
+                      className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-neutral-900 outline-none ${formErrors.heartRate ? 'border-rose-400' : 'border-neutral-200'
                         }`}
                       placeholder="82"
                     />
@@ -1271,12 +1271,12 @@ export function EmergencyTriagePage() {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">SpO2 Oxygen (%)</label>
+                    <label className="text-[10px] font-semibold text-neutral-500 block mb-0.5">SpO2 Oxygen (%)</label>
                     <input
                       type="number"
                       value={spo2}
                       onChange={(e) => setSpo2(Number(e.target.value))}
-                      className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-slate-900 outline-none ${formErrors.spo2 ? 'border-rose-400' : 'border-slate-200'
+                      className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-neutral-900 outline-none ${formErrors.spo2 ? 'border-rose-400' : 'border-neutral-200'
                         }`}
                       placeholder="98"
                     />
@@ -1286,14 +1286,14 @@ export function EmergencyTriagePage() {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-500 block mb-0.5">Pain Scale (0-10)</label>
+                    <label className="text-[10px] font-semibold text-neutral-500 block mb-0.5">Pain Scale (0-10)</label>
                     <input
                       type="number"
                       value={painScore}
                       min={0}
                       max={10}
                       onChange={(e) => setPainScore(Number(e.target.value))}
-                      className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-slate-900 outline-none ${formErrors.painScore ? 'border-rose-400' : 'border-slate-200'
+                      className={`w-full p-2 bg-white border rounded-lg text-center font-bold text-neutral-900 outline-none ${formErrors.painScore ? 'border-rose-400' : 'border-neutral-200'
                         }`}
                       placeholder="4"
                     />
@@ -1306,7 +1306,7 @@ export function EmergencyTriagePage() {
 
               {/* Chief Complaint & Symptoms */}
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">
+                <label className="font-semibold text-neutral-700 block mb-1">
                   Reason for Visit / Symptoms <span className="text-rose-600">*</span>
                 </label>
                 <textarea
@@ -1317,7 +1317,7 @@ export function EmergencyTriagePage() {
                     if (formErrors.chiefComplaint) setFormErrors({ ...formErrors, chiefComplaint: '' });
                   }}
                   placeholder="Describe main emergency complaint, symptoms, or injury..."
-                  className={`w-full p-2.5 bg-slate-50 border rounded-xl text-slate-900 outline-none transition ${formErrors.chiefComplaint ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-slate-400'
+                  className={`w-full p-2.5 bg-neutral-50 border rounded-xl text-neutral-900 outline-none transition ${formErrors.chiefComplaint ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-neutral-200 focus:border-neutral-400'
                     }`}
                 />
                 {formErrors.chiefComplaint && (
@@ -1328,14 +1328,14 @@ export function EmergencyTriagePage() {
               </div>
 
               {/* Modal Action Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100">
                 <button
                   type="button"
                   onClick={() => {
                     setShowRegModal(false);
                     setFormErrors({});
                   }}
-                  className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                  className="px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1354,19 +1354,19 @@ export function EmergencyTriagePage() {
 
       {/* Update Vitals & ED Chart Modal */}
       {selectedPatientForVitals && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-2xl text-slate-900">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-xl rounded-2xl border border-neutral-200 bg-white p-6 space-y-4 shadow-2xl text-neutral-900">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2">
                 <Activity className="h-5 w-5 text-rose-600" />
-                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900">
                   ED Triage Chart: {selectedPatientForVitals.name} ({selectedPatientForVitals.id})
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedPatientForVitals(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1375,11 +1375,11 @@ export function EmergencyTriagePage() {
             <form onSubmit={handleSaveVitals} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1">Assigned ED Bay</label>
+                  <label className="font-semibold text-neutral-600 block mb-1">Assigned ED Bay</label>
                   <select
                     value={editBay}
                     onChange={(e) => setEditBay(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-cyan-700 cursor-pointer"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-bold text-cyan-700 cursor-pointer"
                   >
                     {ED_BAYS.map((b) => (
                       <option key={b} value={b}>{b}</option>
@@ -1388,11 +1388,11 @@ export function EmergencyTriagePage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1">Current ED Status</label>
+                  <label className="font-semibold text-neutral-600 block mb-1">Current ED Status</label>
                   <select
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-rose-600 cursor-pointer"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-bold text-rose-600 cursor-pointer"
                   >
                     <option value="ARRIVED">ARRIVED</option>
                     <option value="TRIAGED">TRIAGED</option>
@@ -1406,59 +1406,59 @@ export function EmergencyTriagePage() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1">BP Systolic</label>
+                  <label className="font-semibold text-neutral-600 block mb-1">BP Systolic</label>
                   <input
                     type="number"
                     value={editBpSystolic}
                     onChange={(e) => setEditBpSystolic(Number(e.target.value))}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-bold text-slate-900"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-center font-bold text-neutral-900"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1">BP Diastolic</label>
+                  <label className="font-semibold text-neutral-600 block mb-1">BP Diastolic</label>
                   <input
                     type="number"
                     value={editBpDiastolic}
                     onChange={(e) => setEditBpDiastolic(Number(e.target.value))}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-bold text-slate-900"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-center font-bold text-neutral-900"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1">Heart Rate (bpm)</label>
+                  <label className="font-semibold text-neutral-600 block mb-1">Heart Rate (bpm)</label>
                   <input
                     type="number"
                     value={editHeartRate}
                     onChange={(e) => setEditHeartRate(Number(e.target.value))}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-bold text-slate-900"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-center font-bold text-neutral-900"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1">SpO2 (%)</label>
+                  <label className="font-semibold text-neutral-600 block mb-1">SpO2 (%)</label>
                   <input
                     type="number"
                     value={editSpo2}
                     onChange={(e) => setEditSpo2(Number(e.target.value))}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-center font-bold text-slate-900"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-center font-bold text-neutral-900"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-semibold text-slate-600 block mb-1">Clinical Triage & Trauma Notes</label>
+                <label className="font-semibold text-neutral-600 block mb-1">Clinical Triage & Trauma Notes</label>
                 <textarea
                   rows={3}
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
                   placeholder="Enter bedside observations, trauma response details, lab orders..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                  className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <div className="flex justify-end gap-2 pt-2 border-t border-neutral-100">
                 <button
                   type="button"
                   onClick={() => setSelectedPatientForVitals(null)}
-                  className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                  className="px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1476,9 +1476,9 @@ export function EmergencyTriagePage() {
 
       {/* Printable Emergency Triage Wristband / Tag Slip Modal */}
       {selectedPatientForSlip && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white text-slate-900 rounded-2xl p-6 shadow-2xl space-y-4 border border-slate-200">
-            <div className="flex items-center justify-between border-b pb-3 border-slate-100">
+        <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white text-neutral-900 rounded-2xl p-6 shadow-2xl space-y-4 border border-neutral-200">
+            <div className="flex items-center justify-between border-b pb-3 border-neutral-100">
               <div className="flex items-center gap-2 text-rose-600 font-bold">
                 <Flame className="h-5 w-5" />
                 <span className="text-sm uppercase tracking-wider">Emergency Intake Tag</span>
@@ -1486,7 +1486,7 @@ export function EmergencyTriagePage() {
               <button
                 type="button"
                 onClick={() => setSelectedPatientForSlip(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1497,27 +1497,27 @@ export function EmergencyTriagePage() {
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-[10px] font-bold uppercase text-rose-600 block">NEXACARE 360 TRAUMA CENTER</span>
-                  <h3 className="text-base font-bold text-slate-900">{selectedPatientForSlip.name}</h3>
+                  <h3 className="text-base font-bold text-neutral-900">{selectedPatientForSlip.name}</h3>
                 </div>
                 <span className={`px-2.5 py-0.5 rounded text-xs font-bold border uppercase ${ESI_MAP[selectedPatientForSlip.esiLevel].badgeBg}`}>
                   ESI {selectedPatientForSlip.esiLevel}
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 text-xs font-mono gap-1 border-t border-b py-2 border-slate-200">
-                <div><span className="text-slate-500">ED ID:</span> {selectedPatientForSlip.id}</div>
-                <div><span className="text-slate-500">UHID:</span> {selectedPatientForSlip.uhid}</div>
-                <div><span className="text-slate-500">Age/Gen:</span> {selectedPatientForSlip.age}y / {selectedPatientForSlip.gender}</div>
-                <div><span className="text-slate-500">Arrival:</span> {selectedPatientForSlip.arrivalTime}</div>
+              <div className="grid grid-cols-2 text-xs font-mono gap-1 border-t border-b py-2 border-neutral-200">
+                <div><span className="text-neutral-500">ED ID:</span> {selectedPatientForSlip.id}</div>
+                <div><span className="text-neutral-500">UHID:</span> {selectedPatientForSlip.uhid}</div>
+                <div><span className="text-neutral-500">Age/Gen:</span> {selectedPatientForSlip.age}y / {selectedPatientForSlip.gender}</div>
+                <div><span className="text-neutral-500">Arrival:</span> {selectedPatientForSlip.arrivalTime}</div>
               </div>
 
               <div className="text-xs space-y-1">
-                <div><span className="font-semibold text-slate-600">Bay Assignment:</span> <span className="font-bold text-rose-600">{selectedPatientForSlip.assignedBay}</span></div>
-                <div><span className="font-semibold text-slate-600">Chief Complaint:</span> {selectedPatientForSlip.chiefComplaint}</div>
-                <div><span className="font-semibold text-slate-600">Admitting Doctor:</span> {selectedPatientForSlip.assignedDoctor}</div>
+                <div><span className="font-semibold text-neutral-600">Bay Assignment:</span> <span className="font-bold text-rose-600">{selectedPatientForSlip.assignedBay}</span></div>
+                <div><span className="font-semibold text-neutral-600">Chief Complaint:</span> {selectedPatientForSlip.chiefComplaint}</div>
+                <div><span className="font-semibold text-neutral-600">Admitting Doctor:</span> {selectedPatientForSlip.assignedDoctor}</div>
               </div>
 
-              <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-[10px] font-mono text-slate-500">
+              <div className="pt-2 border-t border-neutral-200 flex justify-between items-center text-[10px] font-mono text-neutral-500">
                 <span>Vitals: BP {selectedPatientForSlip.vitals.bpSystolic}/{selectedPatientForSlip.vitals.bpDiastolic} · SpO2 {selectedPatientForSlip.vitals.spo2}%</span>
                 <span>[BARCODE]</span>
               </div>
@@ -1527,7 +1527,7 @@ export function EmergencyTriagePage() {
               <button
                 type="button"
                 onClick={() => setSelectedPatientForSlip(null)}
-                className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                className="px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
               >
                 Close
               </button>

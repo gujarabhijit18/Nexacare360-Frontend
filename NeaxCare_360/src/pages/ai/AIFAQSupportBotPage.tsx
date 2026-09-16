@@ -30,12 +30,12 @@ export function AIFAQSupportBotPage() {
       kpis={faqKpis}
       main={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm flex flex-col min-h-[320px]">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">FAQ Chat</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm flex flex-col min-h-[320px]">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">FAQ Chat</h3>
             <div className="flex-1 space-y-3 overflow-y-auto max-h-64 mb-4">
               {messages.map((m, i) => (
                 <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-[85%] px-3 py-2 rounded-xl text-sm ${m.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-800 border border-slate-200'}`}>
+                  <div className={`max-w-[85%] px-3 py-2 rounded-xl text-sm ${m.role === 'user' ? 'bg-indigo-600 text-white' : 'bg-neutral-100 text-neutral-800 border border-neutral-200'}`}>
                     {m.text}
                   </div>
                 </div>
@@ -47,15 +47,15 @@ export function AIFAQSupportBotPage() {
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && send()}
                 placeholder="Ask a question..."
-                className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm"
+                className="flex-1 border border-neutral-200 rounded-xl px-3 py-2 text-sm"
               />
               <button type="button" onClick={() => send()} className="p-2 rounded-xl bg-indigo-600 text-white">
                 <Send size={16} />
               </button>
             </div>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-3">Suggested Questions</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-3">Suggested Questions</h3>
             <div className="flex flex-wrap gap-2">
               {suggestedQuestions.map((q) => (
                 <button
@@ -73,12 +73,12 @@ export function AIFAQSupportBotPage() {
       }
       sidebar={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Query Analytics</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">Query Analytics</h3>
             <ul className="space-y-2">
               {queryAnalytics.map((q) => (
                 <li key={q.topic} className="flex justify-between text-sm">
-                  <span className="text-slate-700">{q.topic}</span>
+                  <span className="text-neutral-700">{q.topic}</span>
                   <span className="font-bold text-indigo-600">{q.pct}%</span>
                 </li>
               ))}

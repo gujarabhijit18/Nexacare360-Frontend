@@ -936,24 +936,24 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       )}
 
       {/* Bulk Actions Card (Matching provided screenshot design and pharmacy medicine endpoints) */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-        <h3 className="text-sm font-bold text-slate-900">Bulk Actions</h3>
+      <div className="bg-white rounded-2xl border border-neutral-200 p-4 shadow-xs space-y-3">
+        <h3 className="text-sm font-bold text-neutral-900">Bulk Actions</h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {/* 1. Download Template Card */}
           <button
             type="button"
             onClick={handleDownloadMedicineTemplate}
             disabled={downloadingMedicineTemplate}
-            className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+            className="flex items-center gap-3 p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
           >
             <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
               {downloadingMedicineTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
             </div>
             <div>
-              <h4 className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+              <h4 className="text-xs font-bold text-neutral-900 group-hover:text-emerald-700 transition-colors">
                 Download Template
               </h4>
-              <p className="text-[11px] text-slate-500 font-medium">Get the bulk upload template</p>
+              <p className="text-[11px] text-neutral-500 font-medium">Get the bulk upload template</p>
             </div>
           </button>
 
@@ -988,7 +988,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               type="button"
               onClick={() => setShowExportMedicineDropdown((prev) => !prev)}
               disabled={exportingMedicines}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
@@ -996,12 +996,12 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 </div>
                 <div>
                   <div className="flex items-center gap-1">
-                    <h4 className="text-xs font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                    <h4 className="text-xs font-bold text-neutral-900 group-hover:text-indigo-700 transition-colors">
                       Export Medicines
                     </h4>
-                    <ChevronDown size={14} className="text-slate-400" />
+                    <ChevronDown size={14} className="text-neutral-400" />
                   </div>
-                  <p className="text-[11px] text-slate-500 font-medium">Export medicines list</p>
+                  <p className="text-[11px] text-neutral-500 font-medium">Export medicines list</p>
                 </div>
               </div>
             </button>
@@ -1012,11 +1012,11 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   className="fixed inset-0 z-30"
                   onClick={() => setShowExportMedicineDropdown(false)}
                 />
-                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-slate-800">
+                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-neutral-800">
                   <button
                     type="button"
                     onClick={() => handleExportMedicines('excel')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                   >
                     <span>Export as Excel (.xlsx)</span>
                     <FileSpreadsheet size={14} className="text-emerald-600" />
@@ -1024,7 +1024,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   <button
                     type="button"
                     onClick={() => handleExportMedicines('csv')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                   >
                     <span>Export as CSV (.csv)</span>
                     <FileSpreadsheet size={14} className="text-blue-600" />
@@ -1032,7 +1032,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   <button
                     type="button"
                     onClick={() => handleExportMedicines('pdf')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                   >
                     <span>Export / Print PDF (.pdf)</span>
                     <Receipt size={14} className="text-rose-600" />
@@ -1055,14 +1055,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       />
 
       {/* Quick Alert Filter Toggles */}
-      <div className="flex flex-wrap items-center gap-2 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
-        <span className="text-xs font-bold text-slate-500 mr-1">Filter Alerts:</span>
+      <div className="flex flex-wrap items-center gap-2 bg-white p-3 rounded-xl border border-neutral-200 shadow-2xs">
+        <span className="text-xs font-bold text-neutral-500 mr-1">Filter Alerts:</span>
         <button
           type="button"
           onClick={() => setAlertFilter('All')}
           className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'All'
-              ? 'bg-slate-800 text-white shadow-2xs'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              ? 'bg-neutral-800 text-white shadow-2xs'
+              : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
             }`}
         >
           All Medicines ({medicines.length})
@@ -1101,17 +1101,17 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             header: 'Medicine',
             render: (row) => (
               <div>
-                <p className="font-semibold text-slate-900">{row.name}</p>
-                <p className="text-[10px] text-slate-500 font-medium">
+                <p className="font-semibold text-neutral-900">{row.name}</p>
+                <p className="text-[10px] text-neutral-500 font-medium">
                   {row.category} {(row.sku || (row.barcode && row.barcode.startsWith('MED-'))) ? `• SKU: ${row.sku || row.barcode}` : ''}
                 </p>
               </div>
             ),
           },
-          { key: 'batch', header: 'Batch', render: (row) => <span className="font-mono text-slate-700">{row.batchNumber}</span> },
-          { key: 'expiry', header: 'Expiry', render: (row) => <span className="font-mono text-slate-700">{row.expiryDate}</span> },
+          { key: 'batch', header: 'Batch', render: (row) => <span className="font-mono text-neutral-700">{row.batchNumber}</span> },
+          { key: 'expiry', header: 'Expiry', render: (row) => <span className="font-mono text-neutral-700">{row.expiryDate}</span> },
           { key: 'price', header: 'Price', render: (row) => <span className="font-mono font-bold text-emerald-600">Rs. {row.price}</span> },
-          { key: 'qty', header: 'Qty', render: (row) => <span className="font-mono font-semibold text-slate-800">{row.quantity}</span> },
+          { key: 'qty', header: 'Qty', render: (row) => <span className="font-mono font-semibold text-neutral-800">{row.quantity}</span> },
           {
             key: 'alerts',
             header: 'Alerts / Status',
@@ -1149,7 +1149,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               );
             },
           },
-          { key: 'supplier', header: 'Supplier', render: (row) => <span className="text-slate-700">{row.supplier}</span> },
+          { key: 'supplier', header: 'Supplier', render: (row) => <span className="text-neutral-700">{row.supplier}</span> },
 
           {
             key: 'actions',
@@ -1196,17 +1196,17 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
       {deleteTarget && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setDeleteTarget(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[400px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <h3 className="text-sm font-bold text-slate-900">Delete Medicine</h3>
-            <p className="text-xs text-slate-600 mt-2">
-              Are you sure you want to delete <span className="font-bold text-slate-900">{deleteTarget.name}</span>?
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setDeleteTarget(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[400px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <h3 className="text-sm font-bold text-neutral-900">Delete Medicine</h3>
+            <p className="text-xs text-neutral-600 mt-2">
+              Are you sure you want to delete <span className="font-bold text-neutral-900">{deleteTarget.name}</span>?
             </p>
             <div className="flex justify-end gap-2 mt-5">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold cursor-pointer"
+                className="px-3.5 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-600 text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
@@ -1226,13 +1226,13 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
       {viewing && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setViewing(null)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[min(85vh,calc(100vh-1.5rem))] overflow-y-auto w-[min(500px,calc(100vw-1.5rem))] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setViewing(null)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[min(85vh,calc(100vh-1.5rem))] overflow-y-auto w-[min(500px,calc(100vw-1.5rem))] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-neutral-100">
+              <h3 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
                 Medicine Details
               </h3>
-              <button type="button" onClick={() => setViewing(null)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button type="button" onClick={() => setViewing(null)} className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer">
                 <X size={16} />
               </button>
             </div>
@@ -1279,18 +1279,18 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       {/* Bulk Add Medicines Modal */}
       {showBulkMedicineModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50" onClick={() => setShowBulkMedicineModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[92%] lg:w-[1150px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-4">
+          <div className="fixed inset-0 bg-neutral-900/40 backdrop-blur-xs z-50" onClick={() => setShowBulkMedicineModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[92%] lg:w-[1150px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-4">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600">
                   <Layers size={20} />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900">
+                  <h3 className="text-base font-extrabold uppercase tracking-wider text-neutral-900">
                     Bulk Add Medicines
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p className="text-xs text-neutral-500 font-medium">
                     Add multiple medicine items to catalog simultaneously
                   </p>
                 </div>
@@ -1307,7 +1307,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <button
                   type="button"
                   onClick={() => setShowBulkMedicineModal(false)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
+                  className="p-1.5 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer ml-1"
                 >
                   <X size={18} />
                 </button>
@@ -1326,9 +1326,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               </div>
             )}
 
-            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/50 mb-4 max-h-[50vh]">
+            <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-neutral-50/50 mb-4 max-h-[50vh]">
               <table className="w-full min-w-[720px] table-auto text-left text-xs">
-                <thead className="bg-slate-100 text-slate-600 font-bold uppercase tracking-wider text-[10px] border-b border-slate-200 sticky top-0 z-10">
+                <thead className="bg-neutral-100 text-neutral-600 font-bold uppercase tracking-wider text-[10px] border-b border-neutral-200 sticky top-0 z-10">
                   <tr>
                     <th className="py-2.5 px-3 w-10 text-center">#</th>
                     <th className="py-2.5 px-3 min-w-[170px]">Medicine Name *</th>
@@ -1342,10 +1342,10 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                     <th className="py-2.5 px-3 w-12 text-center">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-slate-800 bg-white">
+                <tbody className="divide-y divide-neutral-200 text-neutral-800 bg-white">
                   {bulkMedicineRows.map((row, idx) => (
-                    <tr key={row.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2 px-3 text-center text-slate-400 font-mono text-[11px]">
+                    <tr key={row.id} className="hover:bg-neutral-50/80 transition-colors">
+                      <td className="py-2 px-3 text-center text-neutral-400 font-mono text-[11px]">
                         {idx + 1}
                       </td>
                       <td className="py-2 px-2">
@@ -1357,7 +1357,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                             setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, name: val } : r)));
                           }}
                           placeholder="e.g. Paracetamol 500mg"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-medium"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-medium"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1369,7 +1369,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                             setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, genericName: val } : r)));
                           }}
                           placeholder="e.g. Acetaminophen"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-medium"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-medium"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1381,7 +1381,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                             setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, batchNumber: val } : r)));
                           }}
                           placeholder="BATCH-001"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 font-mono placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 font-mono placeholder:text-neutral-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1393,7 +1393,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                             setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, category: val } : r)));
                           }}
                           placeholder="Category"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1404,7 +1404,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                             const val = e.target.value;
                             setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, quantity: val } : r)));
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-center"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-center"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1415,7 +1415,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                             const val = e.target.value;
                             setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, price: val } : r)));
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-center"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs font-semibold text-center"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1426,7 +1426,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                             const val = e.target.value;
                             setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, expiryDate: val } : r)));
                           }}
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
                         />
                       </td>
                       <td className="py-2 px-2">
@@ -1438,7 +1438,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                             setBulkMedicineRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, supplier: val } : r)));
                           }}
                           placeholder="e.g. Cipla"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-neutral-200 text-neutral-900 placeholder:text-neutral-400 focus:outline-hidden focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs"
                         />
                       </td>
                       <td className="py-2 px-3 text-center">
@@ -1446,7 +1446,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                           type="button"
                           onClick={() => handleRemoveBulkMedicineRow(row.id)}
                           disabled={bulkMedicineRows.length <= 1}
-                          className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                          className="p-1 rounded-md text-neutral-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1457,16 +1457,16 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               </table>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100">
-              <div className="text-xs text-slate-500">
-                Showing <span className="font-bold text-slate-900">{bulkMedicineRows.length}</span> medicine rows in batch grid
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-neutral-100">
+              <div className="text-xs text-neutral-500">
+                Showing <span className="font-bold text-neutral-900">{bulkMedicineRows.length}</span> medicine rows in batch grid
               </div>
 
               <div className="flex items-center gap-2 justify-end">
                 <button
                   type="button"
                   onClick={() => setShowBulkMedicineModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold transition-all cursor-pointer"
                 >
                   Cancel
                 </button>

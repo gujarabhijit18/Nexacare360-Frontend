@@ -300,7 +300,7 @@ export function RoomChargesSetupPage() {
 
   return (
     <ResponsiveLayout
-      className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-slate-800 px-3 sm:px-4 lg:px-6"
+      className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6"
       fullWidth
       padding="none"
       noOverflow
@@ -315,9 +315,9 @@ export function RoomChargesSetupPage() {
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
           <button
             onClick={() => navigate(`/${activeRole}/bed-allocation`)}
-            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-sm transition-all cursor-pointer"
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-sm transition-all cursor-pointer"
           >
-            <ArrowLeft className="h-4 w-4 text-slate-400" />
+            <ArrowLeft className="h-4 w-4 text-neutral-400" />
             Back
           </button>
           <RefreshButton onRefresh={fetchTariffs} loading={loading} />
@@ -333,39 +333,39 @@ export function RoomChargesSetupPage() {
 
       <BentoGrid className="grid-cols-2 md:grid-cols-2 gap-2.5 lg:gap-3">
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex items-center gap-4 hover:border-[#5B2D6E]/20 transition duration-200">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-4 sm:p-5 shadow-sm flex items-center gap-4 hover:border-[#5B2D6E]/20 transition duration-200">
             <div className="p-3 bg-purple-50 text-[#5B2D6E] rounded-xl">
               <BedDouble size={20} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+              <p className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">
                 Total Tariffs
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{tariffs.length}</h3>
+              <h3 className="text-xl font-bold text-neutral-900 mt-0.5">{tariffs.length}</h3>
             </div>
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex items-center gap-4 hover:border-emerald-500/20 transition duration-200">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-4 sm:p-5 shadow-sm flex items-center gap-4 hover:border-emerald-500/20 transition duration-200">
             <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
               <CheckCircle2 size={20} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+              <p className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">
                 Active Tariffs
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{activeCount}</h3>
+              <h3 className="text-xl font-bold text-neutral-900 mt-0.5">{activeCount}</h3>
             </div>
           </div>
         </BentoCell>
       </BentoGrid>
 
       <div className="space-y-4">
-        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-wrap items-center gap-3">
+        <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-sm flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[240px]">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
-              className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
+              className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400"
               placeholder="Search by room type, description, or charge..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -373,11 +373,11 @@ export function RoomChargesSetupPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+              <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
                 <th className="p-4 whitespace-nowrap">Sr No</th>
                 <th className="p-4 whitespace-nowrap">Room Type</th>
                 <th className="p-4 whitespace-nowrap">Daily Rate</th>
@@ -389,10 +389,10 @@ export function RoomChargesSetupPage() {
                 <th className="p-4 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+            <tbody className="divide-y divide-neutral-100 text-xs text-neutral-700">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
+                  <td colSpan={9} className="p-8 text-center text-neutral-400">
                     <span className="inline-flex items-center gap-2">
                       <Loader2 size={16} className="animate-spin" /> Loading room tariffs...
                     </span>
@@ -400,7 +400,7 @@ export function RoomChargesSetupPage() {
                 </tr>
               ) : paginatedTariffs.items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400 italic">
+                  <td colSpan={9} className="p-8 text-center text-neutral-400 italic">
                     {debouncedSearch.trim()
                       ? 'No room tariffs match your search.'
                       : 'No room tariffs found. Add your first tariff to get started.'}
@@ -412,11 +412,11 @@ export function RoomChargesSetupPage() {
                   return (
                     <tr
                       key={getTariffId(tariff)}
-                      className="hover:bg-slate-50/50 transition-colors cursor-pointer"
+                      className="hover:bg-neutral-50/50 transition-colors cursor-pointer"
                       onClick={() => openViewTariff(tariff)}
                     >
-                      <td className="p-4 font-semibold text-slate-700">{serialNumber}</td>
-                      <td className="p-4 font-semibold text-slate-900">{tariff.room_type}</td>
+                      <td className="p-4 font-semibold text-neutral-700">{serialNumber}</td>
+                      <td className="p-4 font-semibold text-neutral-900">{tariff.room_type}</td>
                       <td className="p-4 font-mono text-[#5B2D6E] font-bold whitespace-nowrap">
                         {formatCurrency(getDailyRate(tariff))}
                       </td>
@@ -426,7 +426,7 @@ export function RoomChargesSetupPage() {
                       <td className="p-4 font-mono text-cyan-700 font-semibold whitespace-nowrap">
                         {formatCurrency(getDoctorVisitCharge(tariff))}
                       </td>
-                      <td className="p-4 text-slate-500 min-w-[180px]">
+                      <td className="p-4 text-neutral-500 min-w-[180px]">
                         <ExpandableText text={tariff.description || '—'} maxLength={40} />
                       </td>
                       <td className="p-4">
@@ -435,13 +435,13 @@ export function RoomChargesSetupPage() {
                           className={
                             tariff.is_active !== false
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                              : 'bg-neutral-100 text-neutral-500 border-neutral-200'
                           }
                         >
                           {tariff.is_active !== false ? 'Active' : 'Inactive'}
                         </Badge>
                       </td>
-                      <td className="p-4 text-slate-500 whitespace-nowrap">{formatDateTime(tariff.created_at)}</td>
+                      <td className="p-4 text-neutral-500 whitespace-nowrap">{formatDateTime(tariff.created_at)}</td>
                       <td className="p-4 text-right">
                         <div className="flex justify-end gap-1.5">
                           <span onClick={(e) => e.stopPropagation()}>
@@ -456,7 +456,7 @@ export function RoomChargesSetupPage() {
                               e.stopPropagation();
                               openEditModal(tariff);
                             }}
-                            className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-100 rounded-lg transition"
+                            className="p-1.5 text-neutral-400 hover:text-cyan-600 hover:bg-neutral-100 rounded-lg transition"
                             title="Edit Tariff"
                           >
                             <Edit2 size={13} />
@@ -466,7 +466,7 @@ export function RoomChargesSetupPage() {
                               e.stopPropagation();
                               requestDelete(tariff);
                             }}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition"
+                            className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-neutral-100 rounded-lg transition"
                             title="Delete Tariff"
                           >
                             <Trash2 size={13} />
@@ -512,7 +512,7 @@ export function RoomChargesSetupPage() {
                     size="sm"
                     variant="outline"
                     onClick={() => openEditModal(selectedTariff)}
-                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
+                    className="border-neutral-200 hover:bg-neutral-50 text-neutral-700"
                   >
                     <Edit2 size={12} className="mr-1" /> Edit
                   </Button>
@@ -532,21 +532,21 @@ export function RoomChargesSetupPage() {
 
           <SheetBody>
             {drawerLoading ? (
-              <div className="flex justify-center py-12 gap-2 text-slate-400">
+              <div className="flex justify-center py-12 gap-2 text-neutral-400">
                 <Loader2 className="animate-spin" size={20} />
                 <span className="text-sm">Loading tariff...</span>
               </div>
             ) : selectedTariff ? (
               <DetailViewBody showClose={false}>
-                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                  <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-slate-200 shadow-sm">
+                <div className="flex items-center gap-4 bg-neutral-50 p-4 rounded-2xl border border-neutral-100">
+                  <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-neutral-200 shadow-sm">
                     <IndianRupee size={24} />
                   </div>
                   <div>
-                    <h2 className="text-lg font-bold text-slate-900 leading-tight">
+                    <h2 className="text-lg font-bold text-neutral-900 leading-tight">
                       {selectedTariff.room_type}
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                    <p className="text-xs text-neutral-400 mt-0.5 font-mono">
                       {formatCurrency(getDailyRate(selectedTariff))} per day • Nursing {formatCurrency(getNursingCharge(selectedTariff))} • Doctor {formatCurrency(getDoctorVisitCharge(selectedTariff))}
                     </p>
                   </div>
@@ -607,11 +607,11 @@ export function RoomChargesSetupPage() {
           <SheetBody>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-500">Room Type</label>
+                <label className="block text-xs font-semibold text-neutral-500">Room Type</label>
                 <select
                   value={roomType}
                   onChange={(e) => setRoomType(e.target.value)}
-                  className="w-full h-10 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+                  className="w-full h-10 rounded-md border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
                   required
                 >
                   {ROOM_TYPES.map((type) => (
@@ -621,7 +621,7 @@ export function RoomChargesSetupPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-500">Daily Rate (₹) <span className="text-rose-500">*</span></label>
+                <label className="block text-xs font-semibold text-neutral-500">Daily Rate (₹) <span className="text-rose-500">*</span></label>
                 <Input
                   type="number"
                   min={0}
@@ -629,14 +629,14 @@ export function RoomChargesSetupPage() {
                   placeholder="e.g. 3500"
                   value={dailyCharge}
                   onChange={(e) => setDailyCharge(e.target.value)}
-                  className="h-10 text-xs font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40"
+                  className="h-10 text-xs font-medium bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-cyan-500/40"
                   required
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-500">Nursing / Day (₹) <span className="text-rose-500">*</span></label>
+                  <label className="block text-xs font-semibold text-neutral-500">Nursing / Day (₹) <span className="text-rose-500">*</span></label>
                   <Input
                     type="number"
                     min={0}
@@ -644,12 +644,12 @@ export function RoomChargesSetupPage() {
                     placeholder="e.g. 600"
                     value={nursingChargePerDay}
                     onChange={(e) => setNursingChargePerDay(e.target.value)}
-                    className="h-10 text-xs font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40"
+                    className="h-10 text-xs font-medium bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-cyan-500/40"
                     required
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-500">Doctor Visit (₹) <span className="text-rose-500">*</span></label>
+                  <label className="block text-xs font-semibold text-neutral-500">Doctor Visit (₹) <span className="text-rose-500">*</span></label>
                   <Input
                     type="number"
                     min={0}
@@ -657,20 +657,20 @@ export function RoomChargesSetupPage() {
                     placeholder="e.g. 600"
                     value={doctorVisitCharge}
                     onChange={(e) => setDoctorVisitCharge(e.target.value)}
-                    className="h-10 text-xs font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40"
+                    className="h-10 text-xs font-medium bg-white border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-cyan-500/40"
                     required
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-500">Description</label>
+                <label className="block text-xs font-semibold text-neutral-500">Description</label>
                 <textarea
                   placeholder="Optional notes about this tariff..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={3}
-                  className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 resize-none"
+                  className="w-full rounded-md border border-neutral-200 bg-white px-3 py-2 text-xs font-medium text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 resize-none"
                 />
               </div>
 
@@ -680,9 +680,9 @@ export function RoomChargesSetupPage() {
                   id="is-active"
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
+                  className="h-4 w-4 rounded border-neutral-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
                 />
-                <label htmlFor="is-active" className="text-xs font-semibold text-slate-600">
+                <label htmlFor="is-active" className="text-xs font-semibold text-neutral-600">
                   Active tariff
                 </label>
               </div>
@@ -692,7 +692,7 @@ export function RoomChargesSetupPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setShowModal(false)}
-                  className="border-slate-200 text-slate-700 bg-white hover:bg-slate-50"
+                  className="border-neutral-200 text-neutral-700 bg-white hover:bg-neutral-50"
                 >
                   Cancel
                 </Button>

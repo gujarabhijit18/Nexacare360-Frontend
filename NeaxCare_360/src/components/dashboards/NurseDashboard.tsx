@@ -19,7 +19,7 @@ import { getNurseDashboardApi, NurseDashboardResponse } from '@/api/api';
 const STATUS_COLORS: Record<string, string> = {
   Critical: 'bg-rose-500/10 border-rose-500/30 text-rose-400',
   Stable: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
-  Discharged: 'bg-slate-500/10 border-slate-500/30 text-slate-400',
+  Discharged: 'bg-neutral-500/10 border-neutral-500/30 text-neutral-400',
 };
 
 export function NurseDashboard() {
@@ -80,16 +80,16 @@ export function NurseDashboard() {
   const apiAlerts = dashboardData?.critical_alerts || dashboardData?.alerts || [];
   const alerts = apiAlerts.length > 0
     ? apiAlerts.map((a, idx) => ({
-        id: `api-alert-${idx}`,
-        title: a.alert_type || 'Critical Alert',
-        message: `${a.patient_name ? a.patient_name + ': ' : ''}${a.priority || 'High'} priority alert`,
-        severity: (a.priority?.toLowerCase() === 'high' || a.priority?.toLowerCase() === 'critical' ? 'critical' : 'warning') as 'critical' | 'warning',
-      }))
+      id: `api-alert-${idx}`,
+      title: a.alert_type || 'Critical Alert',
+      message: `${a.patient_name ? a.patient_name + ': ' : ''}${a.priority || 'High'} priority alert`,
+      severity: (a.priority?.toLowerCase() === 'high' || a.priority?.toLowerCase() === 'critical' ? 'critical' : 'warning') as 'critical' | 'warning',
+    }))
     : [
-        ...(criticalCount > 0 ? [{ id: 'a1', title: 'Critical Patients', message: `${criticalCount} patient(s) require immediate attention`, severity: 'critical' as const }] : []),
-        ...(medsDueCount > 0 ? [{ id: 'a2', title: 'Medication Due', message: `${medsDueCount} doses due soon`, severity: 'warning' as const }] : []),
-        ...(localPendingInstructions > 0 ? [{ id: 'a3', title: 'Doctor Instructions', message: `${localPendingInstructions} unacknowledged instruction(s)`, severity: 'warning' as const }] : []),
-      ];
+      ...(criticalCount > 0 ? [{ id: 'a1', title: 'Critical Patients', message: `${criticalCount} patient(s) require immediate attention`, severity: 'critical' as const }] : []),
+      ...(medsDueCount > 0 ? [{ id: 'a2', title: 'Medication Due', message: `${medsDueCount} doses due soon`, severity: 'warning' as const }] : []),
+      ...(localPendingInstructions > 0 ? [{ id: 'a3', title: 'Doctor Instructions', message: `${localPendingInstructions} unacknowledged instruction(s)`, severity: 'warning' as const }] : []),
+    ];
 
   const quickLinks = [
     { label: 'Medications', page: 'nurse-medications' as const, icon: Pill },
@@ -110,10 +110,10 @@ export function NurseDashboard() {
   const availableBeds = dashboardData?.available_beds;
   const chartBedData = (occupiedBeds != null && availableBeds != null)
     ? [
-        { label: 'Occupied Beds', actual: occupiedBeds, predicted: occupiedBeds + availableBeds },
-        { label: 'Available Beds', actual: availableBeds, predicted: occupiedBeds + availableBeds },
-        ...bedMonitoring.map(b => ({ label: b.ward, actual: b.occupied, predicted: b.total }))
-      ]
+      { label: 'Occupied Beds', actual: occupiedBeds, predicted: occupiedBeds + availableBeds },
+      { label: 'Available Beds', actual: availableBeds, predicted: occupiedBeds + availableBeds },
+      ...bedMonitoring.map(b => ({ label: b.ward, actual: b.occupied, predicted: b.total }))
+    ]
     : bedMonitoring.map(b => ({ label: b.ward, actual: b.occupied, predicted: b.total }));
 
   return (
@@ -174,10 +174,10 @@ export function NurseDashboard() {
           <GlassCard>
             <h4 className="font-bold text-sm text-white mb-3 flex items-center gap-2"><Clock size={14} /> Shift Details</h4>
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div><p className="text-slate-500">Nurse</p><p className="text-white font-semibold">{currentUser?.name || 'Staff Nurse'}</p></div>
-              <div><p className="text-slate-500">Shift</p><p className="text-white font-semibold">{shiftText}</p></div>
-              <div><p className="text-slate-500">Hospital</p><p className="text-white font-semibold">{currentUser?.hospitalName || 'NexaCare Hospital'}</p></div>
-              <div><p className="text-slate-500">Ward</p><p className="text-white font-semibold">ICU & General</p></div>
+              <div><p className="text-neutral-500">Nurse</p><p className="text-white font-semibold">{currentUser?.name}</p></div>
+              <div><p className="text-neutral-500">Shift</p><p className="text-white font-semibold">{currentUser?.shift || 'Day Shift (07:00 AM - 07:00 PM)'}</p></div>
+              <div><p className="text-neutral-500">Hospital</p><p className="text-white font-semibold">{currentUser?.hospitalName}</p></div>
+              <div><p className="text-neutral-500">Ward</p><p className="text-white font-semibold">ICU & General</p></div>
             </div>
             <Button size="sm" variant="secondary" className="mt-3" onClick={() => goTo('nurse-shifts')}>View Shift Schedule</Button>
           </GlassCard>
@@ -187,34 +187,18 @@ export function NurseDashboard() {
           <GlassCard>
             <h4 className="font-bold text-sm text-white mb-3">Assigned Patients</h4>
             <ul className="space-y-2 max-h-40 overflow-y-auto">
-              {dashboardData?.assigned_patients_list && dashboardData.assigned_patients_list.length > 0 ? (
-                dashboardData.assigned_patients_list.map(p => {
-                  const status = p.patient_status || 'Stable';
-                  const colorClass = STATUS_COLORS[status] || STATUS_COLORS.Stable;
-                  return (
-                    <li key={p.patient_id || p.patient_code} className="flex justify-between items-center p-2 rounded-xl border border-white/5 bg-white/[0.02]">
-                      <div>
-                        <p className="text-sm font-semibold text-white">{p.first_name} {p.last_name}</p>
-                        <p className="text-[10px] text-slate-500">{p.patient_code} · {p.assignment_status || 'Active'}</p>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${colorClass}`}>{status}</span>
-                    </li>
-                  );
-                })
-              ) : (
-                assignedPatients.map(p => {
-                  const status = getPatientNurseStatus(p.status, p.aiRiskLevel);
-                  return (
-                    <li key={p.id} className="flex justify-between items-center p-2 rounded-xl border border-white/5 bg-white/[0.02]">
-                      <div>
-                        <p className="text-sm font-semibold text-white">{p.name}</p>
-                        <p className="text-[10px] text-slate-500">{p.room} · {p.primaryDoctor}</p>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${STATUS_COLORS[status]}`}>{status}</span>
-                    </li>
-                  );
-                })
-              )}
+              {assignedPatients.map(p => {
+                const status = getPatientNurseStatus(p.status, p.aiRiskLevel);
+                return (
+                  <li key={p.id} className="flex justify-between items-center p-2 rounded-xl border border-white/5 bg-white/[0.02]">
+                    <div>
+                      <p className="text-sm font-semibold text-white">{p.name}</p>
+                      <p className="text-[10px] text-neutral-500">{p.room} · {p.primaryDoctor}</p>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${STATUS_COLORS[status]}`}>{status}</span>
+                  </li>
+                );
+              })}
             </ul>
             <Button size="sm" variant="secondary" className="mt-3" onClick={() => goTo('patients')}>View All Patients</Button>
           </GlassCard>

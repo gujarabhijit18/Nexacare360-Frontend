@@ -17,9 +17,9 @@ import {
 
 import {
   DataTable,
-  StatCard,
   StatusBadge,
 } from '../components';
+import { StatCard } from '@/components/cards/StatCard';
 import {
   dailySalesReport,
   monthlySalesReport,
@@ -784,13 +784,13 @@ export function PharmacyDashboardPage() {
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {/* Header & Time Range Filter Controls */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-4 rounded-2xl border border-neutral-200/80 shadow-2xs">
         <PageHeader title="Pharmacy Dashboard" subtitle="Centralized pharmacy operations and insights" />
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 shadow-2xs">
+          <div className="flex items-center gap-2 bg-neutral-50 border border-neutral-200/90 rounded-xl px-3 py-2 shadow-2xs">
             <Filter size={15} className="text-indigo-600 shrink-0" />
-            <label htmlFor="pharmacy-dashboard-time-filter" className="text-xs font-bold text-slate-700">
+            <label htmlFor="pharmacy-dashboard-time-filter" className="text-xs font-bold text-neutral-700">
               Filter:
             </label>
             <select
@@ -800,7 +800,7 @@ export function PharmacyDashboardPage() {
                 const val = e.target.value;
                 setTimeFilter(val);
               }}
-              className="bg-transparent text-xs font-bold text-slate-900 outline-none cursor-pointer"
+              className="bg-transparent text-xs font-bold text-neutral-900 outline-none cursor-pointer"
             >
               <option value="today">Today</option>
               <option value="7_days">Last 7 Days</option>
@@ -819,14 +819,14 @@ export function PharmacyDashboardPage() {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-semibold outline-none focus:border-indigo-500 shadow-2xs"
+                className="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 font-semibold outline-none focus:border-indigo-500 shadow-2xs"
               />
-              <span className="text-xs text-slate-400 font-bold">to</span>
+              <span className="text-xs text-neutral-400 font-bold">to</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 font-semibold outline-none focus:border-indigo-500 shadow-2xs"
+                className="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 font-semibold outline-none focus:border-indigo-500 shadow-2xs"
               />
             </div>
           )}
@@ -834,7 +834,7 @@ export function PharmacyDashboardPage() {
           <button
             type="button"
             onClick={() => loadDashboardSummary(timeFilter, startDate, endDate)}
-            className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shadow-2xs cursor-pointer transition-all"
+            className="p-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 shadow-2xs cursor-pointer transition-all"
             title="Refresh Dashboard Summary"
           >
             <RefreshCw size={15} className={loadingSummary ? 'animate-spin text-indigo-600' : ''} />
@@ -874,8 +874,8 @@ export function PharmacyDashboardPage() {
                     className="flex justify-between items-center bg-white hover:bg-rose-50 px-3.5 py-2.5 rounded-xl border border-rose-200 shadow-2xs transition-all"
                   >
                     <div className="flex flex-col">
-                      <span className="font-bold text-slate-900">{m.name}</span>
-                      <span className="text-[10px] text-slate-500 font-mono">SKU/Batch: {m.batchNumber}</span>
+                      <span className="font-bold text-neutral-900">{m.name}</span>
+                      <span className="text-[10px] text-neutral-500 font-mono">SKU/Batch: {m.batchNumber}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span
@@ -911,8 +911,8 @@ export function PharmacyDashboardPage() {
                     className="flex justify-between items-center bg-white hover:bg-amber-50 px-3.5 py-2.5 rounded-xl border border-amber-200 shadow-2xs transition-all"
                   >
                     <div className="flex flex-col">
-                      <span className="font-bold text-slate-900">{m.name}</span>
-                      <span className="text-[10px] text-slate-500 font-mono">SKU: {m.sku}</span>
+                      <span className="font-bold text-neutral-900">{m.name}</span>
+                      <span className="text-[10px] text-neutral-500 font-mono">SKU: {m.sku}</span>
                     </div>
                     <span
                       className={`text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border ${m.isOutOfStock
@@ -931,15 +931,15 @@ export function PharmacyDashboardPage() {
       )}
 
       {/* Inventory Status Mix & Health Progress (API Integrated) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-100 pb-4">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
               <Activity size={20} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Inventory Status Mix & Health Progress</h3>
-              <p className="text-xs text-slate-500">Live distribution breakdown & health status from backend summary API</p>
+              <h3 className="text-base font-bold text-neutral-900">Inventory Status Mix & Health Progress</h3>
+              <p className="text-xs text-neutral-500">Live distribution breakdown & health status from backend summary API</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -1023,13 +1023,13 @@ export function PharmacyDashboardPage() {
 
         {/* Overall Health Stacked Progress Bar */}
         <div className="space-y-2 pt-1">
-          <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+          <div className="flex items-center justify-between text-xs font-bold text-neutral-700">
             <span>Inventory Health Mix Ratio</span>
-            <span className="font-mono text-slate-500">100% Total Catalog Distribution</span>
+            <span className="font-mono text-neutral-500">100% Total Catalog Distribution</span>
           </div>
 
           {/* Segmented Progress Bar */}
-          <div className="h-3.5 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner border border-slate-200/60">
+          <div className="h-3.5 w-full bg-neutral-100 rounded-full overflow-hidden flex shadow-inner border border-neutral-200/60">
             <div
               className="bg-emerald-500 h-full transition-all duration-500"
               style={{ width: `${Math.max(healthProgress.in_stock, 0)}%` }}
@@ -1056,18 +1056,18 @@ export function PharmacyDashboardPage() {
         {/* Detailed Progress Bars for Each Category */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
           {/* In Stock Progress */}
-          <div className="space-y-1 bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+          <div className="space-y-1 bg-neutral-50/60 p-3 rounded-xl border border-neutral-100">
             <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+              <span className="font-semibold text-neutral-700 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                 In Stock Health
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-mono text-[11px]">{statusMix.in_stock} Items</span>
+                <span className="text-neutral-500 font-mono text-[11px]">{statusMix.in_stock} Items</span>
                 <span className="font-bold text-emerald-700 font-mono">{healthProgress.in_stock}%</span>
               </div>
             </div>
-            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+            <div className="h-2 w-full bg-neutral-200/80 rounded-full overflow-hidden">
               <div
                 className="bg-emerald-500 h-full rounded-full transition-all duration-500"
                 style={{ width: `${Math.min(Math.max(healthProgress.in_stock, 0), 100)}%` }}
@@ -1076,18 +1076,18 @@ export function PharmacyDashboardPage() {
           </div>
 
           {/* Low Stock Progress */}
-          <div className="space-y-1 bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+          <div className="space-y-1 bg-neutral-50/60 p-3 rounded-xl border border-neutral-100">
             <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+              <span className="font-semibold text-neutral-700 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
                 Low Stock Health
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-mono text-[11px]">{statusMix.low_stock} Items</span>
+                <span className="text-neutral-500 font-mono text-[11px]">{statusMix.low_stock} Items</span>
                 <span className="font-bold text-amber-700 font-mono">{healthProgress.low_stock}%</span>
               </div>
             </div>
-            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+            <div className="h-2 w-full bg-neutral-200/80 rounded-full overflow-hidden">
               <div
                 className="bg-amber-400 h-full rounded-full transition-all duration-500"
                 style={{ width: `${Math.min(Math.max(healthProgress.low_stock, 0), 100)}%` }}
@@ -1096,18 +1096,18 @@ export function PharmacyDashboardPage() {
           </div>
 
           {/* Expiring Soon Progress */}
-          <div className="space-y-1 bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+          <div className="space-y-1 bg-neutral-50/60 p-3 rounded-xl border border-neutral-100">
             <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+              <span className="font-semibold text-neutral-700 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-400"></span>
                 Expiring Soon Health
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-mono text-[11px]">{statusMix.expiring_soon} Items</span>
+                <span className="text-neutral-500 font-mono text-[11px]">{statusMix.expiring_soon} Items</span>
                 <span className="font-bold text-orange-700 font-mono">{healthProgress.expiring_soon}%</span>
               </div>
             </div>
-            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+            <div className="h-2 w-full bg-neutral-200/80 rounded-full overflow-hidden">
               <div
                 className="bg-orange-400 h-full rounded-full transition-all duration-500"
                 style={{ width: `${Math.min(Math.max(healthProgress.expiring_soon, 0), 100)}%` }}
@@ -1116,18 +1116,18 @@ export function PharmacyDashboardPage() {
           </div>
 
           {/* Out of Stock Progress */}
-          <div className="space-y-1 bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+          <div className="space-y-1 bg-neutral-50/60 p-3 rounded-xl border border-neutral-100">
             <div className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+              <span className="font-semibold text-neutral-700 flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
                 Out of Stock Health
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-mono text-[11px]">{statusMix.out_of_stock} Items</span>
+                <span className="text-neutral-500 font-mono text-[11px]">{statusMix.out_of_stock} Items</span>
                 <span className="font-bold text-rose-700 font-mono">{healthProgress.out_of_stock}%</span>
               </div>
             </div>
-            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+            <div className="h-2 w-full bg-neutral-200/80 rounded-full overflow-hidden">
               <div
                 className="bg-rose-500 h-full rounded-full transition-all duration-500"
                 style={{ width: `${Math.min(Math.max(healthProgress.out_of_stock, 0), 100)}%` }}
@@ -1140,17 +1140,17 @@ export function PharmacyDashboardPage() {
       {/* 2 Combined Mega Cards (Left: Sales & Invoices | Right: Revenue & Prescriptions) */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Combined Card 1: Today Sales & Invoices Breakdown */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 flex flex-col justify-between">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
                   <IndianRupee size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Today Sales & Billing Breakdown</h3>
-                  <p className="text-[11px] text-slate-500">Real-time daily transaction records from backend</p>
+                  <h3 className="text-sm font-bold text-neutral-900">Today Sales & Billing Breakdown</h3>
+                  <p className="text-[11px] text-neutral-500">Real-time daily transaction records from backend</p>
                 </div>
               </div>
               <span className="text-xs font-bold font-mono text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
@@ -1160,20 +1160,20 @@ export function PharmacyDashboardPage() {
 
             {/* Metrics Row */}
             <div className="grid grid-cols-3 gap-2 py-1">
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <p className="text-[10px] uppercase font-bold text-slate-500">Paid Invoices</p>
+              <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100">
+                <p className="text-[10px] uppercase font-bold text-neutral-500">Paid Invoices</p>
                 <p className="text-base font-extrabold text-emerald-600 font-mono mt-0.5">
                   {todayInvoices.filter((i) => i.paymentStatus === 'Paid').length}
                 </p>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <p className="text-[10px] uppercase font-bold text-slate-500">Pending</p>
+              <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100">
+                <p className="text-[10px] uppercase font-bold text-neutral-500">Pending</p>
                 <p className="text-base font-extrabold text-amber-600 font-mono mt-0.5">
                   {todayInvoices.filter((i) => i.paymentStatus !== 'Paid').length}
                 </p>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <p className="text-[10px] uppercase font-bold text-slate-500">Total Txns</p>
+              <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100">
+                <p className="text-[10px] uppercase font-bold text-neutral-500">Total Txns</p>
                 <p className="text-base font-extrabold text-indigo-600 font-mono mt-0.5">
                   {todayInvoices.length}
                 </p>
@@ -1182,16 +1182,16 @@ export function PharmacyDashboardPage() {
 
             {/* Recent Today Transactions Sub-Section */}
             <div className="space-y-2">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Recent Today Transactions</h4>
+              <h4 className="text-xs font-bold text-neutral-700 uppercase tracking-wider">Recent Today Transactions</h4>
               {todayInvoices.length === 0 ? (
-                <p className="text-xs text-slate-400 italic py-2 text-center">No sales transactions recorded for today.</p>
+                <p className="text-xs text-neutral-400 italic py-2 text-center">No sales transactions recorded for today.</p>
               ) : (
                 <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1 scrollbar-thin">
                   {todayInvoices.slice(0, 4).map((inv) => (
-                    <div key={inv.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors">
+                    <div key={inv.id} className="flex items-center justify-between p-2.5 rounded-xl border border-neutral-100 bg-neutral-50/60 hover:bg-neutral-100/80 transition-colors">
                       <div>
-                        <span className="text-xs font-bold text-slate-900 block">{inv.patientName || 'Walk-in Patient'}</span>
-                        <span className="text-[10px] font-mono text-slate-400">Inv: {inv.id}</span>
+                        <span className="text-xs font-bold text-neutral-900 block">{inv.patientName || 'Walk-in Patient'}</span>
+                        <span className="text-[10px] font-mono text-neutral-400">Inv: {inv.id}</span>
                       </div>
                       <div className="text-right">
                         <span className="text-xs font-bold font-mono text-emerald-700 block">Rs. {inv.totalAmount}</span>
@@ -1205,17 +1205,17 @@ export function PharmacyDashboardPage() {
           </div>
 
           {/* Unified Invoice DataTable */}
-          <div className="pt-3 border-t border-slate-100 space-y-2">
-            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+          <div className="pt-3 border-t border-neutral-100 space-y-2">
+            <h4 className="text-xs font-bold text-neutral-700 uppercase tracking-wider flex items-center justify-between">
               <span>Invoices List</span>
-              <span className="text-[10px] font-mono font-semibold text-slate-400">({filteredInvoices.length} Total)</span>
+              <span className="text-[10px] font-mono font-semibold text-neutral-400">({filteredInvoices.length} Total)</span>
             </h4>
             <DataTable
               rows={filteredInvoices}
               pageSize={5}
               columns={[
                 { key: 'id', header: 'Invoice', render: (row) => <span className="font-semibold text-indigo-600 font-mono">{row.id}</span> },
-                { key: 'patient', header: 'Patient', render: (row) => <span className="text-slate-900 font-medium">{row.patientName}</span> },
+                { key: 'patient', header: 'Patient', render: (row) => <span className="text-neutral-900 font-medium">{row.patientName}</span> },
                 { key: 'amount', header: 'Amount', render: (row) => `Rs. ${row.totalAmount}` },
                 { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
               ]}
@@ -1225,17 +1225,17 @@ export function PharmacyDashboardPage() {
         </div>
 
         {/* Combined Card 2: Revenue & Prescriptions Summary */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 flex flex-col justify-between">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-purple-50 text-purple-600 border border-purple-100">
                   <Wallet size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">Monthly Revenue & Dispensed Summary</h3>
-                  <p className="text-[11px] text-slate-500">Period analytics and top medicine distribution</p>
+                  <h3 className="text-sm font-bold text-neutral-900">Monthly Revenue & Dispensed Summary</h3>
+                  <p className="text-[11px] text-neutral-500">Period analytics and top medicine distribution</p>
                 </div>
               </div>
               <span className="text-xs font-bold font-mono text-purple-700 bg-purple-50 px-2.5 py-1 rounded-lg border border-purple-200">
@@ -1245,21 +1245,21 @@ export function PharmacyDashboardPage() {
 
             {/* Metrics Row */}
             <div className="grid grid-cols-3 gap-2 py-1">
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <p className="text-[10px] uppercase font-bold text-slate-500">Prescriptions</p>
+              <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100">
+                <p className="text-[10px] uppercase font-bold text-neutral-500">Prescriptions</p>
                 <p className="text-base font-extrabold text-indigo-600 font-mono mt-0.5">
                   {filteredPrescriptions.length}
                 </p>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <p className="text-[10px] uppercase font-bold text-slate-500">Purchase Orders</p>
+              <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100">
+                <p className="text-[10px] uppercase font-bold text-neutral-500">Purchase Orders</p>
                 <p className="text-base font-extrabold text-teal-600 font-mono mt-0.5">
                   {filteredPurchases.length}
                 </p>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <p className="text-[10px] uppercase font-bold text-slate-500">Active Meds</p>
-                <p className="text-base font-extrabold text-slate-800 font-mono mt-0.5">
+              <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-100">
+                <p className="text-[10px] uppercase font-bold text-neutral-500">Active Meds</p>
+                <p className="text-base font-extrabold text-neutral-800 font-mono mt-0.5">
                   {totalMedsCount}
                 </p>
               </div>
@@ -1267,17 +1267,17 @@ export function PharmacyDashboardPage() {
 
             {/* Top Medicines Dispensed Sub-Section */}
             <div className="space-y-2">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Top Medicines Dispensed</h4>
+              <h4 className="text-xs font-bold text-neutral-700 uppercase tracking-wider">Top Medicines Dispensed</h4>
               <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1 scrollbar-thin">
                 {medicines.slice(0, 4).map((med) => (
-                  <div key={med.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors">
+                  <div key={med.id} className="flex items-center justify-between p-2.5 rounded-xl border border-neutral-100 bg-neutral-50/60 hover:bg-neutral-100/80 transition-colors">
                     <div>
-                      <span className="text-xs font-bold text-slate-900 block">{med.name}</span>
-                      <span className="text-[10px] text-slate-400 font-mono">{med.category || 'Pharmaceuticals'} • Batch: {med.batchNumber || 'BAT-01'}</span>
+                      <span className="text-xs font-bold text-neutral-900 block">{med.name}</span>
+                      <span className="text-[10px] text-neutral-400 font-mono">{med.category || 'Pharmaceuticals'} • Batch: {med.batchNumber || 'BAT-01'}</span>
                     </div>
                     <div className="text-right">
                       <span className="text-xs font-bold font-mono text-indigo-700 block">Rs. {med.price}</span>
-                      <span className="text-[10px] font-semibold text-slate-500">Stock: {med.quantity}</span>
+                      <span className="text-[10px] font-semibold text-neutral-500">Stock: {med.quantity}</span>
                     </div>
                   </div>
                 ))}
@@ -1286,17 +1286,17 @@ export function PharmacyDashboardPage() {
           </div>
 
           {/* Unified Prescription DataTable */}
-          <div className="pt-3 border-t border-slate-100 space-y-2">
-            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+          <div className="pt-3 border-t border-neutral-100 space-y-2">
+            <h4 className="text-xs font-bold text-neutral-700 uppercase tracking-wider flex items-center justify-between">
               <span>Prescriptions List</span>
-              <span className="text-[10px] font-mono font-semibold text-slate-400">({filteredPrescriptions.length} Total)</span>
+              <span className="text-[10px] font-mono font-semibold text-neutral-400">({filteredPrescriptions.length} Total)</span>
             </h4>
             <DataTable
               rows={filteredPrescriptions}
               pageSize={5}
               columns={[
                 { key: 'id', header: 'Prescription', render: (row) => <span className="font-semibold text-indigo-600 font-mono">{row.id}</span> },
-                { key: 'patient', header: 'Patient', render: (row) => <span className="text-slate-900 font-medium">{row.patientName}</span> },
+                { key: 'patient', header: 'Patient', render: (row) => <span className="text-neutral-900 font-medium">{row.patientName}</span> },
                 { key: 'doctor', header: 'Doctor', render: (row) => row.doctorName },
                 { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
               ]}

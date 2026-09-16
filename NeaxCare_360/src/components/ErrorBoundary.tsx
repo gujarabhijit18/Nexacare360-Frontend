@@ -31,13 +31,13 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-2xl text-center space-y-4">
+        <div className="min-h-screen bg-neutral-900 text-white flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-neutral-800 border border-neutral-700 rounded-2xl p-6 shadow-2xl text-center space-y-4">
             <div className="h-12 w-12 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center mx-auto text-xl font-bold">
               !
             </div>
             <h2 className="text-xl font-extrabold text-white">Something went wrong</h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-neutral-400">
               An unhandled rendering exception occurred. You can reload the workspace or return to dashboard.
             </p>
             {this.state.error?.message && (

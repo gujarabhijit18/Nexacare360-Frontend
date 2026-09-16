@@ -55,8 +55,8 @@ const FILTERS = [
 ];
 
 const inputClass =
-  'w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50';
-const labelClass = 'text-[9px] uppercase font-bold text-slate-400';
+  'w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 disabled:opacity-50';
+const labelClass = 'text-[9px] uppercase font-bold text-neutral-400';
 const sectionClass = 'text-[9px] uppercase font-bold text-indigo-500 tracking-wider block';
 
 function toDateOnly(value: string): Date | null {
@@ -319,7 +319,7 @@ export function PatientAppointmentsPage() {
       value: summary.total,
       hint: 'All appointments',
       icon: Calendar,
-      accent: 'bg-slate-50 text-slate-600 border-slate-200',
+      accent: 'bg-neutral-50 text-neutral-600 border-neutral-200',
     },
     {
       key: 'Today',
@@ -356,7 +356,7 @@ export function PatientAppointmentsPage() {
   ] as const;
 
   return (
-    <ResponsiveLayout className="space-y-6 text-slate-900" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-900" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="My Appointments"
         subtitle="View history and book a new consultation"
@@ -390,9 +390,9 @@ export function PatientAppointmentsPage() {
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{label}</p>
-                  <p className="mt-1.5 text-2xl font-bold text-slate-900">{value}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{hint}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">{label}</p>
+                  <p className="mt-1.5 text-2xl font-bold text-neutral-900">{value}</p>
+                  <p className="text-[11px] text-neutral-500 mt-0.5">{hint}</p>
                 </div>
                 <div className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 ${accent}`}>
                   <Icon size={16} />
@@ -413,34 +413,34 @@ export function PatientAppointmentsPage() {
                   Next Appointment
                 </span>
                 <StatusBadge status={nextAppointment.status} />
-                <span className="text-[10px] font-mono text-slate-400">{nextAppointment.id}</span>
+                <span className="text-[10px] font-mono text-neutral-400">{nextAppointment.id}</span>
               </div>
-              <h3 className="text-base font-bold text-slate-900">{nextAppointment.doctorName}</h3>
+              <h3 className="text-base font-bold text-neutral-900">{nextAppointment.doctorName}</h3>
               <p className="text-xs text-indigo-600 font-medium mt-0.5 flex items-center gap-1">
                 <Stethoscope size={12} />
                 {nextAppointment.department}
               </p>
-              <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-xs text-slate-600">
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-xs text-neutral-600">
                 <span className="flex items-center gap-1">
-                  <MapPin size={12} className="text-slate-400" />
+                  <MapPin size={12} className="text-neutral-400" />
                   {nextAppointment.hospital}
                 </span>
                 <span className="flex items-center gap-1">
-                  <Calendar size={12} className="text-slate-400" />
+                  <Calendar size={12} className="text-neutral-400" />
                   {nextAppointment.date}
                 </span>
                 <span className="flex items-center gap-1">
-                  <Clock size={12} className="text-slate-400" />
+                  <Clock size={12} className="text-neutral-400" />
                   {nextAppointment.time}
                 </span>
-                <span className="font-medium text-slate-700">{nextAppointment.consultationType}</span>
+                <span className="font-medium text-neutral-700">{nextAppointment.consultationType}</span>
                 {typeof nextAppointment.fee === 'number' && (
-                  <span className="font-semibold text-slate-800">Fee: Rs. {nextAppointment.fee}</span>
+                  <span className="font-semibold text-neutral-800">Fee: Rs. {nextAppointment.fee}</span>
                 )}
               </div>
               {nextAppointment.symptoms && (
-                <p className="text-xs text-slate-500 mt-2">
-                  <strong className="text-slate-700">Symptoms:</strong> {nextAppointment.symptoms}
+                <p className="text-xs text-neutral-500 mt-2">
+                  <strong className="text-neutral-700">Symptoms:</strong> {nextAppointment.symptoms}
                 </p>
               )}
             </div>
@@ -448,7 +448,7 @@ export function PatientAppointmentsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="border-slate-200 bg-white"
+                className="border-neutral-200 bg-white"
                 onClick={() => setViewAppt(nextAppointment)}
               >
                 <Eye size={12} /> View Details
@@ -456,7 +456,7 @@ export function PatientAppointmentsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="border-slate-200 bg-white"
+                className="border-neutral-200 bg-white"
                 onClick={() => {
                   setRescheduleAppt(nextAppointment);
                   setNewDate(nextAppointment.date);
@@ -474,7 +474,7 @@ export function PatientAppointmentsPage() {
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <p className="text-sm font-bold text-slate-900">
+            <p className="text-sm font-bold text-neutral-900">
               {filteredHistory.length > 0 ? (
                 <>
                   Showing {Math.min((safePage - 1) * pageSize + 1, filteredHistory.length)}–{Math.min(safePage * pageSize, filteredHistory.length)} of {filteredHistory.length} appointment
@@ -484,8 +484,8 @@ export function PatientAppointmentsPage() {
                 <>Showing 0 of {summary.total} appointment{summary.total === 1 ? '' : 's'}</>
               )}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Filter: <span className="font-semibold text-slate-700">{filter}</span>
+            <p className="text-xs text-neutral-500 mt-0.5">
+              Filter: <span className="font-semibold text-neutral-700">{filter}</span>
               {filter === 'Custom Range' && (customFrom || customTo)
                 ? ` · ${customFrom || '…'} to ${customTo || '…'}`
                 : ''}
@@ -513,12 +513,12 @@ export function PatientAppointmentsPage() {
 
         {filter === 'Custom Range' && (
           <div className={`${patientCard} p-4`}>
-            <p className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3">
+            <p className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-3">
               Custom date range
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="appt-from" className="block text-xs font-semibold text-slate-600 mb-1.5">
+                <label htmlFor="appt-from" className="block text-xs font-semibold text-neutral-600 mb-1.5">
                   From
                 </label>
                 <input
@@ -531,7 +531,7 @@ export function PatientAppointmentsPage() {
                 />
               </div>
               <div>
-                <label htmlFor="appt-to" className="block text-xs font-semibold text-slate-600 mb-1.5">
+                <label htmlFor="appt-to" className="block text-xs font-semibold text-neutral-600 mb-1.5">
                   To
                 </label>
                 <input
@@ -575,35 +575,35 @@ export function PatientAppointmentsPage() {
             <div className={patientTableWrap}>
               <table className="w-full min-w-[1000px] text-left">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50">
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500 w-14">
+                  <tr className="border-b border-neutral-200 bg-neutral-50">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500 w-14">
                       Sr No
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                       ID
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                       Doctor
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                       Department
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                       Hospital
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                       Date & Time
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                       Type
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                       Fee
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                       Status
                     </th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500 text-right">
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500 text-right">
                       Actions
                     </th>
                   </tr>
@@ -614,32 +614,32 @@ export function PatientAppointmentsPage() {
                      return (
                        <tr
                          key={appt.id}
-                         className="border-b border-slate-100 last:border-0 hover:bg-slate-50/80 transition-colors"
+                         className="border-b border-neutral-100 last:border-0 hover:bg-neutral-50/80 transition-colors"
                        >
-                         <td className="px-4 py-3 text-xs font-semibold text-slate-600 whitespace-nowrap">
+                         <td className="px-4 py-3 text-xs font-semibold text-neutral-600 whitespace-nowrap">
                            {(safePage - 1) * pageSize + index + 1}
                          </td>
-                        <td className="px-4 py-3 text-[11px] font-mono text-slate-500 whitespace-nowrap">
+                        <td className="px-4 py-3 text-[11px] font-mono text-neutral-500 whitespace-nowrap">
                           {appt.id}
                         </td>
-                        <td className="px-4 py-3 text-sm font-semibold text-slate-900 whitespace-nowrap">
+                        <td className="px-4 py-3 text-sm font-semibold text-neutral-900 whitespace-nowrap">
                           {appt.doctorName}
                         </td>
                         <td className="px-4 py-3 text-xs font-medium text-indigo-600 whitespace-nowrap">
                           {appt.department}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-600 min-w-[160px]" title={appt.hospital}>
+                        <td className="px-4 py-3 text-xs text-neutral-600 min-w-[160px]" title={appt.hospital}>
                           {appt.hospital}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
-                          <span className="font-semibold text-slate-900">{appt.date}</span>
-                          <span className="text-slate-400 mx-1">·</span>
-                          <span className="font-mono text-slate-600">{appt.time}</span>
+                        <td className="px-4 py-3 text-xs text-neutral-700 whitespace-nowrap">
+                          <span className="font-semibold text-neutral-900">{appt.date}</span>
+                          <span className="text-neutral-400 mx-1">·</span>
+                          <span className="font-mono text-neutral-600">{appt.time}</span>
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs text-neutral-600 whitespace-nowrap">
                           {appt.consultationType}
                         </td>
-                        <td className="px-4 py-3 text-xs font-semibold text-slate-800 whitespace-nowrap">
+                        <td className="px-4 py-3 text-xs font-semibold text-neutral-800 whitespace-nowrap">
                           {typeof appt.fee === 'number' ? `Rs. ${appt.fee}` : '—'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
@@ -650,7 +650,7 @@ export function PatientAppointmentsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-8 border-slate-200 bg-white text-xs px-2"
+                              className="h-8 border-neutral-200 bg-white text-xs px-2"
                               onClick={() => setViewAppt(appt)}
                             >
                               <Eye size={12} /> View
@@ -660,7 +660,7 @@ export function PatientAppointmentsPage() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  className="h-8 border-slate-200 bg-white text-xs px-2"
+                                  className="h-8 border-neutral-200 bg-white text-xs px-2"
                                   onClick={() => {
                                     setRescheduleAppt(appt);
                                     setNewDate(appt.date);
@@ -682,7 +682,7 @@ export function PatientAppointmentsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-8 border-slate-200 bg-white text-xs px-2"
+                              className="h-8 border-neutral-200 bg-white text-xs px-2"
                               onClick={() => showToast('Appointment slip downloaded (demo)')}
                             >
                               <Download size={12} /> Slip
@@ -712,12 +712,12 @@ export function PatientAppointmentsPage() {
 
       {/* View dialog */}
       <Dialog open={Boolean(viewAppt)} onOpenChange={(open) => !open && setViewAppt(null)}>
-        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">{viewAppt?.id}</DialogTitle>
+            <DialogTitle className="text-neutral-900">{viewAppt?.id}</DialogTitle>
           </DialogHeader>
           {viewAppt && (
-            <div className="space-y-2 text-sm text-slate-700">
+            <div className="space-y-2 text-sm text-neutral-700">
               <p>
                 <strong>Doctor:</strong> {viewAppt.doctorName}
               </p>
@@ -756,13 +756,13 @@ export function PatientAppointmentsPage() {
         open={Boolean(rescheduleAppt)}
         onOpenChange={(open) => !open && setRescheduleAppt(null)}
       >
-        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">Reschedule Appointment</DialogTitle>
+            <DialogTitle className="text-neutral-900">Reschedule Appointment</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <label className="text-xs font-medium text-slate-600">New Date</label>
+              <label className="text-xs font-medium text-neutral-600">New Date</label>
               <input
                 type="date"
                 value={newDate}
@@ -771,7 +771,7 @@ export function PatientAppointmentsPage() {
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-600">New Time</label>
+              <label className="text-xs font-medium text-neutral-600">New Time</label>
               <input
                 value={newTime}
                 onChange={(e) => setNewTime(e.target.value)}
@@ -795,18 +795,18 @@ export function PatientAppointmentsPage() {
 
       {/* Cancel dialog */}
       <Dialog open={Boolean(cancelAppt)} onOpenChange={(open) => !open && setCancelAppt(null)}>
-        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">Cancel Appointment?</DialogTitle>
+            <DialogTitle className="text-neutral-900">Cancel Appointment?</DialogTitle>
           </DialogHeader>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-neutral-500">
             Are you sure you want to cancel this appointment
             {cancelAppt ? ` (${cancelAppt.id})` : ''}?
           </p>
           <div className="flex gap-2 mt-4">
             <Button
               variant="outline"
-              className="border-slate-200"
+              className="border-neutral-200"
               onClick={() => setCancelAppt(null)}
             >
               Keep
@@ -850,7 +850,7 @@ export function PatientAppointmentsPage() {
                     type="text"
                     value={patient.fullName}
                     disabled
-                    className={`${inputClass} bg-slate-100 cursor-not-allowed`}
+                    className={`${inputClass} bg-neutral-100 cursor-not-allowed`}
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -862,7 +862,7 @@ export function PatientAppointmentsPage() {
                       type="tel"
                       value={patient.phone}
                       disabled
-                      className={`${inputClass} bg-slate-100 cursor-not-allowed font-mono`}
+                      className={`${inputClass} bg-neutral-100 cursor-not-allowed font-mono`}
                     />
                   </div>
                   <div className="space-y-1">
@@ -873,7 +873,7 @@ export function PatientAppointmentsPage() {
                       type="number"
                       value={patient.age}
                       disabled
-                      className={`${inputClass} bg-slate-100 cursor-not-allowed`}
+                      className={`${inputClass} bg-neutral-100 cursor-not-allowed`}
                     />
                   </div>
                 </div>
@@ -888,7 +888,7 @@ export function PatientAppointmentsPage() {
                         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold ${
                           patient.gender === g
                             ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                            : 'border-slate-200 bg-slate-50 text-slate-400'
+                            : 'border-neutral-200 bg-neutral-50 text-neutral-400'
                         }`}
                       >
                         {g}
@@ -970,10 +970,10 @@ export function PatientAppointmentsPage() {
                     onChange={(e) => setSymptoms(e.target.value)}
                     onBlur={() => markTouched('symptoms')}
                     placeholder="Describe your symptoms..."
-                    className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-slate-50 text-slate-900 resize-none ${
+                    className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-neutral-50 text-neutral-900 resize-none ${
                       shouldShowError('symptoms')
                         ? 'border-rose-400'
-                        : 'border-slate-200 focus:border-indigo-500'
+                        : 'border-neutral-200 focus:border-indigo-500'
                     }`}
                   />
                   {shouldShowError('symptoms') && (
@@ -989,7 +989,7 @@ export function PatientAppointmentsPage() {
                     Doctor <span className="text-red-500">*</span>
                   </label>
                   {!departmentId ? (
-                    <p className="text-[10px] text-slate-400 italic py-1">
+                    <p className="text-[10px] text-neutral-400 italic py-1">
                       Select hospital and department to view doctors.
                     </p>
                   ) : doctorsForDept.length === 0 ? (
@@ -1047,7 +1047,7 @@ export function PatientAppointmentsPage() {
                     Time Slot <span className="text-red-500">*</span>
                   </label>
                   {!doctorId || !date ? (
-                    <p className="text-[10px] text-slate-400 italic">
+                    <p className="text-[10px] text-neutral-400 italic">
                       Select a doctor and date to view available slots.
                     </p>
                   ) : (selectedDoctor?.availableSlots?.length ?? 0) === 0 ? (
@@ -1067,7 +1067,7 @@ export function PatientAppointmentsPage() {
                           className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all ${
                             time === slot
                               ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
-                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300'
+                              : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-indigo-300'
                           }`}
                         >
                           {slot}
@@ -1082,7 +1082,7 @@ export function PatientAppointmentsPage() {
               </div>
 
               <div className="space-y-3">
-                <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider block">
+                <span className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider block">
                   Optional
                 </span>
                 <div className="grid grid-cols-2 gap-3">
@@ -1109,7 +1109,7 @@ export function PatientAppointmentsPage() {
                       className={inputClass}
                     />
                     {documentName && (
-                      <p className="text-[10px] text-slate-500 mt-0.5">Selected: {documentName}</p>
+                      <p className="text-[10px] text-neutral-500 mt-0.5">Selected: {documentName}</p>
                     )}
                   </div>
                 </div>
@@ -1120,13 +1120,13 @@ export function PatientAppointmentsPage() {
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     placeholder="Additional notes (optional)"
-                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 resize-none"
+                    className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 resize-none"
                   />
                 </div>
               </div>
 
               {selectedDoctor && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-xs text-slate-700">
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-1.5 text-xs text-neutral-700">
                   <p className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider">
                     Summary
                   </p>
@@ -1158,7 +1158,7 @@ export function PatientAppointmentsPage() {
                 <button
                   type="button"
                   onClick={handleCloseDrawer}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-bold text-xs transition-all"
+                  className="px-4 py-2.5 rounded-xl border border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 font-bold text-xs transition-all"
                 >
                   Cancel
                 </button>

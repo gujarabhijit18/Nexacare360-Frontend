@@ -21,8 +21,8 @@ export function CmsICUDashboardPage() {
       kpis={icuDashboardKpis}
       main={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Live Patient Status</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">Live Patient Status</h3>
             <div className="space-y-3">
               {icuPatients.map((patient) => (
                 <div
@@ -31,14 +31,14 @@ export function CmsICUDashboardPage() {
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-bold text-sm text-slate-900">{patient.name}</p>
+                      <p className="font-bold text-sm text-neutral-900">{patient.name}</p>
                       <CmsStatusBadge status={patient.vitals.status} />
                     </div>
-                    <p className="text-xs text-slate-600 mt-0.5">
+                    <p className="text-xs text-neutral-600 mt-0.5">
                       {patient.bedNumber} · {patient.primaryDoctor}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-3 text-xs font-semibold text-slate-700">
+                  <div className="flex flex-wrap gap-3 text-xs font-semibold text-neutral-700">
                     <span>HR {patient.vitals.heartRate}</span>
                     <span>BP {patient.vitals.systolicBp}/{patient.vitals.diastolicBp}</span>
                     <span>SpO₂ {patient.vitals.spo2}%</span>
@@ -49,12 +49,12 @@ export function CmsICUDashboardPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">All Monitored Inpatients</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">All Monitored Inpatients</h3>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] table-auto text-sm text-left">
                 <thead>
-                  <tr className="text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                  <tr className="text-[10px] uppercase tracking-wider text-neutral-500 border-b border-neutral-100">
                     <th className="pb-2 font-bold">Patient</th>
                     <th className="pb-2 font-bold">Ward / Bed</th>
                     <th className="pb-2 font-bold">Mode</th>
@@ -64,12 +64,12 @@ export function CmsICUDashboardPage() {
                 </thead>
                 <tbody>
                   {cmsPatients.map((p) => (
-                    <tr key={p.id} className="border-b border-slate-50 last:border-0">
-                      <td className="py-3 font-semibold text-slate-900">{p.name}</td>
-                      <td className="py-3 text-slate-600">{p.ward} · {p.bedNumber}</td>
-                      <td className="py-3 capitalize text-slate-600">{p.monitoringMode}</td>
+                    <tr key={p.id} className="border-b border-neutral-50 last:border-0">
+                      <td className="py-3 font-semibold text-neutral-900">{p.name}</td>
+                      <td className="py-3 text-neutral-600">{p.ward} · {p.bedNumber}</td>
+                      <td className="py-3 capitalize text-neutral-600">{p.monitoringMode}</td>
                       <td className="py-3"><CmsStatusBadge status={p.vitals.status} /></td>
-                      <td className="py-3 text-slate-600">{p.vitals.respiratoryRate}/min</td>
+                      <td className="py-3 text-neutral-600">{p.vitals.respiratoryRate}/min</td>
                     </tr>
                   ))}
                 </tbody>

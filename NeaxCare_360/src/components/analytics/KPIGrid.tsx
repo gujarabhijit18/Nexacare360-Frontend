@@ -91,7 +91,7 @@ export function KPIGrid({ dashboard }: KPIGridProps) {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">Hospital Overview</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-neutral-300">Hospital Overview</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
           <DashboardCard key={card.title} {...card} />

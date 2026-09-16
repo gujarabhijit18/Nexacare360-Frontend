@@ -335,19 +335,19 @@ export function HousekeepingQueuePage() {
   }, [tasks]);
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto bg-slate-50/50 min-h-screen text-slate-900">
+    <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto bg-neutral-50/50 min-h-screen text-neutral-900">
       {/* Top Header Card */}
-      <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-neutral-200 shadow-sm rounded-2xl p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="p-2.5 bg-cyan-50 border border-cyan-100 text-cyan-600 rounded-xl">
               <Sparkles className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900">
+              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900">
                 Housekeeping & Bed Sanitization Queue
               </h1>
-              <p className="text-xs text-slate-500 font-medium">
+              <p className="text-xs text-neutral-500 font-medium">
                 Track bed sanitization after discharge. Automatically transition bed status from Cleaning to Available.
               </p>
             </div>
@@ -383,7 +383,7 @@ export function HousekeepingQueuePage() {
           <button
             type="button"
             onClick={() => setMessage(null)}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+            className="text-neutral-400 hover:text-neutral-600 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -392,17 +392,17 @@ export function HousekeepingQueuePage() {
 
       {/* KPI Metric Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Tasks</p>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">{kpis.total}</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Total Tasks</p>
+            <p className="text-2xl font-extrabold text-neutral-900 mt-1">{kpis.total}</p>
           </div>
-          <div className="p-3 bg-slate-100 text-slate-700 rounded-2xl">
+          <div className="p-3 bg-neutral-100 text-neutral-700 rounded-2xl">
             <Bed className="h-5 w-5" />
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-amber-600">Pending Clean</p>
             <p className="text-2xl font-extrabold text-amber-700 mt-1">{kpis.pending}</p>
@@ -412,7 +412,7 @@ export function HousekeepingQueuePage() {
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">In Progress</p>
             <p className="text-2xl font-extrabold text-blue-700 mt-1">{kpis.inProgress}</p>
@@ -422,7 +422,7 @@ export function HousekeepingQueuePage() {
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Clean & Available</p>
             <p className="text-2xl font-extrabold text-emerald-700 mt-1">{kpis.completed}</p>
@@ -434,15 +434,15 @@ export function HousekeepingQueuePage() {
       </div>
 
       {/* Filter Toolbar & Search */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+      <div className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Status Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/80 p-1 rounded-xl">
+          <div className="flex flex-wrap items-center gap-1.5 bg-neutral-100/80 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setStatusFilter('ALL')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer ${
-                statusFilter === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                statusFilter === 'ALL' ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
               All Queue ({kpis.total})
@@ -451,7 +451,7 @@ export function HousekeepingQueuePage() {
               type="button"
               onClick={() => setStatusFilter('CLEANING_PENDING')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
-                statusFilter === 'CLEANING_PENDING' ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                statusFilter === 'CLEANING_PENDING' ? 'bg-white text-amber-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
               Pending ({kpis.pending})
@@ -460,7 +460,7 @@ export function HousekeepingQueuePage() {
               type="button"
               onClick={() => setStatusFilter('CLEANING_IN_PROGRESS')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
-                statusFilter === 'CLEANING_IN_PROGRESS' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                statusFilter === 'CLEANING_IN_PROGRESS' ? 'bg-white text-blue-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
               In Progress ({kpis.inProgress})
@@ -469,7 +469,7 @@ export function HousekeepingQueuePage() {
               type="button"
               onClick={() => setStatusFilter('CLEANING_COMPLETED')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
-                statusFilter === 'CLEANING_COMPLETED' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                statusFilter === 'CLEANING_COMPLETED' ? 'bg-white text-emerald-700 shadow-sm' : 'text-neutral-600 hover:text-neutral-900'
               }`}
             >
               Completed ({kpis.completed})
@@ -487,12 +487,12 @@ export function HousekeepingQueuePage() {
 
           {/* Right Controls: Priority Filter & View Switcher */}
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs">
-              <span className="font-semibold text-slate-500">Priority:</span>
+            <div className="flex items-center gap-2 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 text-xs">
+              <span className="font-semibold text-neutral-500">Priority:</span>
               <select
                 value={priorityFilter}
                 onChange={(e) => setPriorityFilter(e.target.value)}
-                className="bg-transparent font-bold text-slate-800 outline-none cursor-pointer"
+                className="bg-transparent font-bold text-neutral-800 outline-none cursor-pointer"
               >
                 <option value="ALL">All Priorities</option>
                 <option value="Routine">Routine</option>
@@ -501,12 +501,12 @@ export function HousekeepingQueuePage() {
               </select>
             </div>
 
-            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <div className="flex items-center bg-neutral-100 p-1 rounded-xl border border-neutral-200">
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
                 className={`p-1.5 rounded-lg transition cursor-pointer ${
-                  viewMode === 'table' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  viewMode === 'table' ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-700'
                 }`}
                 title="Table View"
               >
@@ -516,7 +516,7 @@ export function HousekeepingQueuePage() {
                 type="button"
                 onClick={() => setViewMode('grid')}
                 className={`p-1.5 rounded-lg transition cursor-pointer ${
-                  viewMode === 'grid' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  viewMode === 'grid' ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-700'
                 }`}
                 title="Grid Card View"
               >
@@ -528,34 +528,34 @@ export function HousekeepingQueuePage() {
 
         {/* Search Input Bar */}
         <div className="relative">
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3.5 top-3 h-4 w-4 text-neutral-400" />
           <input
             type="text"
             placeholder="Search by bed ID, ward name, room, discharged patient, or staff..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium outline-none focus:border-slate-400 transition"
+            className="w-full pl-10 pr-4 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 font-medium outline-none focus:border-neutral-400 transition"
           />
         </div>
       </div>
 
       {/* Main Content Area: Table View vs Grid View */}
       {filteredTasks.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-3">
-          <div className="p-3 bg-slate-100 text-slate-400 rounded-full w-12 h-12 mx-auto flex items-center justify-center">
+        <div className="bg-white border border-neutral-200 rounded-2xl p-12 text-center space-y-3">
+          <div className="p-3 bg-neutral-100 text-neutral-400 rounded-full w-12 h-12 mx-auto flex items-center justify-center">
             <Bed className="h-6 w-6" />
           </div>
-          <h3 className="text-base font-bold text-slate-800">No Housekeeping Tasks Found</h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+          <h3 className="text-base font-bold text-neutral-800">No Housekeeping Tasks Found</h3>
+          <p className="text-xs text-neutral-500 max-w-sm mx-auto">
             No bed sanitization requests match your current search or status filter.
           </p>
         </div>
       ) : viewMode === 'table' ? (
         /* Table View */
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="bg-white border border-neutral-200 rounded-2xl shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] table-auto text-left text-xs">
-              <thead className="bg-slate-50/80 border-b border-slate-200 font-bold uppercase tracking-wider text-slate-500">
+              <thead className="bg-neutral-50/80 border-b border-neutral-200 font-bold uppercase tracking-wider text-neutral-500">
                 <tr>
                   <th className="p-4">Bed & Location</th>
                   <th className="p-4">Discharged Patient</th>
@@ -566,27 +566,27 @@ export function HousekeepingQueuePage() {
                   <th className="p-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {filteredTasks.map((task) => (
-                  <tr key={task.id} className="hover:bg-slate-50/60 transition">
+                  <tr key={task.id} className="hover:bg-neutral-50/60 transition">
                     {/* Bed & Location */}
                     <td className="p-4">
-                      <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                      <div className="font-bold text-neutral-900 text-sm flex items-center gap-2">
                         <span className="p-1.5 bg-cyan-50 border border-cyan-100 text-cyan-600 rounded-lg">
                           <Bed className="h-4 w-4" />
                         </span>
                         {task.bedName}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
-                        <Layers className="h-3 w-3 text-slate-400" />
+                      <div className="text-[11px] text-neutral-500 mt-0.5 flex items-center gap-1">
+                        <Layers className="h-3 w-3 text-neutral-400" />
                         {task.ward} (Rm {task.room})
                       </div>
                     </td>
 
                     {/* Discharged Patient */}
                     <td className="p-4">
-                      <div className="font-bold text-slate-800">{task.dischargedPatient}</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5">Discharged: {task.dischargeTime}</div>
+                      <div className="font-bold text-neutral-800">{task.dischargedPatient}</div>
+                      <div className="text-[10px] text-neutral-400 mt-0.5">Discharged: {task.dischargeTime}</div>
                     </td>
 
                     {/* Priority & Protocol */}
@@ -598,13 +598,13 @@ export function HousekeepingQueuePage() {
                               ? 'bg-rose-100 text-rose-700 border border-rose-200'
                               : task.priority === 'Urgent'
                               ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                              : 'bg-slate-100 text-slate-700 border border-slate-200'
+                              : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
                           }`}
                         >
                           {task.priority === 'STAT Emergency' && <Flame className="h-3 w-3" />}
                           {task.priority}
                         </span>
-                        <div className="text-[10px] text-slate-500 font-medium">{task.protocol}</div>
+                        <div className="text-[10px] text-neutral-500 font-medium">{task.protocol}</div>
                       </div>
                     </td>
 
@@ -633,11 +633,11 @@ export function HousekeepingQueuePage() {
                     {/* Assigned Staff */}
                     <td className="p-4">
                       <div className="flex items-center gap-2">
-                        <div className="p-1 bg-slate-100 border border-slate-200 text-slate-600 rounded-full">
+                        <div className="p-1 bg-neutral-100 border border-neutral-200 text-neutral-600 rounded-full">
                           <UserCheck className="h-3.5 w-3.5" />
                         </div>
                         <div>
-                          <p className="font-semibold text-slate-800 text-[11px]">
+                          <p className="font-semibold text-neutral-800 text-[11px]">
                             {task.assignedStaff}
                           </p>
                           <button
@@ -652,19 +652,19 @@ export function HousekeepingQueuePage() {
                     </td>
 
                     {/* Timestamps */}
-                    <td className="p-4 text-[10px] text-slate-500 space-y-0.5">
+                    <td className="p-4 text-[10px] text-neutral-500 space-y-0.5">
                       {task.startedTime && (
                         <div>
-                          <span className="font-semibold text-slate-700">Started:</span> {task.startedTime}
+                          <span className="font-semibold text-neutral-700">Started:</span> {task.startedTime}
                         </div>
                       )}
                       {task.completedTime && (
                         <div>
-                          <span className="font-semibold text-slate-700">Completed:</span> {task.completedTime}
+                          <span className="font-semibold text-neutral-700">Completed:</span> {task.completedTime}
                         </div>
                       )}
                       {!task.startedTime && !task.completedTime && (
-                        <div className="text-slate-400 italic">Awaiting staff pick</div>
+                        <div className="text-neutral-400 italic">Awaiting staff pick</div>
                       )}
                     </td>
 
@@ -700,7 +700,7 @@ export function HousekeepingQueuePage() {
                         <button
                           type="button"
                           onClick={() => handleDeleteTask(task.id, task.bedName)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                          className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
                           title="Delete Task"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -722,19 +722,19 @@ export function HousekeepingQueuePage() {
               className={`bg-white border rounded-2xl p-5 shadow-sm space-y-4 transition relative ${
                 task.priority === 'STAT Emergency'
                   ? 'border-rose-300 ring-1 ring-rose-200'
-                  : 'border-slate-200'
+                  : 'border-neutral-200'
               }`}
             >
               {/* Card Top Header */}
-              <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-start justify-between border-b border-neutral-100 pb-3">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="p-1.5 bg-cyan-50 border border-cyan-100 text-cyan-600 rounded-xl">
                       <Bed className="h-5 w-5" />
                     </span>
                     <div>
-                      <h3 className="font-extrabold text-slate-900 text-base">{task.bedName}</h3>
-                      <p className="text-[11px] text-slate-500 font-medium">
+                      <h3 className="font-extrabold text-neutral-900 text-base">{task.bedName}</h3>
+                      <p className="text-[11px] text-neutral-500 font-medium">
                         {task.ward} (Rm {task.room})
                       </p>
                     </div>
@@ -747,7 +747,7 @@ export function HousekeepingQueuePage() {
                       ? 'bg-rose-100 text-rose-700 border border-rose-200'
                       : task.priority === 'Urgent'
                       ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                      : 'bg-slate-100 text-slate-700 border border-slate-200'
+                      : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
                   }`}
                 >
                   {task.priority}
@@ -756,27 +756,27 @@ export function HousekeepingQueuePage() {
 
               {/* Patient & Protocol details */}
               <div className="space-y-2 text-xs">
-                <div className="flex justify-between py-1 border-b border-slate-50">
-                  <span className="text-slate-400 font-medium">Discharged Patient:</span>
-                  <span className="font-bold text-slate-800">{task.dischargedPatient}</span>
+                <div className="flex justify-between py-1 border-b border-neutral-50">
+                  <span className="text-neutral-400 font-medium">Discharged Patient:</span>
+                  <span className="font-bold text-neutral-800">{task.dischargedPatient}</span>
                 </div>
-                <div className="flex justify-between py-1 border-b border-slate-50">
-                  <span className="text-slate-400 font-medium">Protocol:</span>
-                  <span className="font-semibold text-slate-700">{task.protocol}</span>
+                <div className="flex justify-between py-1 border-b border-neutral-50">
+                  <span className="text-neutral-400 font-medium">Protocol:</span>
+                  <span className="font-semibold text-neutral-700">{task.protocol}</span>
                 </div>
-                <div className="flex justify-between py-1 border-b border-slate-50">
-                  <span className="text-slate-400 font-medium">Staff Assigned:</span>
+                <div className="flex justify-between py-1 border-b border-neutral-50">
+                  <span className="text-neutral-400 font-medium">Staff Assigned:</span>
                   <span className="font-semibold text-cyan-700">{task.assignedStaff}</span>
                 </div>
                 {task.notes && (
-                  <div className="p-2.5 bg-slate-50 border border-slate-100 rounded-xl text-[11px] text-slate-600 italic">
+                  <div className="p-2.5 bg-neutral-50 border border-neutral-100 rounded-xl text-[11px] text-neutral-600 italic">
                     "{task.notes}"
                   </div>
                 )}
               </div>
 
               {/* Status Badge & Actions */}
-              <div className="pt-2 flex items-center justify-between border-t border-slate-100">
+              <div className="pt-2 flex items-center justify-between border-t border-neutral-100">
                 <span
                   className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
                     task.cleaningStatus === 'CLEANING_COMPLETED'
@@ -817,7 +817,7 @@ export function HousekeepingQueuePage() {
                   <button
                     type="button"
                     onClick={() => handleDeleteTask(task.id, task.bedName)}
-                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                    className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -830,18 +830,18 @@ export function HousekeepingQueuePage() {
 
       {/* New Sanitization Task Modal */}
       {showNewTaskModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 space-y-5 shadow-2xl text-slate-900 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-xl rounded-2xl border border-neutral-200 bg-white p-6 space-y-5 shadow-2xl text-neutral-900 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-4">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-cyan-50 border border-cyan-100 text-cyan-600 rounded-xl">
                   <Sparkles className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold tracking-tight text-slate-900">
+                  <h2 className="text-base font-bold tracking-tight text-neutral-900">
                     Create Bed Sanitization Task
                   </h2>
-                  <p className="text-[11px] text-slate-500 font-medium">Trigger post-discharge bed cleaning request</p>
+                  <p className="text-[11px] text-neutral-500 font-medium">Trigger post-discharge bed cleaning request</p>
                 </div>
               </div>
               <button
@@ -850,7 +850,7 @@ export function HousekeepingQueuePage() {
                   setShowNewTaskModal(false);
                   setFormErrors({});
                 }}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+                className="text-neutral-400 hover:text-neutral-600 cursor-pointer p-1"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -860,7 +860,7 @@ export function HousekeepingQueuePage() {
               {/* Bed Selection / Name */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
+                  <label className="font-semibold text-neutral-700 block mb-1">
                     Bed Name / Number <span className="text-rose-600">*</span>
                   </label>
                   {availableBedsApi.length > 0 ? (
@@ -875,8 +875,8 @@ export function HousekeepingQueuePage() {
                         }
                         if (formErrors.newBedName) setFormErrors({ ...formErrors, newBedName: '' });
                       }}
-                      className={`w-full p-2.5 bg-slate-50 border rounded-xl font-medium text-slate-900 outline-none transition cursor-pointer ${
-                        formErrors.newBedName ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-slate-400'
+                      className={`w-full p-2.5 bg-neutral-50 border rounded-xl font-medium text-neutral-900 outline-none transition cursor-pointer ${
+                        formErrors.newBedName ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-neutral-200 focus:border-neutral-400'
                       }`}
                     >
                       <option value="">-- Select Bed --</option>
@@ -895,8 +895,8 @@ export function HousekeepingQueuePage() {
                         if (formErrors.newBedName) setFormErrors({ ...formErrors, newBedName: '' });
                       }}
                       placeholder="e.g. Bed-301A"
-                      className={`w-full p-2.5 bg-slate-50 border rounded-xl font-medium text-slate-900 outline-none transition ${
-                        formErrors.newBedName ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-slate-400'
+                      className={`w-full p-2.5 bg-neutral-50 border rounded-xl font-medium text-neutral-900 outline-none transition ${
+                        formErrors.newBedName ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-neutral-200 focus:border-neutral-400'
                       }`}
                     />
                   )}
@@ -908,7 +908,7 @@ export function HousekeepingQueuePage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">
+                  <label className="font-semibold text-neutral-700 block mb-1">
                     Discharged Patient Name <span className="text-rose-600">*</span>
                   </label>
                   <input
@@ -919,8 +919,8 @@ export function HousekeepingQueuePage() {
                       if (formErrors.newPatient) setFormErrors({ ...formErrors, newPatient: '' });
                     }}
                     placeholder="e.g. Sarah Jenkins"
-                    className={`w-full p-2.5 bg-slate-50 border rounded-xl font-medium text-slate-900 outline-none transition ${
-                      formErrors.newPatient ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-slate-200 focus:border-slate-400'
+                    className={`w-full p-2.5 bg-neutral-50 border rounded-xl font-medium text-neutral-900 outline-none transition ${
+                      formErrors.newPatient ? 'border-rose-400 focus:ring-2 focus:ring-rose-200' : 'border-neutral-200 focus:border-neutral-400'
                     }`}
                   />
                   {formErrors.newPatient && (
@@ -934,11 +934,11 @@ export function HousekeepingQueuePage() {
               {/* Ward & Room */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Hospital Ward</label>
+                  <label className="font-semibold text-neutral-700 block mb-1">Hospital Ward</label>
                   <select
                     value={newWard}
                     onChange={(e) => setNewWard(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 cursor-pointer font-medium"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900 cursor-pointer font-medium"
                   >
                     <option value="General Ward 1">General Ward 1</option>
                     <option value="Cardiology Ward 3">Cardiology Ward 3</option>
@@ -949,13 +949,13 @@ export function HousekeepingQueuePage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Room Number</label>
+                  <label className="font-semibold text-neutral-700 block mb-1">Room Number</label>
                   <input
                     type="text"
                     value={newRoom}
                     onChange={(e) => setNewRoom(e.target.value)}
                     placeholder="e.g. 301"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 outline-none"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-medium text-neutral-900 outline-none"
                   />
                 </div>
               </div>
@@ -963,11 +963,11 @@ export function HousekeepingQueuePage() {
               {/* Priority & Protocol */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Priority Level</label>
+                  <label className="font-semibold text-neutral-700 block mb-1">Priority Level</label>
                   <select
                     value={newPriority}
                     onChange={(e) => setNewPriority(e.target.value as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 cursor-pointer font-bold"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900 cursor-pointer font-bold"
                   >
                     <option value="Routine">Routine</option>
                     <option value="Urgent">Urgent</option>
@@ -976,11 +976,11 @@ export function HousekeepingQueuePage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Cleaning Protocol</label>
+                  <label className="font-semibold text-neutral-700 block mb-1">Cleaning Protocol</label>
                   <select
                     value={newProtocol}
                     onChange={(e) => setNewProtocol(e.target.value as any)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 cursor-pointer font-medium"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900 cursor-pointer font-medium"
                   >
                     <option value="Standard Sanitization">Standard Sanitization</option>
                     <option value="Deep Terminal Disinfection">Deep Terminal Disinfection</option>
@@ -992,11 +992,11 @@ export function HousekeepingQueuePage() {
 
               {/* Staff Assignment */}
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Assign Housekeeping Staff</label>
+                <label className="font-semibold text-neutral-700 block mb-1">Assign Housekeeping Staff</label>
                 <select
                   value={newStaff}
                   onChange={(e) => setNewStaff(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 cursor-pointer font-medium"
+                  className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900 cursor-pointer font-medium"
                 >
                   <option value="Unassigned">Unassigned (Pool Queue)</option>
                   {STAFF_MEMBERS.map((s) => (
@@ -1007,25 +1007,25 @@ export function HousekeepingQueuePage() {
 
               {/* Notes */}
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Special Instructions / Notes</label>
+                <label className="font-semibold text-neutral-700 block mb-1">Special Instructions / Notes</label>
                 <textarea
                   rows={2}
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
                   placeholder="e.g. Disinfected mattress replacement requested..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 outline-none"
+                  className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900 outline-none"
                 />
               </div>
 
               {/* Modal Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-neutral-100">
                 <button
                   type="button"
                   onClick={() => {
                     setShowNewTaskModal(false);
                     setFormErrors({});
                   }}
-                  className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                  className="px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1044,16 +1044,16 @@ export function HousekeepingQueuePage() {
 
       {/* Staff Reassignment Modal */}
       {assignStaffModalTask && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-2xl text-slate-900">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-sm text-slate-900">
+        <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-6 space-y-4 shadow-2xl text-neutral-900">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+              <h3 className="font-bold text-sm text-neutral-900">
                 Assign Staff to {assignStaffModalTask.bedName}
               </h3>
               <button
                 type="button"
                 onClick={() => setAssignStaffModalTask(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1061,13 +1061,13 @@ export function HousekeepingQueuePage() {
 
             <form onSubmit={handleAssignStaff} className="space-y-4 text-xs">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">
+                <label className="font-semibold text-neutral-700 block mb-1">
                   Select Housekeeping Staff Member
                 </label>
                 <select
                   value={selectedStaffForAssign}
                   onChange={(e) => setSelectedStaffForAssign(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-900 cursor-pointer"
+                  className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-semibold text-neutral-900 cursor-pointer"
                 >
                   {STAFF_MEMBERS.map((s) => (
                     <option key={s} value={s}>{s}</option>
@@ -1079,7 +1079,7 @@ export function HousekeepingQueuePage() {
                 <button
                   type="button"
                   onClick={() => setAssignStaffModalTask(null)}
-                  className="px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 cursor-pointer"
                 >
                   Cancel
                 </button>

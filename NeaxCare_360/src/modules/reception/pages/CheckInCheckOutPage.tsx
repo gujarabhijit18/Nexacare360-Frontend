@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
+import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
+import { StatCard } from '@/components/cards/StatCard';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { clearApiCache, getApiErrorMessage } from '@/api/api';
@@ -558,7 +559,7 @@ export function CheckInCheckOutPage() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-4 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
             <div className="flex-1">
@@ -569,11 +570,11 @@ export function CheckInCheckOutPage() {
               />
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <label className="text-xs text-slate-400 font-medium">Status:</label>
+              <label className="text-xs text-neutral-400 font-medium">Status:</label>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'ALL' | VisitStatus)}
-                className="rounded-xl border border-white/10 bg-[#0f172a] px-3 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                className="rounded-xl border border-white/10 bg-[#0f172a] px-3 py-2 text-xs font-semibold text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
                 <option value="ALL">All Status</option>
                 <option value="Scheduled">Scheduled</option>
@@ -604,32 +605,32 @@ export function CheckInCheckOutPage() {
               {
                 key: 'srNo',
                 header: 'Sr. No.',
-                className: 'w-16 whitespace-nowrap text-slate-500 font-bold',
-                render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
+                className: 'w-16 whitespace-nowrap text-neutral-500 font-bold',
+                render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700">{rowIndex}</span>,
               },
               {
                 key: 'id',
                 header: 'Appointment Number',
                 className: 'whitespace-nowrap',
-                render: (row) => <span className="font-bold text-slate-900 font-mono">{row.appointmentNumber || row.appointmentId}</span>,
+                render: (row) => <span className="font-bold text-neutral-900 font-mono">{row.appointmentNumber || row.appointmentId}</span>,
               },
-              { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap font-medium text-slate-900', render: (row) => row.patientName },
-              { key: 'doctor', header: 'Doctor Name', className: 'whitespace-nowrap text-slate-700', render: (row) => row.doctorName },
+              { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap font-medium text-neutral-900', render: (row) => row.patientName },
+              { key: 'doctor', header: 'Doctor Name', className: 'whitespace-nowrap text-neutral-700', render: (row) => row.doctorName },
               {
                 key: 'dateTime',
                 header: (
                   <div className="flex flex-col items-start leading-tight">
                     <span>APPOINTMENT</span>
-                    <span className="text-[10px] tracking-wider text-slate-500 font-bold">DATE & TIME</span>
+                    <span className="text-[10px] tracking-wider text-neutral-500 font-bold">DATE & TIME</span>
                   </div>
                 ),
                 className: 'whitespace-nowrap',
                 render: (row) => {
                   const { formattedDate, formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime);
                   return (
-                    <div className="flex flex-col items-start leading-snug text-slate-500 font-medium text-xs">
+                    <div className="flex flex-col items-start leading-snug text-neutral-500 font-medium text-xs">
                       <span>{formattedDate}</span>
-                      {formattedTime && <span className="text-[11px] text-slate-400">{formattedTime}</span>}
+                      {formattedTime && <span className="text-[11px] text-neutral-400">{formattedTime}</span>}
                     </div>
                   );
                 },
@@ -642,7 +643,7 @@ export function CheckInCheckOutPage() {
                 render: (row) => {
                   const s = row.visitStatus;
                   if (s === 'Checked Out') {
-                    return <span className="text-slate-400 font-medium text-xs px-2">—</span>;
+                    return <span className="text-neutral-400 font-medium text-xs px-2">—</span>;
                   }
 
                   const isCheckedInOrCompleted = s === 'Checked In' || s === 'In Consultation' || s === 'Completed';

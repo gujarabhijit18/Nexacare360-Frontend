@@ -31,8 +31,8 @@ export function SupplierCard({ supplier, onView, onToggleStatus, toggling }: Sup
             </button>
           )}
         </div>
-        <p className="text-xs text-slate-400"><ExpandableText text={supplier.address} maxLength={50} /></p>
-        <p className="text-xs text-slate-300">{supplier.contact}</p>
+        <p className="text-xs text-neutral-400"><ExpandableText text={supplier.address} maxLength={50} /></p>
+        <p className="text-xs text-neutral-300">{supplier.contact}</p>
         <p className="text-xs text-indigo-300">{supplier.email}</p>
       </div>
       {onView && (

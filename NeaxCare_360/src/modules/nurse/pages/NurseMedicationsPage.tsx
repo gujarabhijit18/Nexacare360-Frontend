@@ -505,15 +505,15 @@ export function NurseMedicationsPage() {
   };
 
   return (
-    <ResponsiveLayout className="space-y-6 text-slate-800" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-800" fullWidth padding="none" noOverflow>
 
       {/* Header section with light theme capability */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-2xl md:text-3xl font-extrabold text-neutral-900 tracking-tight">
             Medication Management Station
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-neutral-500 text-sm mt-1">
             View prescribed medicines, schedules, log given medications, and track missed doses (Medication & Medication Logs)
           </p>
         </div>
@@ -530,7 +530,7 @@ export function NurseMedicationsPage() {
             size="sm"
             variant="outline"
             onClick={() => setShowAddMedModal(true)}
-            className="border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold"
+            className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 text-xs font-semibold"
           >
             <Plus size={14} className="mr-1.5" /> Record New Prescription
           </Button>
@@ -539,44 +539,44 @@ export function NurseMedicationsPage() {
 
       {/* Statistics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 flex items-center justify-between bg-white border border-slate-200 rounded-2xl shadow-sm">
+        <div className="p-5 flex items-center justify-between bg-white border border-neutral-200 rounded-2xl shadow-sm">
           <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Prescriptions</p>
-            <h3 className="text-2xl font-black text-slate-900">{medications.length}</h3>
-            <p className="text-[9px] text-slate-400">Active prescription records</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Total Prescriptions</p>
+            <h3 className="text-2xl font-black text-neutral-900">{medications.length}</h3>
+            <p className="text-[9px] text-neutral-400">Active prescription records</p>
           </div>
           <div className="h-10 w-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
             <FileSpreadsheet size={20} />
           </div>
         </div>
 
-        <div className="p-5 flex items-center justify-between bg-white border border-slate-200 rounded-2xl shadow-sm">
+        <div className="p-5 flex items-center justify-between bg-white border border-neutral-200 rounded-2xl shadow-sm">
           <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Given Today</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Given Today</p>
             <h3 className="text-2xl font-black text-emerald-600">{adminCount}</h3>
-            <p className="text-[9px] text-slate-400">Logged in Medication Logs</p>
+            <p className="text-[9px] text-neutral-400">Logged in Medication Logs</p>
           </div>
           <div className="h-10 w-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
             <UserCheck size={20} />
           </div>
         </div>
 
-        <div className="p-5 flex items-center justify-between bg-white border border-slate-200 rounded-2xl shadow-sm">
+        <div className="p-5 flex items-center justify-between bg-white border border-neutral-200 rounded-2xl shadow-sm">
           <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pending / Due Doses</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Pending / Due Doses</p>
             <h3 className="text-2xl font-black text-amber-600">{dueCount}</h3>
-            <p className="text-[9px] text-slate-400">Awaiting nurse action</p>
+            <p className="text-[9px] text-neutral-400">Awaiting nurse action</p>
           </div>
           <div className="h-10 w-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
             <Clock size={20} />
           </div>
         </div>
 
-        <div className="p-5 flex items-center justify-between bg-white border border-slate-200 rounded-2xl shadow-sm">
+        <div className="p-5 flex items-center justify-between bg-white border border-neutral-200 rounded-2xl shadow-sm">
           <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Missed Doses</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Missed Doses</p>
             <h3 className="text-2xl font-black text-rose-600">{missedCount}</h3>
-            <p className="text-[9px] text-slate-400">Missed/delayed doses</p>
+            <p className="text-[9px] text-neutral-400">Missed/delayed doses</p>
           </div>
           <div className="h-10 w-10 rounded-xl bg-rose-50 flex items-center justify-center text-rose-600">
             <AlertCircle size={20} />
@@ -585,12 +585,12 @@ export function NurseMedicationsPage() {
       </div>
 
       {/* Tabs switches */}
-      <div className="flex border-b border-slate-200 gap-4">
+      <div className="flex border-b border-neutral-200 gap-4">
         <button
           onClick={() => { setActiveTab('schedule'); setSearch(''); }}
           className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'schedule'
             ? 'border-cyan-600 text-cyan-600'
-            : 'border-transparent text-slate-500 hover:text-slate-800'
+            : 'border-transparent text-neutral-500 hover:text-neutral-800'
             }`}
         >
           Active Schedule & Medication Log
@@ -599,7 +599,7 @@ export function NurseMedicationsPage() {
           onClick={() => { setActiveTab('ehr'); setSearch(''); }}
           className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'ehr'
             ? 'border-cyan-600 text-cyan-600'
-            : 'border-transparent text-slate-500 hover:text-slate-800'
+            : 'border-transparent text-neutral-500 hover:text-neutral-800'
             }`}
         >
           Prescriptions Database
@@ -607,13 +607,13 @@ export function NurseMedicationsPage() {
       </div>
 
       {/* Search and Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-white border border-slate-200 p-4 rounded-2xl shadow-sm">
+      <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-white border border-neutral-200 p-4 rounded-2xl shadow-sm">
         <div className="relative w-full sm:max-w-xs">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
           <input
             type="text"
             placeholder={activeTab === 'schedule' ? "Search patient, medicine, IDs..." : "Search prescriptions..."}
-            className="pl-9 pr-4 py-2 w-full bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+            className="pl-9 pr-4 py-2 w-full bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
@@ -627,7 +627,7 @@ export function NurseMedicationsPage() {
                 onClick={() => setFilter(opt)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${filter === opt
                   ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  : 'bg-neutral-50 text-neutral-600 border-neutral-200 hover:bg-neutral-100'
                   }`}
               >
                 {opt === 'Administered' ? 'Given' : opt}
@@ -640,9 +640,9 @@ export function NurseMedicationsPage() {
       {/* Main Tables */}
       {activeTab === 'schedule' ? (
         <>
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white shadow-sm">
             <table className="w-full min-w-[720px] table-auto text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
+              <thead className="bg-neutral-50 text-neutral-500 border-b border-neutral-200 font-bold uppercase text-[10px]">
                 <tr>
                   <th className="py-3.5 px-4">Log ID</th>
                   <th className="py-3.5 px-4">Medication ID</th>
@@ -655,38 +655,38 @@ export function NurseMedicationsPage() {
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
+              <tbody className="divide-y divide-neutral-100 text-neutral-700">
                 {filteredSchedules.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-400 italic">No scheduled medications found matching filters.</td>
+                    <td colSpan={9} className="py-8 text-center text-neutral-400 italic">No scheduled medications found matching filters.</td>
                   </tr>
                 ) : (
                   paginatedSchedules.map(row => (
-                    <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-500">{row.admin_id}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-500">{row.medication_id}</td>
+                    <tr key={row.id} className="hover:bg-neutral-50/50 transition-colors">
+                      <td className="py-3.5 px-4 font-mono font-bold text-neutral-500">{row.admin_id}</td>
+                      <td className="py-3.5 px-4 font-mono text-neutral-500">{row.medication_id}</td>
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-900">{row.patientName}</div>
-                        <div className="text-[10px] text-slate-400">{row.room} · ID: {row.patient_id}</div>
+                        <div className="font-semibold text-neutral-900">{row.patientName}</div>
+                        <div className="text-[10px] text-neutral-400">{row.room} · ID: {row.patient_id}</div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                        <div className="font-semibold text-neutral-800 flex items-center gap-1.5">
                           <Pill size={12} className="text-cyan-500" /> {row.medicine_name}
                         </div>
-                        <div className="text-[10px] text-slate-400">Dosage: {row.dosage}</div>
+                        <div className="text-[10px] text-neutral-400">Dosage: {row.dosage}</div>
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 font-medium font-mono">{row.scheduledTime}</span>
+                        <span className="px-2 py-0.5 rounded-lg bg-neutral-100 font-medium font-mono">{row.scheduledTime}</span>
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600">
+                      <td className="py-3.5 px-4 text-neutral-600">
                         {row.nurse_name !== '—' ? (
                           <div>
-                            <span className="font-semibold text-slate-800">{row.nurse_name}</span>
-                            <span className="block text-[9px] text-slate-400">Code: {row.nurse_id}</span>
+                            <span className="font-semibold text-neutral-800">{row.nurse_name}</span>
+                            <span className="block text-[9px] text-neutral-400">Code: {row.nurse_id}</span>
                           </div>
                         ) : '—'}
                       </td>
-                      <td className="py-3.5 px-4 font-mono text-slate-500">{row.administered_time}</td>
+                      <td className="py-3.5 px-4 font-mono text-neutral-500">{row.administered_time}</td>
                       <td className="py-3.5 px-4 text-center">
                         {row.status === 'Administered' ? (
                           <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 border-emerald-200 text-emerald-700">
@@ -709,7 +709,7 @@ export function NurseMedicationsPage() {
                             <button
                               onClick={() => handleDeleteLog(row.id)}
                               title="Delete Log"
-                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                              className="p-1 text-neutral-400 hover:text-rose-600 hover:bg-neutral-50 rounded-lg transition-colors cursor-pointer"
                             >
                               <Trash2 size={16} />
                             </button>
@@ -732,7 +732,7 @@ export function NurseMedicationsPage() {
                             </button>
                             <button
                               onClick={() => handleMarkMissed(row.id)}
-                              className="border border-slate-200 hover:bg-slate-50 text-rose-600 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                              className="border border-neutral-200 hover:bg-neutral-50 text-rose-600 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
                             >
                               Miss
                             </button>
@@ -751,14 +751,14 @@ export function NurseMedicationsPage() {
             totalItems={filteredSchedules.length}
             pageSize={pageSize}
             onPageChange={setSchedulePage}
-            className="border-slate-200"
+            className="border-neutral-200"
           />
         </>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white shadow-sm">
             <table className="w-full min-w-[720px] table-auto text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
+              <thead className="bg-neutral-50 text-neutral-500 border-b border-neutral-200 font-bold uppercase text-[10px]">
                 <tr>
                   <th className="py-3.5 px-4">Medication ID</th>
                   <th className="py-3.5 px-4">Patient Name & ID</th>
@@ -770,31 +770,31 @@ export function NurseMedicationsPage() {
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
+              <tbody className="divide-y divide-neutral-100 text-neutral-700">
                 {filteredPrescriptions.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-slate-400 italic">No prescription records found.</td>
+                    <td colSpan={8} className="py-8 text-center text-neutral-400 italic">No prescription records found.</td>
                   </tr>
                 ) : (
                   paginatedPrescriptions.map(row => (
-                    <tr key={row.medication_id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900">{row.medication_id}</td>
+                    <tr key={row.medication_id} className="hover:bg-neutral-50/50 transition-colors">
+                      <td className="py-3.5 px-4 font-mono font-bold text-neutral-900">{row.medication_id}</td>
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-900">{row.patient_name}</div>
-                        <div className="text-[10px] text-slate-400">ID: {row.patient_id}</div>
+                        <div className="font-semibold text-neutral-900">{row.patient_name}</div>
+                        <div className="text-[10px] text-neutral-400">ID: {row.patient_id}</div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                        <div className="font-semibold text-neutral-800 flex items-center gap-1.5">
                           <Pill size={12} className="text-cyan-500" /> {row.medicine_name}
                         </div>
-                        <div className="text-[10px] text-slate-400">Dosage: {row.dosage}</div>
+                        <div className="text-[10px] text-neutral-400">Dosage: {row.dosage}</div>
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-700">{row.frequency}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-500">{row.start_date}</td>
-                      <td className="py-3.5 px-4 font-mono text-slate-500">{row.end_date}</td>
+                      <td className="py-3.5 px-4 font-medium text-neutral-700">{row.frequency}</td>
+                      <td className="py-3.5 px-4 font-mono text-neutral-500">{row.start_date}</td>
+                      <td className="py-3.5 px-4 font-mono text-neutral-500">{row.end_date}</td>
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800">{row.doctor_name}</div>
-                        <span className="text-[10px] text-slate-400">Code: {row.doctor_id}</span>
+                        <div className="font-semibold text-neutral-800">{row.doctor_name}</div>
+                        <span className="text-[10px] text-neutral-400">Code: {row.doctor_id}</span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex gap-2 justify-end items-center">
@@ -806,7 +806,7 @@ export function NurseMedicationsPage() {
                           <button
                             onClick={() => handleDeletePrescription(row.id)}
                             title="Delete Prescription"
-                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                            className="p-1 text-neutral-400 hover:text-rose-600 hover:bg-neutral-50 rounded-lg transition-colors cursor-pointer"
                           >
                             <Trash2 size={16} />
                           </button>
@@ -824,7 +824,7 @@ export function NurseMedicationsPage() {
             totalItems={filteredPrescriptions.length}
             pageSize={pageSize}
             onPageChange={setPrescriptionPage}
-            className="border-slate-200"
+            className="border-neutral-200"
           />
         </>
       )}
@@ -841,10 +841,10 @@ export function NurseMedicationsPage() {
           <SheetBody>
             <form onSubmit={handleLogSubmit} className="space-y-4">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Select Patient Medication *</label>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Select Patient Medication *</label>
                 <select
                   required
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                   value={logForm.medicationId}
                   onChange={e => setLogForm({ ...logForm, medicationId: e.target.value })}
                 >
@@ -859,19 +859,19 @@ export function NurseMedicationsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Nurse ID / Code *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Nurse ID / Code *</label>
                   <input
                     type="text"
                     required
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={logForm.nurseId}
                     onChange={e => setLogForm({ ...logForm, nurseId: e.target.value })}
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Status *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Status *</label>
                   <select
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={logForm.status}
                     onChange={e => setLogForm({ ...logForm, status: e.target.value as any })}
                   >
@@ -882,11 +882,11 @@ export function NurseMedicationsPage() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Given Medication Notes</label>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Given Medication Notes</label>
                 <textarea
                   placeholder="E.g., patient tolerated saline IV well, metoprolol given with water..."
                   rows={3}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                   value={logForm.notes}
                   onChange={e => setLogForm({ ...logForm, notes: e.target.value })}
                 />
@@ -918,10 +918,10 @@ export function NurseMedicationsPage() {
             <form onSubmit={handleAddMedSubmit} className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Select Patient *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Select Patient *</label>
                   <select
                     required
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionForm.patientId}
                     onChange={e => setPrescriptionForm({ ...prescriptionForm, patientId: e.target.value })}
                   >
@@ -931,12 +931,12 @@ export function NurseMedicationsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Prescribing Doctor *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Prescribing Doctor *</label>
                   <input
                     type="text"
                     required
                     placeholder="Doctor Name"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionForm.doctorName}
                     onChange={e => setPrescriptionForm({ ...prescriptionForm, doctorName: e.target.value })}
                   />
@@ -945,23 +945,23 @@ export function NurseMedicationsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Medicine Name *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Medicine Name *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g., Amoxicillin"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionForm.medicineName}
                     onChange={e => setPrescriptionForm({ ...prescriptionForm, medicineName: e.target.value })}
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Dosage / Strength *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Dosage / Strength *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g., 500mg"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionForm.dosage}
                     onChange={e => setPrescriptionForm({ ...prescriptionForm, dosage: e.target.value })}
                   />
@@ -970,9 +970,9 @@ export function NurseMedicationsPage() {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Frequency *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Frequency *</label>
                   <select
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionForm.frequency}
                     onChange={e => setPrescriptionForm({ ...prescriptionForm, frequency: e.target.value })}
                   >
@@ -989,21 +989,21 @@ export function NurseMedicationsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Start Date *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Start Date *</label>
                   <input
                     type="date"
                     required
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionForm.startDate}
                     onChange={e => setPrescriptionForm({ ...prescriptionForm, startDate: e.target.value })}
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">End Date *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">End Date *</label>
                   <input
                     type="date"
                     required
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionForm.endDate}
                     onChange={e => setPrescriptionForm({ ...prescriptionForm, endDate: e.target.value })}
                   />
@@ -1011,14 +1011,14 @@ export function NurseMedicationsPage() {
               </div>
 
               {/* Medicine Instructions (Meal Timing & Time of Day) */}
-              <div className="border-t border-slate-100 pt-3">
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Medicine Instructions</h4>
+              <div className="border-t border-neutral-100 pt-3">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-2">Medicine Instructions</h4>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Meal Timing *</label>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Meal Timing *</label>
                     <select
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={prescriptionForm.mealTiming}
                       onChange={e => setPrescriptionForm({ ...prescriptionForm, mealTiming: e.target.value })}
                     >
@@ -1031,17 +1031,17 @@ export function NurseMedicationsPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Time of Day *</label>
-                    <div className="space-y-1.5 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs max-h-40 overflow-y-auto">
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Time of Day *</label>
+                    <div className="space-y-1.5 bg-neutral-50 border border-neutral-200 p-2.5 rounded-xl text-xs max-h-40 overflow-y-auto">
                       {['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime'].map(time => {
                         const isChecked = prescriptionForm.timeOfDay.includes(time);
                         return (
                           <ResponsiveLayout
-                            className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex flex-col gap-1"
+                            className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 flex flex-col gap-1"
                             fullWidth
                             padding="none"
                           >
-                            <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                            <label className="flex items-center gap-2 cursor-pointer font-medium text-neutral-700">
                               <input
                                 type="checkbox"
                                 checked={isChecked}
@@ -1051,14 +1051,14 @@ export function NurseMedicationsPage() {
                                     : prescriptionForm.timeOfDay.filter(t => t !== time);
                                   setPrescriptionForm({ ...prescriptionForm, timeOfDay: updated });
                                 }}
-                                className="rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 h-3.5 w-3.5"
+                                className="rounded border-neutral-300 text-cyan-600 focus:ring-cyan-500 h-3.5 w-3.5"
                               />
                               {time} {time === 'Morning' && '(Breakfast)'} {time === 'Afternoon' && '(Lunch)'} {time === 'Night' && '(Dinner)'}
                             </label>
 
                             {isChecked && (
                               <div className="pl-6 flex items-center gap-1.5">
-                                <span className="text-[9px] text-slate-400 uppercase font-semibold">Time:</span>
+                                <span className="text-[9px] text-neutral-400 uppercase font-semibold">Time:</span>
                                 <input
                                   type="time"
                                   value={prescriptionForm.times[time]}
@@ -1068,7 +1068,7 @@ export function NurseMedicationsPage() {
                                       times: { ...prescriptionForm.times, [time]: ev.target.value }
                                     });
                                   }}
-                                  className="bg-white border border-slate-200 rounded-md px-1.5 py-0.5 text-[10px] text-slate-700 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                                  className="bg-white border border-neutral-200 rounded-md px-1.5 py-0.5 text-[10px] text-neutral-700 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                                 />
                               </div>
                             )}
@@ -1081,20 +1081,20 @@ export function NurseMedicationsPage() {
               </div>
 
               {/* Duration and Special Instructions */}
-              <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+              <div className="grid grid-cols-2 gap-3 border-t border-neutral-100 pt-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Duration (Optional)</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Duration (Optional)</label>
                   <div className="flex gap-2">
                     <input
                       type="number"
                       min="1"
                       placeholder="e.g., 7"
-                      className="w-1/2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      className="w-1/2 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={prescriptionForm.durationValue}
                       onChange={e => setPrescriptionForm({ ...prescriptionForm, durationValue: e.target.value })}
                     />
                     <select
-                      className="w-1/2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      className="w-1/2 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={prescriptionForm.durationUnit}
                       onChange={e => setPrescriptionForm({ ...prescriptionForm, durationUnit: e.target.value })}
                     >
@@ -1106,11 +1106,11 @@ export function NurseMedicationsPage() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Special Instructions</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Special Instructions</label>
                   <textarea
                     placeholder="e.g., Take with plenty of water."
                     rows={2}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionForm.specialInstructions}
                     onChange={e => setPrescriptionForm({ ...prescriptionForm, specialInstructions: e.target.value })}
                   />
@@ -1161,7 +1161,7 @@ export function NurseMedicationsPage() {
 
                 {(selectedMedDetail.meal_timing || selectedMedDetail.time_of_day) && (
                   <div className="space-y-1">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
                       Sig / Doctor Instructions
                     </span>
                     <p className="text-cyan-800 bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 font-medium leading-relaxed text-xs">
@@ -1172,10 +1172,10 @@ export function NurseMedicationsPage() {
 
                 {selectedMedDetail.special_instructions && (
                   <div className="space-y-1">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
                       Special Instructions
                     </span>
-                    <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic text-xs">
+                    <p className="text-neutral-700 bg-neutral-50 p-2.5 rounded-lg border border-neutral-100 italic text-xs">
                       {selectedMedDetail.special_instructions}
                     </p>
                   </div>
@@ -1216,8 +1216,8 @@ export function NurseMedicationsPage() {
                 </DetailViewGrid>
 
                 <div className="space-y-1">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Notes</span>
-                  <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic text-xs">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Notes</span>
+                  <p className="text-neutral-700 bg-neutral-50 p-2.5 rounded-lg border border-neutral-100 italic text-xs">
                     <ExpandableText text={selectedLogDetail.notes || 'No notes recorded.'} maxLength={100} />
                   </p>
                 </div>

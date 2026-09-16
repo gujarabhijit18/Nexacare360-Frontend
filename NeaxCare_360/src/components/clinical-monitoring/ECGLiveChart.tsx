@@ -32,18 +32,18 @@ export const ECGLiveChart = memo(function ECGLiveChart({
   }, [samples]);
 
   return (
-    <div className={`rounded-xl border border-slate-200 bg-slate-950 p-3 ${className}`}>
+    <div className={`rounded-xl border border-neutral-200 bg-neutral-950 p-3 ${className}`}>
       <div className="flex items-center justify-between mb-2">
         <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
           Live ECG Waveform
         </p>
-        <p className="text-[10px] font-mono text-slate-400">
+        <p className="text-[10px] font-mono text-neutral-400">
           {samplingHz} Hz · {samples.length} samples
         </p>
       </div>
 
       {samples.length === 0 ? (
-        <div className="h-24 flex items-center justify-center text-xs text-slate-500">
+        <div className="h-24 flex items-center justify-center text-xs text-neutral-500">
           No ECG samples available
         </div>
       ) : (

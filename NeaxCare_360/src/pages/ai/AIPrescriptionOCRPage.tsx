@@ -28,23 +28,23 @@ export function AIPrescriptionOCRPage() {
         <>
           <div
             onClick={handleUpload}
-            className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-12 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/30 transition-colors"
+            className="rounded-2xl border-2 border-dashed border-neutral-300 bg-neutral-50 p-12 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/30 transition-colors"
           >
-            <Upload className="h-10 w-10 text-slate-400 mx-auto mb-3" />
-            <p className="font-semibold text-slate-700">{scanning ? 'Scanning...' : 'Drop prescription image or click to upload'}</p>
-            <p className="text-xs text-slate-500 mt-1">Simulated OCR — no file uploaded</p>
+            <Upload className="h-10 w-10 text-neutral-400 mx-auto mb-3" />
+            <p className="font-semibold text-neutral-700">{scanning ? 'Scanning...' : 'Drop prescription image or click to upload'}</p>
+            <p className="text-xs text-neutral-500 mt-1">Simulated OCR — no file uploaded</p>
           </div>
           {(scanned || !scanning) && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-3">OCR Preview</h3>
-              <pre className="text-xs text-slate-700 whitespace-pre-wrap font-mono bg-slate-50 p-4 rounded-xl border border-slate-100">{ocrPreviewText}</pre>
+            <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-3">OCR Preview</h3>
+              <pre className="text-xs text-neutral-700 whitespace-pre-wrap font-mono bg-neutral-50 p-4 rounded-xl border border-neutral-100">{ocrPreviewText}</pre>
             </div>
           )}
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Medicine List</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm overflow-x-auto">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">Medicine List</h3>
             <table className="w-full min-w-[720px] table-auto text-sm">
               <thead>
-                <tr className="text-left text-xs uppercase text-slate-500 border-b">
+                <tr className="text-left text-xs uppercase text-neutral-500 border-b">
                   <th className="pb-2">Patient</th>
                   <th className="pb-2">Medicines</th>
                   <th className="pb-2">Confidence</th>
@@ -52,9 +52,9 @@ export function AIPrescriptionOCRPage() {
               </thead>
               <tbody>
                 {prescriptionScans.map((s) => (
-                  <tr key={s.id} className="border-b border-slate-100">
+                  <tr key={s.id} className="border-b border-neutral-100">
                     <td className="py-3 font-medium">{s.patient}</td>
-                    <td className="py-3 text-slate-600">{s.medicines.join(', ')}</td>
+                    <td className="py-3 text-neutral-600">{s.medicines.join(', ')}</td>
                     <td className="py-3">
                       <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-xs font-bold">{s.confidence}%</span>
                     </td>

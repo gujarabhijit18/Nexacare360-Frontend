@@ -19,19 +19,19 @@ export function LabReportCard({ report }: { report: LabReport }) {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <StatusBadge status={report.status} />
-              <span className="text-[10px] font-mono text-slate-400">{report.id}</span>
+              <span className="text-[10px] font-mono text-neutral-400">{report.id}</span>
             </div>
-            <h4 className="font-bold text-slate-900">{report.testName}</h4>
-            <p className="text-xs text-slate-500 mt-1">Ordered by {report.doctor}</p>
-            <p className="text-xs text-slate-500">Collected: {report.collectionDate}</p>
-            {report.reportDate && <p className="text-xs text-slate-500">Report: {report.reportDate}</p>}
-            <p className="text-xs text-slate-600 mt-2">{report.resultSummary}</p>
+            <h4 className="font-bold text-neutral-900">{report.testName}</h4>
+            <p className="text-xs text-neutral-500 mt-1">Ordered by {report.doctor}</p>
+            <p className="text-xs text-neutral-500">Collected: {report.collectionDate}</p>
+            {report.reportDate && <p className="text-xs text-neutral-500">Report: {report.reportDate}</p>}
+            <p className="text-xs text-neutral-600 mt-2">{report.resultSummary}</p>
           </div>
           <div className="flex gap-2 shrink-0">
-            <Button variant="outline" size="sm" className="border-slate-200 bg-white" disabled={isPending} onClick={() => setOpen(true)}>
+            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" disabled={isPending} onClick={() => setOpen(true)}>
               <Eye size={12} /> View
             </Button>
-            <Button variant="outline" size="sm" className="border-slate-200 bg-white" disabled={isPending} onClick={() => showToast('PDF downloaded (demo)')}>
+            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" disabled={isPending} onClick={() => showToast('PDF downloaded (demo)')}>
               <Download size={12} /> PDF
             </Button>
           </div>
@@ -39,9 +39,9 @@ export function LabReportCard({ report }: { report: LabReport }) {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
-          <DialogHeader><DialogTitle className="text-slate-900">{report.testName}</DialogTitle></DialogHeader>
-          <div className="space-y-2 text-sm text-slate-700">
+        <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
+          <DialogHeader><DialogTitle className="text-neutral-900">{report.testName}</DialogTitle></DialogHeader>
+          <div className="space-y-2 text-sm text-neutral-700">
             <p><strong>ID:</strong> {report.id}</p>
             <p><strong>Doctor:</strong> {report.doctor}</p>
             <p><strong>Collection Date:</strong> {report.collectionDate}</p>

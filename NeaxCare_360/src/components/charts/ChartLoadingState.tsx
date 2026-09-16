@@ -13,7 +13,7 @@ export function ChartLoadingState({ variant = 'light' }: ChartLoadingStateProps)
           key={i}
           className={cn(
             'flex-1 rounded-t-md animate-pulse',
-            variant === 'light' ? 'bg-slate-200' : 'bg-white/10'
+            variant === 'light' ? 'bg-neutral-200' : 'bg-white/10'
           )}
           style={{ height: `${h}%`, maxHeight: 24 }}
         />
@@ -24,7 +24,7 @@ export function ChartLoadingState({ variant = 'light' }: ChartLoadingStateProps)
             key={i}
             className={cn(
               'h-2 flex-1 rounded animate-pulse',
-              variant === 'light' ? 'bg-slate-100' : 'bg-white/5'
+              variant === 'light' ? 'bg-neutral-100' : 'bg-white/5'
             )}
           />
         ))}

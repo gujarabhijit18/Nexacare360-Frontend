@@ -53,11 +53,11 @@ export function DataTable<T>({
   const cellPx = cellPadding;
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+    <div className="rounded-2xl border border-neutral-200 bg-white overflow-hidden shadow-xs">
       <div className="overflow-x-auto min-w-0 table-scroll-safe">
-        <table className={`w-full min-w-[720px] text-left text-xs text-slate-800 table-auto ${tableLayout === 'fixed' ? 'table-fixed' : ''}`}>
-          <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 z-10">
-            <tr className="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
+        <table className={`w-full min-w-[720px] text-left text-xs text-neutral-800 table-auto ${tableLayout === 'fixed' ? 'table-fixed' : ''}`}>
+          <thead className="sticky top-0 bg-neutral-50 border-b border-neutral-200 z-10">
+            <tr className="text-[11px] uppercase tracking-wider text-neutral-500 font-bold">
               {columns.map((column) => (
                 <th key={column.key} className={`${cellPy} ${cellPx} ${column.className ?? ''}`}>
                   {column.header}
@@ -65,10 +65,10 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 bg-white font-medium">
+          <tbody className="divide-y divide-neutral-100 bg-white font-medium">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-8 text-center text-slate-500 italic">
+                <td colSpan={columns.length} className="py-8 text-center text-neutral-500 italic">
                   {emptyText}
                 </td>
               </tr>
@@ -76,7 +76,7 @@ export function DataTable<T>({
               pagedRows.map((row, index) => {
                 const globalRowIndex = (clampedPage - 1) * pageSize + index + 1;
                 return (
-                  <tr key={index} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={index} className="hover:bg-neutral-50/80 transition-colors">
                     {columns.map((column) => (
                       <td key={column.key} className={`${cellPy} ${cellPx} ${column.className ?? ''}`}>
                         {column.render(row, index, globalRowIndex)}
@@ -96,7 +96,7 @@ export function DataTable<T>({
         pageSize={pageSize}
         onPageChange={setPage}
         alwaysShow={alwaysShowPagination}
-        className="bg-slate-50/50 border-t border-slate-200 text-slate-600"
+        className="bg-neutral-50/50 border-t border-neutral-200 text-neutral-600"
       />
     </div>
   );

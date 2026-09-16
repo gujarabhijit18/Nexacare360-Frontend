@@ -87,14 +87,14 @@ export function LabAnalyticsPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-slate-100"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 text-neutral-100"
       fullWidth
       padding="none"
     >
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Reports & Analytics</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Laboratory performance audits, test volume metrics, and completion rates.</p>
+          <p className="text-neutral-400 text-sm mt-0.5">Laboratory performance audits, test volume metrics, and completion rates.</p>
         </div>
 
         {/* Controls */}
@@ -102,19 +102,19 @@ export function LabAnalyticsPage() {
           <div className="flex bg-white/5 border border-white/10 p-1 rounded-xl text-xs font-bold">
             <button
               onClick={() => setTimeRange('7days')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === '7days' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === '7days' ? 'bg-cyan-500 text-white' : 'text-neutral-400 hover:text-white'}`}
             >
               Last 7 Days
             </button>
             <button
               onClick={() => setTimeRange('30days')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === '30days' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === '30days' ? 'bg-cyan-500 text-white' : 'text-neutral-400 hover:text-white'}`}
             >
               Last 30 Days
             </button>
             <button
               onClick={() => setTimeRange('month')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === 'month' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
+              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === 'month' ? 'bg-cyan-500 text-white' : 'text-neutral-400 hover:text-white'}`}
             >
               Month to Date
             </button>
@@ -128,53 +128,53 @@ export function LabAnalyticsPage() {
         <GlassCard hover={false}>
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Approved Reports</span>
+              <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Approved Reports</span>
               <h3 className="text-2xl font-extrabold text-white">{totalProcessed + 24}</h3>
             </div>
             <div className="p-2 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded-lg">
               <TrendingUp size={16} />
             </div>
           </div>
-          <p className="text-[10px] text-slate-500 mt-2">+12% increase from last week</p>
+          <p className="text-[10px] text-neutral-500 mt-2">+12% increase from last week</p>
         </GlassCard>
 
         <GlassCard hover={false}>
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Avg Turnaround Time</span>
+              <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Avg Turnaround Time</span>
               <h3 className="text-2xl font-extrabold text-white">{averageTAT} Hours</h3>
             </div>
             <div className="p-2 bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 rounded-lg">
               <Clock size={16} />
             </div>
           </div>
-          <p className="text-[10px] text-slate-500 mt-2">Target benchmark: &lt; 3.0 Hours</p>
+          <p className="text-[10px] text-neutral-500 mt-2">Target benchmark: &lt; 3.0 Hours</p>
         </GlassCard>
 
         <GlassCard hover={false}>
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Abnormal Detect Rate</span>
+              <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Abnormal Detect Rate</span>
               <h3 className="text-2xl font-extrabold text-white">{abnormalRate || 32}%</h3>
             </div>
             <div className="p-2 bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-lg">
               <AlertTriangle size={16} />
             </div>
           </div>
-          <p className="text-[10px] text-slate-500 mt-2">Includes critical STAT values</p>
+          <p className="text-[10px] text-neutral-500 mt-2">Includes critical STAT values</p>
         </GlassCard>
 
         <GlassCard hover={false}>
           <div className="flex justify-between items-start">
             <div className="space-y-1">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Completion Rate</span>
+              <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Completion Rate</span>
               <h3 className="text-2xl font-extrabold text-white">{completionRate}%</h3>
             </div>
             <div className="p-2 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-lg">
               <CheckCircle size={16} />
             </div>
           </div>
-          <p className="text-[10px] text-slate-500 mt-2">Specimen to verified report ratio</p>
+          <p className="text-[10px] text-neutral-500 mt-2">Specimen to verified report ratio</p>
         </GlassCard>
       </div>
 
@@ -187,7 +187,7 @@ export function LabAnalyticsPage() {
               <BarChart3 size={16} className="text-cyan-400" />
               Volume by Diagnostic Category
             </h4>
-            <span className="text-[10px] text-slate-400">Total volume</span>
+            <span className="text-[10px] text-neutral-400">Total volume</span>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -221,7 +221,7 @@ export function LabAnalyticsPage() {
               <Clock size={16} className="text-cyan-400" />
               Average Turnaround Time Speed
             </h4>
-            <span className="text-[10px] text-slate-400">Hourly trend</span>
+            <span className="text-[10px] text-neutral-400">Hourly trend</span>
           </div>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -249,7 +249,7 @@ export function LabAnalyticsPage() {
       <GlassCard hover={false}>
         <div className="flex justify-between items-center mb-4 pb-2 border-b border-white/5">
           <h4 className="font-bold text-sm text-white">Diagnostic Category Performance Metrics</h4>
-          <span className="text-[10px] text-slate-400 flex items-center gap-1">
+          <span className="text-[10px] text-neutral-400 flex items-center gap-1">
             <Info size={11} />
             Updated weekly
           </span>
@@ -258,7 +258,7 @@ export function LabAnalyticsPage() {
         <div className="overflow-x-auto text-xs">
           <table className="w-full min-w-[720px] table-auto text-left">
             <thead>
-              <tr className="border-b border-white/10 text-slate-400 text-[10px] uppercase font-bold">
+              <tr className="border-b border-white/10 text-neutral-400 text-[10px] uppercase font-bold">
                 <th className="py-2.5">Category Name</th>
                 <th className="py-2.5 text-center">Volume (Count)</th>
                 <th className="py-2.5 text-center">Avg Turnaround Time</th>
@@ -269,9 +269,9 @@ export function LabAnalyticsPage() {
             </thead>
             <tbody>
               {categoryBreakdown.map((row, index) => (
-                <tr key={index} className="border-b border-white/5 text-slate-300 hover:bg-white/5 transition-colors">
+                <tr key={index} className="border-b border-white/5 text-neutral-300 hover:bg-white/5 transition-colors">
                   <td className="py-3 font-semibold text-white">{row.category || row.key}</td>
-                  <td className="py-3 text-center font-bold text-slate-100">{row.volume}</td>
+                  <td className="py-3 text-center font-bold text-neutral-100">{row.volume}</td>
                   <td className="py-3 text-center font-mono text-cyan-400 font-bold">{row.tat}</td>
                   <td className="py-3 text-center text-emerald-400">{row.normal}</td>
                   <td className="py-3 text-center text-amber-400">{row.abnormal}</td>

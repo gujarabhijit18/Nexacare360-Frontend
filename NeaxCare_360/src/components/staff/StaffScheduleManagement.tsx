@@ -549,13 +549,13 @@ export function StaffScheduleManagement({
   return (
     <div className="space-y-6">
       {/* Search & Status Filter Bar */}
-      <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
           {/* Search Box */}
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
-              className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-emerald-500 text-xs rounded-xl"
+              className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 focus-visible:ring-emerald-500 text-xs rounded-xl"
               placeholder="Search staff by name, code or role..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -564,9 +564,9 @@ export function StaffScheduleManagement({
 
           {/* Status Filter Select */}
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Status Filter:</span>
+            <span className="text-xs font-bold text-neutral-500 whitespace-nowrap">Status Filter:</span>
             <select
-              className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
+              className="rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive')}
             >
@@ -594,20 +594,20 @@ export function StaffScheduleManagement({
           <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
             Active: {effectiveStaffList.filter(s => s.status === 1).length}
           </span>
-          <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold border border-slate-200">
+          <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-600 font-bold border border-neutral-200">
             Inactive: {effectiveStaffList.filter(s => s.status !== 1).length}
           </span>
         </div>
       </div>
 
       {/* Weekly Availability Matrix */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-        <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+      <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow-xs space-y-4">
+        <div className="flex justify-between items-center border-b border-neutral-100 pb-3">
           <div>
-            <h3 className="font-extrabold text-sm text-slate-900 uppercase tracking-wider flex items-center gap-2">
+            <h3 className="font-extrabold text-sm text-neutral-900 uppercase tracking-wider flex items-center gap-2">
               <Calendar size={16} className="text-emerald-600" /> Weekly Availability Matrix
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">Overview of staff schedule shifts across the week</p>
+            <p className="text-xs text-neutral-400 mt-0.5">Overview of staff schedule shifts across the week</p>
           </div>
           <button
             type="button"
@@ -616,7 +616,7 @@ export function StaffScheduleManagement({
               await fetchAllSchedules(freshStaff);
             }}
             disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-600 hover:bg-neutral-50 transition cursor-pointer"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin text-emerald-600' : ''} />
             <span>Refresh Roster</span>
@@ -629,7 +629,7 @@ export function StaffScheduleManagement({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[700px]">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
                   <th className="p-4">Staff Member</th>
                   {DAYS.map((d) => (
                     <th key={d} className="p-4 text-center">
@@ -640,10 +640,10 @@ export function StaffScheduleManagement({
                   <th className="p-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+              <tbody className="divide-y divide-neutral-100 text-xs text-neutral-700">
                 {filteredStaffList.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="p-8 text-center text-slate-400 italic">
+                    <td colSpan={10} className="p-8 text-center text-neutral-400 italic">
                       No staff members match the selected status or search filter.
                     </td>
                   </tr>
@@ -659,15 +659,15 @@ export function StaffScheduleManagement({
                           setActiveStaffId(staff.id);
                           if (onSelectStaff) onSelectStaff(staff.id);
                         }}
-                        className={`hover:bg-slate-50/50 transition-colors cursor-pointer ${
+                        className={`hover:bg-neutral-50/50 transition-colors cursor-pointer ${
                           isActiveSelected ? 'bg-emerald-50/30' : ''
                         }`}
                       >
                         <td className="p-4 cursor-default" onClick={(e) => e.stopPropagation()}>
-                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                          <div className="font-semibold text-neutral-900 flex items-center gap-1.5">
                             {staff.full_name}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono">
+                          <div className="text-[10px] text-neutral-400 font-mono">
                             {staff.staff_code} • {staff.role_name}
                           </div>
                         </td>
@@ -685,7 +685,7 @@ export function StaffScheduleManagement({
                                     e.stopPropagation();
                                     openAddModal(staff.id, d);
                                   }}
-                                  className="inline-flex items-center justify-center rounded-lg border border-transparent px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50 disabled:pointer-events-none"
+                                  className="inline-flex items-center justify-center rounded-lg border border-transparent px-2 py-1.5 text-[11px] font-medium text-neutral-400 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50 disabled:pointer-events-none"
                                 >
                                   Off
                                 </button>
@@ -751,7 +751,7 @@ export function StaffScheduleManagement({
                             className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold border ${
                               staff.status === 1
                                 ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                : 'bg-slate-100 border-slate-200 text-slate-500'
+                                : 'bg-neutral-100 border-neutral-200 text-neutral-500'
                             }`}
                           >
                             {staff.status === 1 ? 'Active' : 'Inactive'}
@@ -769,7 +769,7 @@ export function StaffScheduleManagement({
                               <Trash2 size={11} className="mr-0.5" /> Delete All
                             </Button>
                           ) : (
-                            <span className="text-[10px] text-slate-400 italic">No schedule</span>
+                            <span className="text-[10px] text-neutral-400 italic">No schedule</span>
                           )}
                         </td>
                       </tr>
@@ -783,8 +783,8 @@ export function StaffScheduleManagement({
 
         {/* Pagination Controls */}
         {totalPages > 1 && (
-          <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-4">
-            <div className="text-xs text-slate-500 font-medium">
+          <div className="pt-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-4">
+            <div className="text-xs text-neutral-500 font-medium">
               Showing {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1} to{' '}
               {Math.min(currentPage * pageSize, totalItems)} of {totalItems} staff members
             </div>
@@ -816,7 +816,7 @@ export function StaffScheduleManagement({
             <form noValidate onSubmit={handleAddScheduleSubmit} className="space-y-4 text-xs">
               {/* Day of Week */}
               <div className="space-y-1">
-                <label className="font-semibold text-slate-500">
+                <label className="font-semibold text-neutral-500">
                   Day of Week <span className="text-rose-500">*</span>
                 </label>
                 {editingSlotId === null ? (
@@ -824,8 +824,8 @@ export function StaffScheduleManagement({
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-left text-slate-800 focus:outline-none focus:border-emerald-500 ${
-                          formErrors.day_of_week ? 'border-rose-400' : 'border-slate-200'
+                        className={`w-full rounded-xl bg-neutral-50 border px-3 py-2 text-left text-neutral-800 focus:outline-none focus:border-emerald-500 ${
+                          formErrors.day_of_week ? 'border-rose-400' : 'border-neutral-200'
                         }`}
                       >
                         {selectedDays.length > 0
@@ -836,7 +836,7 @@ export function StaffScheduleManagement({
                           : 'Select days'}
                       </button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] !bg-white !text-slate-700 p-1 shadow-md">
+                    <DropdownMenuContent align="start" className="w-[--radix-dropdown-menu-trigger-width] !bg-white !text-neutral-700 p-1 shadow-md">
                       {(() => {
                         const existingDays = modalStaffId && schedulesByStaffId[modalStaffId] 
                           ? schedulesByStaffId[modalStaffId].map(s => s.day_of_week) 
@@ -863,7 +863,7 @@ export function StaffScheduleManagement({
                                     });
                                   }
                                 }}
-                                className="flex items-center gap-2 px-2 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 focus:bg-slate-50 focus:outline-none cursor-pointer border-b border-slate-100 mb-1"
+                                className="flex items-center gap-2 px-2 py-2 text-xs font-bold text-neutral-800 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none cursor-pointer border-b border-neutral-100 mb-1"
                               >
                                 <input type="checkbox" checked={allAvailableSelected} readOnly className="h-3.5 w-3.5 accent-cyan-600" />
                                 <span>Select All Available</span>
@@ -892,9 +892,9 @@ export function StaffScheduleManagement({
                                       });
                                     }
                                   }}
-                                  className={`flex items-center gap-2 px-2 py-1.5 text-xs focus:outline-none ${isDisabled ? 'opacity-50 cursor-not-allowed text-slate-400' : 'text-slate-700 hover:bg-slate-50 focus:bg-slate-50 cursor-pointer'}`}
+                                  className={`flex items-center gap-2 px-2 py-1.5 text-xs focus:outline-none ${isDisabled ? 'opacity-50 cursor-not-allowed text-neutral-400' : 'text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 cursor-pointer'}`}
                                 >
-                                  <input type="checkbox" checked={checked} disabled={isDisabled} readOnly className={`h-3.5 w-3.5 ${isDisabled ? 'accent-slate-400' : 'accent-cyan-600'}`} />
+                                  <input type="checkbox" checked={checked} disabled={isDisabled} readOnly className={`h-3.5 w-3.5 ${isDisabled ? 'accent-neutral-400' : 'accent-cyan-600'}`} />
                                   <span>{DAY_FULL_NAMES[day]} {isDisabled && '(Scheduled)'}</span>
                                 </DropdownMenuItem>
                               );
@@ -906,8 +906,8 @@ export function StaffScheduleManagement({
                   </DropdownMenu>
                 ) : (
                   <select
-                    className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${
-                      formErrors.day_of_week ? 'border-rose-400' : 'border-slate-200'
+                    className={`w-full rounded-xl bg-neutral-50 border px-3 py-2 text-neutral-800 focus:outline-none focus:border-emerald-500 ${
+                      formErrors.day_of_week ? 'border-rose-400' : 'border-neutral-200'
                     }`}
                     value={scheduleDay}
                     onChange={(e) => setScheduleDay(Number(e.target.value))}
@@ -927,7 +927,7 @@ export function StaffScheduleManagement({
               {/* Start & End Times */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">
+                  <label className="font-semibold text-neutral-500">
                     Start Time <span className="text-rose-500">*</span>
                   </label>
                   <Input
@@ -944,8 +944,8 @@ export function StaffScheduleManagement({
                         });
                       }
                     }}
-                    className={`bg-slate-50 ${
-                      formErrors.start_time ? 'border-rose-400' : 'border-slate-200'
+                    className={`bg-neutral-50 ${
+                      formErrors.start_time ? 'border-rose-400' : 'border-neutral-200'
                     }`}
                     required
                   />
@@ -955,7 +955,7 @@ export function StaffScheduleManagement({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">
+                  <label className="font-semibold text-neutral-500">
                     End Time <span className="text-rose-500">*</span>
                   </label>
                   <Input
@@ -971,8 +971,8 @@ export function StaffScheduleManagement({
                         });
                       }
                     }}
-                    className={`bg-slate-50 ${
-                      formErrors.end_time ? 'border-rose-400' : 'border-slate-200'
+                    className={`bg-neutral-50 ${
+                      formErrors.end_time ? 'border-rose-400' : 'border-neutral-200'
                     }`}
                     required
                   />
@@ -985,12 +985,12 @@ export function StaffScheduleManagement({
               {/* Slot Duration & Active Status */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">
+                  <label className="font-semibold text-neutral-500">
                     Slot Duration (Minutes) <span className="text-rose-500">*</span>
                   </label>
                   <select
-                    className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${
-                      formErrors.slot_duration_minutes ? 'border-rose-400' : 'border-slate-200'
+                    className={`w-full rounded-xl bg-neutral-50 border px-3 py-2 text-neutral-800 focus:outline-none focus:border-emerald-500 ${
+                      formErrors.slot_duration_minutes ? 'border-rose-400' : 'border-neutral-200'
                     }`}
                     value={scheduleSlotMinutes}
                     onChange={(e) => {
@@ -1017,7 +1017,7 @@ export function StaffScheduleManagement({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Active Toggle</label>
+                  <label className="font-semibold text-neutral-500">Active Toggle</label>
                   <div className="pt-1.5 flex items-center gap-3">
                     <label className="relative inline-flex items-center cursor-pointer">
                       <input
@@ -1026,9 +1026,9 @@ export function StaffScheduleManagement({
                         onChange={(e) => setScheduleIsActive(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
+                      <div className="w-9 h-5 bg-neutral-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
                     </label>
-                    <span className="text-xs font-semibold text-slate-700">
+                    <span className="text-xs font-semibold text-neutral-700">
                       {scheduleIsActive ? 'Active' : 'Inactive'}
                     </span>
                   </div>
@@ -1050,12 +1050,12 @@ export function StaffScheduleManagement({
               )}
 
               {/* Buttons */}
-              <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+              <div className="flex justify-end gap-2 pt-4 border-t border-neutral-100">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setShowAddModal(false)}
-                  className="border-slate-200 text-slate-700"
+                  className="border-neutral-200 text-neutral-700"
                 >
                   Cancel
                 </Button>
@@ -1108,10 +1108,10 @@ function ScheduleSkeleton() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-pulse">
       {[...Array(6)].map((_, i) => (
-        <div key={i} className="h-32 bg-slate-100 rounded-2xl p-4 space-y-3">
-          <div className="h-4 bg-slate-200 rounded w-1/3" />
-          <div className="h-3 bg-slate-200 rounded w-2/3" />
-          <div className="h-3 bg-slate-200 rounded w-1/2" />
+        <div key={i} className="h-32 bg-neutral-100 rounded-2xl p-4 space-y-3">
+          <div className="h-4 bg-neutral-200 rounded w-1/3" />
+          <div className="h-3 bg-neutral-200 rounded w-2/3" />
+          <div className="h-3 bg-neutral-200 rounded w-1/2" />
         </div>
       ))}
     </div>
@@ -1122,7 +1122,7 @@ function MatrixSkeleton() {
   return (
     <div className="space-y-3 animate-pulse">
       {[...Array(4)].map((_, i) => (
-        <div key={i} className="h-10 bg-slate-100 rounded-xl" />
+        <div key={i} className="h-10 bg-neutral-100 rounded-xl" />
       ))}
     </div>
   );

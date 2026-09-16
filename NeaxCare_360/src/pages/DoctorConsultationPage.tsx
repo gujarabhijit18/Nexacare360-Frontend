@@ -502,22 +502,22 @@ export function DoctorConsultationPage() {
 
   if (loading) {
     return (
-      <div className="p-8 flex flex-col items-center justify-center min-h-screen space-y-3 bg-slate-50">
+      <div className="p-8 flex flex-col items-center justify-center min-h-screen space-y-3 bg-neutral-50">
         <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-rose-600"></div>
-        <p className="text-xs font-semibold text-slate-500">Loading Doctor Consultation Queue...</p>
+        <p className="text-xs font-semibold text-neutral-500">Loading Doctor Consultation Queue...</p>
       </div>
     );
   }
 
   return (
-    <div className="w-full p-4 md:p-6 lg:p-8 space-y-6 min-h-screen bg-slate-50/50 text-slate-900">
+    <div className="w-full p-4 md:p-6 lg:p-8 space-y-6 min-h-screen bg-neutral-50/50 text-neutral-900">
       {/* Top Header Card */}
-      <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-neutral-200 shadow-sm rounded-2xl p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => navigate(`/${userRole}/appointments`)}
-            className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+            className="p-2.5 rounded-xl border border-neutral-200 text-neutral-600 hover:bg-neutral-100 transition cursor-pointer"
             title="Back to Appointments"
           >
             <ArrowLeft className="h-5 w-5" />
@@ -527,10 +527,10 @@ export function DoctorConsultationPage() {
               <Stethoscope className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-900">
+              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900">
                 Doctor Consultation Workspace
               </h1>
-              <p className="text-xs text-slate-500 font-medium">
+              <p className="text-xs text-neutral-500 font-medium">
                 Live patient queue, EMR consultation, digital prescriptions & diagnostic lab orders.
               </p>
             </div>
@@ -599,7 +599,7 @@ export function DoctorConsultationPage() {
           <button
             type="button"
             onClick={() => setMessage(null)}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
+            className="text-neutral-400 hover:text-neutral-600 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -610,24 +610,24 @@ export function DoctorConsultationPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Sidebar Column (3 cols): Sticky Patient Queue List */}
         <div className="lg:col-span-3 xl:col-span-3 space-y-4 lg:sticky lg:top-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users className="h-4 w-4 text-rose-600" />
-                <h2 className="text-sm font-bold text-slate-900">Today's Patient Queue</h2>
+                <h2 className="text-sm font-bold text-neutral-900">Today's Patient Queue</h2>
               </div>
-              <span className="px-2.5 py-0.5 bg-slate-100 text-slate-700 rounded-lg text-[11px] font-bold">
+              <span className="px-2.5 py-0.5 bg-neutral-100 text-neutral-700 rounded-lg text-[11px] font-bold">
                 {queueStats.total} Patients
               </span>
             </div>
 
             {/* Status Pill Filters */}
-            <div className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl text-[11px] font-bold">
+            <div className="flex items-center gap-1 bg-neutral-100/80 p-1 rounded-xl text-[11px] font-bold">
               <button
                 type="button"
                 onClick={() => setQueueFilter('ALL')}
                 className={`flex-1 py-1.5 rounded-lg transition cursor-pointer ${
-                  queueFilter === 'ALL' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                  queueFilter === 'ALL' ? 'bg-white text-neutral-900 shadow-xs' : 'text-neutral-500 hover:text-neutral-800'
                 }`}
               >
                 All ({queueStats.total})
@@ -636,7 +636,7 @@ export function DoctorConsultationPage() {
                 type="button"
                 onClick={() => setQueueFilter('WAITING')}
                 className={`flex-1 py-1.5 rounded-lg transition cursor-pointer ${
-                  queueFilter === 'WAITING' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                  queueFilter === 'WAITING' ? 'bg-white text-amber-700 shadow-xs' : 'text-neutral-500 hover:text-neutral-800'
                 }`}
               >
                 Wait ({queueStats.waiting})
@@ -645,7 +645,7 @@ export function DoctorConsultationPage() {
                 type="button"
                 onClick={() => setQueueFilter('COMPLETED')}
                 className={`flex-1 py-1.5 rounded-lg transition cursor-pointer ${
-                  queueFilter === 'COMPLETED' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                  queueFilter === 'COMPLETED' ? 'bg-white text-emerald-700 shadow-xs' : 'text-neutral-500 hover:text-neutral-800'
                 }`}
               >
                 Done ({queueStats.completed})
@@ -654,13 +654,13 @@ export function DoctorConsultationPage() {
 
             {/* Search Queue */}
             <div className="relative">
-              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-neutral-400" />
               <input
                 type="text"
                 placeholder="Search patient, UHID..."
                 value={queueSearch}
                 onChange={(e) => setQueueSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-medium outline-none focus:border-slate-400"
+                className="w-full pl-9 pr-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 font-medium outline-none focus:border-neutral-400"
               />
             </div>
           </div>
@@ -679,7 +679,7 @@ export function DoctorConsultationPage() {
                   className={`p-3.5 rounded-2xl border transition cursor-pointer ${
                     isActive
                       ? 'bg-rose-50/70 border-rose-300 ring-2 ring-rose-100 shadow-sm'
-                      : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
+                      : 'bg-white border-neutral-200 hover:border-neutral-300 shadow-xs'
                   }`}
                 >
                   <div className="flex items-start justify-between">
@@ -688,14 +688,14 @@ export function DoctorConsultationPage() {
                         className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
                           isActive
                             ? 'bg-rose-600 text-white'
-                            : 'bg-slate-100 text-slate-700'
+                            : 'bg-neutral-100 text-neutral-700'
                         }`}
                       >
                         {patient.token_number}
                       </span>
                       <div>
-                        <h3 className="font-bold text-slate-900 text-xs">{patient.patient_name}</h3>
-                        <p className="text-[10px] text-slate-500 font-medium">
+                        <h3 className="font-bold text-neutral-900 text-xs">{patient.patient_name}</h3>
+                        <p className="text-[10px] text-neutral-500 font-medium">
                           {patient.uhid} • {patient.age} Yrs ({patient.gender})
                         </p>
                       </div>
@@ -715,7 +715,7 @@ export function DoctorConsultationPage() {
                   </div>
 
                   {patient.chief_complaint && (
-                    <p className="text-[11px] text-slate-600 mt-2 line-clamp-1 italic">
+                    <p className="text-[11px] text-neutral-600 mt-2 line-clamp-1 italic">
                       "{patient.chief_complaint}"
                     </p>
                   )}
@@ -728,15 +728,15 @@ export function DoctorConsultationPage() {
         {/* Right Main Column (9 cols): Active Patient Consultation Workstation */}
         <div className="lg:col-span-9 xl:col-span-9 space-y-6">
           {/* Active Patient Header Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100 pb-4">
               <div className="flex items-center gap-3">
                 <div className="p-3.5 bg-rose-50 border border-rose-100 text-rose-600 rounded-2xl font-black text-base">
                   {activePatient.token_number}
                 </div>
                 <div>
-                  <h2 className="text-xl font-extrabold text-slate-900">{activePatient.patient_name}</h2>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <h2 className="text-xl font-extrabold text-neutral-900">{activePatient.patient_name}</h2>
+                  <p className="text-xs text-neutral-500 font-medium">
                     {activePatient.uhid} • {activePatient.age} Yrs / {activePatient.gender} • Phone: {activePatient.phone}
                   </p>
                 </div>
@@ -744,13 +744,13 @@ export function DoctorConsultationPage() {
 
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-500">Department:</span>
-                  <span className="px-3 py-1 bg-slate-100 text-slate-800 rounded-xl text-xs font-bold">
+                  <span className="text-xs font-bold text-neutral-500">Department:</span>
+                  <span className="px-3 py-1 bg-neutral-100 text-neutral-800 rounded-xl text-xs font-bold">
                     {activePatient.department}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-500">Status:</span>
+                  <span className="text-xs font-bold text-neutral-500">Status:</span>
                   <span
                     className={`px-3 py-1 rounded-xl text-xs font-bold ${
                       status === 'CONSULTATION_COMPLETED'
@@ -767,62 +767,62 @@ export function DoctorConsultationPage() {
             </div>
 
             {/* PATIENT VITAL SIGNS Container */}
-            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 md:p-6 space-y-4">
+            <div className="bg-neutral-50/70 border border-neutral-200/80 rounded-2xl p-5 md:p-6 space-y-4">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-rose-600 shrink-0" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800">
                   PATIENT VITAL SIGNS
                 </h3>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Temp (°F)</label>
+                  <label className="text-xs font-semibold text-neutral-700 block mb-1">Temp (°F)</label>
                   <input
                     type="text"
                     value={vitals.temperature}
                     onChange={(e) => setVitals({ ...vitals, temperature: e.target.value })}
-                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-center text-xs font-bold text-slate-900 focus:ring-2 focus:ring-slate-100 outline-none transition"
+                    className="w-full p-2.5 bg-white border border-neutral-200 rounded-xl text-center text-xs font-bold text-neutral-900 focus:ring-2 focus:ring-neutral-100 outline-none transition"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">BP (mmHg)</label>
+                  <label className="text-xs font-semibold text-neutral-700 block mb-1">BP (mmHg)</label>
                   <input
                     type="text"
                     value={vitals.bloodPressure}
                     onChange={(e) => setVitals({ ...vitals, bloodPressure: e.target.value })}
-                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-center text-xs font-bold text-slate-900 focus:ring-2 focus:ring-slate-100 outline-none transition"
+                    className="w-full p-2.5 bg-white border border-neutral-200 rounded-xl text-center text-xs font-bold text-neutral-900 focus:ring-2 focus:ring-neutral-100 outline-none transition"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Pulse (BPM)</label>
+                  <label className="text-xs font-semibold text-neutral-700 block mb-1">Pulse (BPM)</label>
                   <input
                     type="text"
                     value={vitals.pulseRate}
                     onChange={(e) => setVitals({ ...vitals, pulseRate: e.target.value })}
-                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-center text-xs font-bold text-slate-900 focus:ring-2 focus:ring-slate-100 outline-none transition"
+                    className="w-full p-2.5 bg-white border border-neutral-200 rounded-xl text-center text-xs font-bold text-neutral-900 focus:ring-2 focus:ring-neutral-100 outline-none transition"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">SpO2 Oxygen (%)</label>
+                  <label className="text-xs font-semibold text-neutral-700 block mb-1">SpO2 Oxygen (%)</label>
                   <input
                     type="text"
                     value={vitals.oxygenSaturation}
                     onChange={(e) => setVitals({ ...vitals, oxygenSaturation: e.target.value })}
-                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-center text-xs font-bold text-slate-900 focus:ring-2 focus:ring-slate-100 outline-none transition"
+                    className="w-full p-2.5 bg-white border border-neutral-200 rounded-xl text-center text-xs font-bold text-neutral-900 focus:ring-2 focus:ring-neutral-100 outline-none transition"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">Weight (kg)</label>
+                  <label className="text-xs font-semibold text-neutral-700 block mb-1">Weight (kg)</label>
                   <input
                     type="text"
                     value={vitals.weight}
                     onChange={(e) => setVitals({ ...vitals, weight: e.target.value })}
-                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-center text-xs font-bold text-slate-900 focus:ring-2 focus:ring-slate-100 outline-none transition"
+                    className="w-full p-2.5 bg-white border border-neutral-200 rounded-xl text-center text-xs font-bold text-neutral-900 focus:ring-2 focus:ring-neutral-100 outline-none transition"
                   />
                 </div>
               </div>
@@ -830,67 +830,67 @@ export function DoctorConsultationPage() {
           </div>
 
           {/* Clinical Examination & Notes Form Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-4">
             <div className="flex items-center gap-2">
               <FileText className="h-4 w-4 text-cyan-600" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800">
                 Clinical History & Physical Examination
               </h3>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Chief Complaint</label>
+                <label className="font-semibold text-neutral-700 block mb-1">Chief Complaint</label>
                 <textarea
                   rows={2}
                   value={chiefComplaint}
                   onChange={(e) => setChiefComplaint(e.target.value)}
                   placeholder="e.g. Chest tightness, fever, throat pain..."
-                  className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:ring-2 focus:ring-slate-100 outline-none transition placeholder:text-slate-400"
+                  className="w-full p-3 bg-white border border-neutral-200 rounded-xl text-xs text-neutral-900 font-medium focus:ring-2 focus:ring-neutral-100 outline-none transition placeholder:text-neutral-400"
                 />
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Past History & Allergies</label>
+                <label className="font-semibold text-neutral-700 block mb-1">Past History & Allergies</label>
                 <textarea
                   rows={2}
                   value={allergies}
                   onChange={(e) => setAllergies(e.target.value)}
                   placeholder="e.g. Penicillin allergy, Hypertension..."
-                  className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:ring-2 focus:ring-slate-100 outline-none transition placeholder:text-slate-400"
+                  className="w-full p-3 bg-white border border-neutral-200 rounded-xl text-xs text-neutral-900 font-medium focus:ring-2 focus:ring-neutral-100 outline-none transition placeholder:text-neutral-400"
                 />
               </div>
             </div>
 
             <div className="text-xs">
-              <label className="font-semibold text-slate-700 block mb-1">Primary Clinical Diagnosis (ICD-10 / Clinical)</label>
+              <label className="font-semibold text-neutral-700 block mb-1">Primary Clinical Diagnosis (ICD-10 / Clinical)</label>
               <input
                 type="text"
                 value={diagnosis}
                 onChange={(e) => setDiagnosis(e.target.value)}
                 placeholder="e.g. Acute Bronchitis / Angina Pectoris"
-                className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 font-bold focus:ring-2 focus:ring-slate-100 outline-none transition placeholder:text-slate-400"
+                className="w-full p-3 bg-white border border-neutral-200 rounded-xl text-xs text-neutral-900 font-bold focus:ring-2 focus:ring-neutral-100 outline-none transition placeholder:text-neutral-400"
               />
             </div>
 
             <div className="text-xs">
-              <label className="font-semibold text-slate-700 block mb-1">Doctor Remarks & Consultation Notes</label>
+              <label className="font-semibold text-neutral-700 block mb-1">Doctor Remarks & Consultation Notes</label>
               <textarea
                 rows={2}
                 value={clinicalNotes}
                 onChange={(e) => setClinicalNotes(e.target.value)}
                 placeholder="Detailed clinical evaluation notes..."
-                className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 font-medium focus:ring-2 focus:ring-slate-100 outline-none transition placeholder:text-slate-400"
+                className="w-full p-3 bg-white border border-neutral-200 rounded-xl text-xs text-neutral-900 font-medium focus:ring-2 focus:ring-neutral-100 outline-none transition placeholder:text-neutral-400"
               />
             </div>
           </div>
 
           {/* Dynamic Medication Prescription (Rx) Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Pill className="h-4 w-4 text-purple-600" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-800">
                   Digital Prescription (Rx)
                 </h3>
               </div>
@@ -905,7 +905,7 @@ export function DoctorConsultationPage() {
 
             {/* Common Shortcuts */}
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold text-slate-400 mr-1">Quick Add:</span>
+              <span className="text-[11px] font-bold text-neutral-400 mr-1">Quick Add:</span>
               {COMMON_MEDICINES.map((m) => (
                 <button
                   key={m.name}
@@ -921,7 +921,7 @@ export function DoctorConsultationPage() {
             {/* Rx List Table */}
             <div className="space-y-2">
               {prescriptions.map((p, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-6 gap-2 p-3 bg-slate-50/70 border border-slate-200 rounded-xl text-xs">
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-6 gap-2 p-3 bg-neutral-50/70 border border-neutral-200 rounded-xl text-xs">
                   <div className="sm:col-span-2">
                     <input
                       type="text"
@@ -932,7 +932,7 @@ export function DoctorConsultationPage() {
                         updated[idx].medicineName = e.target.value;
                         setPrescriptions(updated);
                       }}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg font-bold text-slate-900 outline-none"
+                      className="w-full p-2 bg-white border border-neutral-200 rounded-lg font-bold text-neutral-900 outline-none"
                     />
                   </div>
                   <div>
@@ -945,7 +945,7 @@ export function DoctorConsultationPage() {
                         updated[idx].dosage = e.target.value;
                         setPrescriptions(updated);
                       }}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-slate-900 outline-none"
+                      className="w-full p-2 bg-white border border-neutral-200 rounded-lg text-neutral-900 outline-none"
                     />
                   </div>
                   <div>
@@ -958,7 +958,7 @@ export function DoctorConsultationPage() {
                         updated[idx].frequency = e.target.value;
                         setPrescriptions(updated);
                       }}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-slate-900 outline-none"
+                      className="w-full p-2 bg-white border border-neutral-200 rounded-lg text-neutral-900 outline-none"
                     />
                   </div>
                   <div>
@@ -971,7 +971,7 @@ export function DoctorConsultationPage() {
                         updated[idx].duration = e.target.value;
                         setPrescriptions(updated);
                       }}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-lg text-slate-900 outline-none"
+                      className="w-full p-2 bg-white border border-neutral-200 rounded-lg text-neutral-900 outline-none"
                     />
                   </div>
                   <div className="flex items-center gap-1">
@@ -992,11 +992,11 @@ export function DoctorConsultationPage() {
           {/* Diagnostic Lab Orders & Radiology Card Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Lab Orders */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3 text-xs">
+            <div className="bg-white border border-neutral-200 rounded-2xl p-5 shadow-sm space-y-3 text-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <FlaskConical className="h-4 w-4 text-cyan-600" />
-                  <h3 className="font-bold uppercase tracking-wider text-slate-800">
+                  <h3 className="font-bold uppercase tracking-wider text-neutral-800">
                     Lab Test Orders
                   </h3>
                 </div>
@@ -1016,7 +1016,7 @@ export function DoctorConsultationPage() {
                     key={lab}
                     type="button"
                     onClick={() => addLabRow(lab)}
-                    className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[10px] font-semibold cursor-pointer"
+                    className="px-2 py-0.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded text-[10px] font-semibold cursor-pointer"
                   >
                     + {lab.split(' ')[0]}
                   </button>
@@ -1035,7 +1035,7 @@ export function DoctorConsultationPage() {
                         updated[idx].testName = e.target.value;
                         setLabOrders(updated);
                       }}
-                      className="flex-1 p-2.5 bg-white border border-slate-200 rounded-xl text-slate-900 font-medium outline-none"
+                      className="flex-1 p-2.5 bg-white border border-neutral-200 rounded-xl text-neutral-900 font-medium outline-none"
                     />
                     <select
                       value={lab.priority}
@@ -1044,7 +1044,7 @@ export function DoctorConsultationPage() {
                         updated[idx].priority = e.target.value as any;
                         setLabOrders(updated);
                       }}
-                      className="p-2.5 bg-white border border-slate-200 rounded-xl text-slate-900 font-bold cursor-pointer"
+                      className="p-2.5 bg-white border border-neutral-200 rounded-xl text-neutral-900 font-bold cursor-pointer"
                     >
                       <option value="Routine">Routine</option>
                       <option value="Urgent">Urgent</option>
@@ -1064,18 +1064,18 @@ export function DoctorConsultationPage() {
               <button
                 type="button"
                 onClick={handleOrderLab}
-                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition cursor-pointer"
+                className="w-full py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white font-bold rounded-xl text-xs transition cursor-pointer"
               >
                 Order Selected Lab Tests
               </button>
             </div>
 
             {/* Radiology Scans */}
-            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3 text-xs">
+            <div className="bg-white border border-neutral-200 rounded-2xl p-5 shadow-sm space-y-3 text-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Radio className="h-4 w-4 text-indigo-600" />
-                  <h3 className="font-bold uppercase tracking-wider text-slate-800">
+                  <h3 className="font-bold uppercase tracking-wider text-neutral-800">
                     Radiology Scans
                   </h3>
                 </div>
@@ -1100,7 +1100,7 @@ export function DoctorConsultationPage() {
                         updated[idx].scanType = e.target.value;
                         setRadiologyOrders(updated);
                       }}
-                      className="flex-1 p-2.5 bg-white border border-slate-200 rounded-xl text-slate-900 font-medium outline-none"
+                      className="flex-1 p-2.5 bg-white border border-neutral-200 rounded-xl text-neutral-900 font-medium outline-none"
                     />
                     <button
                       type="button"
@@ -1112,40 +1112,40 @@ export function DoctorConsultationPage() {
                   </div>
                 ))}
                 {radiologyOrders.length === 0 && (
-                  <p className="text-xs text-slate-400 italic py-2">No radiology scans requested.</p>
+                  <p className="text-xs text-neutral-400 italic py-2">No radiology scans requested.</p>
                 )}
               </div>
             </div>
           </div>
 
           {/* Follow-up & Referral Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-3 text-xs">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-3 text-xs">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-emerald-600" />
-              <h3 className="font-bold uppercase tracking-wider text-slate-800">
+              <h3 className="font-bold uppercase tracking-wider text-neutral-800">
                 Follow-Up Schedule & Referral
               </h3>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Follow-Up Date</label>
+                <label className="font-semibold text-neutral-700 block mb-1">Follow-Up Date</label>
                 <input
                   type="date"
                   value={followUpDate}
                   onChange={(e) => setFollowUpDate(e.target.value)}
-                  className="w-full p-3 bg-white border border-slate-200 rounded-xl text-slate-900 font-medium outline-none cursor-pointer focus:ring-2 focus:ring-slate-100"
+                  className="w-full p-3 bg-white border border-neutral-200 rounded-xl text-neutral-900 font-medium outline-none cursor-pointer focus:ring-2 focus:ring-neutral-100"
                 />
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Referral Doctor / Department</label>
+                <label className="font-semibold text-neutral-700 block mb-1">Referral Doctor / Department</label>
                 <input
                   type="text"
                   value={referralDoctor}
                   onChange={(e) => setReferralDoctor(e.target.value)}
                   placeholder="e.g. Dr. Jane Smith (Neurology)"
-                  className="w-full p-3 bg-white border border-slate-200 rounded-xl text-slate-900 font-medium outline-none focus:ring-2 focus:ring-slate-100"
+                  className="w-full p-3 bg-white border border-neutral-200 rounded-xl text-neutral-900 font-medium outline-none focus:ring-2 focus:ring-neutral-100"
                 />
               </div>
             </div>

@@ -279,13 +279,13 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
       } ${
         isDark
           ? 'bg-[#0b0f19] border-r border-white/10 shadow-2xl'
-          : 'bg-white border-r border-slate-200 shadow-sm'
+          : 'bg-white border-r border-neutral-200 shadow-sm'
       }`}
     >
       {/* Header — Brand Logo & Collapse Toggle */}
       <div
         className={`shrink-0 h-16 px-4 flex items-center justify-between border-b transition-colors ${
-          isDark ? 'border-white/10 bg-[#0b0f19]/80 backdrop-blur-md' : 'border-slate-100 bg-white/80 backdrop-blur-md'
+          isDark ? 'border-white/10 bg-[#0b0f19]/80 backdrop-blur-md' : 'border-neutral-100 bg-white/80 backdrop-blur-md'
         }`}
       >
         <div className={`flex items-center gap-3 min-w-0 ${isCollapsedState ? 'justify-center w-full' : ''}`}>
@@ -296,7 +296,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
           </div>
           {!isCollapsedState && (
             <div className="flex flex-col truncate">
-              <span className={`font-black text-base tracking-tight truncate leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <span className={`font-black text-base tracking-tight truncate leading-tight ${isDark ? 'text-white' : 'text-neutral-900'}`}>
                 NexaCare <span className="text-indigo-600 font-black">360</span>
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-500/90">
@@ -312,8 +312,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             title="Collapse Sidebar"
             className={`shrink-0 p-2 rounded-xl border transition-all hover:scale-105 active:scale-95 cursor-pointer ${
               isDark
-                ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white'
+                : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
             }`}
           >
             <ChevronLeft size={16} />
@@ -323,15 +323,15 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
       {/* Collapse Button Centered when Collapsed */}
       {!mobile && isCollapsedState && (
-        <div className="shrink-0 flex justify-center py-2 border-b border-slate-100 dark:border-white/5">
+        <div className="shrink-0 flex justify-center py-2 border-b border-neutral-100 dark:border-white/5">
           <button
             type="button"
             onClick={toggleCollapse}
             title="Expand Sidebar"
             className={`p-2 rounded-xl border transition-all hover:scale-110 active:scale-95 cursor-pointer ${
               isDark
-                ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10 hover:text-white'
+                : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
             }`}
           >
             <ChevronRight size={16} />
@@ -340,11 +340,11 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
       )}
 
       {/* Main Navigation Items */}
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar overflow-x-hidden py-3 px-3 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-dark overflow-x-hidden py-3 px-3 space-y-4">
         {/* Core Navigation Items */}
         <div className="space-y-1">
           {!isCollapsedState && (
-            <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+            <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
               Main Menu
             </p>
           )}
@@ -369,8 +369,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                         ? 'bg-indigo-600 text-white font-bold shadow-lg shadow-indigo-600/30'
                         : 'bg-indigo-600 text-white font-bold shadow-md shadow-indigo-600/20'
                       : isDark
-                      ? 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
-                      : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                      ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-100'
+                      : 'text-neutral-600 hover:bg-neutral-100/80 hover:text-neutral-900'
                   }`}
                 >
                   {/* Left Active Indicator Bar for Expanded Mode */}
@@ -381,7 +381,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                   <span className="shrink-0 relative">
                     <Icon size={18} />
                     {id === 'notifications' && unread > 0 && isCollapsedState && (
-                      <span className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                      <span className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-neutral-900">
                         {unread}
                       </span>
                     )}
@@ -404,7 +404,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
         {/* AI Healthcare Modules */}
         {showAiModules && (
-          <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-white/5">
+          <div className="space-y-1 pt-2 border-t border-neutral-100 dark:border-white/5">
             <button
               type="button"
               onClick={() => setAiModulesExpanded(!aiModulesExpanded)}
@@ -412,7 +412,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${
                 isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
               } ${
-                isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-white/5' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
               }`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
@@ -454,8 +454,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                             ? 'bg-emerald-500/20 text-emerald-300 font-bold border-l-2 border-emerald-400'
                             : 'bg-emerald-50 text-emerald-800 font-bold border-l-2 border-emerald-600'
                           : isDark
-                          ? 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                          ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
+                          : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
                       }`}
                     >
                       <span className="shrink-0"><ModIcon size={16} /></span>
@@ -472,7 +472,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
         {/* Clinical Monitoring System */}
         {showClinicalMonitoring && (
-          <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-white/5">
+          <div className="space-y-1 pt-2 border-t border-neutral-100 dark:border-white/5">
             <button
               type="button"
               onClick={() => setCmsExpanded(!cmsExpanded)}
@@ -480,7 +480,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               className={`w-full flex items-center rounded-xl transition-colors shrink-0 ${
                 isCollapsedState ? 'justify-center p-2.5' : 'px-3 py-2 gap-2 text-[10px] font-extrabold uppercase tracking-wider'
               } ${
-                isDark ? 'text-slate-400 hover:text-slate-200 hover:bg-white/5' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                isDark ? 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5' : 'text-neutral-500 hover:text-neutral-800 hover:bg-neutral-50'
               }`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
@@ -519,8 +519,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                             ? 'bg-cyan-500/20 text-cyan-300 font-bold border-l-2 border-cyan-400'
                             : 'bg-cyan-50 text-cyan-900 font-bold border-l-2 border-cyan-600'
                           : isDark
-                          ? 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                          ? 'text-neutral-400 hover:bg-white/5 hover:text-neutral-200'
+                          : 'text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900'
                       }`}
                     >
                       <span className="shrink-0"><ModIcon size={16} /></span>
@@ -537,11 +537,11 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
       </div>
 
       {/* Footer — User Profile Card & Logout */}
-      <div className={`shrink-0 p-3 border-t ${isDark ? 'border-white/10 bg-[#0b0f19]' : 'border-slate-100 bg-white'}`}>
+      <div className={`shrink-0 p-3 border-t ${isDark ? 'border-white/10 bg-[#0b0f19]' : 'border-neutral-100 bg-white'}`}>
         {!isCollapsedState ? (
           <div
             className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
-              isDark ? 'border-white/10 bg-white/5 hover:bg-white/10' : 'border-slate-200/80 bg-slate-50/80 hover:bg-slate-100/60'
+              isDark ? 'border-white/10 bg-white/5 hover:bg-white/10' : 'border-neutral-200/80 bg-neutral-50/80 hover:bg-neutral-100/60'
             }`}
           >
             <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -557,7 +557,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                     <User size={20} />
                   </div>
                 )}
-                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-neutral-900" />
               </div>
               <div className="text-left overflow-hidden min-w-0 flex-1">
                 <h4 
@@ -566,7 +566,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                 >
                   {displayName}
                 </h4>
-                <p className="text-[10px] font-semibold text-slate-500 truncate mt-0.5">
+                <p className="text-[10px] font-semibold text-neutral-500 truncate mt-0.5">
                   {currentUser ? ROLE_LABELS[currentUser.role] : 'User'}
                 </p>
               </div>
@@ -575,7 +575,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               type="button"
               onClick={handleLogout}
               title="Logout"
-              className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all shrink-0 cursor-pointer"
+              className="p-2 rounded-xl text-neutral-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all shrink-0 cursor-pointer"
             >
               <LogOut size={18} />
             </button>
@@ -594,13 +594,13 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                   <User size={20} />
                 </div>
               )}
-              <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+              <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-neutral-900" />
             </div>
             <button
               type="button"
               onClick={handleLogout}
               title="Logout"
-              className="w-full p-2.5 flex justify-center rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all cursor-pointer"
+              className="w-full p-2.5 flex justify-center rounded-xl text-neutral-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all cursor-pointer"
             >
               <LogOut size={18} />
             </button>

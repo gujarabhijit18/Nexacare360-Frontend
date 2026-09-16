@@ -808,7 +808,7 @@ export function ReceptionDashboard() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">Reception Workspace</h1>
-          <p className="text-xs text-slate-400 mt-1">Manage outpatient check-ins, doctors assignment, real-time calling queue, and billing summaries.</p>
+          <p className="text-xs text-neutral-400 mt-1">Manage outpatient check-ins, doctors assignment, real-time calling queue, and billing summaries.</p>
         </div>
         
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -818,7 +818,7 @@ export function ReceptionDashboard() {
               type="button"
               onClick={handlePrevDay}
               title="Previous Day"
-              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer transition-all"
+              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all"
             >
               <ChevronLeft size={14} />
             </button>
@@ -829,7 +829,7 @@ export function ReceptionDashboard() {
               className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 isTodaySelected
                   ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                  : 'border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10'
               }`}
             >
               Today
@@ -839,7 +839,7 @@ export function ReceptionDashboard() {
               type="button"
               onClick={handleNextDay}
               title="Next Day"
-              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer transition-all"
+              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all"
             >
               <ChevronRight size={14} />
             </button>
@@ -849,7 +849,7 @@ export function ReceptionDashboard() {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
               />
             </div>
           </div>
@@ -858,7 +858,7 @@ export function ReceptionDashboard() {
             type="button"
             onClick={() => fetchReceptionStats(true)}
             disabled={fetchingStats || fetchingDateAppts || loadingDoctors}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 cursor-pointer transition-all disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-neutral-200 cursor-pointer transition-all disabled:opacity-50"
           >
             <RefreshCw size={13} className={(fetchingStats || fetchingDateAppts || loadingDoctors) ? "animate-spin text-indigo-400" : ""} />
             Refresh Stats
@@ -996,20 +996,25 @@ export function ReceptionDashboard() {
       {/* Main Workspace Panels */}
       <div className="space-y-6">
         {/* Appointments Overview for Selected Date */}
+<<<<<<< HEAD
         <div ref={appointmentsOverviewRef}>
           <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
           <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col gap-1.5">
+=======
+        <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
+          <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col gap-1.5">
+>>>>>>> ff0cd95c37395305a1d369a1e78144e9cd3f3e56
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
-                <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800 shrink-0">
+                <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 shrink-0">
                   Appointments Overview
                 </h4>
-                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold shrink-0">
+                <div className="inline-flex p-0.5 rounded-lg bg-neutral-100 border border-neutral-200 text-[11px] font-bold shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowAllDates(false)}
                     className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${
-                      !showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'
+                      !showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
                     }`}
                   >
                     Selected Date ({dateAppointments.length})
@@ -1039,7 +1044,7 @@ export function ReceptionDashboard() {
                       }
                     }}
                     className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${
-                      showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'
+                      showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
                     }`}
                   >
                     All Appointments ({combinedAppointments.length})
@@ -1047,19 +1052,19 @@ export function ReceptionDashboard() {
                 </div>
 
                 <div className="relative w-full sm:w-72 md:w-80 max-w-full">
-                  <Search size={13} className="absolute left-3 top-2.5 text-slate-400" />
+                  <Search size={13} className="absolute left-3 top-2.5 text-neutral-400" />
                   <input
                     type="text"
                     placeholder="Filter patient, doctor, type, date..."
                     value={apptSearch}
                     onChange={(e) => setApptSearch(e.target.value)}
-                    className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-2xs"
+                    className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-neutral-200 bg-neutral-50 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-2xs"
                   />
                   {apptSearch && (
                     <button
                       type="button"
                       onClick={() => setApptSearch('')}
-                      className="absolute right-2.5 top-1.5 text-slate-400 hover:text-slate-600 text-sm font-bold"
+                      className="absolute right-2.5 top-1.5 text-neutral-400 hover:text-neutral-600 text-sm font-bold"
                     >
                       ×
                     </button>
@@ -1067,18 +1072,18 @@ export function ReceptionDashboard() {
                 </div>
               </div>
             </div>
-            <p className="text-[10px] text-slate-500">
+            <p className="text-[10px] text-neutral-500">
               {showAllDates ? (
                 <span>Showing all system appointments across all dates.</span>
               ) : (
-                <span>Appointments scheduled for <strong className="text-slate-700">{formattedDateLabel}</strong>.</span>
+                <span>Appointments scheduled for <strong className="text-neutral-700">{formattedDateLabel}</strong>.</span>
               )}
             </p>
           </div>
 
           <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
-            <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
-              <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold shadow-2xs">
+            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
+              <thead className="sticky top-0 z-10 bg-neutral-50 border-b border-neutral-200 text-[10px] uppercase text-neutral-500 font-bold shadow-2xs">
                 <tr>
                   <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 pl-6 pr-3 whitespace-nowrap`}>S.No.</th>
                   <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 px-3 whitespace-nowrap`}>Time</th>
@@ -1089,10 +1094,10 @@ export function ReceptionDashboard() {
                   <th className={`${showAllDates ? 'w-[14.28%]' : 'w-[16.66%]'} py-3 pl-3 pr-6 whitespace-nowrap`}>Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-100">
                 {fetchingDateAppts ? (
                   <tr>
-                    <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-slate-500">
+                    <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-neutral-500">
                       <div className="flex items-center justify-center gap-2">
                         <Loader2 size={16} className="animate-spin text-indigo-500" />
                         <span>Loading appointments...</span>
@@ -1101,22 +1106,22 @@ export function ReceptionDashboard() {
                   </tr>
                 ) : filteredDateAppointments.length === 0 ? (
                   <tr>
-                    <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-slate-400 italic">
+                    <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-neutral-400 italic">
                       No appointments found.
                     </td>
                   </tr>
                 ) : (
                   paginatedDateAppointments.map((appt, idx) => (
-                    <tr key={appt.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3 pl-6 pr-3 font-mono text-slate-500 font-bold truncate">
+                    <tr key={appt.id} className="hover:bg-neutral-50/60 transition-colors">
+                      <td className="py-3 pl-6 pr-3 font-mono text-neutral-500 font-bold truncate">
                         {(apptPage - 1) * APPT_PAGE_SIZE + idx + 1}
                       </td>
-                      <td className="py-3 px-3 font-mono font-bold text-slate-800 truncate">{appt.time}</td>
-                      {showAllDates && <td className="py-3 px-3 font-mono text-slate-600 truncate">{appt.date}</td>}
-                      <td className="py-3 px-3 font-medium text-slate-900 truncate" title={appt.patientName}>{appt.patientName}</td>
-                      <td className="py-3 px-3 text-slate-700 font-medium truncate" title={appt.doctorName}>{appt.doctorName}</td>
+                      <td className="py-3 px-3 font-mono font-bold text-neutral-800 truncate">{appt.time}</td>
+                      {showAllDates && <td className="py-3 px-3 font-mono text-neutral-600 truncate">{appt.date}</td>}
+                      <td className="py-3 px-3 font-medium text-neutral-900 truncate" title={appt.patientName}>{appt.patientName}</td>
+                      <td className="py-3 px-3 text-neutral-700 font-medium truncate" title={appt.doctorName}>{appt.doctorName}</td>
                       <td className="py-3 px-3">
-                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
+                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-neutral-100 text-neutral-700">
                           {appt.type}
                         </span>
                       </td>
@@ -1143,11 +1148,11 @@ export function ReceptionDashboard() {
           </div>
 
           {/* Always Visible Appointments Overview Pagination Footer */}
-          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-600">
-            <div className="font-medium text-slate-600">
-              Showing <strong className="text-slate-900 font-mono">{filteredDateAppointments.length > 0 ? (apptPage - 1) * APPT_PAGE_SIZE + 1 : 0}</strong> to{' '}
-              <strong className="text-slate-900 font-mono">{Math.min(apptPage * APPT_PAGE_SIZE, filteredDateAppointments.length)}</strong> of{' '}
-              <strong className="text-slate-900 font-mono">{filteredDateAppointments.length}</strong> appointments
+          <div className="px-6 py-3 bg-neutral-50 border-t border-neutral-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
+            <div className="font-medium text-neutral-600">
+              Showing <strong className="text-neutral-900 font-mono">{filteredDateAppointments.length > 0 ? (apptPage - 1) * APPT_PAGE_SIZE + 1 : 0}</strong> to{' '}
+              <strong className="text-neutral-900 font-mono">{Math.min(apptPage * APPT_PAGE_SIZE, filteredDateAppointments.length)}</strong> of{' '}
+              <strong className="text-neutral-900 font-mono">{filteredDateAppointments.length}</strong> appointments
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -1163,7 +1168,7 @@ export function ReceptionDashboard() {
                   }
                 }}
                 title={apptPage > 1 ? "Previous Page" : (!showAllDates ? "Previous Day Appointments" : "Last Page")}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
               >
                 <ChevronLeft size={14} />
                 Prev
@@ -1178,14 +1183,14 @@ export function ReceptionDashboard() {
                     const showEllipsis = prevP && p - prevP > 1;
                     return (
                       <span key={p} className="flex items-center">
-                        {showEllipsis && <span className="px-1 text-slate-400 font-bold">...</span>}
+                        {showEllipsis && <span className="px-1 text-neutral-400 font-bold">...</span>}
                         <button
                           type="button"
                           onClick={() => setApptPage(p)}
                           className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer ${
                             apptPage === p
                               ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                              : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100'
                           }`}
                         >
                           {p}
@@ -1207,7 +1212,7 @@ export function ReceptionDashboard() {
                   }
                 }}
                 title={apptPage < totalApptPages ? "Next Page" : (!showAllDates ? "Next Day Appointments" : "First Page")}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
               >
                 Next
                 <ChevronRight size={14} />
@@ -1218,49 +1223,54 @@ export function ReceptionDashboard() {
         </div>
 
         {/* Doctor Duty Schedule & Availability Card */}
+<<<<<<< HEAD
         <div ref={doctorScheduleRef}>
           <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
           <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+=======
+        <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
+          <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+>>>>>>> ff0cd95c37395305a1d369a1e78144e9cd3f3e56
             <div>
-              <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800 flex items-center gap-2">
+              <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 flex items-center gap-2">
                 <Stethoscope size={16} className="text-indigo-600" />
                 Doctor Duty Schedule & Availability
               </h4>
-              <p className="text-[10px] text-slate-500 mt-0.5">
-                Real-time duty hours, shift timings, and consultation availability for <strong className="text-slate-700">{formattedDateLabel}</strong>.
+              <p className="text-[10px] text-neutral-500 mt-0.5">
+                Real-time duty hours, shift timings, and consultation availability for <strong className="text-neutral-700">{formattedDateLabel}</strong>.
               </p>
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <div className="relative flex-1 sm:w-48">
-                <Search size={12} className="absolute left-2.5 top-2 text-slate-400" />
+                <Search size={12} className="absolute left-2.5 top-2 text-neutral-400" />
                 <input
                   type="text"
                   placeholder="Filter doctor..."
                   value={docSearch}
                   onChange={(e) => setDocSearch(e.target.value)}
-                  className="w-full pl-7 pr-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="w-full pl-7 pr-2.5 py-1 rounded-lg border border-neutral-200 bg-neutral-50 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+              <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-lg">
                 <button
                   type="button"
                   onClick={() => setDocFilter('all')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'}`}
                 >
                   All
                 </button>                <button
                   type="button"
                   onClick={() => setDocFilter('available')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available' ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available' ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs' : 'text-neutral-600 hover:text-neutral-900'}`}
                 >
                   Available
                 </button>
                 <button
                   type="button"
                   onClick={() => setDocFilter('on_leave')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-rose-600 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'}`}
                 >
                   On Leave
                 </button>
@@ -1270,12 +1280,12 @@ export function ReceptionDashboard() {
 
           <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {loadingDoctors ? (
-              <div className="col-span-full text-center py-8 text-xs text-slate-500 flex items-center justify-center gap-2">
+              <div className="col-span-full text-center py-8 text-xs text-neutral-500 flex items-center justify-center gap-2">
                 <span className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full" />
                 Loading doctor schedule...
               </div>
             ) : filteredDoctorsList.length === 0 ? (
-              <div className="col-span-full text-center py-8 text-xs text-slate-400 italic">
+              <div className="col-span-full text-center py-8 text-xs text-neutral-400 italic">
                 No doctors matching filter criteria for {formattedDateLabel}.
               </div>
             ) : (
@@ -1403,7 +1413,7 @@ export function ReceptionDashboard() {
                 return (
                   <div
                     key={doc.id || doc.first_name || idx}
-                    className="flex flex-col justify-between p-3 rounded-xl bg-slate-50/80 border border-slate-200/90 hover:border-indigo-300 hover:shadow-xs transition-all space-y-2 text-xs"
+                    className="flex flex-col justify-between p-3 rounded-xl bg-neutral-50/80 border border-neutral-200/90 hover:border-indigo-300 hover:shadow-xs transition-all space-y-2 text-xs"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2 mb-2">
@@ -1412,8 +1422,8 @@ export function ReceptionDashboard() {
                             {initials}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <h5 className="font-bold text-xs text-slate-900 leading-snug truncate">{displayName}</h5>
-                            <p className="text-[10px] text-slate-500 font-medium truncate">{doc.specialization || 'General Medicine'}</p>
+                            <h5 className="font-bold text-xs text-neutral-900 leading-snug truncate">{displayName}</h5>
+                            <p className="text-[10px] text-neutral-500 font-medium truncate">{doc.specialization || 'General Medicine'}</p>
                           </div>
                         </div>
 
@@ -1429,10 +1439,10 @@ export function ReceptionDashboard() {
                         </span>
                       </div>
 
-                      <div className="space-y-1.5 text-[10px] text-slate-600 pt-1.5 border-t border-slate-200/60">
+                      <div className="space-y-1.5 text-[10px] text-neutral-600 pt-1.5 border-t border-neutral-200/60">
                         <div className="space-y-1">
                           <div className="flex items-center justify-between">
-                            <span className="text-slate-500 flex items-center gap-1 font-semibold text-[9.5px]">
+                            <span className="text-neutral-500 flex items-center gap-1 font-semibold text-[9.5px]">
                               <Clock size={10} className="text-indigo-500" /> Shift Schedule:
                             </span>
                             {docShifts.length > 1 && (
@@ -1449,7 +1459,7 @@ export function ReceptionDashboard() {
                               className={`w-full font-mono text-[9.5px] py-1 px-2 rounded-md border focus:outline-none focus:ring-1 transition-all cursor-pointer ${
                                 selectedDaySlots.length > 0
                                   ? 'bg-emerald-50/70 text-emerald-900 font-bold border-emerald-500 focus:ring-emerald-500'
-                                  : 'bg-slate-100/90 text-slate-600 font-medium border-slate-300 focus:ring-slate-400'
+                                  : 'bg-neutral-100/90 text-neutral-600 font-medium border-neutral-300 focus:ring-neutral-400'
                               }`}
                               defaultValue={docShifts[0]}
                               key={`${strDocId}-${activeDayShort}`}
@@ -1457,7 +1467,7 @@ export function ReceptionDashboard() {
                               {docShifts.map((shift: string, sIdx: number) => {
                                 const optionText = selectedDaySlots.length > 0 ? `Shift ${sIdx + 1}: ${shift}` : shift;
                                 return (
-                                  <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
+                                  <option key={sIdx} value={shift} className="bg-white text-neutral-900 font-sans">
                                     {optionText}
                                   </option>
                                 );
@@ -1466,8 +1476,8 @@ export function ReceptionDashboard() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/40">
-                          <span className="text-slate-500 flex items-center gap-1 text-[9.5px]">
+                        <div className="flex items-center justify-between pt-1 border-t border-neutral-200/40">
+                          <span className="text-neutral-500 flex items-center gap-1 text-[9.5px]">
                             <Activity size={10} className="text-indigo-500" /> Today's Appointment:
                           </span>
                           <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[9.5px]">
@@ -1477,9 +1487,9 @@ export function ReceptionDashboard() {
                       </div>
 
                       {/* Doctor Week Schedule Badges */}
-                      <div className="mt-2 pt-1.5 border-t border-slate-200/60 space-y-1">
+                      <div className="mt-2 pt-1.5 border-t border-neutral-200/60 space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-500 font-semibold text-[9.5px] flex items-center gap-1">
+                          <span className="text-neutral-500 font-semibold text-[9.5px] flex items-center gap-1">
                             <Calendar size={10} className="text-indigo-500" /> Week Schedule:
                           </span>
                           <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-100">
@@ -1509,7 +1519,7 @@ export function ReceptionDashboard() {
                                     ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400 font-extrabold scale-105 z-10'
                                     : isWorking
                                     ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-400'
-                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-400 border border-slate-200/50'
+                                    : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-400 border border-neutral-200/50'
                                 }`}
                                 title={
                                   isCurrentSelectedDay
@@ -1535,11 +1545,11 @@ export function ReceptionDashboard() {
           </div>
 
           {/* Doctor Schedule Pagination Footer */}
-          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-600">
-            <div className="font-medium text-slate-600">
-              Showing <strong className="text-slate-900 font-mono">{filteredDoctorsList.length > 0 ? (docPage - 1) * DOC_PAGE_SIZE + 1 : 0}</strong> to{' '}
-              <strong className="text-slate-900 font-mono">{Math.min(docPage * DOC_PAGE_SIZE, filteredDoctorsList.length)}</strong> of{' '}
-              <strong className="text-slate-900 font-mono">{filteredDoctorsList.length}</strong> doctors
+          <div className="px-6 py-3 bg-neutral-50 border-t border-neutral-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
+            <div className="font-medium text-neutral-600">
+              Showing <strong className="text-neutral-900 font-mono">{filteredDoctorsList.length > 0 ? (docPage - 1) * DOC_PAGE_SIZE + 1 : 0}</strong> to{' '}
+              <strong className="text-neutral-900 font-mono">{Math.min(docPage * DOC_PAGE_SIZE, filteredDoctorsList.length)}</strong> of{' '}
+              <strong className="text-neutral-900 font-mono">{filteredDoctorsList.length}</strong> doctors
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -1547,7 +1557,7 @@ export function ReceptionDashboard() {
                 type="button"
                 onClick={() => setDocPage((p) => Math.max(1, p - 1))}
                 disabled={docPage === 1}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
               >
                 <ChevronLeft size={14} />
                 Prev
@@ -1561,14 +1571,14 @@ export function ReceptionDashboard() {
                     const showEllipsis = prevP && p - prevP > 1;
                     return (
                       <span key={p} className="flex items-center">
-                        {showEllipsis && <span className="px-1 text-slate-400 font-bold">...</span>}
+                        {showEllipsis && <span className="px-1 text-neutral-400 font-bold">...</span>}
                         <button
                           type="button"
                           onClick={() => setDocPage(p)}
                           className={`min-w-[26px] h-6 px-1.5 rounded-md text-xs font-bold font-mono transition-all cursor-pointer ${
                             docPage === p
                               ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                              : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100'
                           }`}
                         >
                           {p}
@@ -1582,7 +1592,7 @@ export function ReceptionDashboard() {
                 type="button"
                 onClick={() => setDocPage((p) => Math.min(totalDocPages, p + 1))}
                 disabled={docPage === totalDocPages}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
               >
                 Next
                 <ChevronRight size={14} />

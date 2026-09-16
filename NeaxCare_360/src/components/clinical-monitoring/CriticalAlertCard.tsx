@@ -46,7 +46,7 @@ export function CriticalAlertCard({
     >
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
-          <p className="font-bold text-sm text-slate-900">{formatAlertType(alert)}</p>
+          <p className="font-bold text-sm text-neutral-900">{formatAlertType(alert)}</p>
           <span
             className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
               isCritical ? 'bg-rose-200 text-rose-800' : 'bg-amber-200 text-amber-800'
@@ -62,19 +62,19 @@ export function CriticalAlertCard({
           )}
         </div>
 
-        <p className="text-xs text-slate-700 mt-1">
+        <p className="text-xs text-neutral-700 mt-1">
           {patientLabel} — {bedLabel}
         </p>
-        <p className="text-xs text-slate-600 mt-1">{alert.message}</p>
+        <p className="text-xs text-neutral-600 mt-1">{alert.message}</p>
 
         {!isActive && (
-          <div className="mt-2 rounded-lg border border-emerald-100 bg-white/70 px-3 py-2 text-[11px] text-slate-600 space-y-1">
+          <div className="mt-2 rounded-lg border border-emerald-100 bg-white/70 px-3 py-2 text-[11px] text-neutral-600 space-y-1">
             <p>
-              <span className="font-semibold text-slate-500">Acknowledged By: </span>
+              <span className="font-semibold text-neutral-500">Acknowledged By: </span>
               {formatAcknowledgedBy(alert.acknowledged_by, currentUserName, currentUserId)}
             </p>
             <p>
-              <span className="font-semibold text-slate-500">Acknowledged At: </span>
+              <span className="font-semibold text-neutral-500">Acknowledged At: </span>
               {formatAlertDateTime(alert.acknowledged_at)}
             </p>
             <p className="text-emerald-700 font-semibold">Handled By Medical Staff</p>
@@ -82,30 +82,30 @@ export function CriticalAlertCard({
         )}
 
         {showDetails && (
-          <div className="mt-2 rounded-lg border border-slate-200 bg-white/80 px-3 py-2 text-[11px] text-slate-600 space-y-1">
+          <div className="mt-2 rounded-lg border border-neutral-200 bg-white/80 px-3 py-2 text-[11px] text-neutral-600 space-y-1">
             <p>
-              <span className="font-semibold text-slate-500">Vital Type: </span>
+              <span className="font-semibold text-neutral-500">Vital Type: </span>
               {alert.vital_type}
             </p>
             <p>
-              <span className="font-semibold text-slate-500">Value: </span>
+              <span className="font-semibold text-neutral-500">Value: </span>
               {alert.value}
               {alert.threshold_min != null ? ` | Min: ${alert.threshold_min}` : ''}
               {alert.threshold_max != null ? ` | Max: ${alert.threshold_max}` : ''}
             </p>
             <p>
-              <span className="font-semibold text-slate-500">Triggered At: </span>
+              <span className="font-semibold text-neutral-500">Triggered At: </span>
               {formatAlertDateTime(alert.created_at)}
             </p>
             <p>
-              <span className="font-semibold text-slate-500">Status: </span>
+              <span className="font-semibold text-neutral-500">Status: </span>
               {alert.status}
             </p>
           </div>
         )}
 
         {!compact && (
-          <p className="text-[10px] text-slate-400 mt-2 font-mono">
+          <p className="text-[10px] text-neutral-400 mt-2 font-mono">
             Alert ID: {alert.id} · {formatAlertDateTime(alert.created_at)}
           </p>
         )}
@@ -117,7 +117,7 @@ export function CriticalAlertCard({
           size="sm"
           variant="outline"
           onClick={() => setShowDetails((prev) => !prev)}
-          className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          className="border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
         >
           {showDetails ? (
             <>

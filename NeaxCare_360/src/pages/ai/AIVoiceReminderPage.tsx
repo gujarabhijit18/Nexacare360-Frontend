@@ -399,7 +399,7 @@ export function AIVoiceReminderPage() {
   // Status Badge Mapper
   const getStatusBadge = (status: string) => {
     const s = (status || '').toLowerCase();
-    let style = 'bg-slate-100 text-slate-700 border-slate-200';
+    let style = 'bg-neutral-100 text-neutral-700 border-neutral-200';
     if (s === 'completed') style = 'bg-emerald-50 text-emerald-700 border-emerald-200';
     else if (s === 'pending') style = 'bg-amber-50 text-amber-700 border-amber-200';
     else if (s === 'scheduled' || s === 'ringing' || s === 'in_progress') style = 'bg-indigo-50 text-indigo-700 border-indigo-200';
@@ -441,9 +441,9 @@ export function AIVoiceReminderPage() {
           <div className="space-y-6 text-left">
             {/* KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-              <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Total Calls</span>
-                <p className="text-xl font-black text-slate-900 mt-1">{loadingAnalytics ? '...' : (analytics.total_calls ?? 0)}</p>
+              <div className="rounded-xl border border-neutral-200 bg-white p-3.5 shadow-sm">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">Total Calls</span>
+                <p className="text-xl font-black text-neutral-900 mt-1">{loadingAnalytics ? '...' : (analytics.total_calls ?? 0)}</p>
               </div>
               <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-3.5 shadow-sm">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600">Completed</span>
@@ -472,26 +472,26 @@ export function AIVoiceReminderPage() {
             </div>
 
             {/* Analytics Section */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm space-y-4">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
                 <TrendingUp size={15} className="text-indigo-600" />
                 Call Analytics & Breakdown
               </h3>
 
               {loadingAnalytics ? (
-                <div className="py-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                <div className="py-8 text-center text-xs text-neutral-400 flex items-center justify-center gap-2">
                   <RefreshCw size={14} className="animate-spin text-indigo-600" />
                   Loading voice reminder analytics...
                 </div>
               ) : !analytics.status_breakdown && !analytics.language_breakdown ? (
-                <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                <div className="py-8 text-center text-xs text-neutral-400 border border-dashed border-neutral-200 rounded-xl">
                   No analytics data available
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Status Breakdown */}
-                  <div className="bg-slate-50/70 border border-slate-100 rounded-xl p-4 space-y-3">
-                    <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">Status Breakdown</span>
+                  <div className="bg-neutral-50/70 border border-neutral-100 rounded-xl p-4 space-y-3">
+                    <span className="text-xs font-extrabold text-neutral-700 uppercase tracking-wider block">Status Breakdown</span>
                     {(() => {
                       const sb = analytics.status_breakdown;
                       let entries: [string, any][] = [];
@@ -501,14 +501,14 @@ export function AIVoiceReminderPage() {
                         entries = Object.entries(sb);
                       }
                       if (entries.length === 0) {
-                        return <p className="text-xs text-slate-400 italic">No status data available</p>;
+                        return <p className="text-xs text-neutral-400 italic">No status data available</p>;
                       }
                       return (
                         <div className="space-y-2">
                           {entries.map(([st, cnt]) => (
                             <div key={st} className="flex items-center justify-between text-xs">
-                              <span className="capitalize text-slate-600 font-medium">{String(st).replace('_', ' ')}</span>
-                              <span className="font-bold text-slate-900 bg-white px-2.5 py-0.5 rounded border border-slate-200">
+                              <span className="capitalize text-neutral-600 font-medium">{String(st).replace('_', ' ')}</span>
+                              <span className="font-bold text-neutral-900 bg-white px-2.5 py-0.5 rounded border border-neutral-200">
                                 {typeof cnt === 'object' ? (cnt?.count ?? cnt?.value ?? JSON.stringify(cnt)) : String(cnt)}
                               </span>
                             </div>
@@ -519,8 +519,8 @@ export function AIVoiceReminderPage() {
                   </div>
 
                   {/* Language Breakdown */}
-                  <div className="bg-slate-50/70 border border-slate-100 rounded-xl p-4 space-y-3">
-                    <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">Language Breakdown</span>
+                  <div className="bg-neutral-50/70 border border-neutral-100 rounded-xl p-4 space-y-3">
+                    <span className="text-xs font-extrabold text-neutral-700 uppercase tracking-wider block">Language Breakdown</span>
                     {(() => {
                       const lb = analytics.language_breakdown;
                       let entries: [string, any][] = [];
@@ -530,14 +530,14 @@ export function AIVoiceReminderPage() {
                         entries = Object.entries(lb);
                       }
                       if (entries.length === 0) {
-                        return <p className="text-xs text-slate-400 italic">No language data available</p>;
+                        return <p className="text-xs text-neutral-400 italic">No language data available</p>;
                       }
                       return (
                         <div className="space-y-2">
                           {entries.map(([lang, cnt]) => (
                             <div key={lang} className="flex items-center justify-between text-xs">
-                              <span className="uppercase text-slate-600 font-medium">{String(lang)}</span>
-                              <span className="font-bold text-slate-900 bg-white px-2.5 py-0.5 rounded border border-slate-200">
+                              <span className="uppercase text-neutral-600 font-medium">{String(lang)}</span>
+                              <span className="font-bold text-neutral-900 bg-white px-2.5 py-0.5 rounded border border-neutral-200">
                                 {typeof cnt === 'object' ? (cnt?.count ?? cnt?.value ?? JSON.stringify(cnt)) : String(cnt)}
                               </span>
                             </div>
@@ -551,19 +551,19 @@ export function AIVoiceReminderPage() {
             </div>
 
             {/* Pending Calls Section */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm space-y-4">
               <div className="flex justify-between items-center">
                 <div>
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
                     <Clock size={15} className="text-amber-500" />
                     Pending Reminder Calls ({pendingCalls.length})
                   </h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Calls currently queued or scheduled for dispatch</p>
+                  <p className="text-[11px] text-neutral-400 mt-0.5">Calls currently queued or scheduled for dispatch</p>
                 </div>
                 <button
                   type="button"
                   onClick={loadPendingData}
-                  className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+                  className="p-1.5 rounded-lg border border-neutral-200 text-neutral-600 hover:bg-neutral-50 transition-colors"
                   title="Refresh Pending Calls"
                 >
                   <RefreshCw size={14} className={loadingPending ? 'animate-spin' : ''} />
@@ -572,20 +572,20 @@ export function AIVoiceReminderPage() {
 
               <div className="overflow-x-auto no-scrollbar">
                 {loadingPending ? (
-                  <div className="py-10 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                  <div className="py-10 text-center text-xs text-neutral-400 flex items-center justify-center gap-2">
                     <RefreshCw size={14} className="animate-spin text-indigo-600" />
                     Loading pending calls...
                   </div>
                 ) : pendingCalls.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl space-y-1">
+                  <div className="py-10 text-center text-xs text-neutral-400 border border-dashed border-neutral-200 rounded-xl space-y-1">
                     <CheckCircle2 size={24} className="mx-auto text-emerald-500 opacity-60 mb-1" />
-                    <p className="font-extrabold text-slate-700">No pending voice calls</p>
-                    <p className="text-[11px] text-slate-400">There are currently no calls waiting to be processed.</p>
+                    <p className="font-extrabold text-neutral-700">No pending voice calls</p>
+                    <p className="text-[11px] text-neutral-400">There are currently no calls waiting to be processed.</p>
                   </div>
                 ) : (
                   <table className="w-full min-w-[720px] table-auto text-xs text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
+                      <tr className="border-b border-neutral-100 text-[10px] uppercase tracking-wider font-extrabold text-neutral-400">
                         <th className="py-2.5 pr-2">Patient / Phone</th>
                         <th className="py-2.5 pr-2">IDs (Patient / Apt)</th>
                         <th className="py-2.5 pr-2">Type / Lang</th>
@@ -595,29 +595,29 @@ export function AIVoiceReminderPage() {
                         <th className="py-2.5 pr-2 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-neutral-100">
                       {pendingCalls.map((call, idx) => {
                         const callId = call.id || call.call_id;
                         return (
-                          <tr key={callId || idx} className="hover:bg-slate-50/60 transition-colors">
+                          <tr key={callId || idx} className="hover:bg-neutral-50/60 transition-colors">
                             <td className="py-3 pr-2">
-                              <div className="font-bold text-slate-900">{call.phone_number}</div>
-                              <div className="text-[10px] text-slate-400">ID: {callId || 'N/A'}</div>
+                              <div className="font-bold text-neutral-900">{call.phone_number}</div>
+                              <div className="text-[10px] text-neutral-400">ID: {callId || 'N/A'}</div>
                             </td>
-                            <td className="py-3 pr-2 text-slate-600 font-mono text-[11px]">
+                            <td className="py-3 pr-2 text-neutral-600 font-mono text-[11px]">
                               Pt: #{call.patient_id} • Apt: #{call.appointment_id}
                             </td>
                             <td className="py-3 pr-2">
-                              <span className="font-semibold text-slate-700 capitalize">{call.call_type || 'reminder'}</span>
-                              <span className="ml-1.5 text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 font-bold">
+                              <span className="font-semibold text-neutral-700 capitalize">{call.call_type || 'reminder'}</span>
+                              <span className="ml-1.5 text-[10px] uppercase px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-500 font-bold">
                                 {call.language || 'en'}
                               </span>
                             </td>
-                            <td className="py-3 pr-2 text-slate-600 whitespace-nowrap">
+                            <td className="py-3 pr-2 text-neutral-600 whitespace-nowrap">
                               {call.scheduled_time ? new Date(call.scheduled_time).toLocaleString() : 'Immediate'}
                             </td>
                             <td className="py-3 pr-2">{getStatusBadge(call.call_status)}</td>
-                            <td className="py-3 pr-2 text-slate-500 font-mono text-[11px]">{call.provider || 'Twilio'}</td>
+                            <td className="py-3 pr-2 text-neutral-500 font-mono text-[11px]">{call.provider || 'Twilio'}</td>
                             <td className="py-3 pr-2 text-right space-x-1.5 whitespace-nowrap">
                               {callId && (
                                 <>
@@ -652,14 +652,14 @@ export function AIVoiceReminderPage() {
             </div>
 
             {/* Call History Section & Toolbar */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-4">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-neutral-100 pb-4">
                 <div>
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-800 flex items-center gap-2">
                     <FileText size={15} className="text-indigo-600" />
                     Call History Logs ({totalItems})
                   </h3>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Filterable history of all automated voice interaction records</p>
+                  <p className="text-[11px] text-neutral-400 mt-0.5">Filterable history of all automated voice interaction records</p>
                 </div>
 
                 {/* Filters Toolbar */}
@@ -670,15 +670,15 @@ export function AIVoiceReminderPage() {
                       placeholder="Patient ID"
                       value={patientIdFilter}
                       onChange={(e) => setPatientIdFilter(e.target.value)}
-                      className="w-full pl-7 pr-2 py-1.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-indigo-500"
+                      className="w-full pl-7 pr-2 py-1.5 text-xs rounded-lg border border-neutral-200 focus:outline-none focus:border-indigo-500"
                     />
-                    <Search size={12} className="absolute left-2.5 top-2.5 text-slate-400" />
+                    <Search size={12} className="absolute left-2.5 top-2.5 text-neutral-400" />
                   </div>
 
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-indigo-500"
+                    className="px-2.5 py-1.5 text-xs rounded-lg border border-neutral-200 bg-white text-neutral-700 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="all">All Statuses</option>
                     <option value="pending">Pending</option>
@@ -710,20 +710,20 @@ export function AIVoiceReminderPage() {
               {/* Table */}
               <div className="overflow-x-auto no-scrollbar">
                 {loadingHistory ? (
-                  <div className="py-12 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                  <div className="py-12 text-center text-xs text-neutral-400 flex items-center justify-center gap-2">
                     <RefreshCw size={14} className="animate-spin text-indigo-600" />
                     Loading call history...
                   </div>
                 ) : historyItems.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl space-y-1">
-                    <AlertCircle size={24} className="mx-auto text-slate-300 mb-1" />
-                    <p className="font-extrabold text-slate-700">No call history found</p>
-                    <p className="text-[11px] text-slate-400">Try changing your filters or schedule a new reminder.</p>
+                  <div className="py-12 text-center text-xs text-neutral-400 border border-dashed border-neutral-200 rounded-xl space-y-1">
+                    <AlertCircle size={24} className="mx-auto text-neutral-300 mb-1" />
+                    <p className="font-extrabold text-neutral-700">No call history found</p>
+                    <p className="text-[11px] text-neutral-400">Try changing your filters or schedule a new reminder.</p>
                   </div>
                 ) : (
                   <table className="w-full min-w-[720px] table-auto text-xs text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
+                      <tr className="border-b border-neutral-100 text-[10px] uppercase tracking-wider font-extrabold text-neutral-400">
                         <th className="py-2.5 pr-2">Call ID</th>
                         <th className="py-2.5 pr-2">Phone / Patient</th>
                         <th className="py-2.5 pr-2">Apt ID</th>
@@ -734,23 +734,23 @@ export function AIVoiceReminderPage() {
                         <th className="py-2.5 pr-2 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-neutral-100">
                       {historyItems.map((item, idx) => {
                         const callId = item.id || item.call_id;
                         return (
-                          <tr key={callId || idx} className="hover:bg-slate-50/60 transition-colors">
+                          <tr key={callId || idx} className="hover:bg-neutral-50/60 transition-colors">
                             <td className="py-3 pr-2 font-mono font-bold text-indigo-600">#{callId || 'N/A'}</td>
                             <td className="py-3 pr-2">
-                              <div className="font-bold text-slate-900">{item.phone_number}</div>
-                              <div className="text-[10px] text-slate-400">Pt ID: #{item.patient_id}</div>
+                              <div className="font-bold text-neutral-900">{item.phone_number}</div>
+                              <div className="text-[10px] text-neutral-400">Pt ID: #{item.patient_id}</div>
                             </td>
-                            <td className="py-3 pr-2 font-mono text-slate-600">#{item.appointment_id}</td>
+                            <td className="py-3 pr-2 font-mono text-neutral-600">#{item.appointment_id}</td>
                             <td className="py-3 pr-2">{getStatusBadge(item.call_status)}</td>
-                            <td className="py-3 pr-2 text-slate-500 whitespace-nowrap">
-                              <div className="font-medium text-slate-700">{item.scheduled_time ? new Date(item.scheduled_time).toLocaleString() : 'N/A'}</div>
-                              <div className="text-[10px] text-slate-400">{item.created_at ? new Date(item.created_at).toLocaleDateString() : ''}</div>
+                            <td className="py-3 pr-2 text-neutral-500 whitespace-nowrap">
+                              <div className="font-medium text-neutral-700">{item.scheduled_time ? new Date(item.scheduled_time).toLocaleString() : 'N/A'}</div>
+                              <div className="text-[10px] text-neutral-400">{item.created_at ? new Date(item.created_at).toLocaleDateString() : ''}</div>
                             </td>
-                            <td className="py-3 pr-2 text-slate-500 font-mono text-[11px]">{item.provider || 'Twilio'}</td>
+                            <td className="py-3 pr-2 text-neutral-500 font-mono text-[11px]">{item.provider || 'Twilio'}</td>
                             <td className="py-3 pr-2">
                               <div className="flex items-center gap-1.5">
                                 {item.booking_success && (
@@ -769,7 +769,7 @@ export function AIVoiceReminderPage() {
                                   </span>
                                 )}
                                 {!item.booking_success && !item.transferred_to_reception && !item.faq_hit && (
-                                  <span className="text-[10px] text-slate-400">-</span>
+                                  <span className="text-[10px] text-neutral-400">-</span>
                                 )}
                               </div>
                             </td>
@@ -780,7 +780,7 @@ export function AIVoiceReminderPage() {
                                   setSelectedCall(item);
                                   setIsDrawerOpen(true);
                                 }}
-                                className="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] inline-flex items-center gap-1 transition-colors"
+                                className="px-2.5 py-1 rounded bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold text-[10px] inline-flex items-center gap-1 transition-colors"
                               >
                                 <Eye size={11} />
                                 View
@@ -796,8 +796,8 @@ export function AIVoiceReminderPage() {
 
               {/* Pagination Controls */}
               {!loadingHistory && historyItems.length > 0 && (
-                <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-3 border-t border-slate-100">
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-3 border-t border-neutral-100">
+                  <div className="flex items-center gap-2 text-xs text-neutral-500">
                     <span>Show</span>
                     <select
                       value={pageSize}
@@ -805,7 +805,7 @@ export function AIVoiceReminderPage() {
                         setPageSize(parseInt(e.target.value, 10));
                         setCurrentPage(1);
                       }}
-                      className="px-2 py-1 border border-slate-200 rounded bg-white text-xs text-slate-700 font-medium"
+                      className="px-2 py-1 border border-neutral-200 rounded bg-white text-xs text-neutral-700 font-medium"
                     >
                       <option value={10}>10</option>
                       <option value={20}>20</option>
@@ -831,17 +831,17 @@ export function AIVoiceReminderPage() {
 
       {/* Schedule Call Modal */}
       {isScheduleModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 text-left">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xl max-w-md w-full p-6 space-y-4 text-left">
+            <div className="flex justify-between items-center border-b border-neutral-100 pb-3">
+              <h3 className="font-extrabold text-sm text-neutral-900 flex items-center gap-2">
                 <Plus size={16} className="text-indigo-600" />
                 Schedule Voice Reminder
               </h3>
               <button
                 type="button"
                 onClick={() => setIsScheduleModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+                className="p-1 text-neutral-400 hover:text-neutral-600 rounded-lg hover:bg-neutral-100"
               >
                 <X size={16} />
               </button>
@@ -850,12 +850,12 @@ export function AIVoiceReminderPage() {
             <form onSubmit={handleScheduleSubmit} className="space-y-3 text-xs">
               {/* Select Patient Dropdown */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Select Patient *</label>
+                <label className="block font-bold text-neutral-700 mb-1">Select Patient *</label>
                 <select
                   required
                   value={schedPatientId}
                   onChange={(e) => handlePatientSelect(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500 font-medium"
+                  className="w-full px-3 py-2 border border-neutral-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500 font-medium"
                 >
                   <option value="">-- Choose Patient --</option>
                   {loadingModalData ? (
@@ -878,12 +878,12 @@ export function AIVoiceReminderPage() {
 
               {/* Select Appointment Dropdown */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Select Appointment *</label>
+                <label className="block font-bold text-neutral-700 mb-1">Select Appointment *</label>
                 <select
                   required
                   value={schedAptId}
                   onChange={(e) => handleAppointmentSelect(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500 font-medium"
+                  className="w-full px-3 py-2 border border-neutral-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500 font-medium"
                 >
                   <option value="">-- Choose Appointment --</option>
                   {!schedPatientId ? (
@@ -906,35 +906,35 @@ export function AIVoiceReminderPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Phone Number *</label>
+                <label className="block font-bold text-neutral-700 mb-1">Phone Number *</label>
                 <input
                   type="tel"
                   required
                   placeholder="+919876543210"
                   value={schedPhone}
                   onChange={(e) => setSchedPhone(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Call Type</label>
+                  <label className="block font-bold text-neutral-700 mb-1">Call Type</label>
                   <select
                     value={schedCallType}
                     onChange={(e) => setSchedCallType(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 border border-neutral-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500"
                   >
                     <option value="reminder">Reminder</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Language</label>
+                  <label className="block font-bold text-neutral-700 mb-1">Language</label>
                   <select
                     value={schedLanguage}
                     onChange={(e) => setSchedLanguage(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 border border-neutral-200 rounded-xl bg-white focus:outline-none focus:border-indigo-500"
                   >
                     <option value="en">English (en)</option>
                     <option value="hi">Hindi (hi)</option>
@@ -944,21 +944,21 @@ export function AIVoiceReminderPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Scheduled Date & Time *</label>
+                <label className="block font-bold text-neutral-700 mb-1">Scheduled Date & Time *</label>
                 <input
                   type="datetime-local"
                   required
                   value={schedDateTime}
                   onChange={(e) => setSchedDateTime(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
                 <button
                   type="button"
                   onClick={() => setIsScheduleModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-colors"
+                  className="px-4 py-2 rounded-xl border border-neutral-200 text-neutral-600 font-bold hover:bg-neutral-50 transition-colors"
                 >
                   Cancel
                 </button>
@@ -977,99 +977,99 @@ export function AIVoiceReminderPage() {
 
       {/* Call Details Drawer */}
       {isDrawerOpen && selectedCall && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
+        <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-xs flex justify-end">
           <div className="bg-white w-full max-w-md h-full shadow-2xl flex flex-col p-6 space-y-6 text-left overflow-y-auto no-scrollbar">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-4">
+            <div className="flex justify-between items-center border-b border-neutral-100 pb-4">
               <div>
-                <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
+                <h3 className="font-black text-base text-neutral-900 flex items-center gap-2">
                   <PhoneCall size={18} className="text-indigo-600" />
                   Call Log #{selectedCall.id || selectedCall.call_id || 'N/A'}
                 </h3>
-                <span className="text-[11px] text-slate-400">Detailed voice reminder telemetry</span>
+                <span className="text-[11px] text-neutral-400">Detailed voice reminder telemetry</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsDrawerOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+                className="p-1.5 text-neutral-400 hover:text-neutral-600 rounded-lg hover:bg-neutral-100"
               >
                 <X size={18} />
               </button>
             </div>
 
             {/* Status Banner */}
-            <div className="p-3.5 rounded-xl border bg-slate-50 border-slate-200 flex justify-between items-center">
+            <div className="p-3.5 rounded-xl border bg-neutral-50 border-neutral-200 flex justify-between items-center">
               <div>
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">Status</span>
-                <span className="font-extrabold text-slate-800 text-xs">{selectedCall.call_status}</span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400 block">Status</span>
+                <span className="font-extrabold text-neutral-800 text-xs">{selectedCall.call_status}</span>
               </div>
               <div>{getStatusBadge(selectedCall.call_status)}</div>
             </div>
 
             {/* Basic Info */}
             <div className="space-y-3 text-xs">
-              <h4 className="font-extrabold text-slate-800 uppercase tracking-wider text-[10px] text-indigo-600">Basic Information</h4>
-              <div className="grid grid-cols-2 gap-3 bg-slate-50/70 p-3.5 rounded-xl border border-slate-100">
+              <h4 className="font-extrabold text-neutral-800 uppercase tracking-wider text-[10px] text-indigo-600">Basic Information</h4>
+              <div className="grid grid-cols-2 gap-3 bg-neutral-50/70 p-3.5 rounded-xl border border-neutral-100">
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Phone Number</span>
-                  <span className="font-bold text-slate-800">{selectedCall.phone_number}</span>
+                  <span className="text-neutral-400 text-[10px] block">Phone Number</span>
+                  <span className="font-bold text-neutral-800">{selectedCall.phone_number}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Patient ID</span>
-                  <span className="font-bold text-slate-800">#{selectedCall.patient_id}</span>
+                  <span className="text-neutral-400 text-[10px] block">Patient ID</span>
+                  <span className="font-bold text-neutral-800">#{selectedCall.patient_id}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Appointment ID</span>
-                  <span className="font-bold text-slate-800">#{selectedCall.appointment_id}</span>
+                  <span className="text-neutral-400 text-[10px] block">Appointment ID</span>
+                  <span className="font-bold text-neutral-800">#{selectedCall.appointment_id}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Hospital ID</span>
-                  <span className="font-bold text-slate-800">#{selectedCall.hospital_id ?? 'N/A'}</span>
+                  <span className="text-neutral-400 text-[10px] block">Hospital ID</span>
+                  <span className="font-bold text-neutral-800">#{selectedCall.hospital_id ?? 'N/A'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Call Type</span>
-                  <span className="font-semibold text-slate-700 capitalize">{selectedCall.call_type}</span>
+                  <span className="text-neutral-400 text-[10px] block">Call Type</span>
+                  <span className="font-semibold text-neutral-700 capitalize">{selectedCall.call_type}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Language</span>
-                  <span className="font-semibold text-slate-700 uppercase">{selectedCall.language}</span>
+                  <span className="text-neutral-400 text-[10px] block">Language</span>
+                  <span className="font-semibold text-neutral-700 uppercase">{selectedCall.language}</span>
                 </div>
               </div>
             </div>
 
             {/* AI & Provider Telemetry */}
             <div className="space-y-3 text-xs">
-              <h4 className="font-extrabold text-slate-800 uppercase tracking-wider text-[10px] text-indigo-600">AI & Provider Telemetry</h4>
-              <div className="grid grid-cols-2 gap-3 bg-slate-50/70 p-3.5 rounded-xl border border-slate-100">
+              <h4 className="font-extrabold text-neutral-800 uppercase tracking-wider text-[10px] text-indigo-600">AI & Provider Telemetry</h4>
+              <div className="grid grid-cols-2 gap-3 bg-neutral-50/70 p-3.5 rounded-xl border border-neutral-100">
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Provider</span>
-                  <span className="font-mono font-bold text-slate-800">{selectedCall.provider || 'Twilio'}</span>
+                  <span className="text-neutral-400 text-[10px] block">Provider</span>
+                  <span className="font-mono font-bold text-neutral-800">{selectedCall.provider || 'Twilio'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Retry Count</span>
-                  <span className="font-bold text-slate-800">{selectedCall.retry_count}</span>
+                  <span className="text-neutral-400 text-[10px] block">Retry Count</span>
+                  <span className="font-bold text-neutral-800">{selectedCall.retry_count}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">FAQ Hit</span>
-                  <span className="font-bold text-slate-800">{selectedCall.faq_hit ? 'Yes' : 'No'}</span>
+                  <span className="text-neutral-400 text-[10px] block">FAQ Hit</span>
+                  <span className="font-bold text-neutral-800">{selectedCall.faq_hit ? 'Yes' : 'No'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">AI Fallback</span>
-                  <span className="font-bold text-slate-800">{selectedCall.ai_fallback ? 'Yes' : 'No'}</span>
+                  <span className="text-neutral-400 text-[10px] block">AI Fallback</span>
+                  <span className="font-bold text-neutral-800">{selectedCall.ai_fallback ? 'Yes' : 'No'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Transferred to Reception</span>
-                  <span className="font-bold text-slate-800">{selectedCall.transferred_to_reception ? 'Yes' : 'No'}</span>
+                  <span className="text-neutral-400 text-[10px] block">Transferred to Reception</span>
+                  <span className="font-bold text-neutral-800">{selectedCall.transferred_to_reception ? 'Yes' : 'No'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 text-[10px] block">Booking Outcome</span>
-                  <span className="font-bold text-slate-800">{selectedCall.booking_success ? 'Successful' : 'Pending / None'}</span>
+                  <span className="text-neutral-400 text-[10px] block">Booking Outcome</span>
+                  <span className="font-bold text-neutral-800">{selectedCall.booking_success ? 'Successful' : 'Pending / None'}</span>
                 </div>
               </div>
             </div>
 
             {/* Quick Actions for this appointment call */}
-            <div className="space-y-2 pt-2 border-t border-slate-100 text-xs">
-              <h4 className="font-extrabold text-slate-800 uppercase tracking-wider text-[10px] text-slate-400">Appointment Actions</h4>
+            <div className="space-y-2 pt-2 border-t border-neutral-100 text-xs">
+              <h4 className="font-extrabold text-neutral-800 uppercase tracking-wider text-[10px] text-neutral-400">Appointment Actions</h4>
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
@@ -1112,29 +1112,29 @@ export function AIVoiceReminderPage() {
 
       {/* Confirm Appointment Modal */}
       {isConfirmModalOpen && actionCallItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 text-left">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs">
-            <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-sm flex items-center justify-center p-4 text-left">
+          <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs">
+            <h3 className="font-extrabold text-sm text-neutral-900 flex items-center gap-2">
               <CheckCircle2 size={16} className="text-emerald-600" />
               Confirm Appointment
             </h3>
-            <p className="text-slate-600">
+            <p className="text-neutral-600">
               Confirm appointment for call <strong>#{actionCallItem.id || actionCallItem.call_id}</strong> (Patient #{actionCallItem.patient_id}).
             </p>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Response Value</label>
+              <label className="block font-bold text-neutral-700 mb-1">Response Value</label>
               <input
                 type="text"
                 value={confirmResponseVal}
                 onChange={(e) => setConfirmResponseVal(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:outline-none focus:border-indigo-500"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setIsConfirmModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600 hover:bg-slate-50"
+                className="px-4 py-2 rounded-xl border border-neutral-200 font-bold text-neutral-600 hover:bg-neutral-50"
               >
                 Cancel
               </button>
@@ -1153,29 +1153,29 @@ export function AIVoiceReminderPage() {
 
       {/* Cancel Appointment Modal */}
       {isCancelModalOpen && actionCallItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 text-left">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-sm flex items-center justify-center p-4 text-left">
+          <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs">
             <h3 className="font-extrabold text-sm text-rose-600 flex items-center gap-2">
               <XCircle size={16} />
               Cancel Appointment?
             </h3>
-            <p className="text-slate-600">
+            <p className="text-neutral-600">
               Are you sure you want to cancel the appointment linked to call <strong>#{actionCallItem.id || actionCallItem.call_id}</strong>?
             </p>
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Response Value</label>
+              <label className="block font-bold text-neutral-700 mb-1">Response Value</label>
               <input
                 type="text"
                 value={cancelResponseVal}
                 onChange={(e) => setCancelResponseVal(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:outline-none focus:border-indigo-500"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setIsCancelModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600 hover:bg-slate-50"
+                className="px-4 py-2 rounded-xl border border-neutral-200 font-bold text-neutral-600 hover:bg-neutral-50"
               >
                 Keep Appointment
               </button>
@@ -1194,31 +1194,31 @@ export function AIVoiceReminderPage() {
 
       {/* Reschedule Appointment Modal */}
       {isRescheduleModalOpen && actionCallItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 text-left">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs">
-            <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-sm flex items-center justify-center p-4 text-left">
+          <div className="bg-white rounded-2xl border border-neutral-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-xs">
+            <h3 className="font-extrabold text-sm text-neutral-900 flex items-center gap-2">
               <Calendar size={16} className="text-indigo-600" />
               Reschedule Appointment
             </h3>
-            <p className="text-slate-600">
+            <p className="text-neutral-600">
               Select new date and time for call <strong>#{actionCallItem.id || actionCallItem.call_id}</strong>.
             </p>
             <form onSubmit={handleRescheduleSubmit} className="space-y-3">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">New Date & Time *</label>
+                <label className="block font-bold text-neutral-700 mb-1">New Date & Time *</label>
                 <input
                   type="datetime-local"
                   required
                   value={reschedDateTime}
                   onChange={(e) => setReschedDateTime(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 border border-neutral-200 rounded-xl focus:outline-none focus:border-indigo-500"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsRescheduleModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 font-bold text-slate-600 hover:bg-slate-50"
+                  className="px-4 py-2 rounded-xl border border-neutral-200 font-bold text-neutral-600 hover:bg-neutral-50"
                 >
                   Cancel
                 </button>

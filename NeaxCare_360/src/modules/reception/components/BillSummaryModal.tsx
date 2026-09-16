@@ -130,10 +130,10 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
 
   return (
     <Dialog open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
-      <DialogContent className="bg-white border border-slate-200 text-slate-900 sm:max-w-lg p-0 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl rounded-2xl">
+      <DialogContent className="bg-white border border-neutral-200 text-neutral-900 sm:max-w-lg p-0 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl rounded-2xl">
         {/* Pinned Fixed Header */}
-        <DialogHeader className="px-6 py-4 border-b border-slate-150 bg-white shrink-0 sticky top-0 z-20 flex flex-row items-center justify-between">
-          <DialogTitle className="text-sm font-bold text-slate-900 uppercase tracking-wider pr-8 truncate">
+        <DialogHeader className="px-6 py-4 border-b border-neutral-150 bg-white shrink-0 sticky top-0 z-20 flex flex-row items-center justify-between">
+          <DialogTitle className="text-sm font-bold text-neutral-900 uppercase tracking-wider pr-8 truncate">
             Bill Summary
           </DialogTitle>
         </DialogHeader>
@@ -145,29 +145,29 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
               <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
             </div>
           ) : bill ? (
-            <div className="space-y-4 text-xs text-slate-700">
-              <DetailViewGrid className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 shadow-2xs">
+            <div className="space-y-4 text-xs text-neutral-700">
+              <DetailViewGrid className="bg-neutral-50 border border-neutral-200/80 rounded-xl p-4 shadow-2xs">
                 <DetailViewField
                   label="Patient Name"
-                  value={<span className="text-slate-900 font-semibold text-sm break-words">{cleanPatientName}</span>}
+                  value={<span className="text-neutral-900 font-semibold text-sm break-words">{cleanPatientName}</span>}
                 />
                 <DetailViewField
                   label="Patient ID"
-                  value={<span className="font-mono font-semibold text-slate-800 break-all">{cleanPatientId}</span>}
+                  value={<span className="font-mono font-semibold text-neutral-800 break-all">{cleanPatientId}</span>}
                 />
                 <DetailViewField
                   label="Bill ID"
-                  value={<span className="font-mono font-bold text-slate-800 break-all">{bill.id != null ? `#${bill.id}` : (bill.billId && /^\d+$/.test(bill.billId) ? `#${bill.billId}` : (bill.billNumber || bill.billId))}</span>}
+                  value={<span className="font-mono font-bold text-neutral-800 break-all">{bill.id != null ? `#${bill.id}` : (bill.billId && /^\d+$/.test(bill.billId) ? `#${bill.billId}` : (bill.billNumber || bill.billId))}</span>}
                 />
                 {bill.billNumber && (bill.id == null || bill.billNumber !== String(bill.id)) && (
                   <DetailViewField
                     label="Bill Number"
-                    value={<span className="font-mono font-semibold text-slate-800 break-all">{bill.billNumber}</span>}
+                    value={<span className="font-mono font-semibold text-neutral-800 break-all">{bill.billNumber}</span>}
                   />
                 )}
                 <DetailViewField
                   label="Appointment ID"
-                  value={<span className="text-slate-800 font-mono font-semibold break-all">{cleanAppointmentId}</span>}
+                  value={<span className="text-neutral-800 font-mono font-semibold break-all">{cleanAppointmentId}</span>}
                 />
                 <DetailViewField
                   label="Payment Status"
@@ -191,22 +191,29 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                 />
                 <DetailViewField
                   label="Created At"
-                  value={<span className="text-slate-700 font-mono text-xs break-words">{bill.createdAt ? formatDetailDate(bill.createdAt) : '—'}</span>}
+                  value={<span className="text-neutral-700 font-mono text-xs break-words">{bill.createdAt ? formatDetailDate(bill.createdAt) : '—'}</span>}
                 />
                 <DetailViewField
                   label="Payment Mode"
-                  value={<span className="text-slate-800 font-semibold text-xs">{bill.paymentMode || 'Cash'}</span>}
+                  value={<span className="text-neutral-800 font-semibold text-xs">{bill.paymentMode || 'Cash'}</span>}
                 />
               </DetailViewGrid>
 
               {/* Bill Details Table */}
+<<<<<<< HEAD
               <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
                 <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bill Details</span>
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Component & Amount</span>
+=======
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50/90 overflow-hidden shadow-2xs">
+                <div className="bg-neutral-100/90 px-4 py-2.5 border-b border-neutral-200">
+                  <span className="text-xs font-bold text-neutral-800 uppercase tracking-wider">Bill Details</span>
+>>>>>>> ff0cd95c37395305a1d369a1e78144e9cd3f3e56
                 </div>
                 <table className="w-full text-left text-xs border-collapse table-fixed">
                   <thead>
+<<<<<<< HEAD
                     <tr className="border-b border-slate-200 bg-white/80 text-[11px] text-slate-600 uppercase tracking-wider font-bold">
                       <th className="w-7/12 px-4 py-2 text-left">Component</th>
                       <th className="w-5/12 px-4 py-2 text-right">Amount</th>
@@ -248,12 +255,28 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                     <tr>
                       <td className="w-7/12 px-4 py-2.5 font-medium text-emerald-700">
                         Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : (discountAmount > 0 ? '' : '(0%)')}
+=======
+                    <tr className="border-b border-neutral-200 bg-white/60 text-xs text-neutral-600 uppercase tracking-wider font-bold">
+                      <th className="px-4 py-2.5">Component</th>
+                      <th className="px-4 py-2.5 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-200/70 bg-white text-xs">
+                    <tr>
+                      <td className="px-4 py-2.5 font-medium text-neutral-800">Consultation Fee</td>
+                      <td className="px-4 py-2.5 font-mono font-semibold text-right text-neutral-900">Rs. {consultationFee.toLocaleString()}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2.5 font-medium text-emerald-700">
+                        Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : '(0%)'}
+>>>>>>> ff0cd95c37395305a1d369a1e78144e9cd3f3e56
                       </td>
                       <td className="w-5/12 px-4 py-2.5 font-mono font-bold text-right text-emerald-600 whitespace-nowrap">
                         {discountAmount > 0 ? `-Rs. ${Math.abs(discountAmount).toLocaleString()}` : 'Rs. 0'}
                       </td>
                     </tr>
                     <tr>
+<<<<<<< HEAD
                       <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">
                         GST / Tax {gstRate > 0 ? `(${gstRate}%)` : '(0%)'}
                       </td>
@@ -266,12 +289,24 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                       <td className="w-5/12 px-4 py-2.5 font-mono text-right text-sm text-slate-900 font-extrabold whitespace-nowrap">
                         Rs. {rawTotal.toLocaleString()}
                       </td>
+=======
+                      <td className="px-4 py-2.5 font-medium text-neutral-800">
+                        GST {gstRate > 0 ? `(${gstRate}%)` : '(0%)'}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono font-semibold text-right text-neutral-900">
+                        {gstAmount > 0 ? `+Rs. ${Math.round(gstAmount).toLocaleString()}` : 'Rs. 0'}
+                      </td>
+                    </tr>
+                    <tr className="bg-neutral-100/80 font-bold border-t-2 border-neutral-300">
+                      <td className="px-4 py-2.5 text-neutral-900 uppercase text-xs tracking-wider font-bold">Grand Total</td>
+                      <td className="px-4 py-2.5 font-mono text-right text-sm text-neutral-900 font-bold">Rs. {rawTotal.toLocaleString()}</td>
+>>>>>>> ff0cd95c37395305a1d369a1e78144e9cd3f3e56
                     </tr>
                   </tbody>
                 </table>
 
                 {/* Paid and Balance Footer */}
-                <div className="p-3.5 bg-slate-50 border-t border-slate-200 space-y-1.5 text-xs">
+                <div className="p-3.5 bg-neutral-50 border-t border-neutral-200 space-y-1.5 text-xs">
                   <div className="flex justify-between items-center text-emerald-700 font-semibold">
                     <span>Paid Amount {bill.paymentMode ? `(${bill.paymentMode})` : ''}</span>
                     <span className="font-mono font-bold text-emerald-600">Rs. {effectivePaidAmount.toLocaleString()}</span>
@@ -283,11 +318,11 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                         <span className="font-mono font-bold">-Rs. {bill.refundAmount!.toLocaleString()}</span>
                       </div>
                       {bill.refundReason && (
-                        <p className="text-[10px] text-slate-500 italic">Reason: {bill.refundReason}</p>
+                        <p className="text-[10px] text-neutral-500 italic">Reason: {bill.refundReason}</p>
                       )}
                     </div>
                   )}
-                  <div className="flex justify-between items-center text-rose-600 font-semibold pt-1 border-t border-slate-200/80">
+                  <div className="flex justify-between items-center text-rose-600 font-semibold pt-1 border-t border-neutral-200/80">
                     <span>Balance Amount</span>
                     <span className="font-mono font-bold text-rose-600">Rs. {effectiveBalanceAmount.toLocaleString()}</span>
                   </div>
@@ -295,23 +330,23 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
               </div>
 
               {displayNotes && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 space-y-1 shadow-2xs">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50/90 p-3.5 space-y-1 shadow-2xs">
+                  <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
                     Notes
                   </span>
-                  <div className="text-slate-700 text-xs break-words">
+                  <div className="text-neutral-700 text-xs break-words">
                     <ExpandableText text={displayNotes} maxLength={150} />
                   </div>
                 </div>
               )}
             </div>
           ) : (
-            <p className="text-center text-slate-500 py-8">Bill details unavailable.</p>
+            <p className="text-center text-neutral-500 py-8">Bill details unavailable.</p>
           )}
         </div>
 
         {/* Pinned Fixed Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex items-center justify-between shrink-0 sticky bottom-0 z-20">
+        <div className="px-6 py-3.5 border-t border-neutral-150 bg-white flex items-center justify-between shrink-0 sticky bottom-0 z-20">
           <div className="flex items-center gap-2">
             {bill && onDownloadInvoice && (
               <button
@@ -327,7 +362,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+            className="px-5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
           >
             Close
           </button>

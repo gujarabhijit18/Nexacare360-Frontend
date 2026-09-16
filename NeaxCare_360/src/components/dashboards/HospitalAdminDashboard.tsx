@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { normalizeAppLanguage } from '@/i18n';
 import type { LucideIcon } from 'lucide-react';
 import { Users, UserCheck, Calendar, CalendarCheck, TrendingUp, Building2 } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, LabelList, Label } from 'recharts';
 import { getAdminDashboardApi, getApiErrorMessage } from '@/api/api';
 import { cn } from '@/lib/utils';
 import { GlassCard } from '@/components/cards/GlassCard';
@@ -12,28 +15,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/useToast';
 
-const kpiThemeMap = {
-  blue: {
-    icon: 'bg-blue-50 text-blue-600',
-    hover: 'hover:border-blue-300',
-  },
-  emerald: {
-    icon: 'bg-emerald-50 text-emerald-600',
-    hover: 'hover:border-emerald-300',
-  },
-  amber: {
-    icon: 'bg-amber-50 text-amber-600',
-    hover: 'hover:border-amber-300',
-  },
-  cyan: {
-    icon: 'bg-cyan-50 text-cyan-600',
-    hover: 'hover:border-cyan-300',
-  },
-  purple: {
-    icon: 'bg-purple-50 text-purple-600',
-    hover: 'hover:border-purple-300',
-  },
-} as const;
+import { StatCard } from '@/components/cards/StatCard';
 
 interface DepartmentStatistic {
   department?: string;
@@ -55,52 +37,8 @@ interface AdminDashboardData {
   department_statistics?: DepartmentStatistic[];
 }
 
-function AdminKpiStatCard({
-  title,
-  value,
-  icon: Icon,
-  color = 'blue',
-  onClick,
-}: {
-  title: string;
-  value: string;
-  icon: LucideIcon;
-  color?: keyof typeof kpiThemeMap;
-  onClick: () => void;
-}) {
-  const theme = kpiThemeMap[color];
-
-  return (
-    <div
-      onClick={onClick}
-      className={cn(
-        'relative bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none',
-        theme.hover,
-      )}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick();
-        }
-      }}
-    >
-      <div className={cn('p-3 rounded-xl flex-shrink-0', theme.icon)}>
-        <Icon size={20} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
-          {title}
-        </p>
-        <h3 className="text-xl font-bold text-slate-900 mt-0.5 break-words">{value}</h3>
-      </div>
-    </div>
-  );
-}
-
-function getDepartmentLabel(item: DepartmentStatistic) {
-  return item.department_name ?? item.department ?? item.name ?? 'Department';
+function getDepartmentLabel(item: DepartmentStatistic, fallback: string) {
+  return item.department_name ?? item.department ?? item.name ?? fallback;
 }
 
 function getDepartmentValue(item: DepartmentStatistic) {
@@ -109,6 +47,13 @@ function getDepartmentValue(item: DepartmentStatistic) {
 }
 
 export function HospitalAdminDashboard() {
+  const { t, i18n } = useTranslation();
+  const dateLocale = useMemo(() => {
+    const lang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+    if (lang === 'hi') return 'hi-IN';
+    if (lang === 'mr') return 'mr-IN';
+    return 'en-IN';
+  }, [i18n.language, i18n.resolvedLanguage]);
   const navigate = useNavigate();
   const { activeRole } = useApp();
   const role = activeRole || 'admin';
@@ -140,17 +85,17 @@ export function HospitalAdminDashboard() {
         setDashboard(response.data);
         setLastUpdated(new Date());
         if (isManualRefresh) {
-          toast.success('Admin dashboard refreshed successfully');
+          toast.success(t('hospitalAdminDashboard.toasts.refreshSuccess'));
         }
       } else if (response?.data) {
         // Handle case where response.data exists but success flag is not set
         setDashboard(response.data);
         setLastUpdated(new Date());
         if (isManualRefresh) {
-          toast.success('Admin dashboard refreshed successfully');
+          toast.success(t('hospitalAdminDashboard.toasts.refreshSuccess'));
         }
       } else {
-        const errMsg = response?.message || 'Failed to load dashboard data';
+        const errMsg = response?.message || t('hospitalAdminDashboard.toasts.loadFailed');
         setError(errMsg);
         console.error('Dashboard error:', errMsg);
         if (isManualRefresh) {
@@ -167,7 +112,7 @@ export function HospitalAdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t, toast]);
 
   useEffect(() => {
     fetchDashboard(false);
@@ -177,47 +122,66 @@ export function HospitalAdminDashboard() {
     return fetchDashboard(true);
   }, [fetchDashboard]);
 
-  const metrics = dashboard
-    ? [
-      {
-        title: 'Total Patients',
-        value: String(dashboard.total_patients ?? 0),
-        icon: Users,
-        color: 'blue' as const,
-        page: 'patients',
-      },
-      {
-        title: 'Total Doctors',
-        value: String(dashboard.total_doctors ?? 0),
-        icon: UserCheck,
-        color: 'emerald' as const,
-        page: 'doctor-management',
-      },
-      {
-        title: 'Appointments',
-        value: String(dashboard.total_appointments ?? 0),
-        icon: Calendar,
-        color: 'amber' as const,
-        page: 'appointments',
-        appointmentList: 'all' as const,
-      },
-      {
-        title: "Today's Appts",
-        value: String(dashboard.today_appointments ?? 0),
-        icon: CalendarCheck,
-        color: 'cyan' as const,
-        page: 'appointments',
-        appointmentList: 'today' as const,
-      },
-      {
-        title: 'Revenue',
-        value: `Rs. ${(dashboard.revenue_summary ?? 0).toLocaleString()}`,
-        icon: TrendingUp,
-        color: 'purple' as const,
-        page: 'reports',
-      },
-    ]
-    : [];
+  const metrics = useMemo(
+    () =>
+      dashboard
+        ? [
+          {
+            id: 'totalPatients',
+            title: t('hospitalAdminDashboard.kpis.totalPatients'),
+            value: String(dashboard.total_patients ?? 0),
+            icon: Users,
+            color: 'blue' as const,
+            page: 'patients',
+          },
+          {
+            id: 'totalDoctors',
+            title: t('hospitalAdminDashboard.kpis.totalDoctors'),
+            value: String(dashboard.total_doctors ?? 0),
+            icon: UserCheck,
+            color: 'emerald' as const,
+            page: 'doctor-management',
+          },
+          {
+            id: 'appointments',
+            title: t('hospitalAdminDashboard.kpis.appointments'),
+            value: String(dashboard.total_appointments ?? 0),
+            icon: Calendar,
+            color: 'amber' as const,
+            page: 'appointments',
+            appointmentList: 'all' as const,
+          },
+          {
+            id: 'todayAppts',
+            title: t('hospitalAdminDashboard.kpis.todayAppts'),
+            value: String(dashboard.today_appointments ?? 0),
+            icon: CalendarCheck,
+            color: 'cyan' as const,
+            page: 'appointments',
+            appointmentList: 'today' as const,
+          },
+          {
+            id: 'revenue',
+            title: t('hospitalAdminDashboard.kpis.revenue'),
+            value: t('hospitalAdminDashboard.revenueValue', {
+              amount: (dashboard.revenue_summary ?? 0).toLocaleString(dateLocale),
+            }),
+            icon: TrendingUp,
+            color: 'purple' as const,
+            page: 'reports',
+          },
+        ]
+        : [],
+    [dashboard, t, dateLocale]
+  );
+
+  const chartData = useMemo(() => {
+    if (!dashboard?.department_statistics) return [];
+    return dashboard.department_statistics.map(item => ({
+      name: getDepartmentLabel(item, t('hospitalAdminDashboard.departmentStats.departmentFallback')),
+      value: Number(getDepartmentValue(item)) || 0
+    }));
+  }, [dashboard?.department_statistics, t]);
 
   return (
     <ResponsiveLayout className="w-full space-y-3 sm:space-y-4" fullWidth padding="none" noOverflow>
@@ -225,14 +189,14 @@ export function HospitalAdminDashboard() {
       <div className="w-full flex flex-col gap-3 pb-3 sm:pb-4 border-b border-white/15">
         <div className="flex flex-col sm:flex-row sm:items-start md:items-center sm:justify-between gap-2 sm:gap-4">
           <div className="min-w-0 flex-1 [&>div]:!mb-0">
-            <PageHeader title="Dashboard Overview" />
+            <PageHeader title={t('hospitalAdminDashboard.title')} />
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {lastUpdated && (
               <div className="hidden sm:flex flex-col text-right min-w-max">
-                <span className="text-[10px] text-slate-400 font-medium">Last updated</span>
-                <span className="text-xs text-slate-300 font-semibold font-mono whitespace-nowrap">
-                  {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                <span className="text-[10px] text-neutral-400 font-medium">{t('hospitalAdminDashboard.lastUpdated')}</span>
+                <span className="text-xs text-neutral-300 font-semibold font-mono whitespace-nowrap">
+                  {lastUpdated.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </span>
               </div>
             )}
@@ -240,6 +204,9 @@ export function HospitalAdminDashboard() {
               <RefreshButton
                 onRefresh={handleRefresh}
                 loading={loading}
+                text={t('common.refresh')}
+                refreshingText={t('common.refreshing')}
+                title={t('common.refresh')}
               />
             </div>
           </div>
@@ -248,14 +215,14 @@ export function HospitalAdminDashboard() {
 
       {/* Loading State */}
       {loading && (
-        <BentoGrid className="lg:grid-cols-3 2xl:grid-cols-5">
+        <BentoGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, index) => (
             <BentoCell key={index}>
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 animate-pulse">
-                <div className="h-11 w-11 rounded-xl bg-slate-100" />
+              <div className="bg-white border border-neutral-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 animate-pulse">
+                <div className="h-11 w-11 rounded-xl bg-neutral-100" />
                 <div className="flex-1">
-                  <div className="h-3 w-24 bg-slate-100 rounded mb-2" />
-                  <div className="h-6 w-12 bg-slate-100 rounded" />
+                  <div className="h-3 w-24 bg-neutral-100 rounded mb-2" />
+                  <div className="h-6 w-12 bg-neutral-100 rounded" />
                 </div>
               </div>
             </BentoCell>
@@ -273,19 +240,32 @@ export function HospitalAdminDashboard() {
       {/* Main Content */}
       {!loading && !error && dashboard && (
         <div className="w-full space-y-3 sm:space-y-4">
-          <BentoGrid className="lg:grid-cols-3 2xl:grid-cols-5">
+          <BentoGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {metrics.map((metric) => (
-              <BentoCell key={metric.title}>
-                <AdminKpiStatCard
+              <BentoCell key={metric.id}>
+                <StatCard
                   title={metric.title}
                   value={metric.value}
                   icon={metric.icon}
-                  color={metric.color}
+                  color={metric.color as any}
+                  className="cursor-pointer hover:scale-[1.02] transition-all duration-200 h-full"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     if ('appointmentList' in metric && metric.appointmentList) {
                       goToAppointments(metric.appointmentList);
                     } else {
                       goTo(metric.page);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if ('appointmentList' in metric && metric.appointmentList) {
+                        goToAppointments(metric.appointmentList);
+                      } else {
+                        goTo(metric.page);
+                      }
                     }
                   }}
                 />
@@ -295,49 +275,85 @@ export function HospitalAdminDashboard() {
 
           {/* Department Statistics Table */}
           <div className="w-full">
-            <GlassCard hover={false} className="w-full border border-white/15 hover:border-white/25 transition-colors overflow-hidden">
+            <GlassCard hover={false} className="w-full transition-colors overflow-hidden p-0 sm:p-0">
               {/* Card Header */}
               <div className="flex items-center gap-2 px-3 sm:px-4 py-3 sm:py-4 pb-3 sm:pb-4 border-b border-white/10 min-h-12">
                 <div className="flex-shrink-0 p-1.5 xs:p-2 rounded-lg border border-blue-300 text-blue-600 bg-blue-50">
                   <Building2 size={16} className="xs:w-5 xs:h-5" />
                 </div>
-                <h4 className="font-bold text-xs xs:text-sm sm:text-base text-white truncate flex-1">Department Statistics</h4>
+                <h4 className="font-bold text-xs xs:text-sm sm:text-base text-neutral-900 dark:text-white truncate flex-1">{t('hospitalAdminDashboard.departmentStats.title')}</h4>
               </div>
 
               {/* Table Content */}
               <div className="w-full px-0">
                 {!dashboard.department_statistics || dashboard.department_statistics.length === 0 ? (
                   <div className="w-full py-8 sm:py-12 px-3 sm:px-4">
-                    <p className="text-xs sm:text-sm text-slate-400 text-center">No department data available.</p>
+                    <p className="text-xs sm:text-sm text-neutral-400 text-center">{t('hospitalAdminDashboard.departmentStats.empty')}</p>
                   </div>
                 ) : (
-                  <div className="w-full overflow-x-auto min-w-0 table-scroll-safe">
-                    <table className="w-full min-w-[720px] table-auto text-sm">
-                      <thead>
-                        <tr className="border-b border-white/20">
-                          <th className="text-left py-2 sm:py-3 px-3 sm:px-4 font-semibold text-slate-300 text-xs uppercase tracking-wider whitespace-nowrap">
-                            Department
-                          </th>
-                          <th className="text-right py-2 sm:py-3 px-3 sm:px-4 font-semibold text-slate-300 text-xs uppercase tracking-wider whitespace-nowrap">
-                            Appointments
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {dashboard.department_statistics.map((item, index) => (
-                          <tr key={index} className="border-b border-white/10 hover:bg-white/5 transition-colors">
-                            <td className="min-w-0 py-2 sm:py-3 px-3 sm:px-4 text-white font-medium text-xs sm:text-sm break-words">
-                              {getDepartmentLabel(item)}
-                            </td>
-                            <td className="py-2 sm:py-3 px-3 sm:px-4 text-right flex-shrink-0">
-                              <span className="inline-block bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap">
-                                {getDepartmentValue(item)}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div
+                    className="w-full mt-4 p-2 sm:p-4 pb-0 text-slate-800 dark:text-slate-200"
+                    style={{ height: `${Math.max(350, chartData.length * 42)}px` }}
+                  >
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={chartData}
+                        layout="vertical"
+                        margin={{ top: 20, right: 50, left: 5, bottom: 40 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" horizontal={false} className="stroke-neutral-200 dark:stroke-white/10" />
+                        <XAxis
+                          type="number"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: '#64748b', fontSize: 12 }}
+                          allowDecimals={false}
+                        >
+                          <Label
+                            value={t('hospitalAdminDashboard.departmentStats.appointmentsColumn')}
+                            position="insideBottom"
+                            offset={-20}
+                            style={{ textAnchor: 'middle', fill: 'currentColor', fontSize: 13, fontWeight: 600 }}
+                          />
+                        </XAxis>
+                        <YAxis
+                          dataKey="name"
+                          type="category"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: 'currentColor', fontSize: 13, fontWeight: 600 }}
+                          width={180}
+                        />
+                        <Tooltip
+                          cursor={{ fill: 'transparent' }}
+                          contentStyle={{
+                            backgroundColor: 'white',
+                            borderRadius: '12px',
+                            border: '1px solid #e2e8f0',
+                            boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
+                            color: '#0f172a'
+                          }}
+                          itemStyle={{ color: '#0f172a', fontWeight: 'bold' }}
+                        />
+                        <Bar
+                          dataKey="value"
+                          name={t('hospitalAdminDashboard.departmentStats.appointmentsColumn')}
+                          radius={[0, 4, 4, 0]}
+                          maxBarSize={40}
+                        >
+                          <LabelList
+                            dataKey="value"
+                            position="right"
+                            fill="#0f172a"
+                            fontSize={12}
+                            fontWeight="bold"
+                          />
+                          {chartData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill="currentColor" className="text-cyan-500" />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
                   </div>
                 )}
               </div>

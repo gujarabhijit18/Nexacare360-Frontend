@@ -48,7 +48,7 @@ const categoryStyles: Record<string, string> = {
   Reports: 'bg-violet-50 text-violet-700 border-violet-100',
   Medicines: 'bg-emerald-50 text-emerald-700 border-emerald-100',
   Billing: 'bg-amber-50 text-amber-700 border-amber-100',
-  General: 'bg-slate-50 text-slate-600 border-slate-200',
+  General: 'bg-neutral-50 text-neutral-600 border-neutral-200',
 };
 
 function formatDateTime(value: string): string {
@@ -154,7 +154,7 @@ export function PatientNotificationsPage() {
             <Button
               variant="outline"
               size="sm"
-              className="border-slate-200 bg-white shrink-0"
+              className="border-neutral-200 bg-white shrink-0"
               onClick={markAllNotificationsRead}
               disabled={unreadCount === 0}
             >
@@ -172,13 +172,13 @@ export function PatientNotificationsPage() {
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by title, category, or ID..."
               aria-label="Search notifications"
-              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-neutral-200 bg-white py-2.5 pl-9 pr-3 text-sm text-neutral-900 shadow-sm placeholder:text-neutral-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
 
@@ -271,14 +271,14 @@ export function PatientNotificationsPage() {
         />
       ) : (
         <div className={`${patientCard} overflow-hidden`}>
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
                   <Bell size={16} />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">Inbox</p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-sm font-semibold text-neutral-900">Inbox</p>
+                  <p className="text-[11px] text-neutral-500">
                     {filtered.length > 0 ? (
                       <>
                         Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} notification
@@ -297,9 +297,9 @@ export function PatientNotificationsPage() {
                       </>
                     )}
                     {' · '}
-                    <span className="font-medium text-slate-600">{categoryFilter}</span>
+                    <span className="font-medium text-neutral-600">{categoryFilter}</span>
                     {' · '}
-                    <span className="font-medium text-slate-600">{statusFilter}</span>
+                    <span className="font-medium text-neutral-600">{statusFilter}</span>
                   </p>
                 </div>
               </div>
@@ -308,26 +308,26 @@ export function PatientNotificationsPage() {
           <div className={patientTableWrap}>
             <table className="w-full min-w-[980px] text-left">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50">
-                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-neutral-200 bg-neutral-50">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Sr No
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     ID
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Notification
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Category
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Date
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Status
                   </th>
-                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Actions
                   </th>
                 </tr>
@@ -338,14 +338,14 @@ export function PatientNotificationsPage() {
                    return (
                      <tr
                        key={n.id}
-                       className={`border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80 ${
+                       className={`border-b border-neutral-100 last:border-0 transition-colors hover:bg-neutral-50/80 ${
                          !n.read ? 'bg-indigo-50/40' : ''
                        }`}
                      >
-                       <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                       <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-neutral-600">
                          {(safePage - 1) * pageSize + index + 1}
                        </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">
+                      <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-neutral-500">
                         {n.id}
                       </td>
                       <td className="max-w-[320px] px-4 py-3">
@@ -353,7 +353,7 @@ export function PatientNotificationsPage() {
                           <div
                             className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
                               n.read
-                                ? 'border-slate-100 bg-slate-50 text-slate-400'
+                                ? 'border-neutral-100 bg-neutral-50 text-neutral-400'
                                 : 'border-indigo-100 bg-white text-indigo-600'
                             }`}
                           >
@@ -361,14 +361,14 @@ export function PatientNotificationsPage() {
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <p className="text-sm font-semibold text-slate-900 line-clamp-1">
+                              <p className="text-sm font-semibold text-neutral-900 line-clamp-1">
                                 {n.title}
                               </p>
                               {!n.read && (
                                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500" />
                               )}
                             </div>
-                            <p className="mt-0.5 text-xs text-slate-500 line-clamp-1" title={n.description}>
+                            <p className="mt-0.5 text-xs text-neutral-500 line-clamp-1" title={n.description}>
                               {n.description}
                             </p>
                           </div>
@@ -383,14 +383,14 @@ export function PatientNotificationsPage() {
                           {n.category}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-900">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-neutral-900">
                         {formatDate(n.date)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <span
                           className={`inline-flex rounded-lg border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                             n.read
-                              ? 'border-slate-200 bg-slate-50 text-slate-600'
+                              ? 'border-neutral-200 bg-neutral-50 text-neutral-600'
                               : 'border-indigo-100 bg-indigo-50 text-indigo-700'
                           }`}
                         >
@@ -402,7 +402,7 @@ export function PatientNotificationsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 border-slate-200 bg-white px-2 text-xs"
+                            className="h-8 border-neutral-200 bg-white px-2 text-xs"
                             onClick={() => {
                               if (!n.read) markNotificationRead(n.id);
                               setViewNotif({ ...n, read: true });
@@ -414,7 +414,7 @@ export function PatientNotificationsPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-8 border-slate-200 bg-white px-2 text-xs"
+                              className="h-8 border-neutral-200 bg-white px-2 text-xs"
                               onClick={() => markNotificationRead(n.id)}
                             >
                               <Check size={12} /> Read
@@ -423,7 +423,7 @@ export function PatientNotificationsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 border-slate-200 bg-white px-2 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                            className="h-8 border-neutral-200 bg-white px-2 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                             onClick={() => deleteNotification(n.id)}
                           >
                             <Trash2 size={12} /> Delete
@@ -451,9 +451,9 @@ export function PatientNotificationsPage() {
       )}
 
       <Dialog open={!!viewNotif} onOpenChange={(open) => !open && setViewNotif(null)}>
-        <DialogContent className={`${patientDialogContent} max-w-lg border-slate-200 bg-white text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} max-w-lg border-neutral-200 bg-white text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">{viewNotif?.title}</DialogTitle>
+            <DialogTitle className="text-neutral-900">{viewNotif?.title}</DialogTitle>
           </DialogHeader>
           {viewNotif && (
             <div className="space-y-4">
@@ -468,26 +468,26 @@ export function PatientNotificationsPage() {
                 <span
                   className={`inline-flex rounded-lg border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                     viewNotif.read
-                      ? 'border-slate-200 bg-slate-50 text-slate-600'
+                      ? 'border-neutral-200 bg-neutral-50 text-neutral-600'
                       : 'border-indigo-100 bg-indigo-50 text-indigo-700'
                   }`}
                 >
                   {viewNotif.read ? 'Read' : 'Unread'}
                 </span>
-                <span className="text-[11px] font-mono text-slate-500">{viewNotif.id}</span>
+                <span className="text-[11px] font-mono text-neutral-500">{viewNotif.id}</span>
               </div>
 
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                <p className="text-sm leading-relaxed text-slate-700"><ExpandableText text={viewNotif.description} maxLength={100} /></p>
-                <p className="mt-3 text-[11px] text-slate-400">{formatDateTime(viewNotif.date)}</p>
+              <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-4">
+                <p className="text-sm leading-relaxed text-neutral-700"><ExpandableText text={viewNotif.description} maxLength={100} /></p>
+                <p className="mt-3 text-[11px] text-neutral-400">{formatDateTime(viewNotif.date)}</p>
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
                 {!viewNotif.read && (
                   <Button
                     variant="outline"
                     size="sm"
-                    className="border-slate-200 bg-white"
+                    className="border-neutral-200 bg-white"
                     onClick={() => {
                       markNotificationRead(viewNotif.id);
                       setViewNotif({ ...viewNotif, read: true });
@@ -499,7 +499,7 @@ export function PatientNotificationsPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="border-slate-200 bg-white text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                  className="border-neutral-200 bg-white text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                   onClick={() => {
                     deleteNotification(viewNotif.id);
                     setViewNotif(null);

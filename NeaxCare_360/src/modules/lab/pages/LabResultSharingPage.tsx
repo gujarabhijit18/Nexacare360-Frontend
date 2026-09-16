@@ -90,11 +90,11 @@ export function LabResultSharingPage() {
   };
 
   return (
-    <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Result Sharing</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers.</p>
+          <p className="text-neutral-400 text-sm mt-0.5">Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers.</p>
         </div>
         <RefreshButton onRefresh={refreshOrders} />
       </div>
@@ -108,7 +108,7 @@ export function LabResultSharingPage() {
               className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeTab === 'approved'
                   ? 'bg-cyan-500 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
               Approved Reports ({approvedReports.length})
@@ -118,7 +118,7 @@ export function LabResultSharingPage() {
               className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 activeTab === 'logs'
                   ? 'bg-cyan-500 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
               Sharing Logs ({filteredLogs.length})
@@ -126,9 +126,9 @@ export function LabResultSharingPage() {
           </div>
 
           <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
-              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-slate-400"
+              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
               placeholder={activeTab === 'approved' ? "Search approved reports..." : "Search sharing logs..."}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -175,7 +175,7 @@ export function LabResultSharingPage() {
                   key: 'method',
                   label: 'Method',
                   render: (row) => (
-                    <span className="flex items-center gap-1 text-[10px] text-slate-300">
+                    <span className="flex items-center gap-1 text-[10px] text-neutral-300">
                       {getMethodIcon(row.method)}
                       {row.method}
                     </span>
@@ -235,7 +235,7 @@ export function LabResultSharingPage() {
                         className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all ${
                           shareMethod === m.id
                             ? 'bg-cyan-500/10 border-cyan-500 text-cyan-400 font-bold'
-                            : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10 hover:text-white'
+                            : 'bg-white/5 border-white/5 text-neutral-400 hover:bg-white/10 hover:text-white'
                         }`}
                       >
                         <IconComp size={14} />
@@ -246,7 +246,7 @@ export function LabResultSharingPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Recipient Name</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Recipient Name</label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white"
                     value={recipientName}
@@ -257,7 +257,7 @@ export function LabResultSharingPage() {
 
                 {shareMethod === 'Email' && (
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Email Address *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Email Address *</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
                       placeholder="Enter patient email"
@@ -271,7 +271,7 @@ export function LabResultSharingPage() {
 
                 {shareMethod === 'SMS' && (
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Mobile Phone Number *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Mobile Phone Number *</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
                       placeholder="Enter mobile number"
@@ -291,7 +291,7 @@ export function LabResultSharingPage() {
                 )}
 
                 <div className="flex justify-end gap-2 pt-4 text-xs">
-                  <Button variant="outline" size="sm" type="button" onClick={() => setShowShareModal(false)} className="text-slate-700 border-slate-200 hover:bg-white">
+                  <Button variant="outline" size="sm" type="button" onClick={() => setShowShareModal(false)} className="text-neutral-700 border-neutral-200 hover:bg-white">
                     Cancel
                   </Button>
                   <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">

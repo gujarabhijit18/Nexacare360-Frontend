@@ -40,7 +40,7 @@ const colorMap: Record<string, string> = {
   purple: 'text-purple-600',
   indigo: 'text-indigo-600',
   blue: 'text-blue-600',
-  slate: 'text-slate-600',
+  slate: 'text-neutral-600',
 };
 
 export function AIModulePageShell({
@@ -82,15 +82,15 @@ export function AIModulePageShell({
   if (loading) {
     return (
       <div className="space-y-6 animate-pulse">
-        <div className="h-24 rounded-2xl bg-slate-200" />
+        <div className="h-24 rounded-2xl bg-neutral-200" />
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-24 rounded-2xl bg-slate-200" />
+            <div key={i} className="h-24 rounded-2xl bg-neutral-200" />
           ))}
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 h-96 rounded-2xl bg-slate-200" />
-          <div className="lg:col-span-5 h-96 rounded-2xl bg-slate-200" />
+          <div className="lg:col-span-7 h-96 rounded-2xl bg-neutral-200" />
+          <div className="lg:col-span-5 h-96 rounded-2xl bg-neutral-200" />
         </div>
       </div>
     );
@@ -103,10 +103,10 @@ export function AIModulePageShell({
       noOverflow
       className="space-y-6 text-left relative pb-16"
     >
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-neutral-200 shadow-sm">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+            <h1 className="text-2xl md:text-3xl font-extrabold text-neutral-900 tracking-tight flex items-center gap-2">
               <Icon className="text-indigo-600 h-7 w-7" />
               {title}
             </h1>
@@ -115,9 +115,9 @@ export function AIModulePageShell({
               <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
             </span>
           </div>
-          <p className="text-slate-500 text-sm mt-1">{subtitle}</p>
+          <p className="text-neutral-500 text-sm mt-1">{subtitle}</p>
           {lastUpdated && (
-            <p className="text-[10px] text-slate-400 mt-1 font-mono">Last updated: {lastUpdated}</p>
+            <p className="text-[10px] text-neutral-400 mt-1 font-mono">Last updated: {lastUpdated}</p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -144,18 +144,18 @@ export function AIModulePageShell({
           return (
             <div
               key={i}
-              className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm transition-shadow duration-300 hover:shadow-md"
+              className="p-4 bg-white border border-neutral-200 rounded-2xl shadow-sm transition-shadow duration-300 hover:shadow-md"
             >
               <div className="flex justify-between items-start">
-                <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider truncate w-[75%]">
+                <p className="text-[10px] uppercase font-bold text-neutral-500 tracking-wider truncate w-[75%]">
                   {c.title}
                 </p>
-                <div className="p-1.5 rounded-lg bg-slate-50 border border-slate-100">
+                <div className="p-1.5 rounded-lg bg-neutral-50 border border-neutral-100">
                   <KpiIcon size={14} className={iconColor} />
                 </div>
               </div>
-              <p className="text-2xl font-black text-slate-900 mt-2 tracking-tight">{c.value}</p>
-              <div className="flex items-center gap-1 mt-1 text-[9px] text-slate-500 font-semibold font-mono">
+              <p className="text-2xl font-black text-neutral-900 mt-2 tracking-tight">{c.value}</p>
+              <div className="flex items-center gap-1 mt-1 text-[9px] text-neutral-500 font-semibold font-mono">
                 <TrendingUp size={10} className="text-emerald-600" />
                 {c.trend}
               </div>
@@ -165,9 +165,9 @@ export function AIModulePageShell({
       </div>
 
       {empty ? (
-        <div className="p-12 rounded-2xl bg-white border border-slate-200 text-center">
-          <Sparkles className="h-10 w-10 text-slate-300 mx-auto mb-3" />
-          <p className="text-slate-500 text-sm">{emptyMessage}</p>
+        <div className="p-12 rounded-2xl bg-white border border-neutral-200 text-center">
+          <Sparkles className="h-10 w-10 text-neutral-300 mx-auto mb-3" />
+          <p className="text-neutral-500 text-sm">{emptyMessage}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

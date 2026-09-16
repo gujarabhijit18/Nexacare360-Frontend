@@ -14,8 +14,8 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
 
   if (!appointment) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-        <p className="text-slate-500">No upcoming appointments</p>
+      <div className="rounded-2xl border border-dashed border-neutral-300 bg-white p-8 text-center">
+        <p className="text-neutral-500">No upcoming appointments</p>
       </div>
     );
   }
@@ -32,11 +32,11 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <StatusBadge status={appointment.status} />
-              <span className="text-[10px] text-slate-500 font-mono">{appointment.id}</span>
+              <span className="text-[10px] text-neutral-500 font-mono">{appointment.id}</span>
             </div>
-            <h3 className="text-xl font-bold text-slate-900">{appointment.doctorName}</h3>
+            <h3 className="text-xl font-bold text-neutral-900">{appointment.doctorName}</h3>
             <p className="text-sm text-indigo-600 font-medium">{appointment.department}</p>
-            <div className="flex flex-wrap gap-4 mt-3 text-sm text-slate-600">
+            <div className="flex flex-wrap gap-4 mt-3 text-sm text-neutral-600">
               <span className="flex items-center gap-1"><MapPin size={14} />{appointment.hospital}</span>
               <span className="flex items-center gap-1"><Calendar size={14} />{appointment.date} · {appointment.time}</span>
             </div>
@@ -47,7 +47,7 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
                 <Video size={14} /> Join Video
               </Button>
             )}
-            <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => setDetailsOpen(true)}>
+            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => setDetailsOpen(true)}>
               <Eye size={14} /> View Details
             </Button>
           </div>
@@ -55,11 +55,11 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
       </div>
 
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
-        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">Appointment Details</DialogTitle>
+            <DialogTitle className="text-neutral-900">Appointment Details</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 text-sm text-slate-700">
+          <div className="space-y-3 text-sm text-neutral-700">
             <p><strong>ID:</strong> {appointment.id}</p>
             <p><strong>Doctor:</strong> {appointment.doctorName}</p>
             <p><strong>Department:</strong> {appointment.department}</p>

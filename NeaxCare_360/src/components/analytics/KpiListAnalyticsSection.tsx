@@ -48,8 +48,8 @@ export function KpiListAnalyticsSection() {
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-800">KPI List</h2>
-          <p className="text-xs text-slate-500">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800">KPI List</h2>
+          <p className="text-xs text-neutral-500">
             Cross-module performance indicators with status tracking
           </p>
         </div>
@@ -57,7 +57,7 @@ export function KpiListAnalyticsSection() {
           <select
             value={category}
             onChange={(event) => setCategory(event.target.value)}
-            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-500/40 shadow-sm"
+            className="h-9 rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-700 outline-none focus:ring-2 focus:ring-blue-500/40 shadow-sm"
           >
             {KPI_CATEGORIES.map((item) => (
               <option key={item} value={item}>
@@ -83,7 +83,7 @@ export function KpiListAnalyticsSection() {
           {Array.from({ length: 4 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-36 animate-pulse rounded-2xl border border-slate-200 bg-slate-100"
+              className="h-36 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100"
             />
           ))}
         </div>
@@ -104,12 +104,12 @@ export function KpiListAnalyticsSection() {
         <>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {data.map((kpi) => (
-              <Card key={kpi.id} className="border-slate-200 bg-white shadow-sm">
+              <Card key={kpi.id} className="border-neutral-200 bg-white shadow-sm">
                 <CardContent className="space-y-3 pt-6">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">{kpi.kpi_name}</p>
-                      <p className="text-xs text-slate-400">{formatLabelText(kpi.category)}</p>
+                      <p className="text-sm font-semibold text-neutral-900">{kpi.kpi_name}</p>
+                      <p className="text-xs text-neutral-400">{formatLabelText(kpi.category)}</p>
                     </div>
                     <span
                       className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getStatusClasses(
@@ -121,17 +121,17 @@ export function KpiListAnalyticsSection() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-                      <p className="text-[10px] uppercase text-slate-500">Current</p>
+                    <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2">
+                      <p className="text-[10px] uppercase text-neutral-500">Current</p>
                       <p className="text-base font-bold text-cyan-600">{formatKpiValue(kpi)}</p>
                     </div>
-                    <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-                      <p className="text-[10px] uppercase text-slate-500">Target</p>
+                    <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2">
+                      <p className="text-[10px] uppercase text-neutral-500">Target</p>
                       <p className="text-base font-bold text-emerald-600">{formatTargetValue(kpi)}</p>
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-neutral-500">
                     Updated: {new Date(kpi.updated_at).toLocaleString('en-IN')}
                   </p>
                 </CardContent>
@@ -142,15 +142,15 @@ export function KpiListAnalyticsSection() {
 
         </>
       ) : (
-        <Card className="border-slate-200 bg-white shadow-sm">
+        <Card className="border-neutral-200 bg-white shadow-sm">
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="rounded-xl bg-indigo-50 p-3">
                 <Target className="h-5 w-5 text-indigo-600" />
               </div>
               <div>
-                <p className="text-sm text-slate-700">No KPIs available for this category.</p>
-                <p className="text-xs text-slate-400">Try switching category or refresh data.</p>
+                <p className="text-sm text-neutral-700">No KPIs available for this category.</p>
+                <p className="text-xs text-neutral-400">Try switching category or refresh data.</p>
               </div>
             </div>
           </CardContent>

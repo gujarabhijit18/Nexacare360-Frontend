@@ -79,9 +79,9 @@ export function FAQDialog({ open, initial, saving, onClose, onSave }: FAQDialogP
         if (!next) onClose();
       }}
     >
-      <DialogContent className="max-w-[min(36rem,calc(100vw-1.5rem))] bg-white text-slate-900 border-slate-200">
+      <DialogContent className="max-w-[min(36rem,calc(100vw-1.5rem))] bg-white text-neutral-900 border-neutral-200">
         <DialogHeader>
-          <DialogTitle className="text-slate-900">
+          <DialogTitle className="text-neutral-900">
             {initial ? 'Edit FAQ' : 'Add FAQ'}
           </DialogTitle>
         </DialogHeader>
@@ -178,14 +178,14 @@ export function FAQDialog({ open, initial, saving, onClose, onSave }: FAQDialogP
               className={lightInputClassName}
             />
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2">
+          <div className="flex items-center justify-between rounded-xl border border-neutral-200 px-3 py-2">
             <span className="text-sm font-medium">Active</span>
             <button
               type="button"
               role="switch"
               aria-checked={form.active}
               onClick={() => setForm((f) => ({ ...f, active: !f.active }))}
-              className={`relative h-7 w-12 rounded-full ${form.active ? 'bg-emerald-500' : 'bg-slate-300'}`}
+              className={`relative h-7 w-12 rounded-full ${form.active ? 'bg-emerald-500' : 'bg-neutral-300'}`}
             >
               <span
                 className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
@@ -200,7 +200,7 @@ export function FAQDialog({ open, initial, saving, onClose, onSave }: FAQDialogP
               variant="outline"
               onClick={onClose}
               disabled={saving}
-              className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              className="border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
             >
               Cancel
             </Button>

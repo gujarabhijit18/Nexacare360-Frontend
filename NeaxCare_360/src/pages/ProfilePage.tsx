@@ -362,7 +362,7 @@ export const ProfilePage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
         <div className="h-12 w-12 rounded-full border-4 border-indigo-500/20 border-t-indigo-500 animate-spin" />
-        <p className="text-sm font-semibold text-slate-400 animate-pulse">Loading Profile Details...</p>
+        <p className="text-sm font-semibold text-neutral-400 animate-pulse">Loading Profile Details...</p>
       </div>
     );
   }
@@ -400,7 +400,7 @@ export const ProfilePage: React.FC = () => {
                 className="h-24 w-24 rounded-2xl object-cover ring-4 ring-[#0b0f19] shadow-2xl"
               />
             ) : (
-              <div className="h-24 w-24 rounded-2xl bg-slate-800 ring-4 ring-[#0b0f19] shadow-2xl flex items-center justify-center text-slate-400">
+              <div className="h-24 w-24 rounded-2xl bg-neutral-800 ring-4 ring-[#0b0f19] shadow-2xl flex items-center justify-center text-neutral-400">
                 <User size={40} />
               </div>
             )}
@@ -412,7 +412,7 @@ export const ProfilePage: React.FC = () => {
             <h2 className="text-2xl font-heading font-extrabold text-white tracking-tight">{displayName || 'Dr. Guest'}</h2>
             <div className="flex flex-wrap items-center gap-3 mt-2">
               {profileData?.user_code && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-500/10 border border-slate-500/20 text-slate-300 text-[10px] font-mono font-bold uppercase tracking-wider">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-500/10 border border-neutral-500/20 text-neutral-300 text-[10px] font-mono font-bold uppercase tracking-wider">
                   <User size={12} />
                   {profileData.user_code}
                 </span>
@@ -450,9 +450,9 @@ export const ProfilePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => document.getElementById('profile-photo-upload')?.click()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-all border border-slate-200 shadow-sm cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold transition-all border border-neutral-200 shadow-sm cursor-pointer"
                   >
-                    <Plus size={14} className="text-slate-600" />
+                    <Plus size={14} className="text-neutral-600" />
                     Upload Photo
                   </button>
                   <button
@@ -512,13 +512,13 @@ export const ProfilePage: React.FC = () => {
 
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-slate-400 flex items-center gap-1.5"><User size={10} /> Full Name</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><User size={10} /> Full Name</label>
               {isEditing ? (
                 <input
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
               ) : (
                 <p className="text-sm font-semibold text-white">{displayName}</p>
@@ -526,40 +526,40 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-slate-400 flex items-center gap-1.5"><Mail size={10} /> Email Address</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Mail size={10} /> Email Address</label>
               {isEditing ? (
                 <input
                   type="email"
                   value={displayEmail}
                   onChange={(e) => setDisplayEmail(e.target.value)}
-                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
               ) : (
-                <p className="text-sm text-slate-300">{displayEmail}</p>
+                <p className="text-sm text-neutral-300">{displayEmail}</p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-slate-400 flex items-center gap-1.5"><Phone size={10} /> Phone Number</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Phone size={10} /> Phone Number</label>
               {isEditing ? (
                 <input
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
               ) : (
-                <p className="text-sm text-slate-300">{phone || 'Not specified'}</p>
+                <p className="text-sm text-neutral-300">{phone || 'Not specified'}</p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-slate-400 flex items-center gap-1.5"><User size={10} /> Gender</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><User size={10} /> Gender</label>
               {isEditing ? (
                 <select
                   value={gender}
                   onChange={(e) => setGender(e.target.value)}
-                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">Select Gender</option>
                   <option value="Male">Male</option>
@@ -567,35 +567,35 @@ export const ProfilePage: React.FC = () => {
                   <option value="Other">Other</option>
                 </select>
               ) : (
-                <p className="text-sm text-slate-300 capitalize">{gender || 'Not specified'}</p>
+                <p className="text-sm text-neutral-300 capitalize">{gender || 'Not specified'}</p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-slate-400 flex items-center gap-1.5"><Calendar size={10} /> Date of Birth</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Calendar size={10} /> Date of Birth</label>
               {isEditing ? (
                 <input
                   type="date"
                   value={dateOfBirth}
                   onChange={(e) => setDateOfBirth(e.target.value)}
-                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
               ) : (
-                <p className="text-sm text-slate-300">{formatDate(dateOfBirth)}</p>
+                <p className="text-sm text-neutral-300">{formatDate(dateOfBirth)}</p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-slate-400 flex items-center gap-1.5"><MapPin size={10} /> Office Address</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><MapPin size={10} /> Office Address</label>
               {isEditing ? (
                 <input
                   type="text"
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
-                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
               ) : (
-                <p className="text-sm text-slate-300">{address}</p>
+                <p className="text-sm text-neutral-300">{address}</p>
               )}
             </div>
           </div>
@@ -610,10 +610,10 @@ export const ProfilePage: React.FC = () => {
                 rows={4}
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
-                className="w-full bg-[#030712] border border-white/5 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                className="w-full bg-[#030712] border border-white/5 rounded-xl p-3 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
               />
             ) : (
-              <p className="text-xs text-slate-400 leading-relaxed">{bio}</p>
+              <p className="text-xs text-neutral-400 leading-relaxed">{bio}</p>
             )}
           </div>
 

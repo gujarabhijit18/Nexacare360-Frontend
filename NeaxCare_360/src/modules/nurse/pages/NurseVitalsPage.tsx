@@ -77,7 +77,7 @@ export function NurseVitalsPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
       fullWidth
       padding="none"
     >
@@ -126,7 +126,7 @@ export function NurseVitalsPage() {
           </h4>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[10px] uppercase text-slate-500 font-bold">Patient ID</label>
+              <label className="text-[10px] uppercase text-neutral-500 font-bold">Patient ID</label>
               <Input
                 value={`#${patient?.dbId || patient?.id || ''}`}
                 readOnly
@@ -135,23 +135,23 @@ export function NurseVitalsPage() {
               />
             </div>
             <div>
-              <label className="text-[10px] uppercase text-slate-500 font-bold">Temperature (°F)</label>
+              <label className="text-[10px] uppercase text-neutral-500 font-bold">Temperature (°F)</label>
               <Input placeholder="98.6" value={form.temperature} onChange={e => setForm(f => ({ ...f, temperature: e.target.value }))} className="mt-1" />
             </div>
             <div>
-              <label className="text-[10px] uppercase text-slate-500 font-bold">Blood Pressure</label>
+              <label className="text-[10px] uppercase text-neutral-500 font-bold">Blood Pressure</label>
               <Input placeholder="120/80" value={form.bloodPressure} onChange={e => setForm(f => ({ ...f, bloodPressure: e.target.value }))} className="mt-1" />
             </div>
             <div>
-              <label className="text-[10px] uppercase text-slate-500 font-bold">Pulse Rate (bpm)</label>
+              <label className="text-[10px] uppercase text-neutral-500 font-bold">Pulse Rate (bpm)</label>
               <Input placeholder="72" value={form.heartRate} onChange={e => setForm(f => ({ ...f, heartRate: e.target.value }))} className="mt-1" />
             </div>
             <div>
-              <label className="text-[10px] uppercase text-slate-500 font-bold">Oxygen Level (%)</label>
+              <label className="text-[10px] uppercase text-neutral-500 font-bold">Oxygen Level (%)</label>
               <Input placeholder="98" value={form.oxygenLevel} onChange={e => setForm(f => ({ ...f, oxygenLevel: e.target.value }))} className="mt-1" />
             </div>
             <div className="col-span-2">
-              <label className="text-[10px] uppercase text-slate-500 font-bold">Notes (Optional)</label>
+              <label className="text-[10px] uppercase text-neutral-500 font-bold">Notes (Optional)</label>
               <Input placeholder="Patient resting comfortably..." value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} className="mt-1" />
             </div>
           </div>
@@ -182,7 +182,7 @@ export function NurseVitalsPage() {
                 </LineChart>
               </ResponsiveContainer>
             ) : (
-              <p className="text-slate-500 text-sm text-center py-16">No vitals recorded yet for this patient.</p>
+              <p className="text-neutral-500 text-sm text-center py-16">No vitals recorded yet for this patient.</p>
             )}
           </div>
         </GlassCard>

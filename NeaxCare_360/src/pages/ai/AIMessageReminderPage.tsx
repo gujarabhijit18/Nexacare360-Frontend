@@ -254,7 +254,7 @@ export function AIMessageReminderPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
       fullWidth
       padding="none"
     >
@@ -269,13 +269,13 @@ export function AIMessageReminderPage() {
         main={
           <div className="space-y-6">
             {/* Module 1: Send Message Form */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-                <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3 mb-4">
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 flex items-center gap-2">
                   <Send className="text-indigo-500" size={16} />
                   Send Instant Message
                 </h3>
-                <span className="text-xs text-slate-400 font-medium">WhatsApp API Enabled</span>
+                <span className="text-xs text-neutral-400 font-medium">WhatsApp API Enabled</span>
               </div>
 
               {validationError && (
@@ -288,11 +288,11 @@ export function AIMessageReminderPage() {
               <form onSubmit={handleSubmitMessage} className="space-y-4 text-xs">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="font-semibold text-slate-600 block mb-1">
-                      Patient Dropdown <span className="text-slate-400">(Optional)</span>
+                    <label className="font-semibold text-neutral-600 block mb-1">
+                      Patient Dropdown <span className="text-neutral-400">(Optional)</span>
                     </label>
                     <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                       value={selectedPatientId}
                       onChange={(e) => handlePatientChange(e.target.value)}
                       disabled={loadingPatients}
@@ -307,12 +307,12 @@ export function AIMessageReminderPage() {
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-600 block mb-1">
+                    <label className="font-semibold text-neutral-600 block mb-1">
                       Phone Number <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                       placeholder="e.g. +15550199 or 9876543210"
                       value={phoneNumber}
                       onChange={(e) => setPhoneNumber(e.target.value)}
@@ -321,11 +321,11 @@ export function AIMessageReminderPage() {
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-600 block mb-1">
+                    <label className="font-semibold text-neutral-600 block mb-1">
                       Message Type <span className="text-rose-600">*</span>
                     </label>
                     <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                      className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                       value={messageType}
                       onChange={(e) => setMessageType(e.target.value)}
                     >
@@ -336,12 +336,12 @@ export function AIMessageReminderPage() {
 
                   {messageType === 'Media' && (
                     <div>
-                      <label className="font-semibold text-slate-600 block mb-1">
+                      <label className="font-semibold text-neutral-600 block mb-1">
                         Media URL <span className="text-rose-600">*</span>
                       </label>
                       <input
                         type="url"
-                        className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
+                        className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none"
                         placeholder="https://example.com/image.jpg"
                         value={mediaUrl}
                         onChange={(e) => setMediaUrl(e.target.value)}
@@ -352,12 +352,12 @@ export function AIMessageReminderPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1">
+                  <label className="font-semibold text-neutral-600 block mb-1">
                     Message Content <span className="text-rose-600">*</span>
                   </label>
                   <textarea
                     rows={3}
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 p-3 text-slate-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-xs"
+                    className="w-full rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-neutral-800 focus:ring-1 focus:ring-indigo-500 focus:outline-none text-xs"
                     placeholder="Type patient notification content..."
                     value={messageContent}
                     onChange={(e) => setMessageContent(e.target.value)}
@@ -388,24 +388,24 @@ export function AIMessageReminderPage() {
             </div>
 
             {/* Queue & List Messages */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 pb-3 mb-4">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-neutral-100 pb-3 mb-4">
                 <div>
-                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">Message Reminders Queue</h3>
-                  <p className="text-[10px] text-slate-400">Total processed messages: {totalMessages}</p>
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900">Message Reminders Queue</h3>
+                  <p className="text-[10px] text-neutral-400">Total processed messages: {totalMessages}</p>
                 </div>
 
                 {/* Queue Filters */}
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <input
                     type="text"
-                    className="rounded-lg border border-slate-200 px-2 py-1 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    className="rounded-lg border border-neutral-200 px-2 py-1 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     placeholder="Search Phone..."
                     value={phoneSearch}
                     onChange={(e) => setPhoneSearch(e.target.value)}
                   />
                   <select
-                    className="rounded-lg border border-slate-200 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    className="rounded-lg border border-neutral-200 px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
                   >
@@ -424,7 +424,7 @@ export function AIMessageReminderPage() {
               </div>
 
               {loadingMessages ? (
-                <div className="flex flex-col items-center justify-center py-10 text-slate-400">
+                <div className="flex flex-col items-center justify-center py-10 text-neutral-400">
                   <Loader2 className="animate-spin text-indigo-500 mb-2" size={24} />
                   <span className="text-xs">Loading queue...</span>
                 </div>
@@ -432,7 +432,7 @@ export function AIMessageReminderPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[720px] table-auto text-xs text-left">
                     <thead>
-                      <tr className="text-slate-500 border-b border-slate-100 uppercase text-[10px] font-bold">
+                      <tr className="text-neutral-500 border-b border-neutral-100 uppercase text-[10px] font-bold">
                         <th className="pb-2">ID</th>
                         <th className="pb-2">Phone</th>
                         <th className="pb-2">Type</th>
@@ -441,17 +441,17 @@ export function AIMessageReminderPage() {
                         <th className="pb-2">Created At</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-50">
+                    <tbody className="divide-y divide-neutral-50">
                       {messages.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-50/50">
-                          <td className="py-2.5 font-mono font-bold text-slate-400">#{item.id}</td>
-                          <td className="py-2.5 font-medium text-slate-900">{item.phone_number}</td>
-                          <td className="py-2.5 text-slate-500">
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px]">
+                        <tr key={item.id} className="hover:bg-neutral-50/50">
+                          <td className="py-2.5 font-mono font-bold text-neutral-400">#{item.id}</td>
+                          <td className="py-2.5 font-medium text-neutral-900">{item.phone_number}</td>
+                          <td className="py-2.5 text-neutral-500">
+                            <span className="px-1.5 py-0.5 rounded bg-neutral-100 text-[10px]">
                               {item.message_type}
                             </span>
                           </td>
-                          <td className="py-2.5 text-slate-600 max-w-[200px] truncate" title={item.message_content}>
+                          <td className="py-2.5 text-neutral-600 max-w-[200px] truncate" title={item.message_content}>
                             {item.message_content}
                           </td>
                           <td className="py-2.5">
@@ -471,7 +471,7 @@ export function AIMessageReminderPage() {
                               {item.delivery_status}
                             </span>
                           </td>
-                          <td className="py-2.5 text-slate-400">
+                          <td className="py-2.5 text-neutral-400">
                             {new Date(item.created_at).toLocaleString([], {
                               month: 'short',
                               day: 'numeric',
@@ -483,7 +483,7 @@ export function AIMessageReminderPage() {
                       ))}
                       {messages.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="text-center py-6 text-slate-400 italic">
+                          <td colSpan={6} className="text-center py-6 text-neutral-400 italic">
                             No messages found in queue.
                           </td>
                         </tr>
@@ -500,22 +500,22 @@ export function AIMessageReminderPage() {
                   totalItems={totalMessages}
                   pageSize={pageSize}
                   onPageChange={setPage}
-                  className="border-t border-slate-100 pt-3 mt-4"
+                  className="border-t border-neutral-100 pt-3 mt-4"
                 />
               )}
             </div>
 
             {/* Templates List */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">SMS Templates</h3>
+            <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">SMS Templates</h3>
               <div className="space-y-3">
                 {smsTemplates.map((t) => (
-                  <div key={t.id} className="p-3 rounded-xl border border-slate-100 bg-slate-50">
+                  <div key={t.id} className="p-3 rounded-xl border border-neutral-100 bg-neutral-50">
                     <div className="flex justify-between items-center mb-1">
-                      <span className="font-bold text-xs text-slate-900">{t.name}</span>
-                      <span className="text-[10px] text-slate-400 font-mono font-bold">{t.id}</span>
+                      <span className="font-bold text-xs text-neutral-900">{t.name}</span>
+                      <span className="text-[10px] text-neutral-400 font-mono font-bold">{t.id}</span>
                     </div>
-                    <p className="text-xs text-slate-600 mt-1">{t.preview}</p>
+                    <p className="text-xs text-neutral-600 mt-1">{t.preview}</p>
                   </div>
                 ))}
               </div>
@@ -538,13 +538,13 @@ export function AIMessageReminderPage() {
         }
         sidebar={
           <>
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">SMS Settings</h3>
+            <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">SMS Settings</h3>
               <label className="flex items-center justify-between gap-4 cursor-pointer">
-                <span className="text-sm font-medium text-slate-700">Enable SMS Reminders</span>
+                <span className="text-sm font-medium text-neutral-700">Enable SMS Reminders</span>
                 <input type="checkbox" checked={smsStatus} onChange={(e) => setSmsStatus(e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500" />
               </label>
-              <p className="text-xs text-slate-500 mt-3">Messages are scheduled and sent automatically 24 hours prior to booked appointments.</p>
+              <p className="text-xs text-neutral-500 mt-3">Messages are scheduled and sent automatically 24 hours prior to booked appointments.</p>
             </div>
             <AIRecommendationPanel recommendations={smsRecommendations} />
             <AIActivityFeed items={smsActivity} />

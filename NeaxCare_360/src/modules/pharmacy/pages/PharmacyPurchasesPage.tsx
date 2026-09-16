@@ -384,7 +384,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       onClick={() => setViewType(tab.id as 'list' | 'grid')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
                           ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                          : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                         }`}
                     >
                       <Icon size={14} />
@@ -413,7 +413,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   onClick={() => setViewType(tab.id as 'list' | 'grid')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
                       ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                     }`}
                 >
                   <Icon size={14} />
@@ -461,17 +461,17 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         <h3 className="text-sm font-bold text-white">Create Purchase Order</h3>
 
         {suppliers.length === 0 || medicines.length === 0 ? (
-          <p className="text-xs text-slate-400">Please configure medicines and suppliers first.</p>
+          <p className="text-xs text-neutral-400">Please configure medicines and suppliers first.</p>
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                 Supplier
                 <select
                   value={supplierIndex}
                   disabled={orderItems.length > 0}
                   onChange={(e) => setSupplierIndex(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {suppliers.map((item, idx) => (
                     <option key={item.id} value={idx}>
@@ -481,12 +481,12 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 </select>
               </label>
 
-              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                 Medicine
                 <select
                   value={selectedMedicineId}
                   onChange={(e) => setSelectedMedicineId(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none"
                 >
                   <option value="">Select medicine...</option>
                   {medicinesToOrder.map((item) => (
@@ -497,7 +497,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 </select>
               </label>
 
-              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                 Medicine Price (Rs.)
                 <input
                   type="number"
@@ -507,12 +507,12 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     const val = e.target.value;
                     setCustomPrice(val === '' ? '' : Number(val));
                   }}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none"
                 />
               </label>
 
               <div className="flex flex-col">
-                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                   Quantity
                   <input
                     type="number"
@@ -522,7 +522,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       const val = e.target.value;
                       setQuantity(val === '' ? '' : Number(val));
                     }}
-                    className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none ${quantityWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
+                    className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none ${quantityWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
                       }`}
                   />
                 </label>
@@ -533,22 +533,22 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 )}
               </div>
 
-              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                 Expiry Date
                 <input
                   type="date"
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none"
                 />
               </label>
 
-              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                 Status
                 <select
                   value={orderStatus}
                   onChange={(e) => setOrderStatus(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
                   <option value="Pending">Pending</option>
                   <option value="In Transit">In Transit</option>
@@ -556,19 +556,19 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 </select>
               </label>
 
-              <label className="text-[10px] text-slate-400 uppercase font-bold block sm:col-span-2 md:col-span-3 xl:col-span-6">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block sm:col-span-2 md:col-span-3 xl:col-span-6">
                 Purchase Notes / Remarks
                 <input
                   type="text"
                   value={orderNotes}
                   onChange={(e) => setOrderNotes(e.target.value)}
                   placeholder="e.g. Monthly medicine stock refill for pharmacy"
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 placeholder:text-slate-600"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 placeholder:text-neutral-600"
                 />
               </label>
             </div>
 
-            <div className="flex items-center justify-between bg-black/20 p-2.5 rounded-xl border border-white/5 text-xs text-slate-350">
+            <div className="flex items-center justify-between bg-black/20 p-2.5 rounded-xl border border-white/5 text-xs text-neutral-350">
               <span>Standard Med Price: <strong>Rs. {selectedMed?.price ?? 0}</strong></span>
               <span>Current Item Total: <strong className="text-white">Rs. {(Number(customPrice || 0) * Number(quantity || 0)).toLocaleString()}</strong></span>
             </div>
@@ -577,7 +577,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               <button
                 type="button"
                 onClick={handleAddItem}
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/10"
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-neutral-200 hover:bg-white/10"
               >
                 <Plus size={12} />
                 Add Medicine to List
@@ -596,7 +596,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             {orderItems.length > 0 && (
               <div className="mt-4 border border-white/10 rounded-xl bg-black/20 overflow-hidden">
                 <div className="bg-white/5 px-3 py-2 border-b border-white/10 flex justify-between items-center">
-                  <span className="text-xs font-bold text-slate-300">Items in Order ({orderItems.length})</span>
+                  <span className="text-xs font-bold text-neutral-300">Items in Order ({orderItems.length})</span>
                   <button
                     type="button"
                     onClick={() => setOrderItems([])}
@@ -607,7 +607,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 </div>
                 <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/5 text-[10px] uppercase text-slate-400 font-bold">
+                    <tr className="border-b border-white/5 text-[10px] uppercase text-neutral-400 font-bold">
                       <th className="p-2.5">Medicine</th>
                       <th className="p-2.5 text-right">Price</th>
                       <th className="p-2.5 text-right">Qty</th>
@@ -618,12 +618,12 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   </thead>
                   <tbody>
                     {orderItems.map((item) => (
-                      <tr key={item.medicineId} className="border-b border-white/5 text-xs text-slate-350 hover:bg-white/5">
+                      <tr key={item.medicineId} className="border-b border-white/5 text-xs text-neutral-350 hover:bg-white/5">
                         <td className="p-2.5 font-semibold text-white"><ExpandableText text={item.medicineName} maxLength={28} /></td>
                         <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                         <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                         <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
-                        <td className="p-2.5 text-center font-mono text-slate-400">{item.expiryDate || 'N/A'}</td>
+                        <td className="p-2.5 text-center font-mono text-neutral-400">{item.expiryDate || 'N/A'}</td>
                         <td className="p-2.5 text-center">
                           <button
                             type="button"
@@ -663,11 +663,11 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 </span>
               ),
             },
-            { key: 'supplier', header: 'Supplier', render: (row) => <span className="font-semibold text-slate-200"><ExpandableText text={row.supplier} maxLength={25} /></span> },
-            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[280px] block" title={row.medicines}><ExpandableText text={row.medicines || `Count: ${row.medicineCount}`} maxLength={35} /></span> },
+            { key: 'supplier', header: 'Supplier', render: (row) => <span className="font-semibold text-neutral-200"><ExpandableText text={row.supplier} maxLength={25} /></span> },
+            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-neutral-350 max-w-[280px] block" title={row.medicines}><ExpandableText text={row.medicines || `Count: ${row.medicineCount}`} maxLength={35} /></span> },
             { key: 'amount', header: 'Total Amount', render: (row) => <span className="font-mono font-bold text-emerald-400">Rs. {row.totalAmount.toLocaleString()}</span> },
-            { key: 'date', header: 'Order Date', render: (row) => <span className="font-mono text-slate-350">{row.orderDate}</span> },
-            { key: 'expiry', header: 'Expiry Date', render: (row) => <span className="font-mono text-slate-350">{row.expiryDate || '—'}</span> },
+            { key: 'date', header: 'Order Date', render: (row) => <span className="font-mono text-neutral-350">{row.orderDate}</span> },
+            { key: 'expiry', header: 'Expiry Date', render: (row) => <span className="font-mono text-neutral-350">{row.expiryDate || '—'}</span> },
             { key: 'status', header: 'Delivery Status', render: (row) => <StatusBadge status={row.deliveryStatus} /> },
             {
               key: 'actions',
@@ -747,7 +747,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white">Purchase Order Details</h3>
-                <p className="text-xs text-slate-400">ID: <span className="text-indigo-400 font-mono font-bold">{viewingPurchase.purchaseNumber || viewingPurchase.id}</span></p>
+                <p className="text-xs text-neutral-400">ID: <span className="text-indigo-400 font-mono font-bold">{viewingPurchase.purchaseNumber || viewingPurchase.id}</span></p>
               </div>
               <StatusBadge status={viewingPurchase.deliveryStatus} />
             </div>
@@ -777,13 +777,13 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </DetailViewGrid>
 
               <div className="space-y-1.5">
-                <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
+                <p className="text-[10px] text-neutral-500 uppercase font-bold tracking-wider">
                   Ordered Items ({viewingPurchase.items?.length || 0})
                 </p>
-                <div className="border border-slate-200 rounded-xl bg-slate-50 overflow-hidden">
+                <div className="border border-neutral-200 rounded-xl bg-neutral-50 overflow-hidden">
                   <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-100 text-[9px] uppercase text-slate-500 font-bold">
+                      <tr className="border-b border-neutral-200 bg-neutral-100 text-[9px] uppercase text-neutral-500 font-bold">
                         <th className="p-2.5">Medicine Name</th>
                         <th className="p-2.5 text-right">Unit Price</th>
                         <th className="p-2.5 text-right">Quantity</th>
@@ -793,19 +793,19 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     </thead>
                     <tbody>
                       {viewingPurchase.items?.map((item: any, idx: number) => (
-                        <tr key={idx} className="border-b border-slate-200 text-xs text-slate-700 hover:bg-slate-100/50">
-                          <td className="p-2.5 font-semibold text-slate-900"><ExpandableText text={item.medicineName} maxLength={28} /></td>
+                        <tr key={idx} className="border-b border-neutral-200 text-xs text-neutral-700 hover:bg-neutral-100/50">
+                          <td className="p-2.5 font-semibold text-neutral-900"><ExpandableText text={item.medicineName} maxLength={28} /></td>
                           <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                           <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                           <td className="p-2.5 text-right font-mono text-indigo-600">
                             Rs. {(item.price * item.quantity).toLocaleString()}
                           </td>
-                          <td className="p-2.5 text-center font-mono text-slate-600">{item.expiryDate || 'N/A'}</td>
+                          <td className="p-2.5 text-center font-mono text-neutral-600">{item.expiryDate || 'N/A'}</td>
                         </tr>
                       ))}
                       {viewingPurchase.items?.length === 0 && (
                         <tr>
-                          <td colSpan={5} className="p-4 text-center text-xs text-slate-500">
+                          <td colSpan={5} className="p-4 text-center text-xs text-neutral-500">
                             No items found in this order.
                           </td>
                         </tr>
@@ -826,12 +826,12 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white">Edit Purchase Order</h3>
-                <p className="text-xs text-slate-400">Modifying: <span className="text-indigo-400 font-mono font-bold">{editingPurchase.purchaseNumber || editingPurchase.id}</span></p>
+                <p className="text-xs text-neutral-400">Modifying: <span className="text-indigo-400 font-mono font-bold">{editingPurchase.purchaseNumber || editingPurchase.id}</span></p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingPurchase(null)}
-                className="text-slate-400 hover:text-white text-xs font-bold"
+                className="text-neutral-400 hover:text-white text-xs font-bold"
               >
                 Cancel
               </button>
@@ -845,41 +845,41 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                 Supplier
                 <select
                   value={editSupplierIndex}
                   onChange={(e) => setEditSupplierIndex(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                 >
                   {suppliers.map((item, idx) => (
-                    <option key={item.id} value={idx} className="bg-slate-900 text-slate-200">
+                    <option key={item.id} value={idx} className="bg-neutral-900 text-neutral-200">
                       {item.name}
                     </option>
                   ))}
                 </select>
               </label>
 
-              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                 Status
                 <select
                   value={editStatus}
                   onChange={(e) => setEditStatus(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="ordered" className="bg-slate-900 text-slate-200">ordered</option>
-                  <option value="received" className="bg-slate-900 text-slate-200">received</option>
-                  <option value="canceled" className="bg-slate-900 text-slate-200">canceled</option>
+                  <option value="ordered" className="bg-neutral-900 text-neutral-200">ordered</option>
+                  <option value="received" className="bg-neutral-900 text-neutral-200">received</option>
+                  <option value="canceled" className="bg-neutral-900 text-neutral-200">canceled</option>
                 </select>
               </label>
 
-              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+              <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                 Order Notes
                 <input
                   type="text"
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                   placeholder="E.g., Monthly refill notes..."
                 />
               </label>
@@ -889,7 +889,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             <div className="border border-white/10 bg-white/5 p-4 rounded-xl space-y-3">
               <h4 className="text-xs font-bold text-white">Add Medicine Item</h4>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
-                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                   Medicine
                   <select
                     value={editMedicineId}
@@ -899,7 +899,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       const m = medicines.find(item => item.id === id);
                       setEditPrice(m ? m.price : '');
                     }}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="">Select medicine...</option>
                     {medicines.map((item) => (
@@ -910,35 +910,35 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   </select>
                 </label>
 
-                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                   Unit Price (Rs.)
                   <input
                     type="number"
                     min={0}
                     value={editPrice}
                     onChange={(e) => setEditPrice(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                   />
                 </label>
 
-                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                   Quantity
                   <input
                     type="number"
                     min={1}
                     value={editQuantity}
                     onChange={(e) => setEditQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                   />
                 </label>
 
-                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                <label className="text-[10px] text-neutral-400 uppercase font-bold block">
                   Expiry Date
                   <input
                     type="date"
                     value={editExpiryDate}
                     onChange={(e) => setEditExpiryDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                   />
                 </label>
               </div>
@@ -946,7 +946,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               <button
                 type="button"
                 onClick={handleEditAddItem}
-                className="px-3 py-1.5 rounded bg-white/5 border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/10"
+                className="px-3 py-1.5 rounded bg-white/5 border border-white/10 text-xs font-bold text-neutral-200 hover:bg-white/10"
               >
                 Add to List
               </button>
@@ -954,11 +954,11 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
             {/* Table of items in Edit */}
             <div className="space-y-1.5">
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Items in this Order ({editOrderItems.length})</span>
+              <span className="text-[10px] text-neutral-400 uppercase font-bold">Items in this Order ({editOrderItems.length})</span>
               <div className="border border-white/10 rounded-xl bg-white/5 overflow-hidden">
                 <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/10 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
+                    <tr className="border-b border-white/10 bg-white/5 text-[9px] uppercase text-neutral-400 font-bold">
                       <th className="p-2.5">Medicine</th>
                       <th className="p-2.5 text-right">Price</th>
                       <th className="p-2.5 text-right">Qty</th>
@@ -969,12 +969,12 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   </thead>
                   <tbody>
                     {editOrderItems.map((item, idx) => (
-                      <tr key={idx} className="border-b border-white/10 text-xs text-slate-200 hover:bg-white/5">
+                      <tr key={idx} className="border-b border-white/10 text-xs text-neutral-200 hover:bg-white/5">
                         <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
                         <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                         <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                         <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
-                        <td className="p-2.5 text-center font-mono text-slate-400">{item.expiryDate || 'N/A'}</td>
+                        <td className="p-2.5 text-center font-mono text-neutral-400">{item.expiryDate || 'N/A'}</td>
                         <td className="p-2.5 text-center">
                           <button
                             type="button"
@@ -1002,7 +1002,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               <button
                 type="button"
                 onClick={() => setEditingPurchase(null)}
-                className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/10"
+                className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-neutral-200 hover:bg-white/10"
               >
                 Cancel
               </button>
