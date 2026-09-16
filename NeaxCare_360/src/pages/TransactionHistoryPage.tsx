@@ -223,7 +223,7 @@ const getTxnStatusColor = (status: string | null | undefined) => {
     if (s === 'refunded' || s === 'failed' || s === 'rejected') {
         return 'bg-rose-50 text-rose-600 border-rose-200';
     }
-    return 'bg-slate-50 text-slate-600 border-slate-200';
+    return 'bg-neutral-50 text-neutral-600 border-neutral-200';
 };
 
 const PAGE_SIZE = 10;
@@ -1125,9 +1125,9 @@ export const TransactionHistoryPage: React.FC = () => {
     }, [activeTab, fetchTransactions, fetchSummary, fetchTransactionHistories]);
 
     return (
-        <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800" fullWidth padding="none" noOverflow>
+        <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800" fullWidth padding="none" noOverflow>
             {/* ── Header ─────────────────────────────────────────────────────────── */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200 pb-5">
                 <PageHeader
                     title="Transaction Management"
                     subtitle={
@@ -1160,7 +1160,7 @@ export const TransactionHistoryPage: React.FC = () => {
                     <button
                         id="txn-reset-btn"
                         onClick={activeTab === 'history' ? handleReset : handleResetTxnFilters}
-                        className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition-all cursor-pointer"
+                        className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-600 text-xs font-bold transition-all cursor-pointer"
                         title="Reset all filters"
                     >
                         <RefreshCw size={14} />
@@ -1170,26 +1170,24 @@ export const TransactionHistoryPage: React.FC = () => {
             </div>
 
             {/* ── Top Level Tabs ─────────────────────────────────────────────────── */}
-            <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1">
+            <div className="flex border border-neutral-200 p-1 rounded-xl bg-neutral-100 w-full md:w-fit gap-1">
                 <button
                     id="tab-btn-transactions"
                     onClick={() => setActiveTab('transactions')}
-                    className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        activeTab === 'transactions'
-                            ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
-                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
-                    }`}
+                    className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'transactions'
+                            ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
+                            : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
+                        }`}
                 >
                     Transactions
                 </button>
                 <button
                     id="tab-btn-history"
                     onClick={() => setActiveTab('history')}
-                    className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        activeTab === 'history'
-                            ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
-                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
-                    }`}
+                    className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'history'
+                            ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
+                            : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
+                        }`}
                 >
                     Transaction History
                 </button>
@@ -1238,14 +1236,14 @@ export const TransactionHistoryPage: React.FC = () => {
                         ].map((kpi) => (
                             <div
                                 key={kpi.label}
-                                className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between"
+                                className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between"
                             >
                                 <div className="space-y-1.5">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
                                         {kpi.label}
                                     </p>
                                     {loadingTxns ? (
-                                        <div className="h-6 w-24 bg-slate-100 animate-pulse rounded-md mt-1" />
+                                        <div className="h-6 w-24 bg-neutral-100 animate-pulse rounded-md mt-1" />
                                     ) : (
                                         <h3 className={`text-lg md:text-xl font-bold tracking-tight ${kpi.color}`}>
                                             {kpi.value}
@@ -1258,10 +1256,10 @@ export const TransactionHistoryPage: React.FC = () => {
                     </div>
 
                     {/* Filters Bar matching API parameters */}
-                    <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
+                    <div className="p-4 rounded-xl border bg-white border-neutral-200 shadow-sm flex flex-wrap gap-4 items-center">
                         {/* Search (q) */}
                         <div className="relative flex-1 min-w-[200px]">
-                            <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                            <Search size={14} className="absolute left-3.5 top-3 text-neutral-400" />
                             <input
                                 id="txn-module-search"
                                 type="text"
@@ -1271,13 +1269,13 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setTxnSearch(e.target.value);
                                     setTxnPage(1);
                                 }}
-                                className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                className="w-full bg-white border border-neutral-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500"
                             />
                         </div>
 
                         {/* Billing ID Filter */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Billing ID</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">Billing ID</span>
                             <input
                                 id="txn-module-billing-id"
                                 type="number"
@@ -1287,13 +1285,13 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setTxnBillingId(e.target.value);
                                     setTxnPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 w-24 focus:outline-none focus:border-indigo-500 font-mono"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 w-24 focus:outline-none focus:border-indigo-500 font-mono"
                             />
                         </div>
 
                         {/* Payment Method Filter */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Method</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">Method</span>
                             <select
                                 id="txn-module-payment-filter"
                                 value={txnPaymentFilter}
@@ -1301,7 +1299,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setTxnPaymentFilter(e.target.value);
                                     setTxnPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             >
                                 <option value="All">All Methods</option>
                                 <option value="cash">Cash</option>
@@ -1312,7 +1310,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                         {/* Status Filter */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">Status</span>
                             <select
                                 id="txn-module-status-filter"
                                 value={txnStatusFilter}
@@ -1320,7 +1318,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setTxnStatusFilter(e.target.value);
                                     setTxnPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             >
                                 <option value="All">All Statuses</option>
                                 <option value="completed">Completed</option>
@@ -1332,7 +1330,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                         {/* Date Range Filters */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">From</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">From</span>
                             <input
                                 id="txn-module-start-date"
                                 type="date"
@@ -1341,9 +1339,9 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setTxnStartDate(e.target.value);
                                     setTxnPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             />
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">To</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">To</span>
                             <input
                                 id="txn-module-end-date"
                                 type="date"
@@ -1352,7 +1350,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setTxnEndDate(e.target.value);
                                     setTxnPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             />
                         </div>
                     </div>
@@ -1365,18 +1363,17 @@ export const TransactionHistoryPage: React.FC = () => {
                         onChange={handleTxnBulkFileSelected}
                     />
 
-                    <section className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
-                        <h4 className="font-bold text-xs uppercase tracking-wider text-slate-500 mb-3">Bulk Actions</h4>
+                    <section className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm">
+                        <h4 className="font-bold text-xs uppercase tracking-wider text-neutral-500 mb-3">Bulk Actions</h4>
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <button
                                 type="button"
                                 onClick={() => handleTxnBulkActionClick('download')}
                                 disabled={activeTxnBulkAction !== null}
-                                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                                    activeTxnBulkAction === 'download'
+                                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'download'
                                         ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
-                                        : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
-                                }`}
+                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    }`}
                             >
                                 <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
                                     {activeTxnBulkAction === 'download' ? (
@@ -1386,8 +1383,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                     )}
                                 </div>
                                 <div className="min-w-0">
-                                    <p className="text-sm font-bold text-slate-900">Download Template</p>
-                                    <p className="text-xs text-slate-500">Get the bulk upload template</p>
+                                    <p className="text-sm font-bold text-neutral-900">Download Template</p>
+                                    <p className="text-xs text-neutral-500">Get the bulk upload template</p>
                                 </div>
                             </button>
 
@@ -1395,11 +1392,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                 type="button"
                                 onClick={() => handleTxnBulkActionClick('upload')}
                                 disabled={activeTxnBulkAction !== null}
-                                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                                    activeTxnBulkAction === 'upload'
+                                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'upload'
                                         ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
-                                        : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
-                                }`}
+                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    }`}
                             >
                                 <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 shrink-0">
                                     {activeTxnBulkAction === 'upload' ? (
@@ -1409,8 +1405,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                     )}
                                 </div>
                                 <div className="min-w-0">
-                                    <p className="text-sm font-bold text-slate-900">Upload Transactions</p>
-                                    <p className="text-xs text-slate-500">Upload filled template file</p>
+                                    <p className="text-sm font-bold text-neutral-900">Upload Transactions</p>
+                                    <p className="text-xs text-neutral-500">Upload filled template file</p>
                                 </div>
                             </button>
 
@@ -1418,11 +1414,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                 type="button"
                                 onClick={() => handleTxnBulkActionClick('export')}
                                 disabled={activeTxnBulkAction !== null}
-                                className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                                    activeTxnBulkAction === 'export'
+                                className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'export'
                                         ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
-                                        : 'border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300'
-                                }`}
+                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    }`}
                             >
                                 <div className="flex items-center gap-3 min-w-0">
                                     <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-violet-50 text-violet-600 shrink-0">
@@ -1433,37 +1428,37 @@ export const TransactionHistoryPage: React.FC = () => {
                                         )}
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-sm font-bold text-slate-900">Export Transactions</p>
-                                        <p className="text-xs text-slate-500">Export transactions using current filters</p>
+                                        <p className="text-sm font-bold text-neutral-900">Export Transactions</p>
+                                        <p className="text-xs text-neutral-500">Export transactions using current filters</p>
                                     </div>
                                 </div>
-                                <ChevronDown size={16} className="text-slate-400 shrink-0" />
+                                <ChevronDown size={16} className="text-neutral-400 shrink-0" />
                             </button>
                         </div>
                     </section>
 
                     {/* Count Badge */}
                     <div className="flex items-center justify-between">
-                        <p className="text-xs text-slate-500 font-medium">
-                            Showing <span className="font-bold text-slate-800">{txnItems.length}</span> of{' '}
-                            <span className="font-bold text-slate-800">{totalTxnItems}</span> transactions
+                        <p className="text-xs text-neutral-500 font-medium">
+                            Showing <span className="font-bold text-neutral-800">{txnItems.length}</span> of{' '}
+                            <span className="font-bold text-neutral-800">{totalTxnItems}</span> transactions
                         </p>
-                        <p className="text-xs text-slate-400 font-mono">
+                        <p className="text-xs text-neutral-400 font-mono">
                             Page {txnPage} / {totalTxnPages}
                         </p>
                     </div>
 
                     {/* Transactions Data Table */}
-                    <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm relative min-h-[200px]">
+                    <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm relative min-h-[200px]">
                         {loadingTxns && (
                             <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10 rounded-2xl">
                                 <Loader2 className="animate-spin text-indigo-600" size={32} />
                             </div>
                         )}
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
+                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
-                                    <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                    <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                         <th className="py-3 px-3">SR. NO.</th>
                                         <th className="py-3 px-3">Billing ID</th>
                                         <th className="py-3 px-3">Transaction ID</th>
@@ -1475,27 +1470,27 @@ export const TransactionHistoryPage: React.FC = () => {
                                         <th className="py-3 px-3 text-right">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-neutral-100">
                                     {txnItems.map((txn, index) => {
                                         const srNo = (txnPage - 1) * TXN_PAGE_SIZE + index + 1;
                                         return (
-                                            <tr key={`txn-row-${txn.id}-${index}`} className="hover:bg-slate-50/50 transition-colors">
-                                                <td className="py-3 px-3 font-mono font-semibold text-slate-500 whitespace-nowrap">
+                                            <tr key={`txn-row-${txn.id}-${index}`} className="hover:bg-neutral-50/50 transition-colors">
+                                                <td className="py-3 px-3 font-mono font-semibold text-neutral-500 whitespace-nowrap">
                                                     {srNo}
                                                 </td>
-                                                <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">
+                                                <td className="py-3 px-3 font-mono text-neutral-600 whitespace-nowrap">
                                                     {txn.billing_id ? `Bill #${txn.billing_id}` : '—'}
                                                 </td>
                                                 <td className="py-3 px-3 font-mono font-bold text-indigo-600 whitespace-nowrap">
                                                     {txn.id != null ? `#${txn.id}` : '—'}
                                                 </td>
-                                                <td className="py-3 px-3 whitespace-nowrap font-medium text-slate-800">
+                                                <td className="py-3 px-3 whitespace-nowrap font-medium text-neutral-800">
                                                     {formatPaymentMethod(txn.payment_method)}
                                                 </td>
-                                                <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                                                <td className="py-3 px-3 font-mono font-bold text-neutral-900 whitespace-nowrap">
                                                     {formatCurrency(txn.amount)}
                                                 </td>
-                                                <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
+                                                <td className="py-3 px-3 font-mono text-neutral-500 whitespace-nowrap">
                                                     {formatDate(txn.payment_date || txn.created_at)}
                                                 </td>
                                                 <td className="py-3 px-3 whitespace-nowrap">
@@ -1504,7 +1499,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                                             Refund
                                                         </span>
                                                     ) : (
-                                                        <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-50 text-slate-500 border border-slate-200 uppercase">
+                                                        <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold bg-neutral-50 text-neutral-500 border border-neutral-200 uppercase">
                                                             Standard
                                                         </span>
                                                     )}
@@ -1551,7 +1546,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     })}
                                     {txnItems.length === 0 && !loadingTxns && (
                                         <tr>
-                                            <td colSpan={9} className="py-10 text-center text-slate-500 italic">
+                                            <td colSpan={9} className="py-10 text-center text-neutral-500 italic">
                                                 No transactions match the selected parameters.
                                             </td>
                                         </tr>
@@ -1567,7 +1562,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 totalItems={totalTxnItems}
                                 pageSize={TXN_PAGE_SIZE}
                                 onPageChange={setTxnPage}
-                                className="mt-5 rounded-2xl border border-slate-200"
+                                className="mt-5 rounded-2xl border border-neutral-200"
                             />
                         )}
                     </div>
@@ -1651,7 +1646,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                         </DetailViewGrid>
 
                                         {/* Action Buttons inside drawer */}
-                                        <div className="mt-auto pt-6 border-t border-slate-100 flex gap-3">
+                                        <div className="mt-auto pt-6 border-t border-neutral-100 flex gap-3">
                                             <button
                                                 id="txn-drawer-edit-btn"
                                                 onClick={() => {
@@ -1710,7 +1705,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 <form onSubmit={handleCreateTxnSubmit} className="space-y-4" noValidate>
                                     {/* Billing ID */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Billing ID * {loadingBills && <Loader2 className="inline h-3 w-3 animate-spin text-indigo-600 ml-1" />}
                                         </label>
                                         <select
@@ -1738,11 +1733,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     }
                                                 }
                                             }}
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                createTxnFormErrors.createBillingId
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createBillingId
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         >
                                             <option value="">Select a Billing ID</option>
                                             {availableBills.map((b: any, idx: number) => {
@@ -1772,7 +1766,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Amount */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Amount (₹) *
                                         </label>
                                         <input
@@ -1787,11 +1781,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             placeholder="e.g. 8550"
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                createTxnFormErrors.createAmount
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createAmount
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {createTxnFormErrors.createAmount && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -1803,7 +1796,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Payment Method */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Payment Method *
                                         </label>
                                         <select
@@ -1815,11 +1808,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     setCreateTxnFormErrors((prev) => ({ ...prev, createPaymentMethod: undefined, apiError: undefined }));
                                                 }
                                             }}
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none transition-all ${
-                                                createTxnFormErrors.createPaymentMethod
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createPaymentMethod
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         >
                                             <option value="cash">Cash</option>
                                             <option value="upi">UPI</option>
@@ -1835,7 +1827,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Transaction Reference */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Transaction Reference
                                         </label>
                                         <input
@@ -1849,11 +1841,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             placeholder="e.g. TXN-2026-001"
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                createTxnFormErrors.createTransactionRef
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createTransactionRef
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {createTxnFormErrors.createTransactionRef && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -1865,7 +1856,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Payment Date */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Payment Date
                                         </label>
                                         <input
@@ -1878,11 +1869,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     setCreateTxnFormErrors((prev) => ({ ...prev, createPaymentDate: undefined, apiError: undefined }));
                                                 }
                                             }}
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                createTxnFormErrors.createPaymentDate
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createPaymentDate
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {createTxnFormErrors.createPaymentDate && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -1894,7 +1884,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Status */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Status
                                         </label>
                                         <select
@@ -1906,11 +1896,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     setCreateTxnFormErrors((prev) => ({ ...prev, createStatus: undefined, apiError: undefined }));
                                                 }
                                             }}
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none transition-all ${
-                                                createTxnFormErrors.createStatus
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createStatus
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         >
                                             <option value="completed">Completed</option>
                                             <option value="pending">Pending</option>
@@ -1937,17 +1926,17 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     setCreateTxnFormErrors((prev) => ({ ...prev, createIsRefund: undefined, apiError: undefined }));
                                                 }
                                             }}
-                                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                            className="rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500"
                                         />
-                                        <label htmlFor="create-is-refund" className="text-xs font-bold text-slate-700 cursor-pointer">
+                                        <label htmlFor="create-is-refund" className="text-xs font-bold text-neutral-700 cursor-pointer">
                                             Is Refund Transaction?
                                         </label>
                                     </div>
 
                                     {/* Refund Reason */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
-                                            Refund Reason <span className="text-slate-400 font-normal">(Optional)</span>
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
+                                            Refund Reason <span className="text-neutral-400 font-normal">(Optional)</span>
                                         </label>
                                         <textarea
                                             id="create-txn-refund-reason"
@@ -1960,11 +1949,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             placeholder="Enter reason for refund..."
-                                            className={`w-full bg-white border rounded-xl p-3 text-xs text-slate-900 focus:outline-none transition-all ${
-                                                createTxnFormErrors.createRefundReason
+                                            className={`w-full bg-white border rounded-xl p-3 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createRefundReason
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {createTxnFormErrors.createRefundReason && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -1979,7 +1967,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                         <button
                                             type="button"
                                             onClick={() => setShowCreateTxnModal(false)}
-                                            className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                                            className="flex-1 py-2.5 rounded-xl border border-neutral-200 text-neutral-600 text-xs font-bold hover:bg-neutral-50 transition-all cursor-pointer"
                                         >
                                             Cancel
                                         </button>
@@ -2011,7 +1999,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     <form onSubmit={handleUpdateTxnSubmit} className="space-y-4">
                                         {/* Amount */}
                                         <div>
-                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            <label className="block text-xs font-bold text-neutral-700 mb-1">
                                                 Amount (₹)
                                             </label>
                                             <input
@@ -2020,19 +2008,19 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 required
                                                 value={editAmount}
                                                 onChange={(e) => setEditAmount(e.target.value)}
-                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 font-mono"
                                             />
                                         </div>
 
                                         {/* Payment Method */}
                                         <div>
-                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            <label className="block text-xs font-bold text-neutral-700 mb-1">
                                                 Payment Method
                                             </label>
                                             <select
                                                 value={editPaymentMethod}
                                                 onChange={(e) => setEditPaymentMethod(e.target.value)}
-                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500"
                                             >
                                                 <option value="cash">Cash</option>
                                                 <option value="upi">UPI</option>
@@ -2042,40 +2030,40 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                         {/* Transaction Reference */}
                                         <div>
-                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            <label className="block text-xs font-bold text-neutral-700 mb-1">
                                                 Transaction Reference
                                             </label>
                                             <input
                                                 type="text"
                                                 value={editTransactionRef}
                                                 onChange={(e) => setEditTransactionRef(e.target.value)}
-                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 font-mono"
                                                 placeholder="e.g. TXN-12345"
                                             />
                                         </div>
 
                                         {/* Payment Date */}
                                         <div>
-                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            <label className="block text-xs font-bold text-neutral-700 mb-1">
                                                 Payment Date
                                             </label>
                                             <input
                                                 type="datetime-local"
                                                 value={editPaymentDate}
                                                 onChange={(e) => setEditPaymentDate(e.target.value)}
-                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 font-mono"
                                             />
                                         </div>
 
                                         {/* Status */}
                                         <div>
-                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            <label className="block text-xs font-bold text-neutral-700 mb-1">
                                                 Status
                                             </label>
                                             <select
                                                 value={editStatus}
                                                 onChange={(e) => setEditStatus(e.target.value)}
-                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                                className="w-full bg-white border border-neutral-200 rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500"
                                             >
                                                 <option value="completed">Completed</option>
                                                 <option value="pending">Pending</option>
@@ -2091,9 +2079,9 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 type="checkbox"
                                                 checked={editIsRefund}
                                                 onChange={(e) => setEditIsRefund(e.target.checked)}
-                                                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                                className="rounded border-neutral-300 text-indigo-600 focus:ring-indigo-500"
                                             />
-                                            <label htmlFor="edit-is-refund" className="text-xs font-bold text-slate-700 cursor-pointer">
+                                            <label htmlFor="edit-is-refund" className="text-xs font-bold text-neutral-700 cursor-pointer">
                                                 Is Refund Transaction?
                                             </label>
                                         </div>
@@ -2101,7 +2089,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                         {/* Refund Reason */}
                                         {editIsRefund && (
                                             <div>
-                                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                <label className="block text-xs font-bold text-neutral-700 mb-1">
                                                     Refund Reason
                                                 </label>
                                                 <textarea
@@ -2109,7 +2097,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     value={editRefundReason}
                                                     onChange={(e) => setEditRefundReason(e.target.value)}
                                                     placeholder="Enter reason for refund..."
-                                                    className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                                    className="w-full bg-white border border-neutral-200 rounded-xl p-3 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500"
                                                 />
                                             </div>
                                         )}
@@ -2119,7 +2107,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                             <button
                                                 type="button"
                                                 onClick={() => setEditingTxn(null)}
-                                                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                                                className="flex-1 py-2.5 rounded-xl border border-neutral-200 text-neutral-600 text-xs font-bold hover:bg-neutral-50 transition-all cursor-pointer"
                                             >
                                                 Cancel
                                             </button>
@@ -2190,14 +2178,14 @@ export const TransactionHistoryPage: React.FC = () => {
                         ].map((kpi) => (
                             <div
                                 key={kpi.label}
-                                className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between"
+                                className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between"
                             >
                                 <div className="space-y-1.5">
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
                                         {kpi.label}
                                     </p>
                                     {loadingSummary ? (
-                                        <div className="h-6 w-24 bg-slate-100 animate-pulse rounded-md mt-1" />
+                                        <div className="h-6 w-24 bg-neutral-100 animate-pulse rounded-md mt-1" />
                                     ) : (
                                         <h3 className={`text-lg md:text-xl font-bold tracking-tight ${kpi.color}`}>
                                             {kpi.value}
@@ -2210,10 +2198,10 @@ export const TransactionHistoryPage: React.FC = () => {
                     </div>
 
                     {/* Filters */}
-                    <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
+                    <div className="p-4 rounded-xl border bg-white border-neutral-200 shadow-sm flex flex-wrap gap-4 items-center">
                         {/* Search */}
                         <div className="relative flex-1 min-w-[200px]">
-                            <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                            <Search size={14} className="absolute left-3.5 top-3 text-neutral-400" />
                             <input
                                 id="txn-history-search"
                                 type="text"
@@ -2223,13 +2211,13 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setSearchQuery(e.target.value);
                                     setPage(1);
                                 }}
-                                className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                className="w-full bg-white border border-neutral-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500"
                             />
                         </div>
 
                         {/* Type filter */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Type</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">Type</span>
                             <select
                                 id="txn-history-type-filter"
                                 value={typeFilter}
@@ -2237,7 +2225,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setTypeFilter(e.target.value as AuditEventType | 'All');
                                     setPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             >
                                 <option value="All">All Types</option>
                                 <option value="Invoice Created">Invoice Created</option>
@@ -2250,7 +2238,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                         {/* Status filter */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">Status</span>
                             <select
                                 id="txn-history-status-filter"
                                 value={statusFilter}
@@ -2258,7 +2246,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setStatusFilter(e.target.value as AuditStatus | 'All');
                                     setPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             >
                                 <option value="All">All Statuses</option>
                                 <option value="Completed">Completed</option>
@@ -2272,7 +2260,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                         {/* Date range */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">From</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">From</span>
                             <input
                                 id="txn-history-start-date"
                                 type="date"
@@ -2281,9 +2269,9 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setStartDate(e.target.value);
                                     setPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             />
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">To</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase">To</span>
                             <input
                                 id="txn-history-end-date"
                                 type="date"
@@ -2292,33 +2280,84 @@ export const TransactionHistoryPage: React.FC = () => {
                                     setEndDate(e.target.value);
                                     setPage(1);
                                 }}
-                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                             />
                         </div>
                     </div>
 
+                    {/* Event Summary Section */}
+                    <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm space-y-3">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
+                                    <Activity size={16} />
+                                </div>
+                                <h3 className="text-xs font-bold text-neutral-800 uppercase tracking-wider">
+                                    Event Summary
+                                </h3>
+                            </div>
+                            <span className="text-[11px] font-medium text-neutral-400">
+                                Dynamic Event Metrics
+                            </span>
+                        </div>
+
+                        {loadingSummary ? (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                                {[1, 2, 3, 4, 5].map((i) => (
+                                    <div key={i} className="p-3.5 rounded-xl border border-neutral-100 bg-neutral-50/50 animate-pulse h-16" />
+                                ))}
+                            </div>
+                        ) : filteredEventEntries.length > 0 ? (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                                {filteredEventEntries.map(([rawKey, count]) => {
+                                    const title = formatEventTitle(rawKey);
+                                    const style = getEventCardStyle(title);
+                                    return (
+                                        <div
+                                            key={rawKey}
+                                            className={`p-3.5 rounded-xl border bg-white ${style.border} shadow-xs flex items-center justify-between transition-all hover:shadow-sm`}
+                                        >
+                                            <div className="space-y-1 min-w-0">
+                                                <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider truncate" title={title}>
+                                                    {title}
+                                                </p>
+                                                <p className="text-lg font-bold text-neutral-900 tracking-tight leading-none">
+                                                    {count ?? 0}
+                                                </p>
+                                            </div>
+                                            <div className={`p-2 rounded-lg ${style.bg} ${style.color} shrink-0`}>
+                                                {style.icon}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <p className="text-xs text-neutral-400 italic">No event count summary available.</p>
+                        )}
+                    </div>
 
                     {/* Count badge */}
                     <div className="flex items-center justify-between">
-                        <p className="text-xs text-slate-500 font-medium">
-                            Showing <span className="font-bold text-slate-800">{filteredEntries.length}</span> audit events
+                        <p className="text-xs text-neutral-500 font-medium">
+                            Showing <span className="font-bold text-neutral-800">{filteredEntries.length}</span> audit events
                         </p>
-                        <p className="text-xs text-slate-400 font-mono">
+                        <p className="text-xs text-neutral-400 font-mono">
                             Page {page} / {totalPages}
                         </p>
                     </div>
 
                     {/* Audit Table */}
-                    <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm relative min-h-[200px]">
+                    <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm relative min-h-[200px]">
                         {loadingHistory && (
                             <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10 rounded-2xl">
                                 <Loader2 className="animate-spin text-indigo-600" size={32} />
                             </div>
                         )}
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
+                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
-                                    <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                    <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                         <th className="py-3 px-3">SR. NO.</th>
                                         <th className="py-3 px-3">Date</th>
                                         <th className="py-3 px-3">Event Type</th>
@@ -2330,15 +2369,15 @@ export const TransactionHistoryPage: React.FC = () => {
                                         <th className="py-3 px-3 text-right">Detail</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-neutral-100">
                                     {pagedEntries.map((entry, index) => {
                                         const srNo = (page - 1) * historyPageSize + index + 1;
                                         return (
-                                            <tr key={`audit-row-${entry.id}-${index}`} className="hover:bg-slate-50/50 transition-colors">
-                                                <td className="py-3 px-3 font-mono font-semibold text-slate-500 whitespace-nowrap">
+                                            <tr key={`audit-row-${entry.id}-${index}`} className="hover:bg-neutral-50/50 transition-colors">
+                                                <td className="py-3 px-3 font-mono font-semibold text-neutral-500 whitespace-nowrap">
                                                     {srNo}
                                                 </td>
-                                                <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
+                                                <td className="py-3 px-3 font-mono text-neutral-500 whitespace-nowrap">
                                                     {formatDate(entry.date)}
                                                 </td>
                                                 <td className="py-3 px-3">
@@ -2349,16 +2388,16 @@ export const TransactionHistoryPage: React.FC = () => {
                                                         {entry.eventType}
                                                     </span>
                                                 </td>
-                                                <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">
+                                                <td className="py-3 px-3 font-mono text-neutral-600 whitespace-nowrap">
                                                     {entry.reference}
                                                 </td>
-                                                <td className="py-3 px-3 text-slate-600 font-medium whitespace-nowrap">
+                                                <td className="py-3 px-3 text-neutral-600 font-medium whitespace-nowrap">
                                                     {entry.relatedTo || '—'}
                                                 </td>
-                                                <td className="py-3 px-3 font-semibold text-slate-900 max-w-[240px] truncate">
+                                                <td className="py-3 px-3 font-semibold text-neutral-900 max-w-[240px] truncate">
                                                     {entry.description}
                                                 </td>
-                                                <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                                                <td className="py-3 px-3 font-mono font-bold text-neutral-900 whitespace-nowrap">
                                                     {formatCurrency(entry.amount)}
                                                 </td>
                                                 <td className="py-3 px-3">
@@ -2395,7 +2434,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     })}
                                     {pagedEntries.length === 0 && (
                                         <tr>
-                                            <td colSpan={9} className="py-10 text-center text-slate-500 italic">
+                                            <td colSpan={9} className="py-10 text-center text-neutral-500 italic">
                                                 No audit events match the current filters.
                                             </td>
                                         </tr>
@@ -2411,7 +2450,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 totalItems={totalHistoryItems}
                                 pageSize={historyPageSize}
                                 onPageChange={setPage}
-                                className="mt-5 rounded-2xl border border-slate-200"
+                                className="mt-5 rounded-2xl border border-neutral-200"
                             />
                         )}
                     </div>
@@ -2442,7 +2481,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 <form onSubmit={handleCreateHistorySubmit} className="space-y-4" noValidate>
                                     {/* Event Type */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Event Type *
                                         </label>
                                         <select
@@ -2454,11 +2493,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     setHistoryFormErrors((prev) => ({ ...prev, historyEventType: undefined, apiError: undefined }));
                                                 }
                                             }}
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none transition-all ${
-                                                historyFormErrors.historyEventType
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyEventType
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         >
                                             <option value="Payment Received">Payment Received</option>
                                             <option value="Invoice Created">Invoice Created</option>
@@ -2476,20 +2514,24 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Reference No */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
-                                            Transaction ID
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
+                                            Reference No
                                         </label>
                                         <input
                                             id="create-history-transaction-id"
                                             type="text"
-                                            value={historyTransactionId}
-                                            onChange={(e) => handleTransactionIdChange(e.target.value)}
-                                            placeholder="e.g. 101 or TXN-2026-001"
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                historyFormErrors.historyTransactionId
+                                            value={historyReferenceNo}
+                                            onChange={(e) => {
+                                                setHistoryReferenceNo(e.target.value);
+                                                if (historyFormErrors.historyReferenceNo) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historyReferenceNo: undefined, apiError: undefined }));
+                                                }
+                                            }}
+                                            placeholder="e.g. REF-2026-001"
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyReferenceNo
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {historyFormErrors.historyTransactionId && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -2501,7 +2543,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Description */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Description *
                                         </label>
                                         <textarea
@@ -2515,11 +2557,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             placeholder="Enter detailed description of the audit event..."
-                                            className={`w-full bg-white border rounded-xl p-3 text-xs text-slate-900 focus:outline-none transition-all ${
-                                                historyFormErrors.historyDescription
+                                            className={`w-full bg-white border rounded-xl p-3 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyDescription
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {historyFormErrors.historyDescription && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -2531,7 +2572,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Amount */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Amount (₹) *
                                         </label>
                                         <input
@@ -2546,11 +2587,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             placeholder="e.g. 1500"
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                historyFormErrors.historyAmount
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyAmount
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {historyFormErrors.historyAmount && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -2562,7 +2602,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Status */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Status *
                                         </label>
                                         <select
@@ -2574,11 +2614,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     setHistoryFormErrors((prev) => ({ ...prev, historyStatus: undefined, apiError: undefined }));
                                                 }
                                             }}
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none transition-all ${
-                                                historyFormErrors.historyStatus
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyStatus
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         >
                                             <option value="completed">Completed</option>
                                             <option value="pending">Pending</option>
@@ -2597,7 +2636,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Source Module */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Source Module
                                         </label>
                                         <input
@@ -2611,11 +2650,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             placeholder="e.g. billing, expenses, pharmacy"
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                historyFormErrors.historySourceModule
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historySourceModule
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {historyFormErrors.historySourceModule && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -2627,7 +2665,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Source ID */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Source ID
                                         </label>
                                         <input
@@ -2641,11 +2679,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             placeholder="e.g. 101"
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                historyFormErrors.historySourceId
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historySourceId
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {historyFormErrors.historySourceId && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -2657,7 +2694,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                     {/* Event Date */}
                                     <div>
-                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                        <label className="block text-xs font-bold text-neutral-700 mb-1">
                                             Event Date
                                         </label>
                                         <input
@@ -2670,11 +2707,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                                     setHistoryFormErrors((prev) => ({ ...prev, historyEventDate: undefined, apiError: undefined }));
                                                 }
                                             }}
-                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
-                                                historyFormErrors.historyEventDate
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyEventDate
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-slate-200 focus:border-indigo-500'
-                                            }`}
+                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                }`}
                                         />
                                         {historyFormErrors.historyEventDate && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
@@ -2689,7 +2725,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                         <button
                                             type="button"
                                             onClick={() => setShowCreateHistoryModal(false)}
-                                            className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                                            className="flex-1 py-2.5 rounded-xl border border-neutral-200 text-neutral-600 text-xs font-bold hover:bg-neutral-50 transition-all cursor-pointer"
                                         >
                                             Cancel
                                         </button>
@@ -2745,10 +2781,10 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                         {/* Description */}
                                         <div className="space-y-1">
-                                            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                            <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
                                                 Description
                                             </span>
-                                            <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                                            <p className="text-sm text-neutral-800 bg-neutral-50 p-3 rounded-lg border border-neutral-100">
                                                 <ExpandableText text={selectedEntry.description} maxLength={100} />
                                             </p>
                                         </div>
@@ -2756,10 +2792,10 @@ export const TransactionHistoryPage: React.FC = () => {
                                         {/* Meta */}
                                         {selectedEntry.meta && (
                                             <div className="space-y-1">
-                                                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
                                                     Additional Info
                                                 </span>
-                                                <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-mono">
+                                                <p className="text-xs text-neutral-600 bg-neutral-50 p-3 rounded-lg border border-neutral-100 font-mono">
                                                     {selectedEntry.meta}
                                                 </p>
                                             </div>
@@ -2767,7 +2803,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
                                         {/* Delete button */}
                                         {selectedEntry.eventType === 'Payment Received' && selectedEntry.sourceId && (
-                                            <div className="mt-auto pt-6 border-t border-slate-100">
+                                            <div className="mt-auto pt-6 border-t border-neutral-100">
                                                 <button
                                                     id="txn-drawer-delete-btn"
                                                     onClick={() => handleDeleteTransaction(selectedEntry.sourceId!, selectedEntry.id)}

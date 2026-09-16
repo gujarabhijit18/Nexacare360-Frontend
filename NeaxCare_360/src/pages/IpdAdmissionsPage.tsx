@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
+import { StatCard } from '@/components/cards/StatCard';
 import {
   listAppointmentsApi,
   listFloorsApi,
@@ -954,6 +956,7 @@ const WARD_BED_STRUCTURE: any[] = [];
 ]; */
 
 export function IpdAdmissionsPage() {
+  const { t } = useTranslation();
   const { currentUser, patients } = useApp();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -1611,19 +1614,19 @@ export function IpdAdmissionsPage() {
   );
 
   return (
-    <div className="w-full min-w-0 max-w-[96rem] mx-auto px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6 space-y-4 sm:space-y-5 md:space-y-6 text-slate-900 overflow-x-clip">
+    <div className="w-full min-w-0 max-w-[96rem] mx-auto px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6 space-y-4 sm:space-y-5 md:space-y-6 text-neutral-900 overflow-x-clip">
       {/* Top Banner & Header — stack until xl so title is never squeezed beside tab buttons */}
-      <div className="flex flex-col gap-4 sm:gap-5 xl:flex-row xl:items-center xl:justify-between bg-white p-4 sm:p-5 md:p-6 rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm min-w-0">
+      <div className="flex flex-col gap-4 sm:gap-5 xl:flex-row xl:items-center xl:justify-between bg-white p-4 sm:p-5 md:p-6 rounded-xl sm:rounded-2xl border border-neutral-200 shadow-sm min-w-0">
         <div className="flex items-start gap-3 sm:gap-4 w-full min-w-0 xl:flex-1">
           <div className="p-2.5 sm:p-3.5 bg-cyan-50 border border-cyan-100 rounded-xl sm:rounded-2xl text-cyan-600 shadow-sm shrink-0">
             <DoorOpen className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-slate-900 leading-snug break-normal [overflow-wrap:normal] text-balance">
-              IPD Admissions & Ward Management
+            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-neutral-900 leading-snug break-normal [overflow-wrap:normal] text-balance">
+              {t('ipdAdmissionsPage.title', 'IPD Admissions & Ward Management')}
             </h1>
-            <p className="text-[11px] sm:text-xs text-slate-500 mt-1.5 font-medium leading-relaxed break-normal">
-              Admitted IPD patients with allocated beds
+            <p className="text-[11px] sm:text-xs text-neutral-500 mt-1.5 font-medium leading-relaxed break-normal">
+              {t('ipdAdmissionsPage.subtitle', 'Admitted IPD patients with allocated beds')}
             </p>
           </div>
         </div>
@@ -1634,21 +1637,21 @@ export function IpdAdmissionsPage() {
             onClick={() => setActiveTab('list')}
             className={`w-full sm:w-auto min-w-0 px-3 sm:px-4 py-2.5 text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer text-center ${activeTab === 'list'
               ? 'bg-cyan-600 text-white shadow-cyan-600/20 hover:bg-cyan-700'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
           >
-            Admissions Directory ({admissions.length})
+            {t('ipdAdmissionsPage.tabs.directory', 'Admissions Directory')} ({admissions.length})
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('new')}
             className={`w-full sm:w-auto min-w-0 px-3 sm:px-4 py-2.5 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer ${activeTab === 'new'
               ? 'bg-cyan-600 text-white shadow-cyan-600/20 hover:bg-cyan-700'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
               }`}
           >
             <Plus className="h-4 w-4 shrink-0" aria-hidden />
-            New Admission
+            {t('ipdAdmissionsPage.tabs.newAdmission', 'New Admission')}
           </button>
         </div>
       </div>
@@ -1671,7 +1674,7 @@ export function IpdAdmissionsPage() {
           <button
             type="button"
             onClick={() => setMessage(null)}
-            className="text-slate-400 hover:text-slate-600 p-1 self-end sm:self-auto shrink-0"
+            className="text-neutral-400 hover:text-neutral-600 p-1 self-end sm:self-auto shrink-0"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1681,56 +1684,47 @@ export function IpdAdmissionsPage() {
       {apiError && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 sm:p-4 text-xs font-bold text-rose-800 min-w-0">
           <span className="break-words min-w-0">{apiError}</span>
-          <button type="button" onClick={loadAdmissions} className="w-full sm:w-auto shrink-0 rounded-lg bg-rose-600 px-3 py-2 text-white">Retry</button>
+          <button type="button" onClick={loadAdmissions} className="w-full sm:w-auto shrink-0 rounded-lg bg-rose-600 px-3 py-2 text-white">
+            {t('ipdAdmissionsPage.retry', 'Retry')}
+          </button>
         </div>
       )}
 
       {loading && (
         <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-cyan-100 bg-cyan-50 p-3 sm:p-4 text-xs font-bold text-cyan-800 text-center break-normal">
-          <RefreshCw className="h-4 w-4 animate-spin shrink-0" aria-hidden /> Loading IPD admissions with allocated beds...
+          <RefreshCw className="h-4 w-4 animate-spin shrink-0" aria-hidden /> {t('ipdAdmissionsPage.loading', 'Loading IPD admissions with allocated beds...')}
         </div>
       )}
 
       {/* KPI Stats — 1 col phone · 2 col large phone · 3 col tablet/laptop · 6 col wide desktop */}
       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3 min-w-0 auto-rows-fr">
-        <div className="min-[400px]:col-span-2 md:col-span-1 p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white border border-slate-200 shadow-sm min-w-0 h-full flex flex-col justify-between">
-          <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wide text-slate-400 leading-snug break-normal">
-            Total Inpatients
-          </span>
-          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">{admissions.length}</div>
-          <span className="text-[9px] sm:text-[10px] text-cyan-600 font-semibold mt-1.5 flex items-center gap-1 leading-snug">
-            <Users className="h-3 w-3 shrink-0" aria-hidden /> Active Beds
-          </span>
-        </div>
+        <StatCard
+          title={t('ipdAdmissionsPage.kpi.totalInpatients', 'Total Inpatients')}
+          value={admissions.length}
+          icon={Users}
+          color="cyan"
+          hint={t('ipdAdmissionsPage.kpi.activeBeds', 'Active Beds')}
+          className="min-[400px]:col-span-2 md:col-span-1"
+        />
 
         {([1, 2, 3, 4, 5] as TriageLevel[]).map((level) => {
           const triage = TRIAGE_CONFIG[level];
-          const cardBorder =
-            level === 1 ? 'border-emerald-200 bg-emerald-50/20' :
-            level === 2 ? 'border-sky-200 bg-sky-50/20' :
-            level === 3 ? 'border-amber-200 bg-amber-50/20' :
-            level === 4 ? 'border-orange-200 bg-orange-50/20' :
-            'border-rose-200 bg-rose-50/20';
-          const colorShort = triage.colorName.split('/')[0].trim();
+          const statColor =
+            level === 1 ? 'emerald' :
+            level === 2 ? 'sky' :
+            level === 3 ? 'amber' :
+            level === 4 ? 'orange' :
+            'rose';
+            
           return (
-            <div
+            <StatCard
               key={level}
-              className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-white border shadow-sm min-w-0 h-full flex flex-col justify-between ${cardBorder}`}
-            >
-              <span className={`text-[10px] sm:text-[11px] font-bold uppercase tracking-wide leading-snug break-normal ${triage.textClass}`}>
-                L{level} · {triage.label}
-              </span>
-              <div className={`text-xl sm:text-2xl font-extrabold mt-1 tabular-nums ${triage.textClass}`}>
-                {countByTriageLevel(level)}
-              </div>
-              <span className={`text-[9px] sm:text-[10px] font-semibold mt-1.5 flex items-start gap-1 leading-snug ${triage.textClass}`}>
-                <span className={`h-1.5 w-1.5 rounded-full shrink-0 mt-0.5 ${triage.dotClass}`} />
-                <span className="min-w-0 break-normal">
-                  <span className="xl:hidden">{colorShort}</span>
-                  <span className="hidden xl:inline">{triage.colorName}</span>
-                </span>
-              </span>
-            </div>
+              title={`L${level} · ${triage.label}`}
+              value={countByTriageLevel(level)}
+              icon={Activity}
+              color={statColor as any}
+              hint={triage.colorName}
+            />
           );
         })}
       </div>
@@ -1738,16 +1732,16 @@ export function IpdAdmissionsPage() {
       {activeTab === 'list' ? (
         <div className="space-y-4">
           {/* Light Mode Filters Bar */}
-          <div className="bg-white p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 min-w-0">
+          <div className="bg-white p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-neutral-200 shadow-sm grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 min-w-0">
             <div className="relative md:col-span-2 xl:col-span-6 min-w-0">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" aria-hidden />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 pointer-events-none" aria-hidden />
               <input
                 type="text"
-                placeholder="Search by patient name..."
+                placeholder={t('ipdAdmissionsPage.filters.searchPlaceholder', 'Search by patient name...')}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 aria-label="Search admissions by patient name"
-                className="w-full min-w-0 pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 font-medium"
+                className="w-full min-w-0 pl-10 pr-4 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs sm:text-sm text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 font-medium"
               />
             </div>
 
@@ -1755,9 +1749,9 @@ export function IpdAdmissionsPage() {
               <select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
-                className="w-full min-w-0 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
+                className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
               >
-                <option value="All">All Departments</option>
+                <option value="All">{t('ipdAdmissionsPage.filters.allDepartments', 'All Departments')}</option>
                 {[...new Set(admissions.map((a) => a.department).filter((d) => d && d !== '—'))].map((dept) => (
                   <option key={dept} value={dept}>{dept}</option>
                 ))}
@@ -1768,20 +1762,20 @@ export function IpdAdmissionsPage() {
               <select
                 value={conditionFilter}
                 onChange={(e) => setConditionFilter(e.target.value)}
-                className="w-full min-w-0 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
+                className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
               >
-                <option value="All">All Triage Levels</option>
-                <option value="1">Level 1 - Stable</option>
-                <option value="2">Level 2 - Mild</option>
-                <option value="3">Level 3 - Moderate</option>
-                <option value="4">Level 4 - Severe</option>
-                <option value="5">Level 5 - Critical</option>
+                <option value="All">{t('ipdAdmissionsPage.filters.allTriageLevels', 'All Triage Levels')}</option>
+                <option value="1">{t('ipdAdmissionsPage.filters.level1', 'Level 1 - Stable')}</option>
+                <option value="2">{t('ipdAdmissionsPage.filters.level2', 'Level 2 - Mild')}</option>
+                <option value="3">{t('ipdAdmissionsPage.filters.level3', 'Level 3 - Moderate')}</option>
+                <option value="4">{t('ipdAdmissionsPage.filters.level4', 'Level 4 - Severe')}</option>
+                <option value="5">{t('ipdAdmissionsPage.filters.level5', 'Level 5 - Critical')}</option>
               </select>
             </div>
           </div>
 
           {/* Pure White Table Card */}
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-0 max-w-full">
+          <div className="bg-white rounded-xl sm:rounded-2xl border border-neutral-200 shadow-sm overflow-hidden min-w-0 max-w-full">
             <p className="sr-only">Admissions table. Scroll horizontally on small screens to view all columns.</p>
             <div
               className="w-full max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]"
@@ -1790,28 +1784,28 @@ export function IpdAdmissionsPage() {
               tabIndex={0}
             >
               <table className="w-full min-w-[44rem] lg:min-w-[56rem] table-auto text-left text-[11px] sm:text-xs border-collapse">
-                <thead className="bg-slate-50 uppercase font-bold text-[10px] sm:text-[11px] tracking-wider text-slate-500 border-b border-slate-200">
+                <thead className="bg-neutral-50 uppercase font-bold text-[10px] sm:text-[11px] tracking-wider text-neutral-500 border-b border-neutral-200">
                   <tr>
-                    <th className="p-2 sm:p-3 md:p-3.5 pl-3 sm:pl-5 w-12 sm:w-16 text-center whitespace-nowrap">Sr No</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">Patient Name</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">Doctor Name</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[8rem]">Diagnosis</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">Bed Info</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 whitespace-nowrap min-w-[5.5rem]">Admit Date</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 whitespace-nowrap">LOS</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 text-right pr-3 sm:pr-5 sticky right-0 z-[1] bg-slate-50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.35)] min-w-[9rem]">
-                      Actions
+                    <th className="p-2 sm:p-3 md:p-3.5 pl-3 sm:pl-5 w-12 sm:w-16 text-center whitespace-nowrap">{t('ipdAdmissionsPage.table.srNo', 'Sr No')}</th>
+                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">{t('ipdAdmissionsPage.table.patientName', 'Patient Name')}</th>
+                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">{t('ipdAdmissionsPage.table.doctorName', 'Doctor Name')}</th>
+                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[8rem]">{t('ipdAdmissionsPage.table.diagnosis', 'Diagnosis')}</th>
+                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">{t('ipdAdmissionsPage.table.bedInfo', 'Bed Info')}</th>
+                    <th className="p-2 sm:p-3 md:p-3.5 whitespace-nowrap min-w-[5.5rem]">{t('ipdAdmissionsPage.table.admitDate', 'Admit Date')}</th>
+                    <th className="p-2 sm:p-3 md:p-3.5 whitespace-nowrap">{t('ipdAdmissionsPage.table.los', 'LOS')}</th>
+                    <th className="p-2 sm:p-3 md:p-3.5 text-right pr-3 sm:pr-5 sticky right-0 z-[1] bg-neutral-50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.35)] min-w-[9rem]">
+                      {t('ipdAdmissionsPage.table.actions', 'Actions')}
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-neutral-100">
                   {filteredAdmissions.map((adm, index) => (
-                    <tr key={adm.admissionId} className="group hover:bg-slate-50/80 transition">
-                      <td className="p-2 sm:p-3 md:p-3.5 pl-3 sm:pl-5 text-center font-bold text-slate-500 tabular-nums">{index + 1}</td>
+                    <tr key={adm.admissionId} className="group hover:bg-neutral-50/80 transition">
+                      <td className="p-2 sm:p-3 md:p-3.5 pl-3 sm:pl-5 text-center font-bold text-neutral-500 tabular-nums">{index + 1}</td>
                       <td className="p-2 sm:p-3 md:p-3.5 min-w-0">
-                        <div className="font-bold text-slate-900 break-normal">{adm.patientName}</div>
+                        <div className="font-bold text-neutral-900 break-normal">{adm.patientName}</div>
                         {(adm.age > 0 || (adm.gender && adm.gender !== '—')) && (
-                          <div className="text-[10px] text-slate-500 mt-0.5">
+                          <div className="text-[10px] text-neutral-500 mt-0.5">
                             {[adm.age > 0 ? `${adm.age}y` : null, adm.gender !== '—' ? adm.gender : null]
                               .filter(Boolean)
                               .join(' · ')}
@@ -1822,22 +1816,22 @@ export function IpdAdmissionsPage() {
                         <div
                           className={
                             adm.doctorName === '—'
-                              ? 'font-medium text-slate-400'
-                              : 'font-semibold text-slate-800 break-normal'
+                              ? 'font-medium text-neutral-400'
+                              : 'font-semibold text-neutral-800 break-normal'
                           }
                         >
                           {adm.doctorName}
                         </div>
                         {adm.doctorName !== '—' && adm.department && adm.department !== '—' && (
-                          <div className="text-[10px] text-slate-500 mt-0.5">{adm.department}</div>
+                          <div className="text-[10px] text-neutral-500 mt-0.5">{adm.department}</div>
                         )}
                       </td>
                       <td className="p-2 sm:p-3 md:p-3.5 min-w-0 max-w-[14rem] sm:max-w-[16rem]">
                         <div
                           className={
                             adm.diagnosis === '—'
-                              ? 'font-medium text-slate-400'
-                              : 'font-medium text-slate-800 line-clamp-2 break-words'
+                              ? 'font-medium text-neutral-400'
+                              : 'font-medium text-neutral-800 line-clamp-2 break-words'
                           }
                           title={adm.diagnosis !== '—' ? adm.diagnosis : undefined}
                         >
@@ -1845,38 +1839,38 @@ export function IpdAdmissionsPage() {
                         </div>
                       </td>
                       <td className="p-2 sm:p-3 md:p-3.5 min-w-0">
-                        <div className="inline-flex flex-wrap items-center gap-1.5 font-bold text-slate-800 break-normal max-w-full">
+                        <div className="inline-flex flex-wrap items-center gap-1.5 font-bold text-neutral-800 break-normal max-w-full">
                           <Bed className="h-3.5 w-3.5 text-cyan-600 shrink-0" />
-                          <span>{adm.ward !== '—' ? adm.ward : 'Allocated bed'}</span>
+                          <span>{adm.ward !== '—' ? adm.ward : t('ipdAdmissionsPage.table.allocatedBed', 'Allocated bed')}</span>
                         </div>
-                        <div className="text-[10px] text-slate-500 mt-0.5">
-                          {[adm.room !== '—' ? `Room ${adm.room}` : null, adm.bed !== '—' ? adm.bed : null]
+                        <div className="text-[10px] text-neutral-500 mt-0.5">
+                          {[adm.room !== '—' ? `${t('ipdAdmissionsPage.table.room', 'Room')} ${adm.room}` : null, adm.bed !== '—' ? adm.bed : null]
                             .filter(Boolean)
-                            .join(' · ') || 'Bed allocated'}
+                            .join(' · ') || t('ipdAdmissionsPage.table.bedAllocated', 'Bed allocated')}
                         </div>
                       </td>
-                      <td className="p-2 sm:p-3 md:p-3.5 text-slate-600 text-[10px] sm:text-[11px] whitespace-nowrap">{adm.admissionDate}</td>
-                      <td className="p-2 sm:p-3 md:p-3.5 text-slate-700 font-semibold whitespace-nowrap tabular-nums">
+                      <td className="p-2 sm:p-3 md:p-3.5 text-neutral-600 text-[10px] sm:text-[11px] whitespace-nowrap">{adm.admissionDate}</td>
+                      <td className="p-2 sm:p-3 md:p-3.5 text-neutral-700 font-semibold whitespace-nowrap tabular-nums">
                         {adm.expectedLos > 0
-                          ? `${adm.expectedLos} ${adm.expectedLos === 1 ? 'day' : 'days'}`
+                          ? `${adm.expectedLos} ${adm.expectedLos === 1 ? t('ipdAdmissionsPage.table.day', 'day') : t('ipdAdmissionsPage.table.days', 'days')}`
                           : '—'}
                       </td>
-                      <td className="p-2 sm:p-3 md:p-3.5 text-right pr-3 sm:pr-5 sticky right-0 z-[1] bg-white group-hover:bg-slate-50/80 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.2)]">
+                      <td className="p-2 sm:p-3 md:p-3.5 text-right pr-3 sm:pr-5 sticky right-0 z-[1] bg-white group-hover:bg-neutral-50/80 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.2)]">
                         <div className="flex flex-row flex-wrap sm:flex-nowrap justify-end gap-1 sm:gap-1.5">
                         <button
                           type="button"
                           onClick={() => navigate(`/${userRole}/ipd/${adm.admissionId}`)}
                           className="px-2 sm:px-2.5 md:px-3 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-[10px] font-bold shadow-sm transition cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
                         >
-                          <Eye className="h-3 w-3 shrink-0" aria-hidden /> IPD Chart
+                          <Eye className="h-3 w-3 shrink-0" aria-hidden /> {t('ipdAdmissionsPage.table.ipdChart', 'IPD Chart')}
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setSlipModalAdmission(adm)}
-                          className="px-2 sm:px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
+                          className="px-2 sm:px-2.5 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
                         >
-                          <Printer className="h-3 w-3 shrink-0" aria-hidden /> Slip
+                          <Printer className="h-3 w-3 shrink-0" aria-hidden /> {t('ipdAdmissionsPage.table.slip', 'Slip')}
                         </button>
                         </div>
                       </td>
@@ -1885,9 +1879,9 @@ export function IpdAdmissionsPage() {
                   {!loading && filteredAdmissions.length === 0 && (
                     <tr>
                       <td colSpan={8} className="p-12 text-center">
-                        <Bed className="mx-auto h-8 w-8 text-slate-300" />
-                        <p className="mt-2 text-sm font-bold text-slate-600">No IPD appointments with an allocated bed</p>
-                        <p className="mt-1 text-xs text-slate-400">Only admitted IPD patients that already have a bed assigned appear in this list.</p>
+                        <Bed className="mx-auto h-8 w-8 text-neutral-300" />
+                        <p className="mt-2 text-sm font-bold text-neutral-600">{t('ipdAdmissionsPage.table.noRecords', 'No IPD appointments with an allocated bed')}</p>
+                        <p className="mt-1 text-xs text-neutral-400">{t('ipdAdmissionsPage.table.noRecordsHint', 'Only admitted IPD patients that already have a bed assigned appear in this list.')}</p>
                       </td>
                     </tr>
                   )}
@@ -1898,12 +1892,12 @@ export function IpdAdmissionsPage() {
         </div>
       ) : (
         /* Bright New Admission Form Card */
-        <form onSubmit={handleAdmit} className="bg-white p-4 sm:p-5 md:p-6 rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm space-y-5 sm:space-y-6 min-w-0">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 min-w-0">
+        <form onSubmit={handleAdmit} className="bg-white p-4 sm:p-5 md:p-6 rounded-xl sm:rounded-2xl border border-neutral-200 shadow-sm space-y-5 sm:space-y-6 min-w-0">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-neutral-100 pb-4 min-w-0">
             <div className="flex items-start sm:items-center gap-2 text-cyan-600 min-w-0">
               <Plus className="h-5 w-5 shrink-0" aria-hidden />
-              <h2 className="text-sm sm:text-base font-bold uppercase tracking-wider text-slate-900 break-words leading-snug">
-                Create IPD Patient Admission Record
+              <h2 className="text-sm sm:text-base font-bold uppercase tracking-wider text-neutral-900 break-words leading-snug">
+                {t('ipdAdmissionsPage.form.title', 'Create IPD Patient Admission Record')}
               </h2>
             </div>
             <button
@@ -1911,27 +1905,27 @@ export function IpdAdmissionsPage() {
               onClick={handleOpenBedPicker}
               className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-1.5 px-4 py-2.5 bg-cyan-50 border border-cyan-200 text-cyan-700 rounded-xl text-xs font-bold shadow-sm hover:bg-cyan-100 transition cursor-pointer"
             >
-              <Bed className="h-4 w-4 shrink-0" aria-hidden /> Visual Bed Selector
+              <Bed className="h-4 w-4 shrink-0" aria-hidden /> {t('ipdAdmissionsPage.form.visualBedSelector', 'Visual Bed Selector')}
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 min-w-0">
             {/* Admission Number */}
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Admission Number</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.admissionNumber', 'Admission Number')}</label>
               <input
                 type="text"
                 value={admissionNumber}
                 onChange={(e) => setAdmissionNumber(e.target.value)}
                 placeholder="e.g. ADM-105"
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono font-bold text-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500"
                 required
               />
             </div>
 
             {/* Patient Search Auto-complete */}
             <div className="relative min-w-0">
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Patient Name</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.patientName', 'Patient Name')}</label>
               <input
                 type="text"
                 value={patientSearch}
@@ -1940,13 +1934,13 @@ export function IpdAdmissionsPage() {
                   setShowPatientSuggestions(true);
                 }}
                 onFocus={() => setShowPatientSuggestions(true)}
-                placeholder="Search patient registry..."
-                className="w-full min-w-0 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 placeholder-slate-400 focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500"
+                placeholder={t('ipdAdmissionsPage.form.fields.patientSearch', 'Search patient registry...')}
+                className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 placeholder-neutral-400 focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500"
                 required
               />
 
               {showPatientSuggestions && matchingPatients.length > 0 && (
-                <div className="absolute z-30 left-0 right-0 mt-1 max-h-48 max-w-full overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200 shadow-xl bg-white divide-y divide-slate-100">
+                <div className="absolute z-30 left-0 right-0 mt-1 max-h-48 max-w-full overflow-y-auto overflow-x-hidden rounded-xl border border-neutral-200 shadow-xl bg-white divide-y divide-neutral-100">
                   {matchingPatients.map((p) => (
                     <div
                       key={p.id}
@@ -1954,14 +1948,14 @@ export function IpdAdmissionsPage() {
                       className="p-3 hover:bg-cyan-50 cursor-pointer text-xs flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 transition min-w-0"
                     >
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        <span className="font-bold text-slate-900 break-words">{p.name}</span>
+                        <span className="font-bold text-neutral-900 break-words">{p.name}</span>
                         {(p as any).bloodType && (
                           <span className="px-1.5 py-0.2 bg-rose-50 text-rose-700 border border-rose-200 rounded text-[10px] font-bold font-mono">
                             {(p as any).bloodType}
                           </span>
                         )}
                       </div>
-                      <span className="text-slate-400 font-mono text-[10px] break-all shrink-0">{p.id} ({p.gender})</span>
+                      <span className="text-neutral-400 font-mono text-[10px] break-all shrink-0">{p.id} ({p.gender})</span>
                     </div>
                   ))}
                 </div>
@@ -1969,46 +1963,46 @@ export function IpdAdmissionsPage() {
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">UHID / Patient ID</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.uhid', 'UHID / Patient ID')}</label>
               <input
                 type="text"
                 value={uhid}
                 onChange={(e) => setUhid(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-neutral-900"
               />
             </div>
 
             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 min-w-0">
               <div className="min-w-0">
-                <label className="text-xs font-semibold text-slate-600 block mb-1.5">Age</label>
+                <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.age', 'Age')}</label>
                 <input
                   type="number"
                   value={patientAge}
                   onChange={(e) => setPatientAge(e.target.value)}
-                  className="w-full min-w-0 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900"
+                  className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900"
                 />
               </div>
               <div className="min-w-0">
-                <label className="text-xs font-semibold text-slate-600 block mb-1.5">Gender</label>
+                <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.gender', 'Gender')}</label>
                 <select
                   value={patientGender}
                   onChange={(e) => setPatientGender(e.target.value)}
-                  className="w-full min-w-0 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 cursor-pointer"
+                  className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 cursor-pointer"
                 >
-                  <option value="Female">Female</option>
-                  <option value="Male">Male</option>
-                  <option value="Other">Other</option>
+                  <option value="Female">{t('ipdAdmissionsPage.form.fields.female', 'Female')}</option>
+                  <option value="Male">{t('ipdAdmissionsPage.form.fields.male', 'Male')}</option>
+                  <option value="Other">{t('ipdAdmissionsPage.form.fields.other', 'Other')}</option>
                 </select>
               </div>
             </div>
 
             {/* Blood Group */}
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Blood Group</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.bloodGroup', 'Blood Group')}</label>
               <select
                 value={bloodGroup}
                 onChange={(e) => setBloodGroup(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
               >
                 <option value="A+">A+</option>
                 <option value="A-">A-</option>
@@ -2023,21 +2017,21 @@ export function IpdAdmissionsPage() {
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Admitting Doctor</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.admittingDoctor', 'Admitting Doctor')}</label>
               <input
                 type="text"
                 value={doctorName}
                 onChange={(e) => setDoctorName(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-900"
               />
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Department</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.department', 'Department')}</label>
               <select
                 value={department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 cursor-pointer"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-900 cursor-pointer"
               >
                 <option value="Cardiology">Cardiology</option>
                 <option value="Orthopedics">Orthopedics</option>
@@ -2050,30 +2044,30 @@ export function IpdAdmissionsPage() {
 
             {/* Admission Status */}
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Admission Status</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.admissionStatus', 'Admission Status')}</label>
               <select
                 value={admissionStatus}
                 onChange={(e) => setAdmissionStatus(e.target.value as any)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
               >
-                <option value="Admitted">Admitted (Active)</option>
-                <option value="Pending">Pending / Awaiting Bed</option>
-                <option value="Planned">Planned / Scheduled</option>
-                <option value="Under Observation">Under Observation</option>
-                <option value="Discharged">Discharged</option>
+                <option value="Admitted">{t('ipdAdmissionsPage.form.fields.admitted', 'Admitted (Active)')}</option>
+                <option value="Pending">{t('ipdAdmissionsPage.form.fields.pending', 'Pending / Awaiting Bed')}</option>
+                <option value="Planned">{t('ipdAdmissionsPage.form.fields.planned', 'Planned / Scheduled')}</option>
+                <option value="Under Observation">{t('ipdAdmissionsPage.form.fields.underObservation', 'Under Observation')}</option>
+                <option value="Discharged">{t('ipdAdmissionsPage.form.fields.discharged', 'Discharged')}</option>
               </select>
             </div>
 
             {/* Recommended Ward */}
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Recommended Ward</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.recommendedWard', 'Recommended Ward')}</label>
               <select
                 value={recommendedWard}
                 onChange={(e) => {
                   setRecommendedWard(e.target.value);
                   setWard(e.target.value);
                 }}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 cursor-pointer"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-900 cursor-pointer"
               >
                 <option value="General Ward 1">General Ward 1</option>
                 <option value="Cardiology Ward 3">Cardiology Ward 3</option>
@@ -2087,11 +2081,11 @@ export function IpdAdmissionsPage() {
 
             {/* Disposition */}
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Disposition</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.disposition', 'Disposition')}</label>
               <select
                 value={disposition}
                 onChange={(e) => setDisposition(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-900 cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
               >
                 <option value="Admit to General Ward">Admit to General Ward</option>
                 <option value="Admit to ICU / Critical Care">Admit to ICU / Critical Care</option>
@@ -2104,27 +2098,27 @@ export function IpdAdmissionsPage() {
 
             {/* Triage Notes */}
             <div className="md:col-span-3">
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">
-                Triage Notes & Clinical Observations
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">
+                {t('ipdAdmissionsPage.form.fields.triageNotes', 'Triage Notes & Clinical Observations')}
               </label>
               <textarea
                 value={triageNotes}
                 onChange={(e) => setTriageNotes(e.target.value)}
                 rows={2}
-                placeholder="Enter nursing triage assessment, presenting symptoms, vital alerts or admission instructions..."
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 resize-none font-medium"
+                placeholder={t('ipdAdmissionsPage.form.fields.triageNotesPlaceholder', 'Enter nursing triage assessment, presenting symptoms, vital alerts or admission instructions...')}
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 resize-none font-medium"
               />
             </div>
 
             {/* Initial Triage Condition (5-Level Triage Scale: Critical to Stable) */}
-            <div className="md:col-span-3 space-y-2 p-4 bg-slate-50/70 rounded-2xl border border-slate-200">
+            <div className="md:col-span-3 space-y-2 p-4 bg-neutral-50/70 rounded-2xl border border-neutral-200">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <label className="text-xs font-bold text-neutral-800 flex items-center gap-1.5">
                   <HeartPulse className="h-4 w-4 text-cyan-600" />
-                  Initial Triage Level & Condition (1 - 5 Scale)
+                  {t('ipdAdmissionsPage.triage.scaleLabel', 'Initial Triage Level & Condition (1 - 5 Scale)')}
                 </label>
-                <span className="text-[11px] font-medium text-slate-500">
-                  Selected Level: <strong className={normalizeTriageLevel(condition).textClass}>Level {normalizeTriageLevel(condition).level} · {normalizeTriageLevel(condition).label}</strong>
+                <span className="text-[11px] font-medium text-neutral-500">
+                  {t('ipdAdmissionsPage.triage.selectedLevel', 'Selected Level')}: <strong className={normalizeTriageLevel(condition).textClass}>{t('ipdAdmissionsPage.triage.level', 'Level')} {normalizeTriageLevel(condition).level} · {normalizeTriageLevel(condition).label}</strong>
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 pt-1">
@@ -2138,20 +2132,20 @@ export function IpdAdmissionsPage() {
                       onClick={() => setCondition(cfg.label)}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${isSelected
                         ? `${cfg.badgeClass} ring-2 ring-cyan-600 shadow-md font-bold scale-[1.02]`
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100/80 hover:border-slate-300'
+                        : 'bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-100/80 hover:border-neutral-300'
                         }`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold ${cfg.badgeClass}`}>
                             <span className={`h-1.5 w-1.5 rounded-full ${cfg.dotClass}`} />
-                            Level {cfg.level}
+                            {t('ipdAdmissionsPage.triage.level', 'Level')} {cfg.level}
                           </span>
-                          <span className="text-[10px] font-bold text-slate-400">{cfg.colorName.split('/')[0]}</span>
+                          <span className="text-[10px] font-bold text-neutral-400">{cfg.colorName.split('/')[0]}</span>
                         </div>
-                        <div className="text-xs font-extrabold text-slate-900 mt-1">{cfg.label}</div>
+                        <div className="text-xs font-extrabold text-neutral-900 mt-1">{cfg.label}</div>
                       </div>
-                      <p className="text-[10px] text-slate-500 mt-2 line-clamp-3 leading-tight">
+                      <p className="text-[10px] text-neutral-500 mt-2 line-clamp-3 leading-tight">
                         {cfg.meaning}
                       </p>
                     </button>
@@ -2163,78 +2157,78 @@ export function IpdAdmissionsPage() {
             {/* Primary Diagnosis & Triage Notes Side-by-Side */}
             <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label className="text-xs font-semibold text-slate-600 block mb-1.5">
-                  Primary Diagnosis & Admission Reason
+                <label className="text-xs font-semibold text-neutral-600 block mb-1.5">
+                  {t('ipdAdmissionsPage.form.fields.primaryDiagnosis', 'Primary Diagnosis & Admission Reason')}
                 </label>
                 <textarea
                   rows={2}
                   value={diagnosis}
                   onChange={(e) => setDiagnosis(e.target.value)}
-                  placeholder="e.g. Acute Coronary Syndrome requiring continuous cardiac monitoring"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 resize-none font-medium"
+                  placeholder={t('ipdAdmissionsPage.form.fields.primaryDiagnosisPlaceholder', 'e.g. Acute Coronary Syndrome requiring continuous cardiac monitoring')}
+                  className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 resize-none font-medium"
                   required
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600 block mb-1.5">
-                  Triage Notes & Clinical Observations
+                <label className="text-xs font-semibold text-neutral-600 block mb-1.5">
+                  {t('ipdAdmissionsPage.form.fields.triageNotes', 'Triage Notes & Clinical Observations')}
                 </label>
                 <textarea
                   rows={2}
                   value={triageNotes}
                   onChange={(e) => setTriageNotes(e.target.value)}
-                  placeholder="Enter nursing triage assessment, presenting symptoms, vital alerts or admission instructions..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 resize-none font-medium"
+                  placeholder={t('ipdAdmissionsPage.form.fields.triageNotesPlaceholder', 'Enter nursing triage assessment, presenting symptoms, vital alerts or admission instructions...')}
+                  className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 resize-none font-medium"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Allocated Ward</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.allocatedWard', 'Allocated Ward')}</label>
               <input
                 type="text"
                 value={ward}
                 onChange={(e) => setWard(e.target.value)}
-                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
+                className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-900"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Room & Bed #</label>
+              <label className="text-xs font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.form.fields.roomAndBed', 'Room & Bed #')}</label>
               <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 min-w-0">
                 <input
                   type="text"
                   value={room}
                   onChange={(e) => setRoom(e.target.value)}
                   placeholder="Room (301)"
-                  className="w-full min-w-0 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900"
+                  className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-neutral-900"
                 />
                 <input
                   type="text"
                   value={bed}
                   onChange={(e) => setBed(e.target.value)}
                   placeholder="Bed (Bed-301A)"
-                  className="w-full min-w-0 p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-cyan-600"
+                  className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono font-bold text-cyan-600"
                 />
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 pt-4 sm:pt-5 border-t border-slate-100">
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 pt-4 sm:pt-5 border-t border-neutral-100">
             <button
               type="button"
               onClick={() => setActiveTab('list')}
-              className="w-full sm:w-auto px-5 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              className="w-full sm:w-auto px-5 py-2.5 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
             >
-              Cancel
+              {t('ipdAdmissionsPage.form.cancel', 'Cancel')}
             </button>
             <button
               type="submit"
               disabled={loading}
               className="w-full sm:w-auto px-5 sm:px-7 py-2.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold shadow-md transition cursor-pointer"
             >
-              {loading ? 'Processing...' : 'Confirm Admission & Allocate Bed'}
+              {loading ? t('ipdAdmissionsPage.form.processing', 'Processing...') : t('ipdAdmissionsPage.form.confirmAdmission', 'Confirm Admission & Allocate Bed')}
             </button>
           </div>
         </form>
@@ -2242,20 +2236,20 @@ export function IpdAdmissionsPage() {
 
       {/* Visual Bed Selector Modal */}
       {showBedPickerModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-3 md:p-5 overflow-y-auto">
-          <div className="w-full max-w-[min(64rem,calc(100vw-0.5rem))] max-h-[min(92dvh,56rem)] rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 md:p-6 space-y-3 sm:space-y-4 shadow-2xl flex flex-col overflow-hidden min-w-0 my-auto">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-3 md:p-5 overflow-y-auto">
+          <div className="w-full max-w-[min(64rem,calc(100vw-0.5rem))] max-h-[min(92dvh,56rem)] rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5 md:p-6 space-y-3 sm:space-y-4 shadow-2xl flex flex-col overflow-hidden min-w-0 my-auto">
             {/* Modal Header */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-3 flex-shrink-0 min-w-0">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-neutral-100 pb-3 flex-shrink-0 min-w-0">
               <div className="flex items-start gap-3 min-w-0 flex-1">
                 <div className="p-2 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-700 shrink-0">
                   <Bed className="h-5 w-5" aria-hidden />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 break-words leading-snug">
-                    Visual Bed Allocation & Floor Map
+                  <h3 className="text-sm sm:text-base font-bold text-neutral-900 break-words leading-snug">
+                    {t('ipdAdmissionsPage.bedPicker.title', 'Visual Bed Allocation & Floor Map')}
                   </h3>
-                  <p className="text-[11px] sm:text-xs text-slate-500 break-words mt-0.5">
-                    Live bed occupancy fetched from bed allocation registry. Click any available bed to allocate.
+                  <p className="text-[11px] sm:text-xs text-neutral-500 break-words mt-0.5">
+                    {t('ipdAdmissionsPage.bedPicker.subtitle', 'Live bed occupancy fetched from bed allocation registry. Click any available bed to allocate.')}
                   </p>
                 </div>
               </div>
@@ -2264,16 +2258,16 @@ export function IpdAdmissionsPage() {
                   type="button"
                   onClick={fetchFloors}
                   disabled={loadingFloors}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer disabled:opacity-50"
-                  title="Refresh live bed status from API"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                  title={t('ipdAdmissionsPage.bedPicker.refreshTitle', 'Refresh live bed status from API')}
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${loadingFloors ? 'animate-spin text-cyan-600' : ''}`} />
-                  <span className="hidden sm:inline">{loadingFloors ? 'Fetching...' : 'Refresh'}</span>
+                  <span className="hidden sm:inline">{loadingFloors ? t('ipdAdmissionsPage.bedPicker.fetching', 'Fetching...') : t('ipdAdmissionsPage.bedPicker.refresh', 'Refresh')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowBedPickerModal(false)}
-                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+                  className="p-1.5 text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 rounded-xl transition cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -2282,44 +2276,44 @@ export function IpdAdmissionsPage() {
 
             {/* Top Metric Summary Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 flex-shrink-0">
-              <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Beds</span>
-                <span className="text-base font-extrabold text-slate-900 mt-0.5">{bedStats.total}</span>
+              <div className="p-2.5 rounded-xl border border-neutral-200 bg-neutral-50 flex flex-col">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">{t('ipdAdmissionsPage.bedPicker.stats.totalBeds', 'Total Beds')}</span>
+                <span className="text-base font-extrabold text-neutral-900 mt-0.5">{bedStats.total}</span>
               </div>
               <div className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 flex flex-col">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  Available
+                  {t('ipdAdmissionsPage.bedPicker.stats.available', 'Available')}
                 </span>
                 <span className="text-base font-extrabold text-emerald-800 mt-0.5">{bedStats.available}</span>
               </div>
               <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50/60 flex flex-col">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                  Occupied
+                  {t('ipdAdmissionsPage.bedPicker.stats.occupied', 'Occupied')}
                 </span>
                 <span className="text-base font-extrabold text-rose-800 mt-0.5">{bedStats.occupied}</span>
               </div>
               <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/60 flex flex-col">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                  Reserved
+                  {t('ipdAdmissionsPage.bedPicker.stats.reserved', 'Reserved')}
                 </span>
                 <span className="text-base font-extrabold text-amber-800 mt-0.5">{bedStats.reserved}</span>
               </div>
               <div className="p-2.5 rounded-xl border border-sky-200 bg-sky-50/60 flex flex-col">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
-                  Cleaning
+                  {t('ipdAdmissionsPage.bedPicker.stats.cleaning', 'Cleaning')}
                 </span>
                 <span className="text-base font-extrabold text-sky-800 mt-0.5">{bedStats.cleaning}</span>
               </div>
-              <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-100 flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1">
-                  <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
-                  Maintenance
+              <div className="p-2.5 rounded-xl border border-neutral-200 bg-neutral-100 flex flex-col">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-neutral-500" />
+                  {t('ipdAdmissionsPage.bedPicker.stats.maintenance', 'Maintenance')}
                 </span>
-                <span className="text-base font-extrabold text-slate-800 mt-0.5">{bedStats.maintenance}</span>
+                <span className="text-base font-extrabold text-neutral-800 mt-0.5">{bedStats.maintenance}</span>
               </div>
             </div>
 
@@ -2328,7 +2322,7 @@ export function IpdAdmissionsPage() {
               {loadingFloors && (
                 <div className="p-8 rounded-2xl border border-cyan-100 bg-cyan-50/30 flex flex-col items-center justify-center gap-2 text-center">
                   <Loader2 className="h-6 w-6 text-cyan-600 animate-spin" />
-                  <span className="text-xs font-bold text-slate-700">Fetching live floor & bed allocation from API...</span>
+                  <span className="text-xs font-bold text-neutral-700">{t('ipdAdmissionsPage.bedPicker.loading', 'Fetching live floor & bed allocation from API...')}</span>
                 </div>
               )}
 
@@ -2336,27 +2330,27 @@ export function IpdAdmissionsPage() {
                 <div className="p-3 sm:p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
                   <div className="flex items-start sm:items-center gap-2 min-w-0">
                     <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0" aria-hidden />
-                    <span className="break-words">{floorFetchError}. Displaying cached floor registry.</span>
+                    <span className="break-words">{floorFetchError}{t('ipdAdmissionsPage.bedPicker.errorSuffix', '. Displaying cached floor registry.')}</span>
                   </div>
                   <button
                     type="button"
                     onClick={fetchFloors}
                     className="w-full sm:w-auto shrink-0 px-2.5 py-1.5 bg-amber-200/60 hover:bg-amber-200 text-amber-900 rounded-lg text-[10px] font-bold transition cursor-pointer"
                   >
-                    Retry
+                    {t('ipdAdmissionsPage.bedPicker.retry', 'Retry')}
                   </button>
                 </div>
               )}
 
               {filteredWardStructure.length === 0 && !loadingFloors ? (
-                <div className="p-10 rounded-2xl border border-dashed border-slate-200 text-center space-y-3 bg-slate-50/50">
-                  <div className="h-10 w-10 mx-auto rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
+                <div className="p-10 rounded-2xl border border-dashed border-neutral-200 text-center space-y-3 bg-neutral-50/50">
+                  <div className="h-10 w-10 mx-auto rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400">
                     <Filter className="h-5 w-5" />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="text-xs font-bold text-slate-800">No beds match your filter criteria</h4>
-                    <p className="text-[11px] text-slate-500">
-                      Try adjusting the Status, Room Type, or Floor Number filters.
+                    <h4 className="text-xs font-bold text-neutral-800">{t('ipdAdmissionsPage.bedPicker.noBedsTitle', 'No beds match your filter criteria')}</h4>
+                    <p className="text-[11px] text-neutral-500">
+                      {t('ipdAdmissionsPage.bedPicker.noBedsHint', 'Try adjusting the Status, Room Type, or Floor Number filters.')}
                     </p>
                   </div>
                   <button
@@ -2364,7 +2358,7 @@ export function IpdAdmissionsPage() {
                     onClick={handleResetBedFilters}
                     className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-sm inline-flex items-center gap-1.5"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> Clear All Filters
+                    <RotateCcw className="h-3.5 w-3.5" /> {t('ipdAdmissionsPage.bedPicker.clearFilters', 'Clear All Filters')}
                   </button>
                 </div>
               ) : (
@@ -2376,23 +2370,23 @@ export function IpdAdmissionsPage() {
                   );
 
                   return (
-                    <div key={wIdx} className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-3 shadow-xs">
+                    <div key={wIdx} className="rounded-2xl border border-neutral-200 bg-neutral-50/50 p-4 space-y-3 shadow-xs">
                       {/* Floor Header */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200/80 pb-2.5">
                         <div className="flex items-center gap-2">
                           <div className="p-1.5 rounded-lg bg-cyan-100/70 text-cyan-800">
                             <Building className="h-4 w-4" />
                           </div>
                           <div>
-                            <h4 className="text-xs font-extrabold text-slate-900">{w.wardName}</h4>
+                            <h4 className="text-xs font-extrabold text-neutral-900">{w.wardName}</h4>
                             <div className="flex items-center gap-2 mt-0.5">
                               {w.floorNumber !== undefined && (
-                                <span className="text-[10px] font-bold text-slate-500">
-                                  Floor {w.floorNumber}
+                                <span className="text-[10px] font-bold text-neutral-500">
+                                  {t('ipdAdmissionsPage.bedPicker.floorLabel', 'Floor')} {w.floorNumber}
                                 </span>
                               )}
                               {w.floorType && (
-                                <span className="px-1.5 py-0.2 bg-slate-200/70 text-slate-700 rounded text-[9px] font-bold uppercase tracking-wider">
+                                <span className="px-1.5 py-0.2 bg-neutral-200/70 text-neutral-700 rounded text-[9px] font-bold uppercase tracking-wider">
                                   {w.floorType}
                                 </span>
                               )}
@@ -2401,11 +2395,11 @@ export function IpdAdmissionsPage() {
                         </div>
 
                         <div className="flex items-center gap-1.5 text-[11px]">
-                          <span className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold">
-                            {w.rooms.length} {w.rooms.length === 1 ? 'Room' : 'Rooms'}
+                          <span className="px-2 py-0.5 rounded-lg bg-white border border-neutral-200 text-neutral-700 font-bold">
+                            {w.rooms.length} {w.rooms.length === 1 ? t('ipdAdmissionsPage.bedPicker.room', 'Room') : t('ipdAdmissionsPage.bedPicker.rooms', 'Rooms')}
                           </span>
                           <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
-                            {floorAvailableBeds} / {floorTotalBeds} Available
+                            {floorAvailableBeds} / {floorTotalBeds} {t('ipdAdmissionsPage.bedPicker.availableCount', 'Available')}
                           </span>
                         </div>
                       </div>
@@ -2413,11 +2407,11 @@ export function IpdAdmissionsPage() {
                       {/* Rooms Grid */}
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                         {w.rooms.map((r, rIdx) => (
-                          <div key={rIdx} className="p-3 rounded-xl border border-slate-200 bg-white shadow-xs space-y-2.5">
+                          <div key={rIdx} className="p-3 rounded-xl border border-neutral-200 bg-white shadow-xs space-y-2.5">
                             {/* Room Top info */}
-                            <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+                            <div className="flex items-center justify-between border-b border-neutral-100 pb-1.5">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-extrabold text-slate-900">Room {r.roomNo}</span>
+                                <span className="text-xs font-extrabold text-neutral-900">{t('ipdAdmissionsPage.bedPicker.roomLabel', 'Room')} {r.roomNo}</span>
                                 {r.roomType && (
                                   <span className={`px-1.5 py-0.2 border rounded text-[9px] font-bold uppercase tracking-wider ${r.roomType.toLowerCase().includes('icu')
                                     ? 'bg-purple-50 text-purple-700 border-purple-200'
@@ -2431,8 +2425,8 @@ export function IpdAdmissionsPage() {
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[10px] font-bold text-slate-400">
-                                {r.beds.length} {r.beds.length === 1 ? 'Bed' : 'Beds'}
+                              <span className="text-[10px] font-bold text-neutral-400">
+                                {r.beds.length} {r.beds.length === 1 ? t('ipdAdmissionsPage.bedPicker.bed', 'Bed') : t('ipdAdmissionsPage.bedPicker.beds', 'Beds')}
                               </span>
                             </div>
 
@@ -2464,7 +2458,7 @@ export function IpdAdmissionsPage() {
                                           ? 'bg-amber-50/40 border-amber-200 opacity-90 cursor-not-allowed'
                                           : isCleaning
                                             ? 'bg-sky-50/40 border-sky-200 opacity-90 cursor-not-allowed'
-                                            : 'bg-slate-100/70 border-slate-200 opacity-80 cursor-not-allowed'
+                                            : 'bg-neutral-100/70 border-neutral-200 opacity-80 cursor-not-allowed'
                                       }`}
                                   >
                                     <div className="flex items-start justify-between gap-1 w-full">
@@ -2477,14 +2471,14 @@ export function IpdAdmissionsPage() {
                                               ? 'text-amber-600'
                                               : isCleaning
                                                 ? 'text-sky-600'
-                                                : 'text-slate-600'
+                                                : 'text-neutral-600'
                                           }`} />
-                                        <span className="text-xs font-bold text-slate-900 truncate">
+                                        <span className="text-xs font-bold text-neutral-900 truncate">
                                           {b.name || b.id}
                                         </span>
                                       </div>
                                       {b.type && (
-                                        <span className="px-1 py-0.2 bg-slate-100 text-slate-600 rounded text-[9px] font-semibold flex-shrink-0">
+                                        <span className="px-1 py-0.2 bg-neutral-100 text-neutral-600 rounded text-[9px] font-semibold flex-shrink-0">
                                           {b.type}
                                         </span>
                                       )}
@@ -2499,7 +2493,7 @@ export function IpdAdmissionsPage() {
                                             ? 'bg-amber-100 text-amber-800'
                                             : isCleaning
                                               ? 'bg-sky-100 text-sky-800'
-                                              : 'bg-slate-200 text-slate-700'
+                                              : 'bg-neutral-200 text-neutral-700'
                                         }`}>
                                         <span className={`h-1.5 w-1.5 rounded-full ${isAvailable
                                           ? 'bg-emerald-500'
@@ -2509,21 +2503,21 @@ export function IpdAdmissionsPage() {
                                               ? 'bg-amber-500'
                                               : isCleaning
                                                 ? 'bg-sky-500'
-                                                : 'bg-slate-500'
+                                                : 'bg-neutral-500'
                                           }`} />
-                                        {b.status || 'Available'}
+                                        {b.status || t('ipdAdmissionsPage.bedPicker.status.available', 'Available')}
                                       </span>
 
                                       {isAvailable && (
                                         <span className="text-[10px] font-bold text-emerald-700 underline underline-offset-2">
-                                          Select
+                                          {t('ipdAdmissionsPage.bedPicker.select', 'Select')}
                                         </span>
                                       )}
                                     </div>
 
                                     {isOccupied && b.patientName && (
-                                      <div className="text-[10px] text-slate-500 truncate pt-1 border-t border-rose-100">
-                                        Patient: <strong className="text-slate-700">{b.patientName}</strong>
+                                      <div className="text-[10px] text-neutral-500 truncate pt-1 border-t border-rose-100">
+                                        {t('ipdAdmissionsPage.bedPicker.patient', 'Patient:')} <strong className="text-neutral-700">{b.patientName}</strong>
                                       </div>
                                     )}
                                   </button>
@@ -2540,17 +2534,17 @@ export function IpdAdmissionsPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-slate-100 pt-3 flex-shrink-0 text-xs min-w-0">
-              <div className="text-[11px] text-slate-500 flex items-start sm:items-center gap-1.5 min-w-0">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-neutral-100 pt-3 flex-shrink-0 text-xs min-w-0">
+              <div className="text-[11px] text-neutral-500 flex items-start sm:items-center gap-1.5 min-w-0">
                 <Info className="h-3.5 w-3.5 text-cyan-600 shrink-0 mt-0.5 sm:mt-0" aria-hidden />
-                <span className="break-words">Green beds are ready for instant patient admission allocation.</span>
+                <span className="break-words">{t('ipdAdmissionsPage.bedPicker.footerHint', 'Green beds are ready for instant patient admission allocation.')}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowBedPickerModal(false)}
-                className="w-full sm:w-auto px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer shrink-0"
+                className="w-full sm:w-auto px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-bold transition cursor-pointer shrink-0"
               >
-                Close
+                {t('ipdAdmissionsPage.bedPicker.close', 'Close')}
               </button>
             </div>
           </div >
@@ -2561,30 +2555,30 @@ export function IpdAdmissionsPage() {
       {/* Bed Transfer Modal */}
       {
         transferModalAdmission && (
-          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
-            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,40rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto">
-              <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3 min-w-0">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-start gap-2 break-words min-w-0 pr-2">
+          <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,40rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto">
+              <div className="flex items-start justify-between gap-2 border-b border-neutral-100 pb-3 min-w-0">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 flex items-start gap-2 break-words min-w-0 pr-2">
                   <ArrowLeftRight className="h-5 w-5 text-cyan-600 shrink-0" aria-hidden />
-                  Transfer Patient Ward Bed
+                  {t('ipdAdmissionsPage.transferModal.title', 'Transfer Patient Ward Bed')}
                 </h3>
-                <button type="button" onClick={() => setTransferModalAdmission(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <button type="button" onClick={() => setTransferModalAdmission(null)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer">
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
               <div className="space-y-4 text-xs">
                 <div className="p-3.5 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-800 font-semibold">
-                  Transferring <strong>{transferModalAdmission.patientName}</strong> ({transferModalAdmission.uhid})
-                  <div className="text-[10px] text-cyan-600 mt-0.5">Current: {transferModalAdmission.ward} ({transferModalAdmission.bed})</div>
+                  {t('ipdAdmissionsPage.transferModal.transferring', 'Transferring')} <strong>{transferModalAdmission.patientName}</strong> ({transferModalAdmission.uhid})
+                  <div className="text-[10px] text-cyan-600 mt-0.5">{t('ipdAdmissionsPage.transferModal.current', 'Current:')} {transferModalAdmission.ward} ({transferModalAdmission.bed})</div>
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1.5">Destination Ward</label>
+                  <label className="font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.transferModal.destinationWard', 'Destination Ward')}</label>
                   <select
                     value={transferNewWard}
                     onChange={(e) => setTransferNewWard(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-900 cursor-pointer"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-bold text-neutral-900 cursor-pointer"
                   >
                     <option value="General Ward 1">General Ward 1</option>
                     <option value="Cardiology Ward 3">Cardiology Ward 3</option>
@@ -2594,22 +2588,22 @@ export function IpdAdmissionsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1.5">Destination Bed #</label>
+                  <label className="font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.transferModal.destinationBed', 'Destination Bed #')}</label>
                   <input
                     type="text"
                     value={transferNewBed}
                     onChange={(e) => setTransferNewBed(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold text-cyan-600"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-mono font-bold text-cyan-600"
                   />
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-600 block mb-1.5">Reason for Transfer</label>
+                  <label className="font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.transferModal.reasonForTransfer', 'Reason for Transfer')}</label>
                   <input
                     type="text"
                     value={transferReason}
                     onChange={(e) => setTransferReason(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900"
+                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900"
                   />
                 </div>
 
@@ -2617,9 +2611,9 @@ export function IpdAdmissionsPage() {
                   <button
                     type="button"
                     onClick={() => setTransferModalAdmission(null)}
-                    className="w-full sm:w-auto px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                    className="w-full sm:w-auto px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
                   >
-                    Cancel
+                    {t('ipdAdmissionsPage.transferModal.cancel', 'Cancel')}
                   </button>
                   <button
                     type="button"
@@ -2627,7 +2621,7 @@ export function IpdAdmissionsPage() {
                     disabled={loading}
                     className="w-full sm:w-auto px-5 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold shadow-md transition cursor-pointer"
                   >
-                    Confirm Transfer
+                    {t('ipdAdmissionsPage.transferModal.confirm', 'Confirm Transfer')}
                   </button>
                 </div>
               </div>
@@ -2639,71 +2633,71 @@ export function IpdAdmissionsPage() {
       {/* Inpatient Admission Slip Modal */}
       {
         slipModalAdmission && (
-          <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
-            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,44rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto">
-              <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3 min-w-0">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-start gap-2 break-words min-w-0 pr-2">
+          <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,44rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto">
+              <div className="flex items-start justify-between gap-2 border-b border-neutral-100 pb-3 min-w-0">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 flex items-start gap-2 break-words min-w-0 pr-2">
                   <Printer className="h-5 w-5 text-cyan-600 shrink-0" aria-hidden />
-                  Inpatient Admission Slip
+                  {t('ipdAdmissionsPage.slipModal.title', 'Inpatient Admission Slip')}
                 </h3>
-                <button type="button" onClick={() => setSlipModalAdmission(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <button type="button" onClick={() => setSlipModalAdmission(null)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer">
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
-              <div className="p-3 sm:p-4 border border-slate-200 rounded-xl space-y-3.5 text-xs bg-slate-50 min-w-0">
+              <div className="p-3 sm:p-4 border border-neutral-200 rounded-xl space-y-3.5 text-xs bg-neutral-50 min-w-0">
                 <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-start font-bold min-w-0">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="text-cyan-600 font-mono break-all">Adm #: {slipModalAdmission.admissionNumber || slipModalAdmission.admissionId}</span>
+                    <span className="text-cyan-600 font-mono break-all">{t('ipdAdmissionsPage.slipModal.admNo', 'Adm #:')} {slipModalAdmission.admissionNumber || slipModalAdmission.admissionId}</span>
                     {slipModalAdmission.status && (
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-cyan-50 text-cyan-700 border border-cyan-200">
                         {slipModalAdmission.status}
                       </span>
                     )}
                   </div>
-                  <span className="text-slate-400 font-mono shrink-0">{slipModalAdmission.admissionDate}</span>
+                  <span className="text-neutral-400 font-mono shrink-0">{slipModalAdmission.admissionDate}</span>
                 </div>
 
                 <div className="min-w-0">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Patient Name</span>
+                  <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.patientName', 'Patient Name')}</span>
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="text-base font-extrabold text-slate-900 break-words">{slipModalAdmission.patientName}</span>
+                    <span className="text-base font-extrabold text-neutral-900 break-words">{slipModalAdmission.patientName}</span>
                     {slipModalAdmission.bloodGroup && (
                       <span className="px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-bold font-mono">
-                        Blood: {slipModalAdmission.bloodGroup}
+                        {t('ipdAdmissionsPage.slipModal.blood', 'Blood:')} {slipModalAdmission.bloodGroup}
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-500 font-mono block">UHID: {slipModalAdmission.uhid}</span>
+                  <span className="text-[10px] text-neutral-500 font-mono block">{t('ipdAdmissionsPage.slipModal.uhid', 'UHID:')} {slipModalAdmission.uhid}</span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-b border-slate-200 py-3 min-w-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-b border-neutral-200 py-3 min-w-0">
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Admitting Doctor</span>
-                    <span className="font-bold text-slate-800">{slipModalAdmission.doctorName}</span>
+                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.admittingDoctor', 'Admitting Doctor')}</span>
+                    <span className="font-bold text-neutral-800">{slipModalAdmission.doctorName}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Department</span>
-                    <span className="font-semibold text-slate-700">{slipModalAdmission.department}</span>
+                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.department', 'Department')}</span>
+                    <span className="font-semibold text-neutral-700">{slipModalAdmission.department}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Ward / Bed</span>
+                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.wardBed', 'Ward / Bed')}</span>
                     <span className="font-extrabold text-cyan-600">{slipModalAdmission.ward} ({slipModalAdmission.bed})</span>
                     {slipModalAdmission.recommendedWard && (
-                      <span className="text-[10px] text-slate-400 block mt-0.5">Rec: {slipModalAdmission.recommendedWard}</span>
+                      <span className="text-[10px] text-neutral-400 block mt-0.5">{t('ipdAdmissionsPage.slipModal.rec', 'Rec:')} {slipModalAdmission.recommendedWard}</span>
                     )}
                   </div>
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Triage Level & Condition</span>
+                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.triageLevel', 'Triage Level & Condition')}</span>
                     {(() => {
                       const triage = normalizeTriageLevel(slipModalAdmission.triageLevel || slipModalAdmission.condition);
                       return (
                         <div className="mt-1 space-y-0.5">
                           <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${triage.badgeClass}`}>
                             <span className={`h-1.5 w-1.5 rounded-full ${triage.dotClass}`} />
-                            Level {triage.level} · {triage.label}
+                            {t('ipdAdmissionsPage.slipModal.level', 'Level')} {triage.level} · {triage.label}
                           </span>
-                          <span className="text-[10px] text-slate-500 block leading-tight">{triage.meaning}</span>
+                          <span className="text-[10px] text-neutral-500 block leading-tight">{triage.meaning}</span>
                         </div>
                       );
                     })()}
@@ -2714,17 +2708,17 @@ export function IpdAdmissionsPage() {
                 </div>
 
                 {slipModalAdmission.triageNotes && (
-                  <div className="p-2.5 bg-white rounded-lg border border-slate-200">
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block mb-0.5">Triage Notes</span>
-                    <p className="text-slate-700 text-xs italic">{slipModalAdmission.triageNotes}</p>
+                  <div className="p-2.5 bg-white rounded-lg border border-neutral-200">
+                    <span className="text-neutral-400 text-[10px] uppercase font-bold block mb-0.5">{t('ipdAdmissionsPage.slipModal.triageNotes', 'Triage Notes')}</span>
+                    <p className="text-neutral-700 text-xs italic">{slipModalAdmission.triageNotes}</p>
                   </div>
                 )}
 
                 {Boolean(slipModalAdmission.attendantName || slipModalAdmission.attendantPhone) && (
                   <div>
-                    <span className="text-slate-400 text-[10px] uppercase font-bold block">Attendant Details</span>
-                    <span className="font-bold text-slate-800">{slipModalAdmission.attendantName || 'Not specified'}</span>
-                    {slipModalAdmission.attendantPhone && <span className="text-slate-500 font-mono block">{slipModalAdmission.attendantPhone}</span>}
+                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.attendantDetails', 'Attendant Details')}</span>
+                    <span className="font-bold text-neutral-800">{slipModalAdmission.attendantName || t('ipdAdmissionsPage.slipModal.notSpecified', 'Not specified')}</span>
+                    {slipModalAdmission.attendantPhone && <span className="text-neutral-500 font-mono block">{slipModalAdmission.attendantPhone}</span>}
                   </div>
                 )}
               </div>
@@ -2733,16 +2727,16 @@ export function IpdAdmissionsPage() {
                 <button
                   type="button"
                   onClick={() => setSlipModalAdmission(null)}
-                  className="w-full sm:w-auto px-4 py-2 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                  className="w-full sm:w-auto px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
                 >
-                  Close
+                  {t('ipdAdmissionsPage.slipModal.close', 'Close')}
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
                   className="w-full sm:w-auto px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
                 >
-                  <Printer className="h-4 w-4 shrink-0" aria-hidden /> Print Slip
+                  <Printer className="h-4 w-4 shrink-0" aria-hidden /> {t('ipdAdmissionsPage.slipModal.print', 'Print Slip')}
                 </button>
               </div>
             </div>

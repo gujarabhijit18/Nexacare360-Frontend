@@ -118,13 +118,13 @@ export function PatientDischargeSummaryPage() {
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by summary ID, doctor, or diagnosis..."
               aria-label="Search discharge summaries"
-              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-neutral-200 bg-white py-2.5 pl-9 pr-3 text-sm text-neutral-900 shadow-sm placeholder:text-neutral-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -154,14 +154,14 @@ export function PatientDischargeSummaryPage() {
         />
       ) : (
         <div className={`${patientCard} overflow-hidden`}>
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3">
             <div className="flex items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
                 <ClipboardCheck size={16} />
               </div>
               <div>
-                <p className="text-sm font-semibold text-slate-900">Admission History</p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-sm font-semibold text-neutral-900">Admission History</p>
+                <p className="text-[11px] text-neutral-500">
                   Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} summar{filtered.length === 1 ? 'y' : 'ies'}
                 </p>
               </div>
@@ -171,49 +171,49 @@ export function PatientDischargeSummaryPage() {
           <div className={patientTableWrap}>
             <table className="w-full min-w-[1000px] text-left">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50">
-                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Sr No</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Summary ID</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Admission</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Discharge</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Doctor</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Diagnosis</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Stay</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Status</th>
-                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Actions</th>
+                <tr className="border-b border-neutral-200 bg-neutral-50">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Sr No</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Summary ID</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Admission</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Discharge</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Doctor</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Diagnosis</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Stay</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Status</th>
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-neutral-500">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedData.map((s, index) => (
-                  <tr key={s.id} className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80">
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                  <tr key={s.id} className="border-b border-neutral-100 last:border-0 transition-colors hover:bg-neutral-50/80">
+                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-neutral-600">
                       {(safePage - 1) * pageSize + index + 1}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">{s.id}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                        <Calendar size={12} className="text-slate-400" />
+                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-neutral-500">{s.id}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-700">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900">
+                        <Calendar size={12} className="text-neutral-400" />
                         {formatDate(s.admissionDate)}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">{formatDate(s.dischargeDate)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-slate-900">
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-600">{formatDate(s.dischargeDate)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-neutral-900">
                       <span className="inline-flex items-center gap-1.5">
                         <Stethoscope size={12} className="text-indigo-500" />
                         {s.doctor}
                       </span>
                     </td>
-                    <td className="max-w-[220px] px-4 py-3 text-xs font-medium text-slate-800">
+                    <td className="max-w-[220px] px-4 py-3 text-xs font-medium text-neutral-800">
                       <span className="line-clamp-2" title={s.diagnosis}>{s.diagnosis}</span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-700">{s.stayDays} day{s.stayDays === 1 ? '' : 's'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-neutral-700">{s.stayDays} day{s.stayDays === 1 ? '' : 's'}</td>
                     <td className="whitespace-nowrap px-4 py-3"><StatusBadge status={s.status === 'Discharged' ? 'Completed' : 'Pending'} /></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-2 text-xs" onClick={() => setViewItem(s)}>
+                        <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => setViewItem(s)}>
                           <Eye size={12} /> View
                         </Button>
-                        <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-2 text-xs" onClick={() => showToast('Summary downloaded (demo)')}>
+                        <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => showToast('Summary downloaded (demo)')}>
                           <Download size={12} /> Download
                         </Button>
                       </div>
@@ -235,15 +235,15 @@ export function PatientDischargeSummaryPage() {
       )}
 
       <Dialog open={!!viewItem} onOpenChange={(open) => !open && setViewItem(null)}>
-        <DialogContent className={`${patientDialogContent} max-w-lg border-slate-200 bg-white text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} max-w-lg border-neutral-200 bg-white text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">{viewItem?.id} — Discharge Summary</DialogTitle>
+            <DialogTitle className="text-neutral-900">{viewItem?.id} — Discharge Summary</DialogTitle>
           </DialogHeader>
           {viewItem && (
             <div className="space-y-4">
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm">
-                <p className="font-semibold text-slate-900">{patient.fullName} · {patient.uhid}</p>
-                <p className="text-xs text-slate-500">{selectedHospital?.name} · {viewItem.department}</p>
+              <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-3 text-sm">
+                <p className="font-semibold text-neutral-900">{patient.fullName} · {patient.uhid}</p>
+                <p className="text-xs text-neutral-500">{selectedHospital?.name} · {viewItem.department}</p>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {[
@@ -252,28 +252,28 @@ export function PatientDischargeSummaryPage() {
                   ['Doctor', viewItem.doctor],
                   ['Length of Stay', `${viewItem.stayDays} day${viewItem.stayDays === 1 ? '' : 's'}`],
                 ].map(([k, v]) => (
-                  <div key={k} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{k}</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">{v}</p>
+                  <div key={k} className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">{k}</p>
+                    <p className="mt-1 text-sm font-semibold text-neutral-900">{v}</p>
                   </div>
                 ))}
               </div>
               <div className="space-y-3 text-sm">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Diagnosis</p>
-                  <p className="mt-1 font-medium text-slate-900">{viewItem.diagnosis}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">Diagnosis</p>
+                  <p className="mt-1 font-medium text-neutral-900">{viewItem.diagnosis}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Treatment Given</p>
-                  <p className="mt-1 text-slate-700">{viewItem.treatment}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">Treatment Given</p>
+                  <p className="mt-1 text-neutral-700">{viewItem.treatment}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Follow-up Plan</p>
-                  <p className="mt-1 text-slate-700">{viewItem.followUp}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">Follow-up Plan</p>
+                  <p className="mt-1 text-neutral-700">{viewItem.followUp}</p>
                 </div>
               </div>
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-                <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => { showToast('Summary downloaded (demo)'); setViewItem(null); }}>
+              <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
+                <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => { showToast('Summary downloaded (demo)'); setViewItem(null); }}>
                   <Download size={12} /> Download
                 </Button>
                 <Button size="sm" onClick={() => setViewItem(null)}>Close</Button>

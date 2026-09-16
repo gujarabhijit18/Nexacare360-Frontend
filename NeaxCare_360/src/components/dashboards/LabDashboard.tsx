@@ -57,7 +57,7 @@ function statusClass(status: string) {
   if (s.includes('progress') || s.includes('processing')) return 'bg-blue-500/10 text-blue-400 border-blue-500/25';
   if (s.includes('pending') || s.includes('awaiting')) return 'bg-amber-500/10 text-amber-400 border-amber-500/25';
   if (s.includes('reject')) return 'bg-rose-500/10 text-rose-400 border-rose-500/25';
-  return 'bg-slate-500/10 text-slate-400 border-slate-500/25';
+  return 'bg-neutral-500/10 text-neutral-400 border-neutral-500/25';
 }
 
 function KpiSkeleton() {
@@ -94,9 +94,9 @@ function EmptyList({ message, icon: Icon = Inbox }: { message: string; icon?: Re
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <div className="h-14 w-14 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
-        <Icon size={24} className="text-slate-600" />
+        <Icon size={24} className="text-neutral-600" />
       </div>
-      <p className="text-sm text-slate-500">{message}</p>
+      <p className="text-sm text-neutral-500">{message}</p>
     </div>
   );
 }
@@ -115,7 +115,7 @@ function SectionHeader({
             {badge}
           </span>
         )}
-        {subtitle && <span className="text-[10px] text-slate-500 hidden sm:inline">· {subtitle}</span>}
+        {subtitle && <span className="text-[10px] text-neutral-500 hidden sm:inline">· {subtitle}</span>}
       </div>
       {action}
     </div>
@@ -136,7 +136,7 @@ function RecentOrderRow({ order }: { order: LabDashboardRecentOrder }) {
               {order.priority}
             </span>
           </div>
-          <p className="text-[10px] text-slate-400 truncate mt-0.5">
+          <p className="text-[10px] text-neutral-400 truncate mt-0.5">
             {order.test_name} · {order.order_number}
           </p>
         </div>
@@ -145,7 +145,7 @@ function RecentOrderRow({ order }: { order: LabDashboardRecentOrder }) {
         <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold border ${statusClass(order.status)}`}>
           {order.status}
         </span>
-        <p className="text-[9px] text-slate-500 mt-1">{formatRelativeTime(order.ordered_at)}</p>
+        <p className="text-[9px] text-neutral-500 mt-1">{formatRelativeTime(order.ordered_at)}</p>
       </div>
     </div>
   );
@@ -161,14 +161,14 @@ function CriticalAlertRow({ alert }: { alert: LabDashboardCriticalAlert }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-bold text-white">{alert.patient_name}</p>
-            <span className="text-[9px] text-slate-500 shrink-0">{formatRelativeTime(alert.entered_at)}</span>
+            <span className="text-[9px] text-neutral-500 shrink-0">{formatRelativeTime(alert.entered_at)}</span>
           </div>
           <p className="text-[10px] text-rose-300/80 mt-0.5 font-semibold">{alert.parameter_name}</p>
           <div className="flex items-center gap-3 mt-1.5 text-[10px]">
             <span className="text-rose-400 font-bold">{alert.result_value}</span>
-            <span className="text-slate-500">Normal: {alert.normal_range}</span>
+            <span className="text-neutral-500">Normal: {alert.normal_range}</span>
           </div>
-          <p className="text-[9px] text-slate-500 mt-1">Order: {alert.order_number}</p>
+          <p className="text-[9px] text-neutral-500 mt-1">Order: {alert.order_number}</p>
         </div>
       </div>
     </div>
@@ -184,7 +184,7 @@ function PendingApprovalRow({ report }: { report: LabDashboardPendingApproval })
         </div>
         <div className="min-w-0">
           <p className="text-xs font-bold text-white truncate">{report.patient_name}</p>
-          <p className="text-[10px] text-slate-400 truncate mt-0.5">
+          <p className="text-[10px] text-neutral-400 truncate mt-0.5">
             {report.test_name} · {report.report_number}
           </p>
         </div>
@@ -193,7 +193,7 @@ function PendingApprovalRow({ report }: { report: LabDashboardPendingApproval })
         <span className="text-[10px] px-2 py-0.5 rounded-lg font-semibold border bg-amber-500/10 text-amber-400 border-amber-500/25">
           Pending
         </span>
-        <p className="text-[9px] text-slate-500 mt-1">{formatRelativeTime(report.generated_at)}</p>
+        <p className="text-[9px] text-neutral-500 mt-1">{formatRelativeTime(report.generated_at)}</p>
       </div>
     </div>
   );
@@ -272,7 +272,7 @@ export function LabDashboard() {
             </div>
             <div>
               <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Laboratory Dashboard</h1>
-              <p className="text-slate-400 text-sm mt-0.5">
+              <p className="text-neutral-400 text-sm mt-0.5">
                 Real-time test pipeline, critical alerts, and report approvals
               </p>
             </div>
@@ -282,14 +282,14 @@ export function LabDashboard() {
         <div className="flex items-center gap-2 flex-wrap">
           {/* Time filter */}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/5">
-            <Filter size={13} className="text-slate-500 ml-2" />
+            <Filter size={13} className="text-neutral-500 ml-2" />
             {FILTER_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 onClick={() => setTimeFilter(opt.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${timeFilter === opt.id
                   ? 'bg-cyan-600 text-white'
-                  : 'text-slate-400 hover:text-white hover:bg-white/5'
+                  : 'text-neutral-400 hover:text-white hover:bg-white/5'
                   }`}
               >
                 {opt.label}
@@ -300,11 +300,11 @@ export function LabDashboard() {
           <RefreshButton
             onRefresh={() => fetchDashboard(timeFilter)}
             loading={loading}
-            className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-slate-300"
+            className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-neutral-300"
           />
 
           {lastUpdated && (
-            <div className="flex items-center gap-1.5 text-[10px] text-slate-500 px-2">
+            <div className="flex items-center gap-1.5 text-[10px] text-neutral-500 px-2">
               <Clock size={11} />
               Updated {formatRelativeTime(lastUpdated.toISOString())}
             </div>
@@ -373,13 +373,13 @@ export function LabDashboard() {
           <div className="flex justify-between items-center mb-4">
             <div>
               <h4 className="font-bold text-sm text-white">Test Pipeline Overview</h4>
-              <p className="text-[10px] text-slate-500 mt-0.5">End-to-end workflow status · {filterLabel}</p>
+              <p className="text-[10px] text-neutral-500 mt-0.5">End-to-end workflow status · {filterLabel}</p>
             </div>
             <TrendingUp size={16} className="text-cyan-400" />
           </div>
           {loading ? (
             <div className="h-64 flex items-center justify-center">
-              <Loader2 size={24} className="text-slate-600 animate-spin" />
+              <Loader2 size={24} className="text-neutral-600 animate-spin" />
             </div>
           ) : (
             <div className="h-64">
@@ -411,12 +411,12 @@ export function LabDashboard() {
           <div className="flex justify-between items-center mb-4">
             <div>
               <h4 className="font-bold text-sm text-white">Status Distribution</h4>
-              <p className="text-[10px] text-slate-500 mt-0.5">Active test orders</p>
+              <p className="text-[10px] text-neutral-500 mt-0.5">Active test orders</p>
             </div>
           </div>
           {loading ? (
             <div className="h-64 flex items-center justify-center">
-              <Loader2 size={24} className="text-slate-600 animate-spin" />
+              <Loader2 size={24} className="text-neutral-600 animate-spin" />
             </div>
           ) : statusPie.length === 0 ? (
             <EmptyList message="No test data for this period" icon={FlaskConical} />
@@ -449,7 +449,7 @@ export function LabDashboard() {
                 {statusPie.map((item, i) => (
                   <div key={item.name} className="flex items-center gap-1.5 text-[10px]">
                     <div className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
-                    <span className="text-slate-400 truncate">{item.name}</span>
+                    <span className="text-neutral-400 truncate">{item.name}</span>
                     <span className="text-white font-bold ml-auto">{item.value}</span>
                   </div>
                 ))}

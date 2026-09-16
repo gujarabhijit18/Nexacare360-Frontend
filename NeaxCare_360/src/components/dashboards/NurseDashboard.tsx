@@ -18,7 +18,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 const STATUS_COLORS: Record<string, string> = {
   Critical: 'bg-rose-500/10 border-rose-500/30 text-rose-400',
   Stable: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
-  Discharged: 'bg-slate-500/10 border-slate-500/30 text-slate-400',
+  Discharged: 'bg-neutral-500/10 border-neutral-500/30 text-neutral-400',
 };
 
 export function NurseDashboard() {
@@ -75,10 +75,10 @@ export function NurseDashboard() {
           <GlassCard>
             <h4 className="font-bold text-sm text-white mb-3 flex items-center gap-2"><Clock size={14} /> Shift Details</h4>
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div><p className="text-slate-500">Nurse</p><p className="text-white font-semibold">{currentUser?.name}</p></div>
-              <div><p className="text-slate-500">Shift</p><p className="text-white font-semibold">{currentUser?.shift || 'Day Shift (07:00 AM - 07:00 PM)'}</p></div>
-              <div><p className="text-slate-500">Hospital</p><p className="text-white font-semibold">{currentUser?.hospitalName}</p></div>
-              <div><p className="text-slate-500">Ward</p><p className="text-white font-semibold">ICU & General</p></div>
+              <div><p className="text-neutral-500">Nurse</p><p className="text-white font-semibold">{currentUser?.name}</p></div>
+              <div><p className="text-neutral-500">Shift</p><p className="text-white font-semibold">{currentUser?.shift || 'Day Shift (07:00 AM - 07:00 PM)'}</p></div>
+              <div><p className="text-neutral-500">Hospital</p><p className="text-white font-semibold">{currentUser?.hospitalName}</p></div>
+              <div><p className="text-neutral-500">Ward</p><p className="text-white font-semibold">ICU & General</p></div>
             </div>
             <Button size="sm" variant="secondary" className="mt-3" onClick={() => goTo('nurse-shifts')}>View Shift Schedule</Button>
           </GlassCard>
@@ -94,7 +94,7 @@ export function NurseDashboard() {
                   <li key={p.id} className="flex justify-between items-center p-2 rounded-xl border border-white/5 bg-white/[0.02]">
                     <div>
                       <p className="text-sm font-semibold text-white">{p.name}</p>
-                      <p className="text-[10px] text-slate-500">{p.room} · {p.primaryDoctor}</p>
+                      <p className="text-[10px] text-neutral-500">{p.room} · {p.primaryDoctor}</p>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${STATUS_COLORS[status]}`}>{status}</span>
                   </li>

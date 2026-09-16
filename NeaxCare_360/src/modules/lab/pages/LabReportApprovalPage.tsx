@@ -36,7 +36,7 @@ function statusBadge(status: Report['status']): string {
     case 'Approved':        return 'bg-emerald-500/10 text-emerald-600 border-emerald-400/40';
     case 'Rejected':        return 'bg-rose-500/10 text-rose-600 border-rose-400/40';
     case 'Pending Approval': return 'bg-amber-500/10 text-amber-600 border-amber-400/40';
-    default:                return 'bg-slate-500/10 text-slate-500 border-slate-400/30';
+    default:                return 'bg-neutral-500/10 text-neutral-500 border-neutral-400/30';
   }
 }
 
@@ -70,8 +70,8 @@ function ReportCard({ report, onReview, onPrint, onDownload }: ReportCardProps) 
               {report.status}
             </span>
           </div>
-          <p className="text-xs text-slate-400 truncate mt-0.5">{report.testName} · {report.doctorName}</p>
-          <div className="flex items-center gap-3 mt-1 text-[10px] text-slate-500">
+          <p className="text-xs text-neutral-400 truncate mt-0.5">{report.testName} · {report.doctorName}</p>
+          <div className="flex items-center gap-3 mt-1 text-[10px] text-neutral-500">
             <span className="flex items-center gap-1"><Hash size={10} />{report.reportNumber || report.id}</span>
             <span className="flex items-center gap-1"><Clock size={10} />{report.generatedDate}</span>
           </div>
@@ -90,7 +90,7 @@ function ReportCard({ report, onReview, onPrint, onDownload }: ReportCardProps) 
           <>
             <button
               onClick={() => onReview(report)}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-400 hover:text-white transition-colors cursor-pointer"
               title="View details"
             >
               <User size={14} />
@@ -278,13 +278,13 @@ export function LabReportApprovalPage() {
   };
 
   return (
-    <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Report Generation & Approval</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Review diagnostic results, execute clinician verification flows, and generate printable PDF reports.</p>
+          <p className="text-neutral-400 text-sm mt-0.5">Review diagnostic results, execute clinician verification flows, and generate printable PDF reports.</p>
         </div>
-        <RefreshButton onRefresh={handleRefresh} loading={refreshing} className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-slate-300" />
+        <RefreshButton onRefresh={handleRefresh} loading={refreshing} className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-neutral-300" />
       </div>
 
       {/* KPI Cards */}
@@ -302,14 +302,14 @@ export function LabReportApprovalPage() {
           <div className="flex gap-1.5 p-1 rounded-xl bg-white/[0.03] border border-white/5">
             <button
               onClick={() => setActiveTab('pending')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${activeTab === 'pending' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${activeTab === 'pending' ? 'bg-amber-600 text-white' : 'text-neutral-400 hover:text-white'
                 }`}
             >
               Pending ({stats.pending})
             </button>
             <button
               onClick={() => setActiveTab('decided')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${activeTab === 'decided' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${activeTab === 'decided' ? 'bg-cyan-600 text-white' : 'text-neutral-400 hover:text-white'
                 }`}
             >
               History ({stats.approved + stats.rejected})
@@ -317,9 +317,9 @@ export function LabReportApprovalPage() {
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-500" />
             <Input
-              className="pl-9 bg-white/[0.03] border-white/10 text-white text-xs placeholder:text-slate-500"
+              className="pl-9 bg-white/[0.03] border-white/10 text-white text-xs placeholder:text-neutral-500"
               placeholder="Search report, patient, test..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -330,14 +330,14 @@ export function LabReportApprovalPage() {
         {/* Report list */}
         {refreshing ? (
           <div className="flex items-center justify-center py-16">
-            <Loader2 size={28} className="text-slate-600 animate-spin" />
+            <Loader2 size={28} className="text-neutral-600 animate-spin" />
           </div>
         ) : filteredReports.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="h-16 w-16 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
-              <Inbox size={28} className="text-slate-600" />
+              <Inbox size={28} className="text-neutral-600" />
             </div>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-neutral-400">
               {activeTab === 'pending' ? 'No reports awaiting approval' : 'No approved or rejected reports yet'}
             </p>
           </div>
@@ -377,7 +377,7 @@ export function LabReportApprovalPage() {
           <SheetBody>
             {detailLoading ? (
               <div className="flex items-center justify-center py-16">
-                <Loader2 size={24} className="text-slate-500 animate-spin" />
+                <Loader2 size={24} className="text-neutral-500 animate-spin" />
               </div>
             ) : selectedReport && (
               <div className="space-y-5">
@@ -389,33 +389,33 @@ export function LabReportApprovalPage() {
                     { label: 'Test Order', value: selectedReport.testOrderId ? `#${selectedReport.testOrderId}` : '—' },
                     { label: 'Generated', value: formatDateTime(selectedReport.createdAt || selectedReport.generatedDate) },
                   ].map((field) => (
-                    <div key={field.label} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{field.label}</p>
-                      <p className="text-xs font-semibold text-slate-900 mt-1">{field.value}</p>
+                    <div key={field.label} className="p-3 rounded-xl bg-neutral-50 border border-neutral-200">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-neutral-500">{field.label}</p>
+                      <p className="text-xs font-semibold text-neutral-900 mt-1">{field.value}</p>
                     </div>
                   ))}
                 </div>
 
                 {/* Patient */}
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1">
                     <User size={11} /> Patient Information
                   </p>
-                  <p className="text-sm font-bold text-slate-900">{selectedReport.patientName}</p>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-sm font-bold text-neutral-900">{selectedReport.patientName}</p>
+                  <p className="text-xs text-neutral-600">
                     {selectedReport.patientAge} Y / {selectedReport.patientGender}
                     {selectedReport.patientContact && ` · ${selectedReport.patientContact}`}
                   </p>
-                  <p className="text-xs text-slate-600 flex items-center gap-1">
+                  <p className="text-xs text-neutral-600 flex items-center gap-1">
                     <FlaskConical size={11} /> {selectedReport.testName}
                   </p>
-                  <p className="text-xs text-slate-500">Referred by: {selectedReport.doctorName}</p>
+                  <p className="text-xs text-neutral-500">Referred by: {selectedReport.doctorName}</p>
                 </div>
 
                 {/* Summary */}
                 <div className="space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Diagnostic Summary</p>
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px] text-slate-800 whitespace-pre-wrap leading-relaxed min-h-[80px]">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Diagnostic Summary</p>
+                  <div className="p-3 bg-neutral-50 border border-neutral-200 rounded-xl font-mono text-[11px] text-neutral-800 whitespace-pre-wrap leading-relaxed min-h-[80px]">
                     {selectedReport.resultSummary || 'No summary provided.'}
                   </div>
                 </div>
@@ -423,7 +423,7 @@ export function LabReportApprovalPage() {
                 {/* Existing remarks from API */}
                 {selectedReport.remarks && (
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Remarks</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Remarks</p>
                     <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
                       {selectedReport.remarks}
                     </div>
@@ -446,11 +446,11 @@ export function LabReportApprovalPage() {
                 {/* Approval remarks input (pending only) */}
                 {selectedReport.status === 'Pending Approval' && (
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
                       Reviewer Notes (optional)
                     </label>
                     <textarea
-                      className="w-full min-h-[60px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      className="w-full min-h-[60px] rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       placeholder="Add approval notes..."
                       value={approvalRemarks}
                       onChange={(e) => setApprovalRemarks(e.target.value)}
@@ -461,14 +461,14 @@ export function LabReportApprovalPage() {
                 {/* Audit history */}
                 {selectedReport.approvalHistory && selectedReport.approvalHistory.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Audit Trail</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Audit Trail</p>
                     <div className="space-y-2">
                       {selectedReport.approvalHistory.map((h, idx) => (
-                        <div key={idx} className="flex gap-2.5 items-start pl-2 border-l-2 border-slate-200">
+                        <div key={idx} className="flex gap-2.5 items-start pl-2 border-l-2 border-neutral-200">
                           <div className="h-1.5 w-1.5 rounded-full bg-cyan-500 mt-1.5 shrink-0" />
                           <div>
-                            <p className="text-xs font-semibold text-slate-800">{h.status} — {h.actionBy}</p>
-                            <p className="text-[10px] text-slate-500">{h.actionDate}</p>
+                            <p className="text-xs font-semibold text-neutral-800">{h.status} — {h.actionBy}</p>
+                            <p className="text-[10px] text-neutral-500">{h.actionDate}</p>
                             {h.remarks && <p className="text-[10px] text-amber-700 italic mt-0.5">{h.remarks}</p>}
                           </div>
                         </div>
@@ -481,8 +481,8 @@ export function LabReportApprovalPage() {
           </SheetBody>
 
           {selectedReport && (
-            <div className="flex justify-between gap-2 px-6 py-4 shrink-0 bg-slate-50 border-t border-slate-200">
-              <Button variant="outline" size="sm" onClick={() => setShowReviewModal(false)} className="text-slate-700">
+            <div className="flex justify-between gap-2 px-6 py-4 shrink-0 bg-neutral-50 border-t border-neutral-200">
+              <Button variant="outline" size="sm" onClick={() => setShowReviewModal(false)} className="text-neutral-700">
                 Close
               </Button>
 
@@ -551,11 +551,11 @@ export function LabReportApprovalPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
                     Reason for Rejection *
                   </label>
                   <textarea
-                    className="w-full min-h-[90px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                    className="w-full min-h-[90px] rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-rose-500"
                     placeholder="Specify why this report is being rejected..."
                     value={rejectionRemarks}
                     onChange={(e) => setRejectionRemarks(e.target.value)}
@@ -588,7 +588,7 @@ export function LabReportApprovalPage() {
             {editingReport && (
               <form onSubmit={handleSaveEdit} className="space-y-4">
                 <textarea
-                  className="w-full min-h-[140px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="w-full min-h-[140px] rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-amber-500"
                   value={editSummary}
                   onChange={(e) => setEditSummary(e.target.value)}
                   required

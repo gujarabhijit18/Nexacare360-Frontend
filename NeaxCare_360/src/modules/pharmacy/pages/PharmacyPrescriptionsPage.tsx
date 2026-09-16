@@ -255,7 +255,7 @@ export function PharmacyPrescriptionsPage() {
           {
             key: 'patient',
             header: 'Patient',
-            render: (row) => <span className="font-medium text-slate-200">{getPatientDisplayName(row)}</span>,
+            render: (row) => <span className="font-medium text-neutral-200">{getPatientDisplayName(row)}</span>,
           },
           {
             key: 'doctor',
@@ -284,12 +284,12 @@ export function PharmacyPrescriptionsPage() {
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[520px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-white">Prescription Details</h3>
-              <button type="button" onClick={() => setSelected(null)} className="p-1 rounded hover:bg-white/5 text-slate-300">
+              <button type="button" onClick={() => setSelected(null)} className="p-1 rounded hover:bg-white/5 text-neutral-300">
                 <X size={15} />
               </button>
             </div>
             <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3 text-slate-300 bg-white/5 p-3 rounded-xl border border-white/5">
+              <div className="grid grid-cols-2 gap-3 text-neutral-300 bg-white/5 p-3 rounded-xl border border-white/5">
                 <p>Prescription Number: <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold text-indigo-400 bg-indigo-500/20 border border-indigo-500/30">{selected.id}</span></p>
                 <p>Date: <span className="text-white">{selected.date}</span></p>
                 <p>Patient: <span className="text-white font-semibold">{getPatientDisplayName(selected)}</span></p>
@@ -297,13 +297,13 @@ export function PharmacyPrescriptionsPage() {
               </div>
 
               <div className="space-y-2">
-                <p className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">Prescribed Medicines & Stock Validation</p>
+                <p className="text-neutral-400 font-bold uppercase tracking-wider text-[10px]">Prescribed Medicines & Stock Validation</p>
                 <div className="space-y-2">
                   {selected.medicines.map((medicineName) => {
                     const validation = getMedicineValidation(medicineName);
                     return (
                       <ResponsiveLayout
-                        className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex justify-between items-center bg-black/30 p-2.5 rounded-lg border border-white/5"
+                        className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 flex justify-between items-center bg-black/30 p-2.5 rounded-lg border border-white/5"
                         fullWidth
                         padding="none"
                       >
@@ -324,13 +324,13 @@ export function PharmacyPrescriptionsPage() {
                 </div>
               </div>
 
-              <p className="text-slate-400">
+              <p className="text-neutral-400">
                 Notes: <span className="text-white"><ExpandableText text={selected.notes || '—'} maxLength={100} /></span>
               </p>
 
               <div className="flex items-center justify-between pt-2 border-t border-white/5">
                 <div>
-                  <span className="text-slate-450 mr-2 text-[10px] uppercase font-bold">Status:</span>
+                  <span className="text-neutral-450 mr-2 text-[10px] uppercase font-bold">Status:</span>
                   <StatusBadge status={selected.status} />
                 </div>
                 {selected.status !== 'Completed' && (

@@ -508,21 +508,21 @@ function LanguageDropdown({
         aria-label="Select language"
         onClick={() => setOpen((prev) => !prev)}
         className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left shadow-sm transition-all min-w-[9.5rem] ${isLight
-          ? 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40'
-          : 'border-slate-600 bg-slate-900 text-slate-100 hover:border-slate-500'
+          ? 'border-neutral-200 bg-white text-neutral-800 hover:border-indigo-300 hover:bg-indigo-50/40'
+          : 'border-neutral-600 bg-neutral-900 text-neutral-100 hover:border-neutral-500'
           }`}
       >
         <Languages className={`h-4 w-4 shrink-0 ${isLight ? 'text-indigo-600' : 'text-indigo-300'}`} />
         <span className="flex-1 min-w-0">
-          <span className={`block text-base font-semibold leading-tight truncate ${isLight ? 'text-slate-900' : 'text-white'}`}>
+          <span className={`block text-base font-semibold leading-tight truncate ${isLight ? 'text-neutral-900' : 'text-white'}`}>
             {selected.label}
           </span>
-          <span className={`block text-sm leading-tight truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+          <span className={`block text-sm leading-tight truncate ${isLight ? 'text-neutral-500' : 'text-neutral-400'}`}>
             {selected.sublabel}
           </span>
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''} ${isLight ? 'text-slate-500' : 'text-slate-400'
+          className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''} ${isLight ? 'text-neutral-500' : 'text-neutral-400'
             }`}
         />
       </button>
@@ -536,7 +536,7 @@ function LanguageDropdown({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.15 }}
-            className={`absolute right-0 top-[calc(100%+6px)] z-[60] w-full overflow-hidden rounded-xl border shadow-lg ${isLight ? 'border-slate-200 bg-white' : 'border-slate-600 bg-slate-900'
+            className={`absolute right-0 top-[calc(100%+6px)] z-[60] w-full overflow-hidden rounded-xl border shadow-lg ${isLight ? 'border-neutral-200 bg-white' : 'border-neutral-600 bg-neutral-900'
               }`}
           >
             {LANGUAGE_OPTIONS.map((option) => {
@@ -556,13 +556,13 @@ function LanguageDropdown({
                       ? 'bg-indigo-50 text-indigo-900'
                       : 'bg-indigo-500/20 text-white'
                     : isLight
-                      ? 'text-slate-800 hover:bg-slate-50'
-                      : 'text-slate-200 hover:bg-slate-800'
+                      ? 'text-neutral-800 hover:bg-neutral-50'
+                      : 'text-neutral-200 hover:bg-neutral-800'
                     }`}
                 >
                   <span className="min-w-0">
                     <span className="block text-base font-semibold leading-snug">{option.label}</span>
-                    <span className={`block text-sm leading-snug ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                    <span className={`block text-sm leading-snug ${isLight ? 'text-neutral-500' : 'text-neutral-400'}`}>
                       {option.sublabel}
                     </span>
                   </span>
@@ -1907,7 +1907,7 @@ export function PatientAIAssistantPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 text-base leading-relaxed antialiased flex flex-col" style={{ fontFamily: PORTAL_FONT_FAMILY }}>
+    <div className="min-h-screen bg-neutral-50 text-neutral-800 text-base leading-relaxed antialiased flex flex-col" style={{ fontFamily: PORTAL_FONT_FAMILY }}>
       <style>{`html, body { overflow: auto !important; height: auto !important; position: static !important; } #root { overflow: auto !important; height: auto !important; position: static !important; } main { overflow: visible !important; height: auto !important; }`}</style>
       {/* Background Animated Gradients */}
       <div className="absolute top-0 left-0 w-full h-[500px] bg-gradient-to-b from-indigo-50/60 via-cyan-50/20 to-transparent pointer-events-none z-0" />
@@ -1915,7 +1915,7 @@ export function PatientAIAssistantPage() {
       <div className="absolute top-[45%] left-[-8%] w-[450px] h-[450px] bg-cyan-500/[0.03] rounded-full blur-[120px] pointer-events-none" />
 
       {/* Header Container */}
-      <header className="sticky top-0 z-40 w-full border-b border-slate-200/60 bg-white/70 backdrop-blur-xl px-6 py-3.5 shadow-sm shadow-slate-200/40">
+      <header className="sticky top-0 z-40 w-full border-b border-neutral-200/60 bg-white/70 backdrop-blur-xl px-6 py-3.5 shadow-sm shadow-neutral-200/40">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="shrink-0">
@@ -1943,20 +1943,20 @@ export function PatientAIAssistantPage() {
               </svg>
             </div>
             <div>
-              <h1 className="text-xl font-black tracking-tight text-slate-900 flex items-center gap-1.5">
+              <h1 className="text-xl font-black tracking-tight text-neutral-900 flex items-center gap-1.5">
                 NexaCare <span className="text-cyan-700 font-semibold text-[11px] py-0.5 px-1.5 rounded-md bg-cyan-50 border border-cyan-200">360 AI</span>
               </h1>
-              <p className="text-xs text-slate-500 font-medium">{copy.header.subtitle}</p>
+              <p className="text-xs text-neutral-500 font-medium">{copy.header.subtitle}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 md:gap-3">
             <LanguageDropdown lang={lang} onChange={changeLang} variant="light" />
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200/80 bg-slate-50/80 text-xs shadow-sm">
+            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-neutral-200/80 bg-neutral-50/80 text-xs shadow-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-slate-600 font-semibold font-mono">{copy.header.dispatch}</span>
+              <span className="text-neutral-600 font-semibold font-mono">{copy.header.dispatch}</span>
             </div>
-            <Button asChild className="h-9 px-5 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-md shadow-slate-900/10 text-xs font-semibold transition-all">
+            <Button asChild className="h-9 px-5 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white shadow-md shadow-neutral-900/10 text-xs font-semibold transition-all">
               <Link to="/patient/login">
                 <LogIn size={14} />
                 Login
@@ -1969,7 +1969,7 @@ export function PatientAIAssistantPage() {
       <ResponsiveLayout as="main" className="px-4 sm:px-6 lg:px-10 py-6 sm:py-8 relative z-10 space-y-6 sm:space-y-8" fullWidth padding="none">
 
         {/* --- HERO SECTION --- */}
-        <section className="relative rounded-3xl overflow-hidden border border-slate-200/60 bg-gradient-to-br from-white via-indigo-50/20 to-cyan-50/15 p-6 md:p-10 shadow-xl shadow-indigo-500/5 backdrop-blur-md">
+        <section className="relative rounded-3xl overflow-hidden border border-neutral-200/60 bg-gradient-to-br from-white via-indigo-50/20 to-cyan-50/15 p-6 md:p-10 shadow-xl shadow-indigo-500/5 backdrop-blur-md">
           <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-indigo-500/[0.03] rounded-full blur-[120px] pointer-events-none" />
           <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-cyan-500/[0.03] rounded-full blur-[100px] pointer-events-none" />
 
@@ -1981,10 +1981,10 @@ export function PatientAIAssistantPage() {
               </div>
 
               <div className="space-y-4">
-                <h2 className="text-4xl md:text-[3.25rem] font-black text-slate-900 leading-[1.1] tracking-tight">
+                <h2 className="text-4xl md:text-[3.25rem] font-black text-neutral-900 leading-[1.1] tracking-tight">
                   {copy.hero.title}
                 </h2>
-                <p className="text-base md:text-lg text-slate-500 font-medium max-w-xl leading-relaxed">
+                <p className="text-base md:text-lg text-neutral-500 font-medium max-w-xl leading-relaxed">
                   {copy.hero.description}
                 </p>
               </div>
@@ -2001,7 +2001,7 @@ export function PatientAIAssistantPage() {
                 <button
                   type="button"
                   onClick={() => { setBookingMode('quick'); document.getElementById('booking')?.scrollIntoView({ behavior: 'smooth' }); }}
-                  className="px-6 py-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold transition-all flex items-center gap-2 cursor-pointer shadow-sm"
+                  className="px-6 py-3 rounded-2xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-sm font-bold transition-all flex items-center gap-2 cursor-pointer shadow-sm"
                 >
                   Book Appointment
                   <ArrowRight className="h-4 w-4" />
@@ -2016,7 +2016,7 @@ export function PatientAIAssistantPage() {
                   { icon: <Calendar className="h-3 w-3" />, label: 'Instant Booking' },
                   { icon: <Languages className="h-3 w-3" />, label: 'Multi-language' },
                 ].map((badge, i) => (
-                  <span key={i} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                  <span key={i} className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-500">
                     <span className="text-indigo-500">{badge.icon}</span>
                     {badge.label}
                   </span>
@@ -2026,7 +2026,7 @@ export function PatientAIAssistantPage() {
 
             {/* AI Assistant Preview Card */}
             <div className="lg:col-span-5 flex justify-center">
-              <div className="w-full max-w-[360px] rounded-3xl border border-slate-200/60 bg-white/80 p-6 shadow-xl shadow-slate-200/50 relative overflow-hidden group backdrop-blur-sm">
+              <div className="w-full max-w-[360px] rounded-3xl border border-neutral-200/60 bg-white/80 p-6 shadow-xl shadow-neutral-200/50 relative overflow-hidden group backdrop-blur-sm">
                 <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-indigo-500/[0.03] to-transparent pointer-events-none" />
 
                 <div className="flex flex-col items-center py-4 text-center space-y-5">
@@ -2042,15 +2042,15 @@ export function PatientAIAssistantPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <h4 className="text-sm font-black text-slate-900">{copy.hero.clinicalAgentTitle}</h4>
-                    <p className="text-xs text-slate-500 w-56 leading-relaxed mx-auto">
+                    <h4 className="text-sm font-black text-neutral-900">{copy.hero.clinicalAgentTitle}</h4>
+                    <p className="text-xs text-neutral-500 w-56 leading-relaxed mx-auto">
                       {copy.hero.clinicalAgentDesc}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-3 text-xs text-slate-400 font-medium">
+                  <div className="flex items-center gap-3 text-xs text-neutral-400 font-medium">
                     <span className="flex items-center gap-1"><Activity className="h-3 w-3 text-emerald-500" /> Live Analysis</span>
-                    <span className="h-1 w-1 rounded-full bg-slate-300" />
+                    <span className="h-1 w-1 rounded-full bg-neutral-300" />
                     <span className="flex items-center gap-1"><ShieldAlert className="h-3 w-3 text-indigo-500" /> HIPAA Secure</span>
                   </div>
                 </div>
@@ -2060,14 +2060,14 @@ export function PatientAIAssistantPage() {
         </section>
 
         {/* --- HOW IT WORKS STRIP --- */}
-        <section className="rounded-2xl border border-slate-200/60 bg-white/80 backdrop-blur-sm p-5 md:p-6 shadow-sm">
+        <section className="rounded-2xl border border-neutral-200/60 bg-white/80 backdrop-blur-sm p-5 md:p-6 shadow-sm">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6">
             {[
               { step: '01', icon: <MessageSquare className="h-5 w-5" />, title: 'Describe Symptoms', desc: 'Type or speak your health concerns in any language' },
               { step: '02', icon: <Sparkles className="h-5 w-5" />, title: 'AI Maps Specialists', desc: 'Our AI triages and matches you to the right department' },
               { step: '03', icon: <Calendar className="h-5 w-5" />, title: 'Book Instantly', desc: 'Confirm your slot with live WhatsApp/SMS reminders' },
             ].map((item, i) => (
-              <div key={i} className="flex items-start gap-4 p-3 rounded-xl hover:bg-slate-50/80 transition-colors">
+              <div key={i} className="flex items-start gap-4 p-3 rounded-xl hover:bg-neutral-50/80 transition-colors">
                 <div className="h-10 w-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0 text-indigo-600">
                   {item.icon}
                 </div>
@@ -2075,8 +2075,8 @@ export function PatientAIAssistantPage() {
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-black text-indigo-400 uppercase tracking-widest">Step {item.step}</span>
                   </div>
-                  <h4 className="text-sm font-bold text-slate-900">{item.title}</h4>
-                  <p className="text-xs text-slate-500 leading-relaxed">{item.desc}</p>
+                  <h4 className="text-sm font-bold text-neutral-900">{item.title}</h4>
+                  <p className="text-xs text-neutral-500 leading-relaxed">{item.desc}</p>
                 </div>
               </div>
             ))}
@@ -2088,7 +2088,7 @@ export function PatientAIAssistantPage() {
 
           {/* Mode selector - Attractive Dual Cards */}
           <div className="w-full space-y-3">
-            <p className="text-center text-xs text-slate-500 font-semibold">
+            <p className="text-center text-xs text-neutral-500 font-semibold">
               {copy.bookingToggle.selectPrompt}
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2098,7 +2098,7 @@ export function PatientAIAssistantPage() {
                 aria-pressed={bookingMode === 'quick'}
                 className={`group relative flex items-center gap-4 p-5 rounded-2xl border-2 text-left transition-all duration-300 overflow-hidden ${bookingMode === 'quick'
                   ? 'border-emerald-500 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/50 shadow-lg shadow-emerald-500/10'
-                  : 'border-slate-200/80 bg-white hover:border-emerald-300 hover:shadow-md hover:shadow-emerald-500/5'
+                  : 'border-neutral-200/80 bg-white hover:border-emerald-300 hover:shadow-md hover:shadow-emerald-500/5'
                   }`}
               >
                 {bookingMode === 'quick' && (
@@ -2111,10 +2111,10 @@ export function PatientAIAssistantPage() {
                   <Calendar className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 relative z-10">
-                  <span className={`block text-base font-black transition-colors ${bookingMode === 'quick' ? 'text-emerald-800' : 'text-slate-900 group-hover:text-slate-800'}`}>
+                  <span className={`block text-base font-black transition-colors ${bookingMode === 'quick' ? 'text-emerald-800' : 'text-neutral-900 group-hover:text-neutral-800'}`}>
                     {copy.bookingToggle.quickButton}
                   </span>
-                  <span className="block text-[11px] text-slate-500 font-medium mt-0.5">
+                  <span className="block text-[11px] text-neutral-500 font-medium mt-0.5">
                     {copy.simpleBooking.sectionSubtitle}
                   </span>
                 </div>
@@ -2133,7 +2133,7 @@ export function PatientAIAssistantPage() {
                 aria-pressed={bookingMode === 'advanced'}
                 className={`group relative flex items-center gap-4 p-5 rounded-2xl border-2 text-left transition-all duration-300 overflow-hidden ${bookingMode === 'advanced'
                   ? 'border-indigo-500 bg-gradient-to-br from-indigo-50 via-white to-indigo-50/50 shadow-lg shadow-indigo-500/10'
-                  : 'border-slate-200/80 bg-white hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/5'
+                  : 'border-neutral-200/80 bg-white hover:border-indigo-300 hover:shadow-md hover:shadow-indigo-500/5'
                   }`}
               >
                 {bookingMode === 'advanced' && (
@@ -2146,10 +2146,10 @@ export function PatientAIAssistantPage() {
                   <Sparkles className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 relative z-10">
-                  <span className={`block text-base font-black transition-colors ${bookingMode === 'advanced' ? 'text-indigo-800' : 'text-slate-900 group-hover:text-slate-800'}`}>
+                  <span className={`block text-base font-black transition-colors ${bookingMode === 'advanced' ? 'text-indigo-800' : 'text-neutral-900 group-hover:text-neutral-800'}`}>
                     {copy.bookingToggle.advancedButton}
                   </span>
-                  <span className="block text-[11px] text-slate-500 font-medium mt-0.5">
+                  <span className="block text-[11px] text-neutral-500 font-medium mt-0.5">
                     {copy.advancedBooking.sectionSubtitle}
                   </span>
                 </div>
@@ -2174,13 +2174,13 @@ export function PatientAIAssistantPage() {
                 transition={{ duration: 0.25 }}
               >
                 {/* --- QUICK BOOKING --- */}
-                <article className="w-full rounded-2xl border border-slate-200/60 bg-white/90 backdrop-blur-sm p-6 md:p-8 shadow-md shadow-slate-200/30">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-5 border-b border-slate-100">
+                <article className="w-full rounded-2xl border border-neutral-200/60 bg-white/90 backdrop-blur-sm p-6 md:p-8 shadow-md shadow-neutral-200/30">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-5 border-b border-neutral-100">
                     <div>
-                      <h3 className="text-lg font-black uppercase tracking-wider text-slate-900">
+                      <h3 className="text-lg font-black uppercase tracking-wider text-neutral-900">
                         {copy.simpleBooking.sectionTitle}
                       </h3>
-                      <p className="text-xs text-slate-500 font-medium mt-1">{copy.simpleBooking.sectionSubtitle}</p>
+                      <p className="text-xs text-neutral-500 font-medium mt-1">{copy.simpleBooking.sectionSubtitle}</p>
                     </div>
                     <span className="shrink-0 text-[11px] font-bold py-1 px-2.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60">
                       {copy.simpleBooking.quickBadge}
@@ -2191,7 +2191,7 @@ export function PatientAIAssistantPage() {
                     {/* Patient Details */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <label className="text-[11px] uppercase font-bold text-slate-400 tracking-widest block">
+                        <label className="text-[11px] uppercase font-bold text-neutral-400 tracking-widest block">
                           {copy.booking.patientName}
                         </label>
                         <input
@@ -2199,11 +2199,11 @@ export function PatientAIAssistantPage() {
                           value={patientName}
                           onChange={(e) => setPatientName(e.target.value.replace(/^\s+/, ''))}
                           placeholder={copy.booking.patientNamePlaceholder}
-                          className="w-full bg-slate-50/60 border border-slate-200/80 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/10 placeholder-slate-400 transition-all"
+                          className="w-full bg-neutral-50/60 border border-neutral-200/80 rounded-xl px-4 py-2.5 text-sm font-medium text-neutral-900 focus:outline-none focus:bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/10 placeholder-neutral-400 transition-all"
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <label className="text-[11px] uppercase font-bold text-slate-400 tracking-widest block">
+                        <label className="text-[11px] uppercase font-bold text-neutral-400 tracking-widest block">
                           {copy.booking.mobile}
                         </label>
                         <input
@@ -2223,7 +2223,7 @@ export function PatientAIAssistantPage() {
                             }
                           }}
                           placeholder={copy.booking.mobilePlaceholder}
-                          className={`w-full bg-slate-50/60 border ${mobileError ? 'border-rose-400' : 'border-slate-200/80 focus:border-emerald-400'} rounded-xl px-4 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/10 placeholder-slate-400 transition-all`}
+                          className={`w-full bg-neutral-50/60 border ${mobileError ? 'border-rose-400' : 'border-neutral-200/80 focus:border-emerald-400'} rounded-xl px-4 py-2.5 text-sm font-medium text-neutral-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/10 placeholder-neutral-400 transition-all`}
                         />
                         {mobileError && <p className="text-xs text-rose-500 font-semibold">{mobileError}</p>}
                       </div>
@@ -2231,7 +2231,7 @@ export function PatientAIAssistantPage() {
 
                     {/* Symptoms */}
                     <div className="space-y-1.5">
-                      <label className="text-[11px] uppercase font-bold text-slate-400 tracking-widest block">
+                      <label className="text-[11px] uppercase font-bold text-neutral-400 tracking-widest block">
                         {copy.simpleBooking.symptomTypeLabel}
                       </label>
                       <textarea
@@ -2243,7 +2243,7 @@ export function PatientAIAssistantPage() {
                           if (e.target.value.trim()) setSimpleSymptomType('');
                         }}
                         placeholder={copy.simpleBooking.manualSymptomPlaceholder}
-                        className="w-full bg-slate-50/60 border border-slate-200/80 rounded-xl p-3 text-sm font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/10 placeholder-slate-400 leading-relaxed transition-all"
+                        className="w-full bg-neutral-50/60 border border-neutral-200/80 rounded-xl p-3 text-sm font-medium text-neutral-900 focus:outline-none focus:bg-white focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/10 placeholder-neutral-400 leading-relaxed transition-all"
                       />
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {copy.simpleBooking.symptomTypes.map((opt) => (
@@ -2253,7 +2253,7 @@ export function PatientAIAssistantPage() {
                             onClick={() => { setDepartmentSelectionMode('auto'); setSimpleSymptomType(opt.key); setSimpleSymptomManual(''); }}
                             className={`px-3 py-1.5 rounded-lg border text-sm font-semibold transition-all ${simpleSymptomType === opt.key
                               ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
-                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300'
+                              : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-emerald-300'
                               }`}
                           >
                             {opt.label}
@@ -2332,7 +2332,7 @@ export function PatientAIAssistantPage() {
                               </p>
                             )}
                             {doctorsLoading ? (
-                              <div className="flex items-center gap-2 text-sm text-slate-600">
+                              <div className="flex items-center gap-2 text-sm text-neutral-600">
                                 <RefreshCw className="h-4 w-4 animate-spin" />
                                 Loading doctors...
                               </div>
@@ -2404,12 +2404,12 @@ export function PatientAIAssistantPage() {
                             </p>
                           )}
                           {doctorsLoading && (
-                            <div className="flex items-center gap-2 text-sm text-slate-600">
+                            <div className="flex items-center gap-2 text-sm text-neutral-600">
                               <RefreshCw className="h-4 w-4 animate-spin" />
                               Loading doctors...
                             </div>
                           )}
-                          <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                          <label className="text-xs uppercase font-bold text-neutral-500 tracking-wider block">
                             {copy.simpleBooking.selectDoctor}
                           </label>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -2425,7 +2425,7 @@ export function PatientAIAssistantPage() {
                                 }}
                                 className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${simpleSelectedDoctorId === doc.id
                                   ? 'border-emerald-500 bg-emerald-50 shadow-sm'
-                                  : 'border-slate-200 bg-white hover:border-emerald-300'
+                                  : 'border-neutral-200 bg-white hover:border-emerald-300'
                                   }`}
                               >
                                 {brokenImages[doc.id] ? (
@@ -2439,15 +2439,15 @@ export function PatientAIAssistantPage() {
                                     src={doc.avatar}
                                     alt={doc.name}
                                     onError={() => setBrokenImages((prev) => ({ ...prev, [doc.id]: true }))}
-                                    className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                    className="h-10 w-10 rounded-lg object-cover border border-neutral-200 shrink-0"
                                   />
                                 )}
                                 <div className="min-w-0">
-                                  <span className="block text-sm font-bold text-slate-900 truncate">{doc.name}</span>
+                                  <span className="block text-sm font-bold text-neutral-900 truncate">{doc.name}</span>
                                   <span className="block text-xs text-emerald-700 font-semibold truncate">{doc.specialty}</span>
-                                  <span className="block text-xs text-slate-500 truncate">Experience: {doc.experience}</span>
+                                  <span className="block text-xs text-neutral-500 truncate">Experience: {doc.experience}</span>
                                   {doc.availableDays && doc.availableDays.length > 0 && (
-                                    <span className="block text-xs text-slate-400 mt-0.5">
+                                    <span className="block text-xs text-neutral-400 mt-0.5">
                                       {doc.availableDays.join(' · ')}
                                     </span>
                                   )}
@@ -2461,10 +2461,10 @@ export function PatientAIAssistantPage() {
 
                     {/* Day — shown only after doctor selected */}
                     {simpleSelectedDoctor && (
-                      <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="space-y-2 pt-2 border-t border-neutral-100">
                         {/* Available Days (Interactive Calendar) */}
                         <div className="space-y-2">
-                          <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                          <label className="text-xs uppercase font-bold text-neutral-500 tracking-wider block">
                             {copy.simpleBooking.selectDate}
                           </label>
                           <input
@@ -2475,7 +2475,7 @@ export function PatientAIAssistantPage() {
                               setSimpleSelectedSlot('');
                             }}
                             min={new Date().toISOString().split('T')[0]}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-base font-extrabold text-slate-800 focus:outline-none focus:bg-white focus:border-emerald-500 font-mono shadow-sm transition-all"
+                            className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-4 py-2.5 text-base font-extrabold text-neutral-800 focus:outline-none focus:bg-white focus:border-emerald-500 font-mono shadow-sm transition-all"
                           />
                           {(() => {
                             if (!simpleBookingDate) return null;
@@ -2498,9 +2498,9 @@ export function PatientAIAssistantPage() {
 
                     {/* Time Slots — shown only after date is selected */}
                     {simpleSelectedDoctor && simpleBookingDate && (
-                      <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="space-y-2 pt-2 border-t border-neutral-100">
                         <div className="space-y-2">
-                          <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                          <label className="text-xs uppercase font-bold text-neutral-500 tracking-wider block">
                             {copy.simpleBooking.selectTime}
                           </label>
                           {simpleSelectedDoctor.availability.length === 0 ? (
@@ -2527,7 +2527,7 @@ export function PatientAIAssistantPage() {
                                     onClick={() => setSimpleSelectedSlot(slot)}
                                     className={`px-3 py-2 rounded-xl border text-sm font-bold font-mono transition-all ${simpleSelectedSlot === slot
                                       ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300'
+                                      : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-emerald-300'
                                       }`}
                                   >
                                     {slot}
@@ -2541,7 +2541,7 @@ export function PatientAIAssistantPage() {
                     )}
 
                     {/* Book Button */}
-                    <div className="pt-2 border-t border-slate-100">
+                    <div className="pt-2 border-t border-neutral-100">
                       <Button
                         onClick={handleSimpleBook}
                         disabled={
@@ -2586,13 +2586,13 @@ export function PatientAIAssistantPage() {
                 transition={{ duration: 0.25 }}
               >
                 {/* --- ADVANCED AI BOOKING --- */}
-                <article className="w-full rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-6 border-b border-slate-100">
+                <article className="w-full rounded-2xl border border-neutral-200 bg-white p-6 md:p-8 shadow-md">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-6 border-b border-neutral-100">
                     <div>
-                      <h3 className="text-xl font-extrabold uppercase tracking-wide text-slate-900">
+                      <h3 className="text-xl font-extrabold uppercase tracking-wide text-neutral-900">
                         {copy.advancedBooking.sectionTitle}
                       </h3>
-                      <p className="text-base text-slate-500 font-medium mt-1">{copy.advancedBooking.sectionSubtitle}</p>
+                      <p className="text-base text-neutral-500 font-medium mt-1">{copy.advancedBooking.sectionSubtitle}</p>
                     </div>
                     <span className="shrink-0 text-sm font-bold py-1 px-3 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200">
                       {copy.booking.nlpBadge}
@@ -2605,7 +2605,7 @@ export function PatientAIAssistantPage() {
                       <div className="space-y-5 text-left h-full">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div className="space-y-2">
-                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                            <label className="text-base uppercase font-bold text-neutral-500 tracking-wider block">
                               {copy.booking.patientName}
                             </label>
                             <div className="relative">
@@ -2614,13 +2614,13 @@ export function PatientAIAssistantPage() {
                                 value={patientName}
                                 onChange={(e) => setPatientName(e.target.value.replace(/^\s+/, ''))}
                                 placeholder={copy.booking.patientNamePlaceholder}
-                                className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed shadow-sm transition-all"
+                                className="w-full bg-neutral-50/50 border border-neutral-200 rounded-2xl px-4 py-3.5 text-base font-medium text-neutral-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-neutral-400 leading-relaxed shadow-sm transition-all"
                               />
                             </div>
                           </div>
 
                           <div className="space-y-2">
-                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                            <label className="text-base uppercase font-bold text-neutral-500 tracking-wider block">
                               {copy.booking.mobile}
                             </label>
                             <div className="relative">
@@ -2641,7 +2641,7 @@ export function PatientAIAssistantPage() {
                                   }
                                 }}
                                 placeholder={copy.booking.mobilePlaceholder}
-                                className={`w-full bg-slate-50/50 border ${mobileError ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500'} rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 placeholder-slate-400 leading-relaxed shadow-sm transition-all`}
+                                className={`w-full bg-neutral-50/50 border ${mobileError ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500' : 'border-neutral-200 focus:border-indigo-500 focus:ring-indigo-500'} rounded-2xl px-4 py-3.5 text-base font-medium text-neutral-900 focus:outline-none focus:ring-1 placeholder-neutral-400 leading-relaxed shadow-sm transition-all`}
                               />
                             </div>
                             {mobileError && (
@@ -2652,13 +2652,13 @@ export function PatientAIAssistantPage() {
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                           <div className="space-y-2">
-                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                            <label className="text-base uppercase font-bold text-neutral-500 tracking-wider block">
                               Gender
                             </label>
                             <select
                               value={patientGender}
                               onChange={(e: any) => setPatientGender(e.target.value)}
-                              className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
+                              className="w-full bg-neutral-50/50 border border-neutral-200 rounded-2xl px-4 py-3.5 text-base font-medium text-neutral-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
                             >
                               <option value="Male">Male</option>
                               <option value="Female">Female</option>
@@ -2667,7 +2667,7 @@ export function PatientAIAssistantPage() {
                           </div>
 
                           <div className="space-y-2">
-                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                            <label className="text-base uppercase font-bold text-neutral-500 tracking-wider block">
                               Date of Birth
                             </label>
                             <input
@@ -2675,12 +2675,12 @@ export function PatientAIAssistantPage() {
                               value={patientDob}
                               onChange={(e) => setPatientDob(e.target.value)}
                               max={new Date().toISOString().split('T')[0]}
-                              className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono shadow-sm transition-all"
+                              className="w-full bg-neutral-50/50 border border-neutral-200 rounded-2xl px-4 py-3.5 text-base font-medium text-neutral-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono shadow-sm transition-all"
                             />
                           </div>
 
                           <div className="space-y-2">
-                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                            <label className="text-base uppercase font-bold text-neutral-500 tracking-wider block">
                               Email
                             </label>
                             <input
@@ -2688,13 +2688,13 @@ export function PatientAIAssistantPage() {
                               value={patientEmail}
                               onChange={(e) => setPatientEmail(e.target.value)}
                               placeholder="patient@example.com"
-                              className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 shadow-sm transition-all"
+                              className="w-full bg-neutral-50/50 border border-neutral-200 rounded-2xl px-4 py-3.5 text-base font-medium text-neutral-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-neutral-400 shadow-sm transition-all"
                             />
                           </div>
                         </div>
 
                         <div className="space-y-2">
-                          <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                          <label className="text-base uppercase font-bold text-neutral-500 tracking-wider block">
                             {copy.booking.complaint}
                           </label>
                           <div className="relative">
@@ -2703,7 +2703,7 @@ export function PatientAIAssistantPage() {
                               value={symptomsInput}
                               onChange={(e) => setSymptomsInput(e.target.value)}
                               placeholder={copy.booking.complaintPlaceholder}
-                              className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-4 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed"
+                              className="w-full bg-neutral-50/50 border border-neutral-200 rounded-2xl p-4 text-base font-medium text-neutral-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-neutral-400 leading-relaxed"
                             />
 
                             <button
@@ -2712,7 +2712,7 @@ export function PatientAIAssistantPage() {
                                 setSymptomsInput(copy.dictatedSymptomText);
                                 toast.success(copy.toasts.dictatedAdded);
                               }}
-                              className="absolute bottom-4 right-4 h-8 w-8 rounded-full bg-slate-50 border border-slate-200 hover:border-indigo-500/50 flex items-center justify-center text-slate-500 hover:text-indigo-605 transition-colors shadow-sm cursor-pointer"
+                              className="absolute bottom-4 right-4 h-8 w-8 rounded-full bg-neutral-50 border border-neutral-200 hover:border-indigo-500/50 flex items-center justify-center text-neutral-500 hover:text-indigo-605 transition-colors shadow-sm cursor-pointer"
                               title={copy.booking.voiceSimTitle}
                             >
                               <Mic className="h-4 w-4" />
@@ -2721,7 +2721,7 @@ export function PatientAIAssistantPage() {
 
                           {/* Clickable Quick-Fill Demo Chips */}
                           <div className="space-y-1.5 pt-1 text-left">
-                            <span className="text-base font-bold text-slate-400 uppercase tracking-wider block">
+                            <span className="text-base font-bold text-neutral-400 uppercase tracking-wider block">
                               {copy.booking.sampleHint}
                             </span>
                             <div className="flex flex-wrap gap-1.5">
@@ -2733,7 +2733,7 @@ export function PatientAIAssistantPage() {
                                     setSymptomsInput(sample.text);
                                     toast.success(copy.toasts.sampleLoaded(sample.label));
                                   }}
-                                  className="px-2.5 py-1.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-xl text-base font-semibold text-slate-600 hover:text-indigo-600 transition-all cursor-pointer shadow-sm active:scale-95 flex items-center gap-1"
+                                  className="px-2.5 py-1.5 bg-neutral-50 hover:bg-indigo-50 border border-neutral-200 hover:border-indigo-200 rounded-xl text-base font-semibold text-neutral-600 hover:text-indigo-600 transition-all cursor-pointer shadow-sm active:scale-95 flex items-center gap-1"
                                 >
                                   {sample.label}
                                 </button>
@@ -2772,14 +2772,14 @@ export function PatientAIAssistantPage() {
                             initial={{ opacity: 0, scale: 0.98 }}
                             animate={{ opacity: 1, scale: 1 }}
                             exit={{ opacity: 0, scale: 0.98 }}
-                            className="h-full min-h-[420px] lg:min-h-full rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-8 flex flex-col items-center justify-center text-center space-y-4"
+                            className="h-full min-h-[420px] lg:min-h-full rounded-2xl border-2 border-dashed border-neutral-200 bg-neutral-50/50 p-8 flex flex-col items-center justify-center text-center space-y-4"
                           >
-                            <div className="h-16 w-16 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 shadow-inner">
+                            <div className="h-16 w-16 rounded-full bg-neutral-50 border border-neutral-200 flex items-center justify-center text-neutral-400 shadow-inner">
                               <Activity className="h-6 w-6" />
                             </div>
                             <div className="space-y-1">
-                              <h4 className="text-base font-black text-slate-700">{copy.booking.consoleIdleTitle}</h4>
-                              <p className="text-base text-slate-500 max-w-[240px] leading-relaxed">
+                              <h4 className="text-base font-black text-neutral-700">{copy.booking.consoleIdleTitle}</h4>
+                              <p className="text-base text-neutral-500 max-w-[240px] leading-relaxed">
                                 {copy.booking.consoleIdleDesc}
                               </p>
                             </div>
@@ -2796,15 +2796,15 @@ export function PatientAIAssistantPage() {
                                 <Activity className="h-4 w-4 text-indigo-600" />
                               </div>
                               <div>
-                                <h4 className="text-base font-black text-slate-900">{copy.booking.assessmentTitle}</h4>
-                                <p className="text-base text-slate-500">{copy.booking.assessmentSubtitle}</p>
+                                <h4 className="text-base font-black text-neutral-900">{copy.booking.assessmentTitle}</h4>
+                                <p className="text-base text-neutral-500">{copy.booking.assessmentSubtitle}</p>
                               </div>
                             </div>
 
                             {/* Urgency Badge & Confidence */}
                             <div className="grid grid-cols-2 gap-3 text-left">
-                              <div className="p-3 rounded-2xl bg-white border border-slate-200/85 shadow-sm">
-                                <span className="text-sm uppercase text-slate-400 font-bold block mb-1">{copy.booking.triageLevel}</span>
+                              <div className="p-3 rounded-2xl bg-white border border-neutral-200/85 shadow-sm">
+                                <span className="text-sm uppercase text-neutral-400 font-bold block mb-1">{copy.booking.triageLevel}</span>
                                 <span className={`text-base font-black tracking-wide uppercase ${analysisResult.urgency === 'Critical' ? 'text-rose-600' :
                                   analysisResult.urgency === 'High' ? 'text-amber-600' :
                                     analysisResult.urgency === 'Medium' ? 'text-cyan-605' : 'text-emerald-600'
@@ -2816,8 +2816,8 @@ export function PatientAIAssistantPage() {
                                 </span>
                               </div>
 
-                              <div className="p-3 rounded-2xl bg-white border border-slate-200/85 shadow-sm">
-                                <span className="text-sm uppercase text-slate-400 font-bold block mb-1">{copy.booking.aiMatchScore}</span>
+                              <div className="p-3 rounded-2xl bg-white border border-neutral-200/85 shadow-sm">
+                                <span className="text-sm uppercase text-neutral-400 font-bold block mb-1">{copy.booking.aiMatchScore}</span>
                                 <span className="text-base font-black text-indigo-600 font-mono">
                                   {analysisResult.confidenceScore}{copy.common.percent} {copy.booking.confidenceSuffix}
                                 </span>
@@ -2825,12 +2825,12 @@ export function PatientAIAssistantPage() {
                             </div>
 
                             {/* Mapped Department */}
-                            <div className="p-3.5 rounded-2xl bg-white border border-slate-200/85 space-y-1 shadow-sm">
-                              <span className="text-sm uppercase text-slate-400 font-bold block">{copy.booking.targetSpecialty}</span>
-                              <p className="text-base font-bold text-slate-900 leading-relaxed">
+                            <div className="p-3.5 rounded-2xl bg-white border border-neutral-200/85 space-y-1 shadow-sm">
+                              <span className="text-sm uppercase text-neutral-400 font-bold block">{copy.booking.targetSpecialty}</span>
+                              <p className="text-base font-bold text-neutral-900 leading-relaxed">
                                 {analysisResult.specialty} ({analysisResult.department})
                               </p>
-                              <p className="text-base text-slate-500 leading-relaxed mt-1">
+                              <p className="text-base text-neutral-500 leading-relaxed mt-1">
                                 {analysisResult.explanation}
                               </p>
                             </div>
@@ -2913,7 +2913,7 @@ export function PatientAIAssistantPage() {
 
                               if (doctorsLoading) {
                                 return (
-                                  <div className="flex items-center gap-2 text-sm text-slate-600 py-2">
+                                  <div className="flex items-center gap-2 text-sm text-neutral-600 py-2">
                                     <RefreshCw className="h-4 w-4 animate-spin" />
                                     Loading doctors...
                                   </div>
@@ -2991,7 +2991,7 @@ export function PatientAIAssistantPage() {
                                     </p>
                                   )}
                                   <div>
-                                    <label className="text-sm uppercase font-bold text-slate-400 block mb-1.5">
+                                    <label className="text-sm uppercase font-bold text-neutral-400 block mb-1.5">
                                       {copy.booking.recommendedSpecialist} / Choose Doctor
                                     </label>
                                     <select
@@ -2999,7 +2999,7 @@ export function PatientAIAssistantPage() {
                                       onChange={(e) => {
                                         setSelectedDoctorId(e.target.value);
                                       }}
-                                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-bold mb-3 shadow-sm transition-all"
+                                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-2 text-base text-neutral-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-bold mb-3 shadow-sm transition-all"
                                     >
                                       {relatedDoctorsList.map(d => (
                                         <option key={d.id} value={d.id}>
@@ -3024,9 +3024,9 @@ export function PatientAIAssistantPage() {
                                         />
                                       )}
                                       <div className="min-w-0 flex-1">
-                                        <span className="text-base font-bold text-slate-900 block truncate">{matchedDoc.name}</span>
+                                        <span className="text-base font-bold text-neutral-900 block truncate">{matchedDoc.name}</span>
                                         <span className="text-base text-indigo-600 block font-semibold truncate">{matchedDoc.specialty}</span>
-                                        <span className="inline-flex items-center gap-1 text-sm text-slate-500 font-mono mt-0.5">
+                                        <span className="inline-flex items-center gap-1 text-sm text-neutral-500 font-mono mt-0.5">
                                           <Smile className="h-3 w-3 text-emerald-500" />
                                           {matchedDoc.rating} Rating ({matchedDoc.experience} exp)
                                         </span>
@@ -3037,7 +3037,7 @@ export function PatientAIAssistantPage() {
                                   {/* Date & Time Pickers */}
                                   <div className="space-y-4">
                                     <div>
-                                      <span className="text-sm uppercase font-bold text-slate-400 block mb-2">{copy.booking.selectDate}</span>
+                                      <span className="text-sm uppercase font-bold text-neutral-400 block mb-2">{copy.booking.selectDate}</span>
                                       {(() => {
                                         const datesList = (analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0)
                                           ? Array.from(new Set<string>(analysisResult.available_slots.map((s: any) => s.appointment_date)))
@@ -3045,7 +3045,7 @@ export function PatientAIAssistantPage() {
 
                                         return (
                                           <div className="space-y-2">
-                                            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent">
+                                            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-neutral-200 scrollbar-track-transparent">
                                               {datesList.map((dateStr) => {
                                                 const isSelected = bookingDate === dateStr;
                                                 const dateObj = new Date(dateStr + 'T12:00:00');
@@ -3077,16 +3077,16 @@ export function PatientAIAssistantPage() {
                                                     }}
                                                     className={`flex flex-col items-center justify-center p-3 rounded-xl border min-w-[5rem] transition-all cursor-pointer ${isSelected
                                                       ? 'bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                                                      : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/20'
+                                                      : 'bg-white border-neutral-200 text-neutral-700 hover:border-indigo-300 hover:bg-indigo-50/20'
                                                       }`}
                                                   >
-                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${isSelected ? 'text-indigo-100' : 'text-slate-400'}`}>
+                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${isSelected ? 'text-indigo-100' : 'text-neutral-400'}`}>
                                                       {dayName}
                                                     </span>
                                                     <span className="text-xl font-black mt-1 leading-none">
                                                       {dayNum}
                                                     </span>
-                                                    <span className={`text-[10px] font-bold mt-1 uppercase ${isSelected ? 'text-indigo-200' : 'text-slate-500'}`}>
+                                                    <span className={`text-[10px] font-bold mt-1 uppercase ${isSelected ? 'text-indigo-200' : 'text-neutral-500'}`}>
                                                       {monthName}
                                                     </span>
                                                   </button>
@@ -3094,14 +3094,14 @@ export function PatientAIAssistantPage() {
                                               })}
                                             </div>
 
-                                            <div className="flex items-center gap-2 text-sm text-slate-500 mt-2">
+                                            <div className="flex items-center gap-2 text-sm text-neutral-500 mt-2">
                                               <span>Or choose a specific custom date:</span>
                                               <input
                                                 type="date"
                                                 value={bookingDate}
                                                 onChange={(e) => setBookingDate(e.target.value)}
                                                 min={new Date().toISOString().split('T')[0]}
-                                                className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm cursor-pointer"
+                                                className="bg-white border border-neutral-200 rounded-lg px-2.5 py-1 text-neutral-800 outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm cursor-pointer"
                                               />
                                             </div>
                                           </div>
@@ -3125,7 +3125,7 @@ export function PatientAIAssistantPage() {
                                     </div>
 
                                     <div>
-                                      <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectSlot}</span>
+                                      <span className="text-sm uppercase font-bold text-neutral-400 block mb-1">{copy.booking.selectSlot}</span>
                                       {analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0 ? (
                                         (() => {
                                           const slotsForDate = analysisResult.available_slots.filter((s: any) => {
@@ -3141,7 +3141,7 @@ export function PatientAIAssistantPage() {
                                           return slotsForDate.length === 0 ? (
                                             <select
                                               disabled
-                                              className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
+                                              className="w-full bg-neutral-100 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
                                             >
                                               <option>No slots available</option>
                                             </select>
@@ -3149,7 +3149,7 @@ export function PatientAIAssistantPage() {
                                             <select
                                               value={selectedSlot}
                                               onChange={(e) => setSelectedSlot(e.target.value)}
-                                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                                              className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-base text-neutral-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
                                             >
                                               {slotsForDate.map((s: any) => (
                                                 <option key={s.appointment_time} value={s.appointment_time}>
@@ -3182,7 +3182,7 @@ export function PatientAIAssistantPage() {
                                           return availableSlots.length === 0 ? (
                                             <select
                                               disabled
-                                              className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
+                                              className="w-full bg-neutral-100 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
                                             >
                                               <option>No slots available</option>
                                             </select>
@@ -3190,7 +3190,7 @@ export function PatientAIAssistantPage() {
                                             <select
                                               value={selectedSlot}
                                               onChange={(e) => setSelectedSlot(e.target.value)}
-                                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-850 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                                              className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-base text-neutral-850 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
                                             >
                                               {availableSlots.map(s => (
                                                 <option key={s} value={s}>{s}</option>
@@ -3204,7 +3204,7 @@ export function PatientAIAssistantPage() {
 
                                   {/* Document Upload Field */}
                                   <div className="space-y-1.5 text-left">
-                                    <span className="text-sm uppercase font-bold text-slate-400 block mb-1">
+                                    <span className="text-sm uppercase font-bold text-neutral-400 block mb-1">
                                       Upload Clinical Report / Labs (Optional)
                                     </span>
                                     <div className="relative">
@@ -3233,7 +3233,7 @@ export function PatientAIAssistantPage() {
                                               <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
                                             </svg>
                                           </div>
-                                          <span className="text-base font-bold text-slate-700">
+                                          <span className="text-base font-bold text-neutral-700">
                                             {fileName ? fileName : copy.booking.uploadLabel}
                                           </span>
                                         </div>
@@ -3244,7 +3244,7 @@ export function PatientAIAssistantPage() {
                                             setUploadedFile(null);
                                             setFileName('');
                                           }}
-                                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-rose-500 rounded-full hover:bg-slate-100 shrink-0"
+                                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-rose-500 rounded-full hover:bg-neutral-100 shrink-0"
                                           type="button"
                                         >
                                           <X className="h-3.5 w-3.5" />
@@ -3254,13 +3254,13 @@ export function PatientAIAssistantPage() {
                                   </div>
 
                                   {/* Health insights list */}
-                                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/85 space-y-2 shadow-sm">
+                                  <div className="p-3.5 rounded-2xl bg-white border border-neutral-200/85 space-y-2 shadow-sm">
                                     <span className="text-sm uppercase text-indigo-600 font-bold block tracking-wider">
                                       {copy.booking.insightsTitle}
                                     </span>
                                     <ul className="space-y-1.5">
                                       {analysisResult.insights.map((ins: any, idx: number) => (
-                                        <li key={idx} className="text-base text-slate-600 leading-relaxed flex items-start gap-1.5">
+                                        <li key={idx} className="text-base text-neutral-600 leading-relaxed flex items-start gap-1.5">
                                           <ChevronRight className="h-3 w-3 text-indigo-500 shrink-0 mt-0.5" />
                                           {ins}
                                         </li>
@@ -3294,7 +3294,7 @@ export function PatientAIAssistantPage() {
                                     <Button
                                       variant="ghost"
                                       onClick={() => setAnalysisResult(null)}
-                                      className="py-3 px-4 rounded-xl border border-slate-200 text-slate-555 hover:bg-slate-50 text-base cursor-pointer"
+                                      className="py-3 px-4 rounded-xl border border-neutral-200 text-neutral-555 hover:bg-neutral-50 text-base cursor-pointer"
                                     >
                                       {copy.booking.reset}
                                     </Button>
@@ -3316,9 +3316,9 @@ export function PatientAIAssistantPage() {
 
         {/* --- EMERGENCY CONTACTS --- */}
         <section className="text-left">
-          <div className="rounded-2xl border border-slate-200/60 bg-white/80 backdrop-blur-sm p-5 md:p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 flex items-center gap-2">
+          <div className="rounded-2xl border border-neutral-200/60 bg-white/80 backdrop-blur-sm p-5 md:p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+              <h3 className="text-sm font-black uppercase tracking-wider text-neutral-900 flex items-center gap-2">
                 <div className="h-7 w-7 rounded-lg bg-rose-50 border border-rose-200/60 flex items-center justify-center">
                   <ShieldAlert className="h-3.5 w-3.5 text-rose-500" />
                 </div>
@@ -3332,17 +3332,17 @@ export function PatientAIAssistantPage() {
                 { name: 'Dr. Alexander Ross', role: copy.emergency.roleCardiologist, phone: '+91 98765 43210', type: 'doctor' },
                 { name: 'Priya Sharma (Family)', role: copy.emergency.roleGuardian, phone: '+91 87654 32109', type: 'family' },
               ].map((c, i) => (
-                <div key={i} className="p-3 rounded-xl border border-slate-200/60 bg-slate-50/50 flex items-center justify-between gap-3 hover:border-slate-300/60 transition-colors">
+                <div key={i} className="p-3 rounded-xl border border-neutral-200/60 bg-neutral-50/50 flex items-center justify-between gap-3 hover:border-neutral-300/60 transition-colors">
                   <div className="flex items-center gap-2.5">
                     <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 text-sm ${c.type === 'emergency' ? 'bg-rose-50 border border-rose-200/60' : c.type === 'doctor' ? 'bg-indigo-50 border border-indigo-200/60' : 'bg-emerald-50 border border-emerald-200/60'}`}>
                       {c.type === 'emergency' ? '🚨' : c.type === 'doctor' ? '👨‍⚕️' : '👨‍👩‍👧'}
                     </div>
                     <div>
-                      <span className="text-xs font-bold text-slate-900 block">{c.name}</span>
-                      <span className="text-[11px] text-slate-500 block">{c.role}</span>
+                      <span className="text-xs font-bold text-neutral-900 block">{c.name}</span>
+                      <span className="text-[11px] text-neutral-500 block">{c.role}</span>
                     </div>
                   </div>
-                  <a href={`tel:${c.phone}`} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-all shrink-0 shadow-sm">
+                  <a href={`tel:${c.phone}`} className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-white text-[11px] font-bold transition-all shrink-0 shadow-sm">
                     <Phone className="h-3 w-3" />
                     {copy.emergency.call}
                   </a>
@@ -3359,15 +3359,15 @@ export function PatientAIAssistantPage() {
 
         {/* --- WHY PATIENTS TRUST NEXACARE 360 --- */}
         <section className="text-left">
-          <div className="rounded-2xl border border-slate-200/60 bg-white/80 backdrop-blur-sm p-5 md:p-6 shadow-sm space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="rounded-2xl border border-neutral-200/60 bg-white/80 backdrop-blur-sm p-5 md:p-6 shadow-sm space-y-5">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="h-7 w-7 rounded-lg bg-indigo-50 border border-indigo-200/60 flex items-center justify-center">
                   <ShieldAlert className="h-3.5 w-3.5 text-indigo-500" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">Why Patients Trust NexaCare 360</h3>
-                  <p className="text-[11px] text-slate-500 font-medium">Clinical Excellence & Trust</p>
+                  <h3 className="text-sm font-black uppercase tracking-wider text-neutral-900">Why Patients Trust NexaCare 360</h3>
+                  <p className="text-[11px] text-neutral-500 font-medium">Clinical Excellence & Trust</p>
                 </div>
               </div>
             </div>
@@ -3433,8 +3433,8 @@ export function PatientAIAssistantPage() {
                       </div>
                       <span className={`text-lg font-black ${c.stat} font-mono`}>{item.stat}</span>
                     </div>
-                    <h4 className="text-xs font-bold text-slate-900 leading-snug">{item.title}</h4>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">{item.desc}</p>
+                    <h4 className="text-xs font-bold text-neutral-900 leading-snug">{item.title}</h4>
+                    <p className="text-[11px] text-neutral-500 leading-relaxed">{item.desc}</p>
                   </div>
                 );
               })}
@@ -3444,19 +3444,19 @@ export function PatientAIAssistantPage() {
 
         {/* --- HOSPITAL LOCATION & CONTACT WITH INTERACTIVE MAP --- */}
         <section className="text-left">
-          <div className="rounded-2xl border border-slate-200/60 bg-white/80 backdrop-blur-sm p-5 md:p-6 shadow-sm space-y-5 relative overflow-hidden">
+          <div className="rounded-2xl border border-neutral-200/60 bg-white/80 backdrop-blur-sm p-5 md:p-6 shadow-sm space-y-5 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-[300px] h-[300px] bg-indigo-500/[0.02] rounded-full blur-[80px] pointer-events-none" />
 
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-3 gap-3 relative z-10">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-neutral-100 pb-3 gap-3 relative z-10">
               <div className="flex items-center gap-2.5">
                 <div className="h-7 w-7 rounded-lg bg-indigo-50 border border-indigo-200/60 flex items-center justify-center">
                   <Map className="h-3.5 w-3.5 text-indigo-600" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black uppercase tracking-wider text-slate-900">
+                  <h3 className="text-sm font-black uppercase tracking-wider text-neutral-900">
                     {LOCAL_ADDRESS_TEXTS[lang].sectionTitle}
                   </h3>
-                  <p className="text-[11px] text-slate-500 font-medium">
+                  <p className="text-[11px] text-neutral-500 font-medium">
                     {LOCAL_ADDRESS_TEXTS[lang].sectionSubtitle}
                   </p>
                 </div>
@@ -3475,32 +3475,32 @@ export function PatientAIAssistantPage() {
                       <Sparkles className="h-2.5 w-2.5" />
                       {LOCAL_ADDRESS_TEXTS[lang].badgeHQ}
                     </div>
-                    <h4 className="text-base font-black text-slate-900 leading-tight">
+                    <h4 className="text-base font-black text-neutral-900 leading-tight">
                       {LOCAL_ADDRESS_TEXTS[lang].hospitalName}
                     </h4>
                   </div>
 
                   <div className="space-y-3">
                     <div className="flex gap-2.5 items-start group">
-                      <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-200/60 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200/60 transition-all shrink-0">
+                      <div className="h-8 w-8 rounded-lg bg-neutral-50 border border-neutral-200/60 flex items-center justify-center text-neutral-500 group-hover:text-indigo-600 group-hover:border-indigo-200/60 transition-all shrink-0">
                         <MapPin className="h-3.5 w-3.5" />
                       </div>
                       <div className="space-y-0.5 min-w-0">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-widest">
+                        <span className="text-[10px] uppercase font-bold text-neutral-400 block tracking-widest">
                           {LOCAL_ADDRESS_TEXTS[lang].addressLabel}
                         </span>
-                        <p className="text-xs font-bold text-slate-800 leading-relaxed">
+                        <p className="text-xs font-bold text-neutral-800 leading-relaxed">
                           {LOCAL_ADDRESS_TEXTS[lang].addressValue}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex gap-2.5 items-start group">
-                      <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-200/60 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200/60 transition-all shrink-0">
+                      <div className="h-8 w-8 rounded-lg bg-neutral-50 border border-neutral-200/60 flex items-center justify-center text-neutral-500 group-hover:text-indigo-600 group-hover:border-indigo-200/60 transition-all shrink-0">
                         <PhoneCall className="h-3.5 w-3.5" />
                       </div>
                       <div className="space-y-0.5 min-w-0">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-widest">
+                        <span className="text-[10px] uppercase font-bold text-neutral-400 block tracking-widest">
                           {LOCAL_ADDRESS_TEXTS[lang].phoneLabel}
                         </span>
                         <a href={`tel:${LOCAL_ADDRESS_TEXTS[lang].phoneValue}`} className="text-xs font-bold text-indigo-600 hover:text-indigo-700 hover:underline block leading-relaxed">
@@ -3524,28 +3524,28 @@ export function PatientAIAssistantPage() {
                     </div>
 
                     <div className="flex gap-2.5 items-start group">
-                      <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-200/60 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200/60 transition-all shrink-0">
+                      <div className="h-8 w-8 rounded-lg bg-neutral-50 border border-neutral-200/60 flex items-center justify-center text-neutral-500 group-hover:text-indigo-600 group-hover:border-indigo-200/60 transition-all shrink-0">
                         <Mail className="h-3.5 w-3.5" />
                       </div>
                       <div className="space-y-0.5 min-w-0">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-widest">
+                        <span className="text-[10px] uppercase font-bold text-neutral-400 block tracking-widest">
                           {LOCAL_ADDRESS_TEXTS[lang].emailLabel}
                         </span>
-                        <a href={`mailto:${LOCAL_ADDRESS_TEXTS[lang].emailValue}`} className="text-xs font-bold text-slate-700 hover:text-indigo-600 transition-colors block leading-relaxed">
+                        <a href={`mailto:${LOCAL_ADDRESS_TEXTS[lang].emailValue}`} className="text-xs font-bold text-neutral-700 hover:text-indigo-600 transition-colors block leading-relaxed">
                           {LOCAL_ADDRESS_TEXTS[lang].emailValue}
                         </a>
                       </div>
                     </div>
 
                     <div className="flex gap-2.5 items-start group">
-                      <div className="h-8 w-8 rounded-lg bg-slate-50 border border-slate-200/60 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200/60 transition-all shrink-0">
+                      <div className="h-8 w-8 rounded-lg bg-neutral-50 border border-neutral-200/60 flex items-center justify-center text-neutral-500 group-hover:text-indigo-600 group-hover:border-indigo-200/60 transition-all shrink-0">
                         <Clock className="h-3.5 w-3.5" />
                       </div>
                       <div className="space-y-0.5 min-w-0">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-widest">
+                        <span className="text-[10px] uppercase font-bold text-neutral-400 block tracking-widest">
                           {LOCAL_ADDRESS_TEXTS[lang].hoursLabel}
                         </span>
-                        <p className="text-xs font-semibold text-slate-600 leading-relaxed">
+                        <p className="text-xs font-semibold text-neutral-600 leading-relaxed">
                           {LOCAL_ADDRESS_TEXTS[lang].opdHoursValue}
                         </p>
                       </div>
@@ -3558,14 +3558,14 @@ export function PatientAIAssistantPage() {
                     href="https://maps.google.com/?q=NexaCare+360+Multi-Specialty+Hospital+Dwarka+New+Delhi"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-sm"
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold transition-all shadow-sm"
                   >
                     <Navigation className="h-3.5 w-3.5 shrink-0" />
                     {LOCAL_ADDRESS_TEXTS[lang].btnDirections}
                   </a>
                   <a
                     href={`tel:${LOCAL_ADDRESS_TEXTS[lang].phoneValue}`}
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-200/80 hover:border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all"
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-neutral-200/80 hover:border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold transition-all"
                   >
                     <PhoneCall className="h-3.5 w-3.5 shrink-0" />
                     {LOCAL_ADDRESS_TEXTS[lang].btnCallNow}
@@ -3574,8 +3574,8 @@ export function PatientAIAssistantPage() {
               </div>
 
               <div className="lg:col-span-7 flex flex-col justify-end">
-                <div className="relative rounded-2xl overflow-hidden border border-slate-200/60 bg-slate-100 shadow-md h-full min-h-[280px] group">
-                  <div className="absolute bottom-2.5 left-2.5 z-10 bg-slate-900/70 backdrop-blur-md px-2.5 py-1 rounded-lg text-[10px] text-white font-medium pointer-events-none flex items-center gap-1.5 shadow-md">
+                <div className="relative rounded-2xl overflow-hidden border border-neutral-200/60 bg-neutral-100 shadow-md h-full min-h-[280px] group">
+                  <div className="absolute bottom-2.5 left-2.5 z-10 bg-neutral-900/70 backdrop-blur-md px-2.5 py-1 rounded-lg text-[10px] text-white font-medium pointer-events-none flex items-center gap-1.5 shadow-md">
                     <Navigation className="h-3 w-3 text-indigo-400 animate-pulse" />
                     {LOCAL_ADDRESS_TEXTS[lang].mapInteractionHint}
                   </div>
@@ -3596,41 +3596,41 @@ export function PatientAIAssistantPage() {
         {/* --- RESCHEDULE TIMING MODAL --- */}
         <AnimatePresence>
           {reschedulingAppointment && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-4">
               <motion.div
                 initial={{ opacity: 0, scale: 0.95, y: 20 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                className="w-full max-w-sm rounded-3xl border border-slate-202 bg-white p-6 shadow-2xl space-y-4 text-left"
+                className="w-full max-w-sm rounded-3xl border border-neutral-202 bg-white p-6 shadow-2xl space-y-4 text-left"
               >
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <h4 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+                  <h4 className="text-base font-extrabold text-neutral-900 flex items-center gap-2">
                     <Clock className="h-4 w-4 text-indigo-500" />
                     {copy.rescheduleModal.title}
                   </h4>
-                  <button onClick={() => setReschedulingAppointment(null)} className="text-slate-400 hover:text-slate-600">
+                  <button onClick={() => setReschedulingAppointment(null)} className="text-neutral-400 hover:text-neutral-600">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
 
                 <div className="space-y-4">
                   <div>
-                    <label className="text-base uppercase font-bold text-slate-500 block mb-1">{copy.rescheduleModal.newDate}</label>
+                    <label className="text-base uppercase font-bold text-neutral-500 block mb-1">{copy.rescheduleModal.newDate}</label>
                     <input
                       type="date"
                       value={newRescheduleDate}
                       onChange={(e) => setNewRescheduleDate(e.target.value)}
                       min={new Date().toISOString().split('T')[0]}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
+                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-base text-neutral-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
                     />
                   </div>
 
                   <div>
-                    <label className="text-base uppercase font-bold text-slate-500 block mb-1">{copy.rescheduleModal.selectSlot}</label>
+                    <label className="text-base uppercase font-bold text-neutral-500 block mb-1">{copy.rescheduleModal.selectSlot}</label>
                     <select
                       value={newRescheduleSlot}
                       onChange={(e) => setNewRescheduleSlot(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-base text-neutral-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
                     >
                       <option value="09:00 AM">09:00 AM</option>
                       <option value="10:00 AM">10:00 AM</option>
@@ -3651,7 +3651,7 @@ export function PatientAIAssistantPage() {
                     <Button
                       variant="ghost"
                       onClick={() => setReschedulingAppointment(null)}
-                      className="py-2.5 px-4 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 text-base cursor-pointer"
+                      className="py-2.5 px-4 rounded-xl border border-neutral-200 text-neutral-500 hover:bg-neutral-50 text-base cursor-pointer"
                     >
                       {copy.rescheduleModal.cancel}
                     </Button>
@@ -3675,51 +3675,51 @@ export function PatientAIAssistantPage() {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.92, y: 30 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="w-[320px] md:w-[350px] h-[460px] rounded-2xl border border-slate-200/60 bg-white/95 backdrop-blur-xl shadow-2xl shadow-slate-900/10 flex flex-col justify-between overflow-hidden text-left"
+              className="w-[320px] md:w-[350px] h-[460px] rounded-2xl border border-neutral-200/60 bg-white/95 backdrop-blur-xl shadow-2xl shadow-neutral-900/10 flex flex-col justify-between overflow-hidden text-left"
             >
               {/* Chatbot Header */}
-              <div className="bg-gradient-to-r from-slate-900 to-slate-800 px-4 py-3 flex items-center justify-between">
+              <div className="bg-gradient-to-r from-neutral-900 to-neutral-800 px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="h-8 w-8 rounded-full bg-white/10 flex items-center justify-center relative">
                     <Sparkles className="h-4 w-4 text-white" />
-                    <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-400 border border-slate-800" />
+                    <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-400 border border-neutral-800" />
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-white flex items-center gap-1">
                       {copy.chat.botTitle}
                     </h4>
-                    <span className="text-[10px] text-slate-400 block font-medium">{copy.chat.botSubtitle}</span>
+                    <span className="text-[10px] text-neutral-400 block font-medium">{copy.chat.botSubtitle}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   <LanguageDropdown lang={lang} onChange={changeLang} variant="dark" />
-                  <button onClick={() => setShowChatbot(false)} className="h-7 w-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 hover:text-white transition-colors">
+                  <button onClick={() => setShowChatbot(false)} className="h-7 w-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-neutral-300 hover:text-white transition-colors">
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
 
               {/* Chat logs */}
-              <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-slate-50/50">
+              <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-neutral-50/50">
                 {chatMessages.map((msg) => (
                   <div key={msg.id} className={`flex ${msg.sender === 'bot' ? 'justify-start' : 'justify-end'} text-left`}>
                     <div className={`px-3 py-2 rounded-2xl max-w-[82%] text-xs leading-relaxed ${msg.sender === 'bot'
-                      ? 'bg-white border border-slate-200/60 text-slate-700 shadow-sm'
-                      : 'bg-slate-900 text-white font-medium'
+                      ? 'bg-white border border-neutral-200/60 text-neutral-700 shadow-sm'
+                      : 'bg-neutral-900 text-white font-medium'
                       }`}>
                       {msg.text}
-                      <span className="text-[9px] text-slate-400 block text-right mt-1 font-mono">{msg.timestamp}</span>
+                      <span className="text-[9px] text-neutral-400 block text-right mt-1 font-mono">{msg.timestamp}</span>
                     </div>
                   </div>
                 ))}
 
                 {isChatbotTyping && (
                   <div className="flex justify-start">
-                    <div className="px-3 py-2 bg-white border border-slate-200/60 rounded-2xl flex items-center gap-1 shadow-sm">
-                      <span className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <span className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <span className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '300ms' }} />
+                    <div className="px-3 py-2 bg-white border border-neutral-200/60 rounded-2xl flex items-center gap-1 shadow-sm">
+                      <span className="h-1.5 w-1.5 rounded-full bg-neutral-400 animate-bounce" style={{ animationDelay: '0ms' }} />
+                      <span className="h-1.5 w-1.5 rounded-full bg-neutral-400 animate-bounce" style={{ animationDelay: '150ms' }} />
+                      <span className="h-1.5 w-1.5 rounded-full bg-neutral-400 animate-bounce" style={{ animationDelay: '300ms' }} />
                     </div>
                   </div>
                 )}
@@ -3728,12 +3728,12 @@ export function PatientAIAssistantPage() {
               </div>
 
               {/* Quick Preset Queries */}
-              <div className="px-3 py-1.5 border-t border-slate-100 bg-white flex gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none">
+              <div className="px-3 py-1.5 border-t border-neutral-100 bg-white flex gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none">
                 {copy.chat.suggestions.map((reply, i) => (
                   <button
                     key={i}
                     onClick={() => handleChatbotSend(reply)}
-                    className="inline-block px-2.5 py-1 rounded-lg border border-slate-200/60 hover:border-indigo-300 bg-slate-50 hover:bg-indigo-50 text-[10px] font-semibold text-slate-600 hover:text-indigo-600 transition-all cursor-pointer whitespace-nowrap"
+                    className="inline-block px-2.5 py-1 rounded-lg border border-neutral-200/60 hover:border-indigo-300 bg-neutral-50 hover:bg-indigo-50 text-[10px] font-semibold text-neutral-600 hover:text-indigo-600 transition-all cursor-pointer whitespace-nowrap"
                   >
                     {reply}
                   </button>
@@ -3741,7 +3741,7 @@ export function PatientAIAssistantPage() {
               </div>
 
               {/* Input text box */}
-              <div className="p-2.5 border-t border-slate-100 bg-white flex gap-2">
+              <div className="p-2.5 border-t border-neutral-100 bg-white flex gap-2">
                 <input
                   type="text"
                   placeholder={copy.chat.inputPlaceholder}
@@ -3750,12 +3750,12 @@ export function PatientAIAssistantPage() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleChatbotSend('');
                   }}
-                  className="flex-1 bg-slate-50 border border-slate-200/60 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10 transition-all"
+                  className="flex-1 bg-neutral-50 border border-neutral-200/60 rounded-xl px-3 py-2 text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/10 transition-all"
                 />
 
                 <button
                   onClick={() => handleChatbotSend('')}
-                  className="h-8 w-8 rounded-xl bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center transition-colors cursor-pointer shadow-sm"
+                  className="h-8 w-8 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white flex items-center justify-center transition-colors cursor-pointer shadow-sm"
                 >
                   <Send className="h-3.5 w-3.5" />
                 </button>
@@ -3769,13 +3769,13 @@ export function PatientAIAssistantPage() {
           onClick={() => setShowChatbot(prev => !prev)}
           whileHover={{ scale: 1.08 }}
           whileTap={{ scale: 0.92 }}
-          className="h-12 w-12 rounded-full bg-slate-900 hover:bg-slate-800 p-0.5 flex items-center justify-center shadow-xl shadow-slate-900/20 relative cursor-pointer transition-colors"
+          className="h-12 w-12 rounded-full bg-neutral-900 hover:bg-neutral-800 p-0.5 flex items-center justify-center shadow-xl shadow-neutral-900/20 relative cursor-pointer transition-colors"
         >
           <div className="h-full w-full rounded-full bg-white flex items-center justify-center relative">
             {showChatbot ? (
-              <X className="h-5 w-5 !text-slate-900 transition-transform duration-200" />
+              <X className="h-5 w-5 !text-neutral-900 transition-transform duration-200" />
             ) : (
-              <MessageSquare className="h-5 w-5 !text-slate-900" />
+              <MessageSquare className="h-5 w-5 !text-neutral-900" />
             )}
             <span className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full bg-emerald-500 border-2 border-white" />
           </div>
@@ -3783,13 +3783,13 @@ export function PatientAIAssistantPage() {
       </div>
 
       {/* --- SUBTLE FOOTER --- */}
-      <footer className="relative z-10 border-t border-slate-200/60 bg-white/60 backdrop-blur-sm mt-6">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+      <footer className="relative z-10 border-t border-neutral-200/60 bg-white/60 backdrop-blur-sm mt-6">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-neutral-400">
           <span>&copy; {new Date().getFullYear()} NexaCare 360. All rights reserved.</span>
           <div className="flex items-center gap-4">
-            <a href="#" className="hover:text-slate-600 transition-colors">Privacy Policy</a>
-            <a href="#" className="hover:text-slate-600 transition-colors">Terms of Service</a>
-            <span className="text-slate-300">|</span>
+            <a href="#" className="hover:text-neutral-600 transition-colors">Privacy Policy</a>
+            <a href="#" className="hover:text-neutral-600 transition-colors">Terms of Service</a>
+            <span className="text-neutral-300">|</span>
             <span>AI-powered healthcare assistance</span>
           </div>
         </div>

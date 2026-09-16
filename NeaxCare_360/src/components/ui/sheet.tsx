@@ -67,7 +67,7 @@ const SheetHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      'flex items-center justify-between border-b border-slate-200 px-6 py-4 shrink-0',
+      'flex items-center justify-between border-b border-neutral-200 px-6 py-4 shrink-0',
       className
     )}
     {...props}
@@ -81,7 +81,7 @@ const SheetTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-lg font-bold text-slate-900', className)}
+    className={cn('text-lg font-bold text-neutral-900', className)}
     {...props}
   />
 ))
@@ -93,7 +93,7 @@ const SheetDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn('text-sm text-slate-500', className)}
+    className={cn('text-sm text-neutral-500', className)}
     {...props}
   />
 ))
@@ -117,7 +117,7 @@ const SheetFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      'flex items-center justify-end gap-3 border-t border-slate-200 px-6 py-4 shrink-0',
+      'flex items-center justify-end gap-3 border-t border-neutral-200 px-6 py-4 shrink-0',
       className
     )}
     {...props}
@@ -132,7 +132,7 @@ const SheetCloseButton = React.forwardRef<
   <DialogPrimitive.Close
     ref={ref}
     className={cn(
-      'rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors',
+      'rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 transition-colors',
       className
     )}
     {...props}

@@ -65,28 +65,28 @@ export function SearchFilterBar({
   return (
     <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-start flex-wrap">
       <div className="relative w-full md:w-80">
-        <Search size={14} className="absolute left-3 top-3 text-slate-400" />
+        <Search size={14} className="absolute left-3 top-3 text-neutral-400" />
         <input
           value={searchValue}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={placeholder}
-          className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-xs"
+          className="w-full pl-9 pr-3 py-2 rounded-xl bg-neutral-50 border border-neutral-200 text-xs font-medium text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-xs"
         />
       </div>
       <div className="flex items-center gap-2.5 flex-wrap">
         {filterList.map((f, idx) => (
           <div key={`${f.label}-${idx}`} className="flex items-center gap-1.5">
-            <span className="text-[10px] uppercase font-bold text-slate-500 shrink-0">{f.label}</span>
+            <span className="text-[10px] uppercase font-bold text-neutral-500 shrink-0">{f.label}</span>
             <select
               value={f.value}
               onChange={(e) => f.onChange(e.target.value)}
-              className={`bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer truncate shadow-xs transition-all ${f.className || 'w-auto max-w-[130px]'}`}
+              className={`bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-neutral-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer truncate shadow-xs transition-all ${f.className || 'w-auto max-w-[130px]'}`}
             >
               {(f.options || ['All']).map((opt) => {
                 const val = typeof opt === 'string' ? opt : opt.value;
                 const lbl = typeof opt === 'string' ? opt : opt.label;
                 return (
-                  <option key={val} value={val} className="bg-white text-slate-800 font-medium">
+                  <option key={val} value={val} className="bg-white text-neutral-800 font-medium">
                     {lbl}
                   </option>
                 );

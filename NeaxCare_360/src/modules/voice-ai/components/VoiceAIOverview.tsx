@@ -71,11 +71,11 @@ export function VoiceAIOverview({ stats }: VoiceAIOverviewProps) {
         return (
           <div
             key={card.label}
-            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:shadow-md transition-shadow"
+            className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm hover:shadow-md transition-shadow"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wider font-bold text-slate-500 truncate">
+                <p className="text-[10px] uppercase tracking-wider font-bold text-neutral-500 truncate">
                   {card.label}
                 </p>
                 <div className="mt-2 flex items-center gap-2 min-w-0">
@@ -90,11 +90,11 @@ export function VoiceAIOverview({ stats }: VoiceAIOverviewProps) {
                       aria-hidden
                     />
                   )}
-                  <p className="text-lg font-black text-slate-900 truncate tracking-tight">{card.value}</p>
+                  <p className="text-lg font-black text-neutral-900 truncate tracking-tight">{card.value}</p>
                 </div>
-                <p className="text-[11px] mt-1 text-slate-500">{card.hint}</p>
+                <p className="text-[11px] mt-1 text-neutral-500">{card.hint}</p>
               </div>
-              <div className="h-9 w-9 rounded-xl bg-slate-50 border border-slate-100 text-indigo-600 flex items-center justify-center shrink-0">
+              <div className="h-9 w-9 rounded-xl bg-neutral-50 border border-neutral-100 text-indigo-600 flex items-center justify-center shrink-0">
                 <Icon size={16} aria-hidden />
               </div>
             </div>

@@ -188,11 +188,11 @@ export const InsurancePage: React.FC = () => {
 
     return (
         <ResponsiveLayout
-          className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-left relative min-h-screen pb-12"
+          className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 text-left relative min-h-screen pb-12"
           fullWidth
           padding="none"
         >
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200 pb-5">
                 <PageHeader
                     title="Insurance Management"
                     subtitle="Process claims, track status, and monitor insurance settlements."
@@ -211,14 +211,14 @@ export const InsurancePage: React.FC = () => {
                 </div>
             </div>
 
-            <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1">
+            <div className="flex border border-neutral-200 p-1 rounded-xl bg-neutral-100 w-full md:w-fit gap-1">
                 {(['claims', 'settlements'] as const).map((tab) => (
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
                         className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${activeTab === tab
-                                ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
-                                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
+                                ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
+                                : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
                             }`}
                     >
                         {tab === 'claims' ? 'Claims Listing' : 'Settlement Records'}
@@ -228,24 +228,24 @@ export const InsurancePage: React.FC = () => {
 
             <AnimatePresence mode="wait">
                 <motion.div key={activeTab} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
-                    <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
+                    <div className="p-4 rounded-xl border bg-white border-neutral-200 shadow-sm flex flex-wrap gap-4 items-center">
                         <div className="relative flex-1 min-w-[200px]">
-                            <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                            <Search size={14} className="absolute left-3.5 top-3 text-neutral-400" />
                             <input
                                 type="text"
                                 placeholder="Search by Patient Name or Claim ID..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                className="w-full bg-white border border-neutral-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500"
                             />
                         </div>
                         {activeTab === 'claims' && (
                             <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
+                                <span className="text-[10px] font-bold text-neutral-400 uppercase">Status</span>
                                 <select
                                     value={statusFilter}
                                     onChange={(e) => setStatusFilter(e.target.value)}
-                                    className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                    className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                                 >
                                     <option value="All">All Claims</option>
                                     <option value="Pending">Pending</option>
@@ -256,11 +256,11 @@ export const InsurancePage: React.FC = () => {
                         )}
                     </div>
 
-                    <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
+                    <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm">
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
+                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
-                                    <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                    <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                         <th className="py-3 px-3">Claim ID</th>
                                         <th className="py-3 px-3">Date</th>
                                         <th className="py-3 px-3">Patient</th>
@@ -271,21 +271,21 @@ export const InsurancePage: React.FC = () => {
                                         <th className="py-3 px-3 text-right">Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-neutral-100">
                                     {pagedClaims.map((claim) => (
-                                        <tr key={claim.id} className="hover:bg-slate-50/50">
-                                            <td className="py-3 px-3 font-mono font-bold text-slate-900">{claim.id}</td>
-                                            <td className="py-3 px-3 text-slate-500 font-mono">{activeTab === 'settlements' && claim.settlementDate ? claim.settlementDate : claim.date}</td>
-                                            <td className="py-3 px-3 font-semibold text-slate-900 flex flex-col">
+                                        <tr key={claim.id} className="hover:bg-neutral-50/50">
+                                            <td className="py-3 px-3 font-mono font-bold text-neutral-900">{claim.id}</td>
+                                            <td className="py-3 px-3 text-neutral-500 font-mono">{activeTab === 'settlements' && claim.settlementDate ? claim.settlementDate : claim.date}</td>
+                                            <td className="py-3 px-3 font-semibold text-neutral-900 flex flex-col">
                                                 <span><ExpandableText text={claim.patientName} maxLength={22} /></span>
-                                                <span className="text-[9px] uppercase font-mono text-slate-400 font-normal">POL: {claim.policyNumber}</span>
+                                                <span className="text-[9px] uppercase font-mono text-neutral-400 font-normal">POL: {claim.policyNumber}</span>
                                             </td>
                                             <td className="py-3 px-3">
-                                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                                <span className="px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-600 text-[10px] font-bold">
                                                     <ExpandableText text={claim.provider} maxLength={18} />
                                                 </span>
                                             </td>
-                                            <td className="py-3 px-3 font-mono font-bold text-slate-700">
+                                            <td className="py-3 px-3 font-mono font-bold text-neutral-700">
                                                 {formatCurrency(claim.amount)}
                                             </td>
                                             {activeTab === 'settlements' && (
@@ -296,7 +296,7 @@ export const InsurancePage: React.FC = () => {
                                             <td className="py-3 px-3">
                                                 <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${claim.status === 'Approved' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
                                                         claim.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                        claim.status === 'Cancelled' ? 'bg-slate-100 text-slate-500 border-slate-200' :
+                                                        claim.status === 'Cancelled' ? 'bg-neutral-100 text-neutral-500 border-neutral-200' :
                                                         'bg-rose-50 text-rose-600 border-rose-200'
                                                     }`}>
                                                     {claim.status}
@@ -336,7 +336,7 @@ export const InsurancePage: React.FC = () => {
                                     ))}
                                     {filteredClaims.length === 0 && (
                                         <tr>
-                                            <td colSpan={activeTab === 'settlements' ? 8 : 7} className="py-8 text-center text-slate-500 italic">No records match the current filters.</td>
+                                            <td colSpan={activeTab === 'settlements' ? 8 : 7} className="py-8 text-center text-neutral-500 italic">No records match the current filters.</td>
                                         </tr>
                                     )}
                                 </tbody>
@@ -349,7 +349,7 @@ export const InsurancePage: React.FC = () => {
                         totalItems={filteredClaims.length}
                         pageSize={pageSize}
                         onPageChange={setPage}
-                        className="border-slate-200"
+                        className="border-neutral-200"
                     />
                 </motion.div>
             </AnimatePresence>
@@ -367,12 +367,12 @@ export const InsurancePage: React.FC = () => {
                         <form onSubmit={handleRecordClaim} className="space-y-4">
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Patient Name</label>
-                                    <input type="text" required value={newClaimPatient} onChange={e => setNewClaimPatient(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                    <label className="text-[9px] uppercase font-bold text-neutral-400">Patient Name</label>
+                                    <input type="text" required value={newClaimPatient} onChange={e => setNewClaimPatient(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Insurance Provider</label>
-                                    <select value={newClaimProvider} onChange={e => setNewClaimProvider(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                    <label className="text-[9px] uppercase font-bold text-neutral-400">Insurance Provider</label>
+                                    <select value={newClaimProvider} onChange={e => setNewClaimProvider(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
                                         <option value="BlueCross">BlueCross Shield</option>
                                         <option value="Aetna">Aetna</option>
                                         <option value="Cigna">Cigna</option>
@@ -383,20 +383,20 @@ export const InsurancePage: React.FC = () => {
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Policy Number</label>
-                                    <input type="text" required value={newClaimPolicy} onChange={e => setNewClaimPolicy(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono uppercase" />
+                                    <label className="text-[9px] uppercase font-bold text-neutral-400">Policy Number</label>
+                                    <input type="text" required value={newClaimPolicy} onChange={e => setNewClaimPolicy(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono uppercase" />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Claim Date</label>
-                                    <input type="date" required value={newClaimDate} onChange={e => setNewClaimDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                    <label className="text-[9px] uppercase font-bold text-neutral-400">Claim Date</label>
+                                    <input type="date" required value={newClaimDate} onChange={e => setNewClaimDate(e.target.value)} className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
                             </div>
-                            <div className="space-y-1 p-4 bg-slate-50 border border-slate-200 rounded-xl mt-2">
-                                <label className="text-[9px] uppercase font-bold text-slate-500">Total Claimable Amount ($)</label>
-                                <input type="number" required min="0.01" step="0.01" value={newClaimAmount} onChange={e => setNewClaimAmount(e.target.value)} className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 font-mono font-bold text-slate-900 mt-1" />
+                            <div className="space-y-1 p-4 bg-neutral-50 border border-neutral-200 rounded-xl mt-2">
+                                <label className="text-[9px] uppercase font-bold text-neutral-500">Total Claimable Amount ($)</label>
+                                <input type="number" required min="0.01" step="0.01" value={newClaimAmount} onChange={e => setNewClaimAmount(e.target.value)} className="w-full bg-white border border-neutral-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 font-mono font-bold text-neutral-900 mt-1" />
                             </div>
                             <div className="pt-4 flex gap-3">
-                                <button type="button" onClick={handleCloseClaimModal} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
+                                <button type="button" onClick={handleCloseClaimModal} className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 text-neutral-700 font-bold text-xs hover:bg-neutral-100">Cancel</button>
                                 <button type="submit" className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">
                                     {editingClaim ? 'Save Changes' : 'Submit Claim'}
                                 </button>
@@ -411,10 +411,10 @@ export const InsurancePage: React.FC = () => {
                 <SheetContent>
                     <SheetHeader>
                         <SheetTitle>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono block">Claim Dossier</span>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest font-mono block">Claim Dossier</span>
                             <span className="flex items-center gap-2 mt-1">
                                 <FileText size={16} className="text-indigo-600" />
-                                <span className="font-extrabold text-lg text-slate-900 font-mono">{selectedClaim?.id}</span>
+                                <span className="font-extrabold text-lg text-neutral-900 font-mono">{selectedClaim?.id}</span>
                             </span>
                         </SheetTitle>
                         <SheetCloseButton />
@@ -422,13 +422,13 @@ export const InsurancePage: React.FC = () => {
                     <SheetBody>
                         {selectedClaim && (
                             <DetailViewBody showClose={false}>
-                                <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200 shadow-sm relative overflow-hidden">
-                                    <div className="absolute -right-4 -top-4 opacity-10 text-slate-900">
+                                <div className="p-5 rounded-2xl bg-gradient-to-br from-neutral-50 to-neutral-100 border border-neutral-200 shadow-sm relative overflow-hidden">
+                                    <div className="absolute -right-4 -top-4 opacity-10 text-neutral-900">
                                         <ShieldCheck size={100} />
                                     </div>
                                     <div className="relative z-10">
-                                        <span className="text-[10px] uppercase font-bold text-slate-400">Patient</span>
-                                        <p className="font-bold text-slate-900 text-base">{selectedClaim.patientName}</p>
+                                        <span className="text-[10px] uppercase font-bold text-neutral-400">Patient</span>
+                                        <p className="font-bold text-neutral-900 text-base">{selectedClaim.patientName}</p>
                                     </div>
                                 </div>
 
@@ -450,19 +450,19 @@ export const InsurancePage: React.FC = () => {
                                     <div className={`space-y-3 p-4 rounded-xl border shadow-sm ${selectedClaim.status === 'Approved' ? 'bg-emerald-50/50 border-emerald-100' : 'bg-rose-50/50 border-rose-100'}`}>
                                         <h4 className={`text-[10px] uppercase font-bold ${selectedClaim.status === 'Approved' ? 'text-emerald-600' : 'text-rose-600'} border-b ${selectedClaim.status === 'Approved' ? 'border-emerald-100' : 'border-rose-100'} pb-2`}>Settlement Record</h4>
                                         <div className="flex justify-between items-center">
-                                            <span className="text-xs font-bold text-slate-500">Settlement Date</span>
-                                            <span className="text-xs font-mono font-bold text-slate-900">{selectedClaim.settlementDate || '—'}</span>
+                                            <span className="text-xs font-bold text-neutral-500">Settlement Date</span>
+                                            <span className="text-xs font-mono font-bold text-neutral-900">{selectedClaim.settlementDate || '—'}</span>
                                         </div>
                                         {selectedClaim.status === 'Approved' && (
                                             <div className="flex justify-between items-center">
-                                                <span className="text-xs font-bold text-slate-500">Approved Amount</span>
+                                                <span className="text-xs font-bold text-neutral-500">Approved Amount</span>
                                                 <span className="text-xs font-mono font-bold text-emerald-700">{selectedClaim.settlementAmount ? formatCurrency(selectedClaim.settlementAmount) : '—'}</span>
                                             </div>
                                         )}
                                         {selectedClaim.notes && (
                                             <div className="mt-2">
-                                                <span className="text-[10px] uppercase font-bold text-slate-400">Notes / Reason</span>
-                                                <p className="text-xs text-slate-700 mt-1"><ExpandableText text={selectedClaim.notes} maxLength={100} /></p>
+                                                <span className="text-[10px] uppercase font-bold text-neutral-400">Notes / Reason</span>
+                                                <p className="text-xs text-neutral-700 mt-1"><ExpandableText text={selectedClaim.notes} maxLength={100} /></p>
                                             </div>
                                         )}
                                     </div>
@@ -470,20 +470,20 @@ export const InsurancePage: React.FC = () => {
 
                                 {/* Processing Actions */}
                                 {selectedClaim.status === 'Pending' && (
-                                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-4">
+                                    <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-4">
                                         <div>
-                                            <h4 className="text-xs font-bold text-slate-900">Process Settlement</h4>
-                                            <p className="text-[10px] text-slate-500 mt-0.5">Approve or reject this pending insurance claim.</p>
+                                            <h4 className="text-xs font-bold text-neutral-900">Process Settlement</h4>
+                                            <p className="text-[10px] text-neutral-500 mt-0.5">Approve or reject this pending insurance claim.</p>
                                         </div>
                                         <div className="space-y-1">
-                                            <label className="text-[9px] uppercase font-bold text-slate-400">Final Settled Amount ($)</label>
+                                            <label className="text-[9px] uppercase font-bold text-neutral-400">Final Settled Amount ($)</label>
                                             <input
                                                 type="number"
                                                 min="0"
                                                 placeholder={`Approve part or full... (Default: ${selectedClaim.amount})`}
                                                 value={settleAmount}
                                                 onChange={(e) => setSettleAmount(e.target.value)}
-                                                className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono"
+                                                className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono"
                                             />
                                         </div>
                                         <div className="flex gap-2">

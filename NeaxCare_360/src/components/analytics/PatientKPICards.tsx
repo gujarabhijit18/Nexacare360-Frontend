@@ -47,7 +47,7 @@ export function PatientKPICards({ patients }: PatientKPICardsProps) {
 
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-300">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300">
         Patient Population Summary
       </h3>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

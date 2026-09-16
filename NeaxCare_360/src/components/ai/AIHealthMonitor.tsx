@@ -24,7 +24,7 @@ export function AIHealthMonitor({ heartRate, bloodPressure, oxygenLevel, tempera
           <div key={v.label} className="space-y-2">
             <div className="flex items-center gap-2">
               <v.icon size={16} className={v.color} />
-              <span className="text-xs text-slate-400">{v.label}</span>
+              <span className="text-xs text-neutral-400">{v.label}</span>
             </div>
             <p className="text-lg font-bold text-white">{v.value}</p>
             <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">

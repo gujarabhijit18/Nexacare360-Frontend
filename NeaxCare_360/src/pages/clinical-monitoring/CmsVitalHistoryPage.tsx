@@ -25,11 +25,11 @@ export function CmsVitalHistoryPage() {
       kpis={vitalHistoryKpis}
       main={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">Patient History</h3>
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900">Patient History</h3>
               <select
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
+                className="rounded-lg border border-neutral-200 px-3 py-2 text-sm bg-white"
                 value={selectedPatientId}
                 onChange={(e) => setSelectedPatientId(e.target.value)}
               >
@@ -48,7 +48,7 @@ export function CmsVitalHistoryPage() {
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize ${
                     range === r
                       ? 'bg-[#5B2D6E] text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
                   }`}
                 >
                   {r}
@@ -58,17 +58,17 @@ export function CmsVitalHistoryPage() {
 
             {selected && (
               <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs mb-4">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <p className="text-slate-500 font-semibold">Admission</p>
-                  <p className="font-bold text-slate-900 mt-1">{selected.admissionDate}</p>
+                <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100">
+                  <p className="text-neutral-500 font-semibold">Admission</p>
+                  <p className="font-bold text-neutral-900 mt-1">{selected.admissionDate}</p>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <p className="text-slate-500 font-semibold">Ward / Bed</p>
-                  <p className="font-bold text-slate-900 mt-1">{selected.ward} · {selected.bedNumber}</p>
+                <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100">
+                  <p className="text-neutral-500 font-semibold">Ward / Bed</p>
+                  <p className="font-bold text-neutral-900 mt-1">{selected.ward} · {selected.bedNumber}</p>
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <p className="text-slate-500 font-semibold">Doctor</p>
-                  <p className="font-bold text-slate-900 mt-1">{selected.primaryDoctor}</p>
+                <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-100">
+                  <p className="text-neutral-500 font-semibold">Doctor</p>
+                  <p className="font-bold text-neutral-900 mt-1">{selected.primaryDoctor}</p>
                 </div>
               </div>
             )}
@@ -112,9 +112,9 @@ export function CmsVitalHistoryPage() {
         </>
       }
       sidebar={
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-3">Vital Comparison</h3>
-          <p className="text-xs text-slate-500 mb-3">Current vs 24h ago</p>
+        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+          <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-3">Vital Comparison</h3>
+          <p className="text-xs text-neutral-500 mb-3">Current vs 24h ago</p>
           {selected && (
             <div className="space-y-2 text-xs">
               {[
@@ -125,12 +125,12 @@ export function CmsVitalHistoryPage() {
                 const diff = row.current - row.prior;
                 return (
                   <ResponsiveLayout
-                    className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex justify-between items-center p-2 rounded-lg bg-slate-50"
+                    className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 flex justify-between items-center p-2 rounded-lg bg-neutral-50"
                     fullWidth
                     padding="none"
                   >
-                    <span className="font-semibold text-slate-700">{row.label}</span>
-                    <span className={`font-bold ${diff > 0 ? 'text-rose-600' : diff < 0 ? 'text-emerald-600' : 'text-slate-600'}`}>
+                    <span className="font-semibold text-neutral-700">{row.label}</span>
+                    <span className={`font-bold ${diff > 0 ? 'text-rose-600' : diff < 0 ? 'text-emerald-600' : 'text-neutral-600'}`}>
                       {diff > 0 ? '+' : ''}{diff} {row.unit}
                     </span>
                   </ResponsiveLayout>

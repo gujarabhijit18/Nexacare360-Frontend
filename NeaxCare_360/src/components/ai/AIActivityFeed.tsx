@@ -22,7 +22,7 @@ export function AIActivityFeed({ items, title = 'Activity Feed' }: { items: Acti
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-white truncate">{item.title}</p>
-              <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5"><Clock size={10} />{item.time}</p>
+              <p className="text-xs text-neutral-500 flex items-center gap-1 mt-0.5"><Clock size={10} />{item.time}</p>
             </div>
           </li>
         ))}

@@ -99,13 +99,13 @@ export function PatientLabReportsPage() {
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by test, doctor, or ID..."
               aria-label="Search lab reports"
-              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-neutral-200 bg-white py-2.5 pl-9 pr-3 text-sm text-neutral-900 shadow-sm placeholder:text-neutral-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
 
@@ -176,14 +176,14 @@ export function PatientLabReportsPage() {
         />
       ) : (
         <div className={`${patientCard} overflow-hidden`}>
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
                   <FlaskConical size={16} />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">Test Results</p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-sm font-semibold text-neutral-900">Test Results</p>
+                  <p className="text-[11px] text-neutral-500">
                     {filtered.length > 0 ? (
                       <>
                         Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} report
@@ -196,9 +196,9 @@ export function PatientLabReportsPage() {
                       </>
                     )}
                     {' · '}
-                    <span className="font-medium text-slate-600">{statusFilter}</span>
+                    <span className="font-medium text-neutral-600">{statusFilter}</span>
                     {' · '}
-                    <span className="font-medium text-slate-600">{dateFilter}</span>
+                    <span className="font-medium text-neutral-600">{dateFilter}</span>
                   </p>
                 </div>
               </div>
@@ -207,32 +207,32 @@ export function PatientLabReportsPage() {
           <div className={patientTableWrap}>
             <table className="w-full min-w-[1000px] text-left">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50">
-                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                <tr className="border-b border-neutral-200 bg-neutral-50">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Sr No
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Report ID
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Test Name
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Doctor
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Collected
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Report Date
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Status
                   </th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Summary
                   </th>
-                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-neutral-500">
                     Actions
                   </th>
                 </tr>
@@ -243,38 +243,38 @@ export function PatientLabReportsPage() {
                    return (
                      <tr
                        key={report.id}
-                       className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
+                       className="border-b border-neutral-100 last:border-0 transition-colors hover:bg-neutral-50/80"
                      >
-                       <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                       <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-neutral-600">
                          {(safePage - 1) * pageSize + index + 1}
                        </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">
+                      <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-neutral-500">
                         {report.id}
                       </td>
-                      <td className="max-w-[220px] px-4 py-3 text-sm font-semibold text-slate-900">
+                      <td className="max-w-[220px] px-4 py-3 text-sm font-semibold text-neutral-900">
                         <span className="line-clamp-2" title={report.testName}>
                           {report.testName}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-800">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-neutral-800">
                         <span className="inline-flex items-center gap-1.5">
                           <Stethoscope size={12} className="text-indigo-500" />
                           {report.doctor}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                          <Calendar size={12} className="text-slate-400" />
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-700">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900">
+                          <Calendar size={12} className="text-neutral-400" />
                           {formatDate(report.collectionDate)}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-600">
                         {formatDate(report.reportDate)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <StatusBadge status={report.status} />
                       </td>
-                      <td className="max-w-[220px] px-4 py-3 text-xs text-slate-600">
+                      <td className="max-w-[220px] px-4 py-3 text-xs text-neutral-600">
                         <span className="line-clamp-2" title={report.resultSummary}>
                           {report.resultSummary}
                         </span>
@@ -284,7 +284,7 @@ export function PatientLabReportsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 border-slate-200 bg-white px-2 text-xs"
+                            className="h-8 border-neutral-200 bg-white px-2 text-xs"
                             disabled={isPending}
                             onClick={() => setViewReport(report)}
                           >
@@ -293,7 +293,7 @@ export function PatientLabReportsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 border-slate-200 bg-white px-2 text-xs"
+                            className="h-8 border-neutral-200 bg-white px-2 text-xs"
                             disabled={isPending}
                             onClick={() => showToast('PDF downloaded (demo)')}
                           >
@@ -322,60 +322,60 @@ export function PatientLabReportsPage() {
       )}
 
       <Dialog open={!!viewReport} onOpenChange={(open) => !open && setViewReport(null)}>
-        <DialogContent className={`${patientDialogContent} max-w-lg border-slate-200 bg-white text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} max-w-lg border-neutral-200 bg-white text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">{viewReport?.testName}</DialogTitle>
+            <DialogTitle className="text-neutral-900">{viewReport?.testName}</DialogTitle>
           </DialogHeader>
           {viewReport && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={viewReport.status} />
-                <span className="text-[11px] font-mono text-slate-500">{viewReport.id}</span>
+                <span className="text-[11px] font-mono text-neutral-500">{viewReport.id}</span>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">
                     Doctor
                   </p>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">{viewReport.doctor}</p>
+                  <p className="mt-1 text-sm font-semibold text-neutral-900">{viewReport.doctor}</p>
                 </div>
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">
                     Collection Date
                   </p>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                  <p className="mt-1 text-sm font-semibold text-neutral-900">
                     {formatDate(viewReport.collectionDate)}
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">
                     Report Date
                   </p>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                  <p className="mt-1 text-sm font-semibold text-neutral-900">
                     {viewReport.reportDate ? formatDate(viewReport.reportDate) : 'Pending'}
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">
                     Status
                   </p>
-                  <p className="mt-1 text-sm font-semibold text-slate-900">{viewReport.status}</p>
+                  <p className="mt-1 text-sm font-semibold text-neutral-900">{viewReport.status}</p>
                 </div>
               </div>
 
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">
                   Result Summary
                 </p>
-                <p className="mt-1 text-sm text-slate-700">{viewReport.resultSummary}</p>
+                <p className="mt-1 text-sm text-neutral-700">{viewReport.resultSummary}</p>
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
                 <Button
                   variant="outline"
                   size="sm"
-                  className="border-slate-200 bg-white"
+                  className="border-neutral-200 bg-white"
                   onClick={() => {
                     showToast('PDF downloaded (demo)');
                     setViewReport(null);

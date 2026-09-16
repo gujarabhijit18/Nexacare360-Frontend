@@ -20,11 +20,11 @@ interface ExportListDialogProps {
 const TableSkeleton = () => (
   <div className="space-y-4 animate-pulse">
     {[...Array(5)].map((_, i) => (
-      <div key={i} className="flex gap-4 p-4 border-b border-slate-100 items-center">
-        <div className="h-4 bg-slate-200 rounded w-8" />
-        <div className="h-4 bg-slate-200 rounded w-24" />
-        <div className="h-4 bg-slate-200 rounded w-24" />
-        <div className="h-4 bg-slate-200 rounded w-32 ml-auto" />
+      <div key={i} className="flex gap-4 p-4 border-b border-neutral-100 items-center">
+        <div className="h-4 bg-neutral-200 rounded w-8" />
+        <div className="h-4 bg-neutral-200 rounded w-24" />
+        <div className="h-4 bg-neutral-200 rounded w-24" />
+        <div className="h-4 bg-neutral-200 rounded w-32 ml-auto" />
       </div>
     ))}
   </div>
@@ -57,7 +57,7 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
   };
 
   const getStatusBadge = (status?: string) => {
-    if (!status) return <span className="text-slate-400">--</span>;
+    if (!status) return <span className="text-neutral-400">--</span>;
     const s = status.toLowerCase();
     if (s === 'completed' || s === 'success') return <Badge variant="success">Completed</Badge>;
     if (s === 'failed' || s === 'error') return <Badge variant="destructive">Failed</Badge>;
@@ -86,47 +86,47 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
         </DialogHeader>
 
         <div className="py-4">
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+          <div className="rounded-xl border border-neutral-200 bg-white overflow-hidden shadow-sm">
             {isLoading ? (
               <div className="p-4"><TableSkeleton /></div>
             ) : isError ? (
               <div className="p-6 text-center">
                 <p className="text-sm font-semibold text-rose-500 mb-2">Unable to load export history.</p>
-                <p className="text-xs text-slate-500 mb-4">{(error as Error)?.message}</p>
+                <p className="text-xs text-neutral-500 mb-4">{(error as Error)?.message}</p>
                 <Button type="button" variant="outline" onClick={() => void refetch()} size="sm">
                   Retry
                 </Button>
               </div>
             ) : !data?.items || data.items.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 px-4 text-center bg-slate-50">
-                <div className="h-12 w-12 rounded-xl bg-white border border-slate-100 flex items-center justify-center mb-4">
-                  <FileText size={24} className="text-slate-400" />
+              <div className="flex flex-col items-center justify-center py-12 px-4 text-center bg-neutral-50">
+                <div className="h-12 w-12 rounded-xl bg-white border border-neutral-100 flex items-center justify-center mb-4">
+                  <FileText size={24} className="text-neutral-400" />
                 </div>
-                <h3 className="text-sm font-bold text-slate-900">No Exports Found</h3>
-                <p className="text-xs text-slate-500 mt-1">You haven't requested any exports yet.</p>
+                <h3 className="text-sm font-bold text-neutral-900">No Exports Found</h3>
+                <p className="text-xs text-neutral-500 mt-1">You haven't requested any exports yet.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[720px] table-auto text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                    <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
                       <th className="p-4">ID</th>
                       <th className="p-4">Report Type</th>
                       <th className="p-4">Status</th>
                       <th className="p-4">Created At</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+                  <tbody className="divide-y divide-neutral-100 text-xs text-neutral-700">
                     {data.items.map((item: ExportHistoryItem) => (
-                      <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="p-4 font-bold text-slate-500">#{item.id}</td>
+                      <tr key={item.id} className="hover:bg-neutral-50/50 transition-colors">
+                        <td className="p-4 font-bold text-neutral-500">#{item.id}</td>
                         <td className="p-4">
-                          <Badge variant="secondary" className="text-slate-600 bg-slate-50 border-slate-200 capitalize">
+                          <Badge variant="secondary" className="text-neutral-600 bg-neutral-50 border-neutral-200 capitalize">
                             {item.report_type}
                           </Badge>
                         </td>
                         <td className="p-4">{getStatusBadge(item.status)}</td>
-                        <td className="p-4 text-slate-500">{formatDate(item.created_at)}</td>
+                        <td className="p-4 text-neutral-500">{formatDate(item.created_at)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -134,7 +134,7 @@ export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) 
               </div>
             )}
             {!isLoading && !isError && (data?.total || 0) > 0 && (
-              <div className="border-t border-slate-100 bg-white">
+              <div className="border-t border-neutral-100 bg-white">
                 <Pagination
                   page={page}
                   pageSize={pageSize}

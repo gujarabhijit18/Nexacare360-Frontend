@@ -203,12 +203,12 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
 
   return (
     <Sheet open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
-      <SheetContent className="bg-white border-slate-200">
-        <SheetHeader className="border-slate-100 pb-3">
-          <SheetTitle className="text-sm font-bold uppercase tracking-wider text-slate-900">
+      <SheetContent className="bg-white border-neutral-200">
+        <SheetHeader className="border-neutral-100 pb-3">
+          <SheetTitle className="text-sm font-bold uppercase tracking-wider text-neutral-900">
             {initialValue ? 'Edit Medicine' : 'Add Medicine'}
           </SheetTitle>
-          <SheetCloseButton className="text-slate-400 hover:bg-slate-100" />
+          <SheetCloseButton className="text-neutral-400 hover:bg-neutral-100" />
         </SheetHeader>
         <SheetBody>
           <form
@@ -292,7 +292,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               const warning = getFieldWarning(field.key, form[field.key as keyof Medicine]);
               return (
                 <div key={field.key} className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold uppercase text-slate-500">
+                  <label className="text-[10px] font-bold uppercase text-neutral-500">
                     {field.label}
                     <input
                       required={['name', 'price', 'quantity'].includes(field.key)}
@@ -323,9 +323,9 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                           }
                         }
                       }}
-                      className={`mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none transition-all ${warning
+                      className={`mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none transition-all ${warning
                           ? 'border-rose-500 focus:border-rose-600'
-                          : 'border-slate-200 focus:border-indigo-500 shadow-xs'
+                          : 'border-neutral-200 focus:border-indigo-500 shadow-xs'
                         }`}
                       {...(field.type === 'number' ? { min: field.min, step: field.step, placeholder: field.placeholder } : {})}
                       {...(field.type === 'date' ? { min: field.min } : {})}

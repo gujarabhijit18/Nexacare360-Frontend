@@ -418,7 +418,7 @@ export function NurseShiftsPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
       fullWidth
       padding="none"
     >
@@ -462,7 +462,7 @@ export function NurseShiftsPage() {
       )}
 
       {/* Live Current Shift Hero Card */}
-      <GlassCard className="p-5 relative overflow-hidden border-primary/20 bg-gradient-to-r from-primary/10 via-slate-900/60 to-slate-900/80">
+      <GlassCard className="p-5 relative overflow-hidden border-primary/20 bg-gradient-to-r from-primary/10 via-neutral-900/60 to-neutral-900/80">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5">
@@ -478,28 +478,28 @@ export function NurseShiftsPage() {
                 <Stethoscope size={22} className="text-primary-400" />
                 {shiftTitle}
               </h2>
-              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-400 mt-2">
+              <div className="flex flex-wrap items-center gap-4 text-xs text-neutral-400 mt-2">
                 <span className="flex items-center gap-1.5">
-                  <Clock size={14} className="text-slate-400" />
+                  <Clock size={14} className="text-neutral-400" />
                   {shiftTiming}
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <MapPin size={14} className="text-slate-400" />
+                  <MapPin size={14} className="text-neutral-400" />
                   {shiftWard}
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Building2 size={14} className="text-slate-400" />
+                  <Building2 size={14} className="text-neutral-400" />
                   {currentUser?.hospitalName || 'NexaCare Central Hospital'}
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <Users size={14} className="text-slate-400" />
+                  <Users size={14} className="text-neutral-400" />
                   Nurse ID: #{activeNurseId} ({currentUser?.name || 'Nurse Clara Oswald'})
                 </span>
               </div>
             </div>
 
             {currentShiftDetail?.notes && (
-              <p className="text-xs text-slate-300 bg-black/20 px-3 py-1.5 rounded-lg border border-white/5 inline-block">
+              <p className="text-xs text-neutral-300 bg-black/20 px-3 py-1.5 rounded-lg border border-white/5 inline-block">
                 📋 <span className="font-semibold">Supervisor Note:</span> {currentShiftDetail.notes}
               </p>
             )}
@@ -508,7 +508,7 @@ export function NurseShiftsPage() {
           {/* Attendance Action Box */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-white/[0.03] p-3.5 rounded-2xl border border-white/10 backdrop-blur-md">
             <div className="text-left sm:text-right pr-2">
-              <p className="text-[11px] text-slate-400 font-medium">Today's Attendance</p>
+              <p className="text-[11px] text-neutral-400 font-medium">Today's Attendance</p>
               <p className="text-xs font-bold text-white mt-0.5">
                 {isCheckedIn
                   ? `Checked In at ${todayAttendance?.checkIn || '07:00 AM'}`
@@ -545,7 +545,7 @@ export function NurseShiftsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-white">{shifts.length}</p>
-              <p className="text-xs text-slate-400 font-medium">Scheduled Shifts</p>
+              <p className="text-xs text-neutral-400 font-medium">Scheduled Shifts</p>
             </div>
           </div>
         </GlassCard>
@@ -557,7 +557,7 @@ export function NurseShiftsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-white">{attendance.filter(a => a.status === 'Present').length}</p>
-              <p className="text-xs text-slate-400 font-medium">Days Present</p>
+              <p className="text-xs text-neutral-400 font-medium">Days Present</p>
             </div>
           </div>
         </GlassCard>
@@ -569,7 +569,7 @@ export function NurseShiftsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-white">{notes.length}</p>
-              <p className="text-xs text-slate-400 font-medium">Handover Notes</p>
+              <p className="text-xs text-neutral-400 font-medium">Handover Notes</p>
             </div>
           </div>
         </GlassCard>
@@ -581,7 +581,7 @@ export function NurseShiftsPage() {
             </div>
             <div>
               <p className="text-2xl font-bold text-white">{isCheckedIn ? 'On Duty' : 'Off Duty'}</p>
-              <p className="text-xs text-slate-400 font-medium">Current Status</p>
+              <p className="text-xs text-neutral-400 font-medium">Current Status</p>
             </div>
           </div>
         </GlassCard>
@@ -628,7 +628,7 @@ export function NurseShiftsPage() {
                   header: 'Shift Timing',
                   render: (r: ShiftEntry) => (
                     <div className="space-y-0.5">
-                      <p className="text-xs font-semibold text-slate-200">{r.shift}</p>
+                      <p className="text-xs font-semibold text-neutral-200">{r.shift}</p>
                     </div>
                   ),
                 },
@@ -636,7 +636,7 @@ export function NurseShiftsPage() {
                   key: 'ward',
                   header: 'Ward / Unit',
                   render: (r: ShiftEntry) => (
-                    <span className="text-xs text-slate-300 bg-white/5 px-2 py-0.5 rounded-md border border-white/5">
+                    <span className="text-xs text-neutral-300 bg-white/5 px-2 py-0.5 rounded-md border border-white/5">
                       {r.ward}
                     </span>
                   ),
@@ -657,7 +657,7 @@ export function NurseShiftsPage() {
                 <Clock size={16} className="text-emerald-400" />
                 Attendance Log & Check-In History
               </h4>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-neutral-400">
                 Total Logs: {attendance.length}
               </span>
             </div>
@@ -684,7 +684,7 @@ export function NurseShiftsPage() {
                   key: 'out',
                   header: 'Check Out',
                   render: (r: AttendanceRecord) => (
-                    <span className="text-xs text-slate-300">{r.checkOut || '—'}</span>
+                    <span className="text-xs text-neutral-300">{r.checkOut || '—'}</span>
                   ),
                 },
                 {
@@ -705,7 +705,7 @@ export function NurseShiftsPage() {
                 <FileText size={16} className="text-purple-400" />
                 Shift Handover Notes
               </h4>
-              <span className="text-[11px] text-slate-400 bg-white/5 px-2 py-0.5 rounded-full border border-white/5">
+              <span className="text-[11px] text-neutral-400 bg-white/5 px-2 py-0.5 rounded-full border border-white/5">
                 {notes.length} Notes
               </span>
             </div>
@@ -713,7 +713,7 @@ export function NurseShiftsPage() {
             {/* Existing Handover Notes Stream */}
             <div className="space-y-3 mb-5 max-h-[380px] overflow-y-auto pr-1">
               {notes.length === 0 ? (
-                <div className="text-center py-8 text-slate-500 text-xs">
+                <div className="text-center py-8 text-neutral-500 text-xs">
                   No handover notes recorded yet.
                 </div>
               ) : (
@@ -722,14 +722,14 @@ export function NurseShiftsPage() {
                     key={n.id}
                     className="p-3.5 rounded-xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.04] transition-colors"
                   >
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-neutral-400 mb-1.5">
                       <span className="font-medium text-white">{n.date}</span>
                       <span className="text-primary-400 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20">
                         {n.fromNurse} → {n.toNurse}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-200 leading-relaxed">{n.summary}</p>
+                    <p className="text-xs text-neutral-200 leading-relaxed">{n.summary}</p>
 
                     {n.criticalPatients && n.criticalPatients.length > 0 && (
                       <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -756,26 +756,26 @@ export function NurseShiftsPage() {
                   <Sparkles size={13} className="text-amber-400" />
                   Record Shift Handover
                 </p>
-                <span className="text-[10px] text-slate-400">Date: {todayStr}</span>
+                <span className="text-[10px] text-neutral-400">Date: {todayStr}</span>
               </div>
 
               <div className="space-y-2">
                 <textarea
-                  className="w-full bg-slate-900/80 border border-white/10 rounded-xl p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-primary/50 resize-none h-20"
+                  className="w-full bg-neutral-900/80 border border-white/10 rounded-xl p-2.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-primary/50 resize-none h-20"
                   placeholder="Detailed summary of patients, events, and shift status..."
                   value={newNote.summary}
                   onChange={e => setNewNote(n => ({ ...n, summary: e.target.value }))}
                 />
 
                 <Input
-                  className="bg-slate-900/80 border-white/10 text-xs h-9"
+                  className="bg-neutral-900/80 border-white/10 text-xs h-9"
                   placeholder="Critical patients (e.g. Eleanor Vance, Tony Stark)"
                   value={newNote.criticalPatients}
                   onChange={e => setNewNote(n => ({ ...n, criticalPatients: e.target.value }))}
                 />
 
                 <Input
-                  className="bg-slate-900/80 border-white/10 text-xs h-9"
+                  className="bg-neutral-900/80 border-white/10 text-xs h-9"
                   placeholder="Pending tasks (e.g. 2 PM IV Drip, Pre-op CT scan)"
                   value={newNote.pendingTasks}
                   onChange={e => setNewNote(n => ({ ...n, pendingTasks: e.target.value }))}
@@ -811,7 +811,7 @@ export function NurseShiftsPage() {
               </h3>
               <button
                 onClick={() => setShowAddShiftModal(false)}
-                className="text-slate-400 hover:text-white text-sm"
+                className="text-neutral-400 hover:text-white text-sm"
               >
                 ✕
               </button>
@@ -819,9 +819,9 @@ export function NurseShiftsPage() {
 
             <form onSubmit={handleCreateShift} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Shift Name</label>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1">Shift Name</label>
                 <select
-                  className="w-full bg-slate-900 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-primary/50"
+                  className="w-full bg-neutral-900 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-primary/50"
                   value={newShiftForm.shift_name}
                   onChange={e => {
                     const name = e.target.value;
@@ -842,19 +842,19 @@ export function NurseShiftsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Shift Date</label>
+                  <label className="block text-xs font-semibold text-neutral-300 mb-1">Shift Date</label>
                   <Input
                     type="date"
-                    className="bg-slate-900 border-white/10 text-xs"
+                    className="bg-neutral-900 border-white/10 text-xs"
                     value={newShiftForm.shift_date}
                     onChange={e => setNewShiftForm(f => ({ ...f, shift_date: e.target.value }))}
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Ward / Unit</label>
+                  <label className="block text-xs font-semibold text-neutral-300 mb-1">Ward / Unit</label>
                   <Input
-                    className="bg-slate-900 border-white/10 text-xs"
+                    className="bg-neutral-900 border-white/10 text-xs"
                     value={newShiftForm.ward}
                     onChange={e => setNewShiftForm(f => ({ ...f, ward: e.target.value }))}
                     placeholder="e.g. ICU, General Ward"
@@ -864,20 +864,20 @@ export function NurseShiftsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Start Time</label>
+                  <label className="block text-xs font-semibold text-neutral-300 mb-1">Start Time</label>
                   <Input
                     type="time"
-                    className="bg-slate-900 border-white/10 text-xs"
+                    className="bg-neutral-900 border-white/10 text-xs"
                     value={newShiftForm.start_time.slice(0, 5)}
                     onChange={e => setNewShiftForm(f => ({ ...f, start_time: `${e.target.value}:00` }))}
                     required
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">End Time</label>
+                  <label className="block text-xs font-semibold text-neutral-300 mb-1">End Time</label>
                   <Input
                     type="time"
-                    className="bg-slate-900 border-white/10 text-xs"
+                    className="bg-neutral-900 border-white/10 text-xs"
                     value={newShiftForm.end_time.slice(0, 5)}
                     onChange={e => setNewShiftForm(f => ({ ...f, end_time: `${e.target.value}:00` }))}
                     required
@@ -886,9 +886,9 @@ export function NurseShiftsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Notes / Instructions</label>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1">Notes / Instructions</label>
                 <Input
-                  className="bg-slate-900 border-white/10 text-xs"
+                  className="bg-neutral-900 border-white/10 text-xs"
                   placeholder="Optional shift notes..."
                   value={newShiftForm.notes}
                   onChange={e => setNewShiftForm(f => ({ ...f, notes: e.target.value }))}

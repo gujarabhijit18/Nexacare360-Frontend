@@ -38,7 +38,7 @@ export function ChartCardShell({
         'rounded-2xl p-5 border overflow-hidden h-full flex flex-col',
         isDark
           ? 'bg-[#0b0f19]/70 border-white/5 shadow-sm'
-          : 'bg-white border-slate-200 shadow-sm',
+          : 'bg-white border-neutral-200 shadow-sm',
         className
       )}
     >
@@ -47,13 +47,13 @@ export function ChartCardShell({
           <h4
             className={cn(
               'font-bold text-sm tracking-wide',
-              isDark ? 'text-white uppercase' : 'text-slate-900'
+              isDark ? 'text-white uppercase' : 'text-neutral-900'
             )}
           >
             {title}
           </h4>
           {subtitle && (
-            <p className={cn('text-xs mt-0.5', isDark ? 'text-slate-400' : 'text-slate-500')}>
+            <p className={cn('text-xs mt-0.5', isDark ? 'text-neutral-400' : 'text-neutral-500')}>
               {subtitle}
             </p>
           )}

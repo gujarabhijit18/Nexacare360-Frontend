@@ -51,7 +51,7 @@ export function RadialKpiChart({
         <span
           className={cn(
             'text-2xl font-bold',
-            variant === 'light' ? 'text-slate-900' : 'text-white'
+            variant === 'light' ? 'text-neutral-900' : 'text-white'
           )}
         >
           {percent}%
@@ -59,7 +59,7 @@ export function RadialKpiChart({
         <span
           className={cn(
             'text-[10px] font-semibold uppercase tracking-wider mt-0.5 text-center px-2',
-            variant === 'light' ? 'text-slate-500' : 'text-slate-400'
+            variant === 'light' ? 'text-neutral-500' : 'text-neutral-400'
           )}
         >
           {label}

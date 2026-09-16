@@ -13,10 +13,10 @@ export function GlassCard({ className, children, glow = 'none', hover = false, o
     <div
       className={cn(
         'rounded-2xl p-6 border transition-colors',
-        'bg-white border-slate-200 shadow-sm',
+        'bg-white border-neutral-200 shadow-sm',
         'dark:glass-card dark:bento-shadow dark:border-transparent',
         glow === 'blue' && 'dark:neon-glow-blue',
-        hover && 'hover:border-slate-300 dark:hover:border-white/10',
+        hover && 'hover:border-neutral-300 dark:hover:border-white/10',
         className
       )}
       onClick={onClick}

@@ -3,7 +3,8 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
+import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
+import { StatCard } from '@/components/cards/StatCard';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
@@ -1394,7 +1395,7 @@ export function ReceptionBillingPage() {
         />
       </div>
 
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-4 shadow-sm">
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
             <SearchFilterBar
@@ -1424,23 +1425,23 @@ export function ReceptionBillingPage() {
             />
 
             {(dateFilter === 'Custom' || startDate || endDate) && (
-              <div className="flex items-center gap-2 flex-wrap text-xs text-slate-300 bg-black/20 px-2.5 py-1 rounded-xl border border-white/10">
+              <div className="flex items-center gap-2 flex-wrap text-xs text-neutral-300 bg-black/20 px-2.5 py-1 rounded-xl border border-white/10">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] uppercase font-bold text-slate-500">From</span>
+                  <span className="text-[10px] uppercase font-bold text-neutral-500">From</span>
                   <input
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="bg-slate-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                    className="bg-neutral-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
                   />
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] uppercase font-bold text-slate-500">To</span>
+                  <span className="text-[10px] uppercase font-bold text-neutral-500">To</span>
                   <input
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="bg-slate-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                    className="bg-neutral-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
                   />
                 </div>
               </div>
@@ -1489,13 +1490,13 @@ export function ReceptionBillingPage() {
               {
                 key: 'srNo',
                 header: 'Sr. No.',
-                className: 'w-14 whitespace-nowrap text-slate-500 font-bold',
-                render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
+                className: 'w-14 whitespace-nowrap text-neutral-500 font-bold',
+                render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700">{rowIndex}</span>,
               },
               {
                 key: 'id',
                 header: 'Bill Number',
-                render: (row) => <span className="font-bold text-slate-900">{row.billNumber || row.billId}</span>,
+                render: (row) => <span className="font-bold text-neutral-900">{row.billNumber || row.billId}</span>,
               },
               { key: 'patient', header: 'Patient Name', render: (row) => row.patientName },
               { key: 'appt', header: 'APPT ID', render: (row) => row.appointmentId ?? '—' },
@@ -1503,17 +1504,17 @@ export function ReceptionBillingPage() {
                 key: 'date',
                 header: 'Bill Date',
                 render: (row) => {
-                  if (!row.createdAt) return <span className="text-slate-400">—</span>;
+                  if (!row.createdAt) return <span className="text-neutral-400">—</span>;
                   try {
                     const d = parseApiDate(row.createdAt);
-                    if (!d || isNaN(d.getTime())) return <span className="text-slate-600 font-medium">{row.createdAt}</span>;
+                    if (!d || isNaN(d.getTime())) return <span className="text-neutral-600 font-medium">{row.createdAt}</span>;
                     return (
-                      <span className="text-slate-600 font-medium text-xs">
+                      <span className="text-neutral-600 font-medium text-xs">
                         {new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(d)}
                       </span>
                     );
                   } catch {
-                    return <span className="text-slate-600 font-medium">{row.createdAt}</span>;
+                    return <span className="text-neutral-600 font-medium">{row.createdAt}</span>;
                   }
                 },
               },
@@ -1548,7 +1549,7 @@ export function ReceptionBillingPage() {
                     ? 0
                     : (row.balanceAmount !== undefined && row.balanceAmount !== null ? Math.max(0, row.balanceAmount) : Math.max(0, row.totalAmount - paid));
                   return (
-                    <span className={`font-mono font-bold ${bal > 0 ? 'text-amber-600 font-bold' : 'text-slate-500'}`}>
+                    <span className={`font-mono font-bold ${bal > 0 ? 'text-amber-600 font-bold' : 'text-neutral-500'}`}>
                       Rs. {bal.toLocaleString()}
                     </span>
                   );
@@ -1570,7 +1571,7 @@ export function ReceptionBillingPage() {
                     row.consultationFee > 0
                   );
                   return (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-neutral-100 text-neutral-700 border border-neutral-200'
                       }`}>
                       {isReception ? 'Reception' : (isPharmacy ? 'Pharmacy' : (row.createdBy || 'Billing'))}
                     </span>
@@ -1648,21 +1649,21 @@ export function ReceptionBillingPage() {
       {generateOpen && (
         <>
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40" onClick={handleCloseGenerateModal} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0 mb-3">
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Generate Bill Summary</h3>
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 shrink-0 mb-3">
+              <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Generate Bill Summary</h3>
               <button
                 type="button"
                 onClick={handleCloseGenerateModal}
-                className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                className="text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer"
               >
                 <XCircle size={18} />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-slate-700 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-neutral-700 custom-scrollbar">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient *</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Patient *</label>
                 <SearchableSelect
                   options={patientOptions}
                   value={selectedPatientId}
@@ -1673,14 +1674,14 @@ export function ReceptionBillingPage() {
                 />
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">
+                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">
                   Appointment * {selectedPatientId && <span className="text-indigo-600 font-semibold">({patientAppointments.length} Completed Available)</span>}
                 </label>
                 <select
                   value={genAppointmentId}
                   onChange={(e) => handleAppointmentChange(e.target.value)}
                   disabled={!selectedPatientId}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer font-medium"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer font-medium"
                 >
                   {!selectedPatientId ? (
                     <option value="">Select a patient first</option>
@@ -1748,9 +1749,9 @@ export function ReceptionBillingPage() {
                 </select>
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1 mb-1">
+                <label className="text-[10px] uppercase font-bold text-neutral-500 flex items-center gap-1 mb-1">
                   <span>Consultation Fee (Rs.) *</span>
-                  {Boolean(genAppointmentId) && <Lock size={11} className="text-slate-400" />}
+                  {Boolean(genAppointmentId) && <Lock size={11} className="text-neutral-400" />}
                 </label>
                 <div className="relative">
                   <input
@@ -1773,10 +1774,10 @@ export function ReceptionBillingPage() {
                         setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
                       }
                     }}
-                    className={`w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-200 ${genAppointmentId ? 'pr-8' : ''}`}
+                    className={`w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono disabled:opacity-75 disabled:bg-neutral-100 disabled:cursor-not-allowed disabled:border-neutral-200 ${genAppointmentId ? 'pr-8' : ''}`}
                   />
                   {Boolean(genAppointmentId) && (
-                    <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-slate-400">
+                    <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-neutral-400">
                       <Lock size={13} />
                     </div>
                   )}
@@ -1784,7 +1785,7 @@ export function ReceptionBillingPage() {
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">GST Rate (%)</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">GST Rate (%)</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -1792,11 +1793,11 @@ export function ReceptionBillingPage() {
                     value={genTax}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleTaxChange(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Discount (%)</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Discount (%)</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -1804,11 +1805,11 @@ export function ReceptionBillingPage() {
                     value={genDiscountPercent}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleDiscountPercentChange(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Discount (Rs.)</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Discount (Rs.)</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -1816,13 +1817,13 @@ export function ReceptionBillingPage() {
                     value={genDiscount}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleDiscountChange(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Due Date *</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Due Date *</label>
                 <input
                   type="date"
                   min={minGenerateDueDate}
@@ -1835,18 +1836,18 @@ export function ReceptionBillingPage() {
                       setGenDueDate(val);
                     }
                   }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
                 />
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Notes</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Notes</label>
                 <input
                   type="text"
                   placeholder="Optional billing notes..."
                   value={genNotes}
                   onChange={(e) => setGenNotes(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs"
                 />
               </div>
 
@@ -1860,30 +1861,30 @@ export function ReceptionBillingPage() {
                 const gstAmt = (f * t) / 100;
                 const totalPayable = Math.max(0, Math.round((net + gstAmt) * 100) / 100);
                 return (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
-                    <div className="bg-slate-100/90 px-3 py-1.5 border-b border-slate-200">
-                      <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Bill Details</span>
+                  <div className="rounded-xl border border-neutral-200 bg-neutral-50/90 overflow-hidden shadow-2xs">
+                    <div className="bg-neutral-100/90 px-3 py-1.5 border-b border-neutral-200">
+                      <span className="text-[10px] font-bold text-neutral-700 uppercase tracking-wider">Bill Details</span>
                     </div>
                     <table className="w-full min-w-[720px] table-auto text-left text-xs border-collapse">
-                      <tbody className="divide-y divide-slate-200/60 bg-white">
+                      <tbody className="divide-y divide-neutral-200/60 bg-white">
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800">Consultation Fee</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">Rs. {f.toLocaleString()}</td>
-                        </tr>
-                        <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800">Discount</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-medium text-neutral-800">Consultation Fee</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-neutral-900">Rs. {f.toLocaleString()}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-slate-800">GST</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-medium text-neutral-800">Discount</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-neutral-900">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
-                        <tr className="bg-slate-100/80 font-bold border-t-2 border-slate-200">
-                          <td className="px-3 py-2 text-slate-900 uppercase text-[10px] tracking-wider">Total Payable</td>
-                          <td className="px-3 py-2 font-mono text-right text-xs text-slate-900 font-bold">Rs. {totalPayable.toLocaleString()}</td>
+                        <tr>
+                          <td className="px-3 py-1.5 font-medium text-neutral-800">GST</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-neutral-900">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
-                        <tr className="bg-slate-50 font-semibold border-t border-slate-200">
-                          <td className="px-3 py-1.5 text-slate-800 text-[11px]">Payment Due Date</td>
+                        <tr className="bg-neutral-100/80 font-bold border-t-2 border-neutral-200">
+                          <td className="px-3 py-2 text-neutral-900 uppercase text-[10px] tracking-wider">Total Payable</td>
+                          <td className="px-3 py-2 font-mono text-right text-xs text-neutral-900 font-bold">Rs. {totalPayable.toLocaleString()}</td>
+                        </tr>
+                        <tr className="bg-neutral-50 font-semibold border-t border-neutral-200">
+                          <td className="px-3 py-1.5 text-neutral-800 text-[11px]">Payment Due Date</td>
                           <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-700">{genDueDate || 'Today'}</td>
                         </tr>
                       </tbody>
@@ -1893,14 +1894,14 @@ export function ReceptionBillingPage() {
               })()}
 
               {/* Payment Collection Options while Bill Generating */}
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection & Refund</span>
+                  <span className="text-[10px] font-bold text-neutral-700 uppercase tracking-wider">Payment Collection & Refund</span>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                     : (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0
                       ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                      : 'bg-slate-200 text-slate-700'
+                      : 'bg-neutral-200 text-neutral-700'
                     }`}>
                     Status: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? 'Paid' : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? 'Partial' : 'Pending')}
                   </span>
@@ -1908,7 +1909,7 @@ export function ReceptionBillingPage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Collect Payment (Rs.)</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Collect Payment (Rs.)</label>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -1916,15 +1917,15 @@ export function ReceptionBillingPage() {
                       value={genPaidAmount}
                       onKeyDown={blockInvalidNumberKeys}
                       onChange={(e) => setGenPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
+                      className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Payment Mode</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Payment Mode</label>
                     <select
                       value={genPaymentMode}
                       onChange={(e) => setGenPaymentMode(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                      className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
                     >
                       <option value="Cash">Cash</option>
                       <option value="UPI">UPI</option>
@@ -1936,11 +1937,11 @@ export function ReceptionBillingPage() {
               </div>
             </div>
 
-            <div className="flex gap-3 pt-3 border-t border-slate-100 mt-3 shrink-0">
+            <div className="flex gap-3 pt-3 border-t border-neutral-100 mt-3 shrink-0">
               <button
                 type="button"
                 onClick={handleCloseGenerateModal}
-                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 Cancel
               </button>
@@ -1966,11 +1967,11 @@ export function ReceptionBillingPage() {
       {editModalOpen && editingBill && (
         <>
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-40" onClick={() => setEditModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0 mb-3">
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] sm:max-h-[85vh] w-[92%] sm:w-[480px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 shrink-0 mb-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Edit Billing Information</h3>
-                <p className="text-[11px] text-slate-500 font-mono mt-0.5">Bill #{editingBill.billNumber || editingBill.billId}</p>
+                <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Edit Billing Information</h3>
+                <p className="text-[11px] text-neutral-500 font-mono mt-0.5">Bill #{editingBill.billNumber || editingBill.billId}</p>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs px-2.5 py-1 rounded-full font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
@@ -1979,18 +1980,18 @@ export function ReceptionBillingPage() {
                 <button
                   type="button"
                   onClick={() => setEditModalOpen(false)}
-                  className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                  className="text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer"
                 >
                   <XCircle size={18} />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-slate-700 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-neutral-700 custom-scrollbar">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1 mb-1">
+                <label className="text-[10px] uppercase font-bold text-neutral-500 flex items-center gap-1 mb-1">
                   <span>Consultation Fee (Rs.) *</span>
-                  <Lock size={11} className="text-slate-400" />
+                  <Lock size={11} className="text-neutral-400" />
                 </label>
                 <input
                   type="text"
@@ -1998,17 +1999,17 @@ export function ReceptionBillingPage() {
                   disabled
                   placeholder="500"
                   value={editFee}
-                  className="w-full bg-slate-100/80 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-500 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
+                  className="w-full bg-neutral-100/80 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-bold text-neutral-500 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
                 />
-                <p className="text-[10px] text-slate-400 mt-1 font-medium flex items-center gap-1">
-                  <Lock size={10} className="text-slate-400 shrink-0" />
+                <p className="text-[10px] text-neutral-400 mt-1 font-medium flex items-center gap-1">
+                  <Lock size={10} className="text-neutral-400 shrink-0" />
                   <span>Consultation fee is locked and cannot be edited.</span>
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">GST Rate (%)</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">GST Rate (%)</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -2016,11 +2017,11 @@ export function ReceptionBillingPage() {
                     value={editTax}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleEditTaxChange(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Discount (%)</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Discount (%)</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -2028,11 +2029,11 @@ export function ReceptionBillingPage() {
                     value={editDiscountPercent}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleEditDiscountPercentChange(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Discount (Rs.)</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Discount (Rs.)</label>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -2040,13 +2041,13 @@ export function ReceptionBillingPage() {
                     value={editDiscount}
                     onKeyDown={blockInvalidNumberKeys}
                     onChange={(e) => handleEditDiscountChange(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Due Date *</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Due Date *</label>
                 <input
                   type="date"
                   min={minEditDueDate}
@@ -2059,17 +2060,17 @@ export function ReceptionBillingPage() {
                       setEditDueDate(val);
                     }
                   }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs cursor-pointer"
                 />
               </div>
 
               {/* Payment Collection & Refund Options for Edit Billing */}
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <div className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection & Refund</div>
+              <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2.5">
+                <div className="text-[10px] font-bold text-neutral-700 uppercase tracking-wider">Payment Collection & Refund</div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Collect Payment (Rs.)</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Collect Payment (Rs.)</label>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -2077,20 +2078,20 @@ export function ReceptionBillingPage() {
                       value={editPaidAmount}
                       onKeyDown={blockInvalidNumberKeys}
                       onChange={(e) => setEditPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
+                      className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
                     />
                     {editingBill && (editingBill.paidAmount || 0) > 0 && (
-                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-                        Previously Paid: <span className="font-bold text-slate-600">Rs. {editingBill.paidAmount}</span>
+                      <p className="text-[10px] text-neutral-400 font-mono mt-0.5">
+                        Previously Paid: <span className="font-bold text-neutral-600">Rs. {editingBill.paidAmount}</span>
                       </p>
                     )}
                   </div>
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Payment Mode</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Payment Mode</label>
                     <select
                       value={editPaymentMode}
                       onChange={(e) => setEditPaymentMode(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                      className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
                     >
                       <option value="Cash">Cash</option>
                       <option value="UPI">UPI</option>
@@ -2100,10 +2101,10 @@ export function ReceptionBillingPage() {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-slate-200 space-y-2">
+                <div className="pt-2 border-t border-neutral-200 space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Refund Amount (Rs.)</label>
+                      <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Refund Amount (Rs.)</label>
                       <input
                         type="text"
                         inputMode="decimal"
@@ -2111,15 +2112,15 @@ export function ReceptionBillingPage() {
                         value={editRefundAmount}
                         onKeyDown={blockInvalidNumberKeys}
                         onChange={(e) => setEditRefundAmount(e.target.value.replace(/[^0-9.]/g, ''))}
-                        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-rose-700 font-bold focus:outline-none focus:border-rose-500"
+                        className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-1.5 text-xs font-mono text-rose-700 font-bold focus:outline-none focus:border-rose-500"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Refund Mode</label>
+                      <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Refund Mode</label>
                       <select
                         value={editRefundMode}
                         onChange={(e) => setEditRefundMode(e.target.value)}
-                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                        className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
                       >
                         <option value="Cash">Cash</option>
                         <option value="UPI">UPI</option>
@@ -2134,18 +2135,18 @@ export function ReceptionBillingPage() {
                       placeholder="Reason for refund..."
                       value={editRefundReason}
                       onChange={(e) => setEditRefundReason(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-600"
+                      className="w-full bg-white border border-neutral-200 rounded-lg px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-600"
                     />
                   )}
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Payment Status</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Payment Status</label>
                 <select
                   value={editPaymentStatus}
                   onChange={(e) => setEditPaymentStatus(e.target.value as ReceptionPaymentStatus)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
                 >
                   <option value="Pending">Pending</option>
                   <option value="Paid">Paid</option>
@@ -2157,45 +2158,45 @@ export function ReceptionBillingPage() {
               </div>
 
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Notes</label>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">Notes</label>
                 <input
                   type="text"
                   placeholder="Optional billing notes..."
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
                 />
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3 space-y-1.5 text-xs text-slate-800">
-                <div className="text-[10px] font-bold text-slate-800 uppercase tracking-wider mb-1 border-b border-slate-200 pb-1">
+              <div className="rounded-xl border border-neutral-200 bg-neutral-50/90 p-3 space-y-1.5 text-xs text-neutral-800">
+                <div className="text-[10px] font-bold text-neutral-800 uppercase tracking-wider mb-1 border-b border-neutral-200 pb-1">
                   Bill Details
                 </div>
-                <div className="flex justify-between items-center text-slate-700">
+                <div className="flex justify-between items-center text-neutral-700">
                   <span>Consultation Fee:</span>
-                  <span className="font-mono font-semibold text-slate-900">
+                  <span className="font-mono font-semibold text-neutral-900">
                     Rs. {(Number(editFee) || 0).toLocaleString()}
                   </span>
                 </div>
                 {Number(editDiscount) > 0 && (
-                  <div className="flex justify-between items-center text-slate-700 font-medium">
+                  <div className="flex justify-between items-center text-neutral-700 font-medium">
                     <span>Discount ({editDiscountPercent}%):</span>
-                    <span className="font-mono font-bold text-slate-900">
+                    <span className="font-mono font-bold text-neutral-900">
                       -Rs. {(Number(editDiscount) || 0).toLocaleString()}
                     </span>
                   </div>
                 )}
                 {Number(editTax) > 0 && (
-                  <div className="flex justify-between items-center text-slate-700">
+                  <div className="flex justify-between items-center text-neutral-700">
                     <span>GST ({editTax}%):</span>
-                    <span className="font-mono font-semibold text-slate-900">
+                    <span className="font-mono font-semibold text-neutral-900">
                       +Rs. {(Math.round((((Number(editFee) || 0) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between items-center text-slate-900 pt-1.5 border-t border-slate-200 font-bold">
-                  <span className="text-xs uppercase tracking-wide text-slate-900">Total Payable:</span>
-                  <span className="font-mono text-sm text-slate-900 font-bold">
+                <div className="flex justify-between items-center text-neutral-900 pt-1.5 border-t border-neutral-200 font-bold">
+                  <span className="text-xs uppercase tracking-wide text-neutral-900">Total Payable:</span>
+                  <span className="font-mono text-sm text-neutral-900 font-bold">
                     Rs. {(
                       Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) +
                       (((Number(editFee) || 0) * (Number(editTax) || 0)) / 100)
@@ -2205,14 +2206,14 @@ export function ReceptionBillingPage() {
               </div>
             </div>
 
-            <div className="flex gap-3 pt-3 border-t border-slate-100 mt-3 shrink-0">
+            <div className="flex gap-3 pt-3 border-t border-neutral-100 mt-3 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setEditModalOpen(false);
                   setEditingBill(null);
                 }}
-                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
               >
                 Cancel
               </button>
@@ -2246,15 +2247,15 @@ export function ReceptionBillingPage() {
               }
             }}
           />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800 flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0 mb-3">
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800 flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 shrink-0 mb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-rose-50 border border-rose-100 text-rose-600">
                   <Trash2 size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Delete Bill</h3>
-                  <p className="text-[11px] text-slate-500 font-medium">Permanently remove billing record</p>
+                  <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Delete Bill</h3>
+                  <p className="text-[11px] text-neutral-500 font-medium">Permanently remove billing record</p>
                 </div>
               </div>
               <button
@@ -2264,24 +2265,24 @@ export function ReceptionBillingPage() {
                   setDeleteModalOpen(false);
                   setBillToDelete(null);
                 }}
-                className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer disabled:opacity-50"
+                className="text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <XCircle size={18} />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs text-slate-600 py-1">
+            <div className="space-y-3 text-xs text-neutral-600 py-1">
               <p>
-                Are you sure you want to delete bill <span className="font-bold text-slate-900">#{billToDelete.billNumber || billToDelete.billId}</span> for patient <span className="font-bold text-slate-900">{billToDelete.patientName}</span>?
+                Are you sure you want to delete bill <span className="font-bold text-neutral-900">#{billToDelete.billNumber || billToDelete.billId}</span> for patient <span className="font-bold text-neutral-900">{billToDelete.patientName}</span>?
               </p>
-              <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl space-y-1 text-xs">
+              <div className="p-3 bg-neutral-50 border border-neutral-200/80 rounded-xl space-y-1 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Total Amount:</span>
-                  <span className="font-mono font-bold text-slate-800">Rs. {billToDelete.totalAmount?.toLocaleString()}</span>
+                  <span className="text-neutral-500">Total Amount:</span>
+                  <span className="font-mono font-bold text-neutral-800">Rs. {billToDelete.totalAmount?.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Payment Status:</span>
-                  <span className="font-semibold text-slate-700">{billToDelete.paymentStatus}</span>
+                  <span className="text-neutral-500">Payment Status:</span>
+                  <span className="font-semibold text-neutral-700">{billToDelete.paymentStatus}</span>
                 </div>
               </div>
               <p className="text-[11px] text-rose-600 font-medium">
@@ -2289,7 +2290,7 @@ export function ReceptionBillingPage() {
               </p>
             </div>
 
-            <div className="flex gap-2.5 pt-3 border-t border-slate-100 mt-3 shrink-0">
+            <div className="flex gap-2.5 pt-3 border-t border-neutral-100 mt-3 shrink-0">
               <button
                 type="button"
                 disabled={deleting}
@@ -2297,7 +2298,7 @@ export function ReceptionBillingPage() {
                   setDeleteModalOpen(false);
                   setBillToDelete(null);
                 }}
-                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs disabled:opacity-50"
+                className="flex-1 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs disabled:opacity-50"
               >
                 Cancel
               </button>

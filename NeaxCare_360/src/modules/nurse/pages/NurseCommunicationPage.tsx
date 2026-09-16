@@ -39,7 +39,7 @@ export function NurseCommunicationPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
       fullWidth
       padding="none"
     >
@@ -57,7 +57,7 @@ export function NurseCommunicationPage() {
           <div className="h-64 overflow-y-auto space-y-3 mb-4 pr-2">
             {messages.map(m => (
               <div key={m.id} className={`flex ${m.role === 'nurse' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[80%] p-3 rounded-xl text-xs ${m.role === 'nurse' ? 'bg-cyan-500/20 border border-cyan-500/30 text-cyan-100' : 'bg-white/5 border border-white/10 text-slate-300'}`}>
+                <div className={`max-w-[80%] p-3 rounded-xl text-xs ${m.role === 'nurse' ? 'bg-cyan-500/20 border border-cyan-500/30 text-cyan-100' : 'bg-white/5 border border-white/10 text-neutral-300'}`}>
                   <p className="font-semibold text-[10px] mb-1">{m.from} · {m.time}</p>
                   <p>{m.message}</p>
                 </div>
@@ -82,9 +82,9 @@ export function NurseCommunicationPage() {
                     <p className="text-xs font-semibold text-white">{i.doctorName} — {i.patientName}</p>
                     <StatusBadge status={i.priority} />
                   </div>
-                  <p className="text-xs text-slate-400">{i.instruction}</p>
+                  <p className="text-xs text-neutral-400">{i.instruction}</p>
                   <div className="flex justify-between items-center mt-2">
-                    <span className="text-[10px] text-slate-500">{i.time}</span>
+                    <span className="text-[10px] text-neutral-500">{i.time}</span>
                     {!i.acknowledged && (
                       <Button size="sm" variant="secondary" onClick={() => acknowledgeInstruction(i.id)}>Acknowledge</Button>
                     )}

@@ -53,12 +53,12 @@ function InfoCell({
   accent?: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3.5">
-      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-        {Icon && <Icon size={11} className={accent ?? 'text-slate-400'} />}
+    <div className="rounded-xl border border-neutral-100 bg-neutral-50/80 p-3.5">
+      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-400">
+        {Icon && <Icon size={11} className={accent ?? 'text-neutral-400'} />}
         {label}
       </p>
-      <p className="mt-1.5 text-sm font-semibold text-slate-900 break-words">{value || '—'}</p>
+      <p className="mt-1.5 text-sm font-semibold text-neutral-900 break-words">{value || '—'}</p>
     </div>
   );
 }
@@ -78,11 +78,11 @@ function SectionCard({
 }) {
   return (
     <section className={`${patientCard} overflow-hidden`}>
-      <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-5 py-3.5">
+      <div className="flex items-center gap-2 border-b border-neutral-100 bg-neutral-50/80 px-5 py-3.5">
         <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${iconClass}`}>
           <Icon size={15} />
         </div>
-        <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+        <h3 className="text-sm font-bold text-neutral-900">{title}</h3>
       </div>
       <div
         className={`grid grid-cols-1 gap-3 p-5 ${
@@ -106,7 +106,7 @@ function EditField({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs font-semibold text-slate-600">
+      <label htmlFor={id} className="mb-1.5 block text-xs font-semibold text-neutral-600">
         {label}
       </label>
       {children}
@@ -215,7 +215,7 @@ export function PatientProfilePage() {
             <Button
               variant="outline"
               size="sm"
-              className="border-slate-200 bg-white"
+              className="border-neutral-200 bg-white"
               onClick={openEdit}
             >
               <Edit size={14} /> Edit Profile
@@ -223,7 +223,7 @@ export function PatientProfilePage() {
             <Button
               variant="outline"
               size="sm"
-              className="border-slate-200 bg-white"
+              className="border-neutral-200 bg-white"
               onClick={() => {
                 window.print();
                 showToast('Profile ready to print');
@@ -256,9 +256,9 @@ export function PatientProfilePage() {
                 )}
               </div>
               <div className="pb-1">
-                <h2 className="text-xl font-bold text-slate-900 sm:text-2xl break-words">{patient.fullName}</h2>
-                <p className="mt-1 flex items-center gap-1.5 text-xs font-mono text-slate-500">
-                  <IdCard size={12} className="text-slate-400" />
+                <h2 className="text-xl font-bold text-neutral-900 sm:text-2xl break-words">{patient.fullName}</h2>
+                <p className="mt-1 flex items-center gap-1.5 text-xs font-mono text-neutral-500">
+                  <IdCard size={12} className="text-neutral-400" />
                   {patient.patientId}
                 </p>
                 <div className="mt-2.5 flex flex-wrap gap-2">
@@ -266,7 +266,7 @@ export function PatientProfilePage() {
                     <Droplets size={11} />
                     {patient.bloodGroup}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[11px] font-semibold text-neutral-700">
                     {patient.age} yrs · {patient.gender}
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-lg border border-indigo-100 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
@@ -277,13 +277,13 @@ export function PatientProfilePage() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:w-64">
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Phone</p>
-                <p className="mt-1 truncate text-xs font-semibold text-slate-900">{patient.phone}</p>
+              <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">Phone</p>
+                <p className="mt-1 truncate text-xs font-semibold text-neutral-900">{patient.phone}</p>
               </div>
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">City</p>
-                <p className="mt-1 truncate text-xs font-semibold text-slate-900">{patient.city}</p>
+              <div className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">City</p>
+                <p className="mt-1 truncate text-xs font-semibold text-neutral-900">{patient.city}</p>
               </div>
             </div>
           </div>
@@ -331,9 +331,9 @@ export function PatientProfilePage() {
       </div>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent className={`${patientDialogContent} max-w-2xl border-slate-200 bg-white text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} max-w-2xl border-neutral-200 bg-white text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">Edit Profile</DialogTitle>
+            <DialogTitle className="text-neutral-900">Edit Profile</DialogTitle>
           </DialogHeader>
 
           <div className="space-y-5">
@@ -485,11 +485,11 @@ export function PatientProfilePage() {
               </EditField>
             </EditSection>
 
-            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
               <Button
                 variant="outline"
                 size="sm"
-                className="border-slate-200 bg-white"
+                className="border-neutral-200 bg-white"
                 onClick={() => setEditOpen(false)}
               >
                 Cancel

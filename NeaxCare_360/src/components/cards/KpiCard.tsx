@@ -35,14 +35,14 @@ export function KpiCard({ title, value, change, icon: Icon, color = 'blue' }: Kp
     <GlassCard className="relative h-full !p-4 overflow-hidden" hover={false}>
       <div className="flex justify-between items-start gap-2.5 min-w-0">
         <div className="flex-1 min-w-0 pr-0.5 space-y-1">
-          <p className="text-[11px] leading-tight font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 break-words max-w-full">
+          <p className="text-[11px] leading-tight font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 break-words max-w-full">
             {title}
           </p>
           <h3 className={cn("text-xl sm:text-2xl font-extrabold tracking-tight truncate", valueColorMap[color])}>
             {value}
           </h3>
           {change && (
-            <span className="text-[10px] leading-tight text-slate-500 dark:text-slate-400 font-semibold block truncate">
+            <span className="text-[10px] leading-tight text-neutral-500 dark:text-neutral-400 font-semibold block truncate">
               {change}
             </span>
           )}

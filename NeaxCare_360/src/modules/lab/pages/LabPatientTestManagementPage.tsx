@@ -309,7 +309,7 @@ export function LabPatientTestManagementPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-slate-100"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 text-neutral-100"
       fullWidth
       padding="none"
     >
@@ -318,7 +318,7 @@ export function LabPatientTestManagementPage() {
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
             {activeTab === 'create-lab-test' ? 'Create New Lab Test' : 'Patient Test Registration'}
           </h1>
-          <p className="text-slate-400 text-sm mt-0.5">
+          <p className="text-neutral-400 text-sm mt-0.5">
             {activeTab === 'create-lab-test'
               ? 'Add new diagnostic test definitions to the laboratory master catalog.'
               : 'Register new patients for laboratory diagnostics or select existing ones.'}
@@ -332,7 +332,7 @@ export function LabPatientTestManagementPage() {
               className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'create-lab-test'
                   ? 'bg-cyan-500 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                  : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
               }`}
             >
               Create New Lab Test
@@ -343,7 +343,7 @@ export function LabPatientTestManagementPage() {
               className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'patient-test-registration'
                   ? 'bg-cyan-500 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                  : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
               }`}
             >
               Patient Test Registration
@@ -377,7 +377,7 @@ export function LabPatientTestManagementPage() {
                     setNewTestDescription('');
                     setNewTestStatus('Active');
                   }}
-                  className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
+                  className="text-[10px] text-neutral-400 hover:text-white cursor-pointer"
                 >
                   Clear
                 </button>
@@ -385,7 +385,7 @@ export function LabPatientTestManagementPage() {
 
               <form onSubmit={handleCreateLabTestSubmit} className="space-y-3 text-xs">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Test Code *</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Test Code *</label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white"
                     placeholder="E.g., CBC-101, LPT-202"
@@ -396,7 +396,7 @@ export function LabPatientTestManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Test Name *</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Test Name *</label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white"
                     placeholder="E.g., Complete Blood Count"
@@ -408,7 +408,7 @@ export function LabPatientTestManagementPage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Category / Dept</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Category / Dept</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={newTestCategory}
@@ -424,7 +424,7 @@ export function LabPatientTestManagementPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Sample Specimen</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Sample Specimen</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={newSampleType}
@@ -443,7 +443,7 @@ export function LabPatientTestManagementPage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Price (₹ / $) *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Price (₹ / $) *</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
                       placeholder="E.g., 500"
@@ -454,7 +454,7 @@ export function LabPatientTestManagementPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Turnaround (Hours)</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Turnaround (Hours)</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
                       placeholder="E.g., 24"
@@ -466,7 +466,7 @@ export function LabPatientTestManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Normal Range Reference</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Normal Range Reference</label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white"
                     placeholder="E.g., 4.5 - 11.0 x10^3/uL"
@@ -476,7 +476,7 @@ export function LabPatientTestManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Status</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Status</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={newTestStatus}
@@ -488,7 +488,7 @@ export function LabPatientTestManagementPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Description / Clinical Notes</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Description / Clinical Notes</label>
                   <textarea
                     className="w-full min-h-[50px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     placeholder="Enter clinical guidelines or test notes..."
@@ -510,9 +510,9 @@ export function LabPatientTestManagementPage() {
               <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
                 <h3 className="font-bold text-sm text-white">Laboratory Test Catalog</h3>
                 <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-neutral-400" />
                   <Input
-                    className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-slate-400"
+                    className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-neutral-400"
                     placeholder="Search test code, name, category..."
                     value={masterTestSearchQuery}
                     onChange={(e) => setMasterTestSearchQuery(e.target.value)}
@@ -563,12 +563,12 @@ export function LabPatientTestManagementPage() {
                   <Plus size={16} className="text-cyan-400" />
                   Register Lab Test
                 </h3>
-                <button onClick={handleResetForm} className="text-[10px] text-slate-400 hover:text-white">Clear</button>
+                <button onClick={handleResetForm} className="text-[10px] text-neutral-400 hover:text-white">Clear</button>
               </div>
 
               {/* Existing Patient Dropdown selection */}
               <div className="space-y-1">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Search Existing Patient</label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Search Existing Patient</label>
                 <select
                   className="w-full rounded-xl bg-white/5 border border-white/10 p-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                   value={selectedPatientId}
@@ -592,7 +592,7 @@ export function LabPatientTestManagementPage() {
                   <p className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Patient Demographics</p>
                   
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Patient Name *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Patient Name *</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
                       placeholder="Enter name"
@@ -605,7 +605,7 @@ export function LabPatientTestManagementPage() {
 
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Age *</label>
+                      <label className="text-[9px] font-semibold text-neutral-400">Age *</label>
                       <Input
                         className="h-8 text-xs bg-white/5 border-white/10 text-white"
                         placeholder="Age"
@@ -617,7 +617,7 @@ export function LabPatientTestManagementPage() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Gender *</label>
+                      <label className="text-[9px] font-semibold text-neutral-400">Gender *</label>
                       <select
                         className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         value={patientGender}
@@ -632,7 +632,7 @@ export function LabPatientTestManagementPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Contact Number *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Contact Number *</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
                       placeholder="Mobile number"
@@ -644,7 +644,7 @@ export function LabPatientTestManagementPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Address</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Address</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
                       placeholder="Residential Address"
@@ -660,9 +660,9 @@ export function LabPatientTestManagementPage() {
 
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1 col-span-2">
-                      <label className="text-[9px] font-semibold text-slate-400">Auto Generated Lab ID</label>
+                      <label className="text-[9px] font-semibold text-neutral-400">Auto Generated Lab ID</label>
                       <Input
-                        className="h-8 text-xs bg-white/5 border-white/10 text-slate-400 font-mono"
+                        className="h-8 text-xs bg-white/5 border-white/10 text-neutral-400 font-mono"
                         value={previewLabTestId}
                         disabled
                       />
@@ -670,7 +670,7 @@ export function LabPatientTestManagementPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Test Type</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Test Type</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={selectedTestId}
@@ -695,7 +695,7 @@ export function LabPatientTestManagementPage() {
 
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Referred Doctor</label>
+                      <label className="text-[9px] font-semibold text-neutral-400">Referred Doctor</label>
                       <select
                         className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         value={selectedDoctorId}
@@ -720,7 +720,7 @@ export function LabPatientTestManagementPage() {
                       </select>
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Priority</label>
+                      <label className="text-[9px] font-semibold text-neutral-400">Priority</label>
                       <select
                         className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         value={priority}
@@ -734,7 +734,7 @@ export function LabPatientTestManagementPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Remarks / Clinical Notes</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Remarks / Clinical Notes</label>
                     <textarea
                       className="w-full min-h-[60px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       placeholder="Enter special remarks..."
@@ -757,9 +757,9 @@ export function LabPatientTestManagementPage() {
               <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
                 <h3 className="font-bold text-sm text-white">Pending Registrations</h3>
                 <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-neutral-400" />
                   <Input
-                    className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-slate-400"
+                    className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-neutral-400"
                     placeholder="Search by patient, order, test..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -875,44 +875,44 @@ export function LabPatientTestManagementPage() {
                 </DetailViewGrid>
 
                 {/* Slip content printable area */}
-                <div className="p-5 space-y-4 bg-white text-slate-800 text-[10px] leading-relaxed font-mono select-none rounded-lg border border-slate-200" id="printable-slip">
-                  <div className="text-center pb-2 border-b border-dashed border-slate-300">
-                    <h4 className="font-extrabold text-sm text-slate-900">NEXACARE DIAGNOSTICS</h4>
-                    <p className="text-[8px] text-slate-500">123 Health Ave, Medical District</p>
-                    <p className="text-[8px] text-slate-500 font-bold mt-1">TEST REGISTRATION SLIP</p>
+                <div className="p-5 space-y-4 bg-white text-neutral-800 text-[10px] leading-relaxed font-mono select-none rounded-lg border border-neutral-200" id="printable-slip">
+                  <div className="text-center pb-2 border-b border-dashed border-neutral-300">
+                    <h4 className="font-extrabold text-sm text-neutral-900">NEXACARE DIAGNOSTICS</h4>
+                    <p className="text-[8px] text-neutral-500">123 Health Ave, Medical District</p>
+                    <p className="text-[8px] text-neutral-500 font-bold mt-1">TEST REGISTRATION SLIP</p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-slate-700">
+                  <div className="grid grid-cols-2 gap-2 text-neutral-700">
                     <div><span className="font-bold">Lab Test ID:</span> {selectedOrder.labTestId}</div>
                     <div><span className="font-bold">Order ID:</span> {selectedOrder.id}</div>
                     <div><span className="font-bold">Date:</span> {selectedOrder.registrationDate}</div>
                     <div><span className="font-bold">Priority:</span> {selectedOrder.priority}</div>
                   </div>
 
-                  <div className="border-t border-slate-200 pt-2 space-y-1">
-                    <div className="text-xs font-bold text-slate-900 uppercase">Patient Information</div>
+                  <div className="border-t border-neutral-200 pt-2 space-y-1">
+                    <div className="text-xs font-bold text-neutral-900 uppercase">Patient Information</div>
                     <div><span className="font-bold">Name:</span> {selectedOrder.patientName}</div>
                     <div><span className="font-bold">Age/Gender:</span> {selectedOrder.patientAge} Y / {selectedOrder.patientGender}</div>
                     <div><span className="font-bold">Contact:</span> {selectedOrder.patientContact}</div>
                   </div>
 
-                  <div className="border-t border-slate-200 pt-2 space-y-1">
-                    <div className="text-xs font-bold text-slate-900 uppercase">Registered Diagnostic</div>
+                  <div className="border-t border-neutral-200 pt-2 space-y-1">
+                    <div className="text-xs font-bold text-neutral-900 uppercase">Registered Diagnostic</div>
                     <div><span className="font-bold">Test Type:</span> {selectedOrder.testType}</div>
                     <div><span className="font-bold">Ref Doctor:</span> {selectedOrder.referredDoctor}</div>
                     {selectedOrder.remarks && <div><span className="font-bold">Remarks:</span> {selectedOrder.remarks}</div>}
                   </div>
 
-                  <div className="text-center pt-4 border-t border-dashed border-slate-300 space-y-1">
-                    <div className="inline-block px-4 py-1.5 bg-slate-100 rounded text-center text-xs font-bold border border-slate-200 tracking-widest">
+                  <div className="text-center pt-4 border-t border-dashed border-neutral-300 space-y-1">
+                    <div className="inline-block px-4 py-1.5 bg-neutral-100 rounded text-center text-xs font-bold border border-neutral-200 tracking-widest">
                       * {selectedOrder.labTestId} *
                     </div>
-                    <p className="text-[7px] text-slate-400 mt-1">Scan barcode at collection station.</p>
+                    <p className="text-[7px] text-neutral-400 mt-1">Scan barcode at collection station.</p>
                   </div>
                 </div>
 
                 <div className="flex justify-end gap-2 text-xs">
-                  <Button variant="outline" size="sm" onClick={() => setShowSlipModal(false)} className="text-slate-700 border-slate-200 hover:bg-slate-50">
+                  <Button variant="outline" size="sm" onClick={() => setShowSlipModal(false)} className="text-neutral-700 border-neutral-200 hover:bg-neutral-50">
                     Close
                   </Button>
                   <Button size="sm" onClick={() => {
@@ -955,21 +955,21 @@ export function LabPatientTestManagementPage() {
                   </p>
 
                   {patientHistoryOrders.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-6 text-center">No past diagnostic registrations found.</p>
+                    <p className="text-xs text-neutral-400 py-6 text-center">No past diagnostic registrations found.</p>
                   ) : (
                     <div className="space-y-2">
                       {patientHistoryOrders.map((o) => (
-                        <div key={o.id} className="p-3 bg-white border border-slate-200 rounded-xl flex justify-between items-center text-xs">
+                        <div key={o.id} className="p-3 bg-white border border-neutral-200 rounded-xl flex justify-between items-center text-xs">
                           <div>
-                            <p className="font-semibold text-slate-900">{o.testType}</p>
-                            <p className="text-[10px] text-slate-400 mt-0.5">Order Ref: {o.id} • Doctor: {o.doctorName}</p>
-                            {o.notes && <p className="text-[9px] text-slate-500 italic mt-1">Note: {o.notes}</p>}
+                            <p className="font-semibold text-neutral-900">{o.testType}</p>
+                            <p className="text-[10px] text-neutral-400 mt-0.5">Order Ref: {o.id} • Doctor: {o.doctorName}</p>
+                            {o.notes && <p className="text-[9px] text-neutral-500 italic mt-1">Note: {o.notes}</p>}
                           </div>
                           <div className="text-right">
                             <span className={`px-2 py-0.5 rounded-lg text-[9px] font-semibold ${getStatusBadgeClass(o.status)}`}>
                               {o.status}
                             </span>
-                            <p className="text-[9px] text-slate-500 mt-1">{o.orderDate}</p>
+                            <p className="text-[9px] text-neutral-500 mt-1">{o.orderDate}</p>
                           </div>
                         </div>
                       ))}

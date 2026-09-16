@@ -21,11 +21,11 @@ export function AIReportWidget({ title = 'AI Smart Report', summary = 'Automated
         </div>
         <Badge variant="ai">{confidence}%</Badge>
       </div>
-      <p className="text-sm text-slate-400 mt-3">{summary}</p>
+      <p className="text-sm text-neutral-400 mt-3">{summary}</p>
       {showOcr && (
         <div className="mt-4 p-4 rounded-xl border border-dashed border-cyan-500/30 bg-cyan-500/5 text-center">
           <Scan className="mx-auto text-cyan-400 mb-2" size={32} />
-          <p className="text-xs text-slate-400 mb-3">Drop prescription or lab report for AI OCR</p>
+          <p className="text-xs text-neutral-400 mb-3">Drop prescription or lab report for AI OCR</p>
           <Button size="sm" variant="secondary" onClick={onScan}>Simulate OCR Scan</Button>
         </div>
       )}

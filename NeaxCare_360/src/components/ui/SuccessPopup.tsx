@@ -87,7 +87,7 @@ export function SuccessPopup({
     buttonGradient: isDelete
       ? 'from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700'
       : 'from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700',
-    cardBg: isDelete ? 'bg-rose-50/50 border-rose-100/50' : 'bg-slate-50 border-slate-100',
+    cardBg: isDelete ? 'bg-rose-50/50 border-rose-100/50' : 'bg-neutral-50 border-neutral-100',
     codeBadge: isDelete
       ? 'text-rose-600 bg-rose-50 border-rose-100'
       : 'text-emerald-600 bg-emerald-50 border-emerald-100',
@@ -100,7 +100,7 @@ export function SuccessPopup({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md cursor-pointer"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-neutral-900/60 backdrop-blur-md cursor-pointer"
           onClick={onClose}
         >
           <div className="absolute inset-0 pointer-events-none overflow-hidden">
@@ -132,7 +132,7 @@ export function SuccessPopup({
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.9, y: 20, opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="relative w-full max-w-md bg-white border border-slate-100 dark:border-slate-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 overflow-hidden text-center cursor-default"
+            className="relative w-full max-w-md bg-white border border-neutral-100 dark:border-neutral-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 overflow-hidden text-center cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top Right Close "X" Button */}
@@ -142,7 +142,7 @@ export function SuccessPopup({
                 e.stopPropagation();
                 onClose();
               }}
-              className="absolute top-4 right-4 z-30 p-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer shadow-xs active:scale-95"
+              className="absolute top-4 right-4 z-30 p-2 rounded-full border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-800 transition-all cursor-pointer shadow-xs active:scale-95"
               aria-label="Close modal"
             >
               <X size={18} className="stroke-[2.5]" />
@@ -168,10 +168,10 @@ export function SuccessPopup({
               />
             </div>
 
-            <h3 className="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-700 bg-clip-text text-transparent">
+            <h3 className="text-2xl font-bold bg-gradient-to-r from-neutral-900 to-neutral-700 bg-clip-text text-transparent">
               {title}
             </h3>
-            <p className="text-sm text-slate-500 mt-2 font-medium">
+            <p className="text-sm text-neutral-500 mt-2 font-medium">
               {message || getDefaultMessage(entityType, type)}
             </p>
 
@@ -182,7 +182,7 @@ export function SuccessPopup({
                 transition={{ delay: 0.2 }}
                 className={`mt-6 p-4 border rounded-2xl text-left flex items-center gap-4 ${theme.cardBg}`}
               >
-                <div className="relative shrink-0 w-16 h-16 rounded-xl bg-slate-200 border border-slate-300 overflow-hidden flex items-center justify-center">
+                <div className="relative shrink-0 w-16 h-16 rounded-xl bg-neutral-200 border border-neutral-300 overflow-hidden flex items-center justify-center">
                   {!isPatient && doctorInfo?.profile_image ? (
                     <img
                       src={doctorInfo.profile_image}
@@ -190,7 +190,7 @@ export function SuccessPopup({
                       className={`w-full h-full object-cover ${isDelete ? 'grayscale opacity-70' : ''}`}
                     />
                   ) : (
-                    <div className="font-bold text-lg text-slate-500">
+                    <div className="font-bold text-lg text-neutral-500">
                       {`${info.first_name?.[0] ?? ''}${info.last_name?.[0] ?? ''}`.toUpperCase()}
                     </div>
                   )}
@@ -200,18 +200,18 @@ export function SuccessPopup({
                   {isPatient && patientInfo ? (
                     <>
                       <h4
-                        className={`text-base font-bold text-slate-800 flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-slate-500' : ''}`}
+                        className={`text-base font-bold text-neutral-800 flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-neutral-500' : ''}`}
                       >
                         {patientInfo.first_name} {patientInfo.last_name}
                         {!isDelete && <Sparkles size={14} className="text-amber-500 fill-amber-500 shrink-0" />}
                       </h4>
-                      <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1">
+                      <p className="text-xs font-semibold text-neutral-500 mt-0.5 flex items-center gap-1">
                         <User size={12} className="text-cyan-500" />
                         {patientInfo.gender || 'N/A'}
                         {patientInfo.blood_group ? ` · ${patientInfo.blood_group}` : ''}
                       </p>
                       {patientInfo.phone && (
-                        <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1">
+                        <p className="text-xs font-semibold text-neutral-500 mt-0.5 flex items-center gap-1">
                           <Phone size={12} className="text-indigo-500" />
                           {patientInfo.phone}
                         </p>
@@ -225,12 +225,12 @@ export function SuccessPopup({
                   ) : doctorInfo ? (
                     <>
                       <h4
-                        className={`text-base font-bold text-slate-800 flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-slate-500' : ''}`}
+                        className={`text-base font-bold text-neutral-800 flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-neutral-500' : ''}`}
                       >
                         Dr. {doctorInfo.first_name} {doctorInfo.last_name}
                         {!isDelete && <Sparkles size={14} className="text-amber-500 fill-amber-500 shrink-0" />}
                       </h4>
-                      <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1">
+                      <p className="text-xs font-semibold text-neutral-500 mt-0.5 flex items-center gap-1">
                         <Award size={12} className="text-indigo-500" />
                         {doctorInfo.specialization}
                       </p>

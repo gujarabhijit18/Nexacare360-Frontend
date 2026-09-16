@@ -11,7 +11,7 @@ interface TopDoctorsChartProps {
 
 const RANK_STYLES = [
   'border-amber-200 bg-amber-50 text-amber-700',
-  'border-slate-200 bg-slate-100 text-slate-600',
+  'border-neutral-200 bg-neutral-100 text-neutral-600',
   'border-orange-200 bg-orange-50 text-orange-700',
 ];
 
@@ -45,7 +45,7 @@ export function TopDoctorsChart({ doctors }: TopDoctorsChartProps) {
           return (
             <div
               key={doctor.doctor_id}
-              className="rounded-xl border border-slate-100 bg-slate-50 p-3"
+              className="rounded-xl border border-neutral-100 bg-neutral-50 p-3"
             >
               <div className="mb-2 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
@@ -58,15 +58,15 @@ export function TopDoctorsChart({ doctors }: TopDoctorsChartProps) {
                     {index < 3 ? <RankIcon className="h-3.5 w-3.5" /> : index + 1}
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">{doctor.name}</p>
-                    <p className="text-[10px] text-slate-500">ID #{doctor.doctor_id}</p>
+                    <p className="text-sm font-semibold text-neutral-900">{doctor.name}</p>
+                    <p className="text-[10px] text-neutral-500">ID #{doctor.doctor_id}</p>
                   </div>
                 </div>
                 <p className="text-sm font-bold text-cyan-600">
                   {formatNumberIN(doctor.appointments)}
                 </p>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-2 overflow-hidden rounded-full bg-neutral-100">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all"
                   style={{ width: `${widthPercent}%` }}

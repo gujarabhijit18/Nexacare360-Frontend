@@ -58,7 +58,7 @@ export function PaymentMethodChart({ data }: PaymentMethodChartProps) {
             return (
               <div
                 key={item.name}
-                className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"
+                className="flex items-center justify-between rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2"
               >
                 <div className="flex items-center gap-2">
                   <span
@@ -67,11 +67,11 @@ export function PaymentMethodChart({ data }: PaymentMethodChartProps) {
                       LEGEND_DOT_CLASSES[index % LEGEND_DOT_CLASSES.length]
                     )}
                   />
-                  <span className="text-xs font-medium text-slate-700">{item.name}</span>
+                  <span className="text-xs font-medium text-neutral-700">{item.name}</span>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-bold text-slate-900">{formatCurrencyINR(item.value)}</p>
-                  <p className="text-[10px] text-slate-500">{share}%</p>
+                  <p className="text-xs font-bold text-neutral-900">{formatCurrencyINR(item.value)}</p>
+                  <p className="text-[10px] text-neutral-500">{share}%</p>
                 </div>
               </div>
             );

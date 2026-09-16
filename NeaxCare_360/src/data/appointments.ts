@@ -7,7 +7,7 @@ export interface Appointment {
   specialty: string;
   date: string;
   time: string;
-  status: 'Scheduled' | 'Confirmed' | 'Checked-In' | 'In-Progress' | 'Completed' | 'Checked-Out' | 'Cancelled';
+  status: 'Scheduled' | 'Confirmed' | 'Checked-In' | 'In-Progress' | 'Completed' | 'Checked-Out' | 'Cancelled' | 'Admitted' | 'Waiting';
   type: 'Consultation' | 'Follow-up' | 'Lab Test' | 'Surgery' | 'Emergency' | 'OPD' | 'IPD';
   room: string;
   notes: string;

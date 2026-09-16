@@ -10,7 +10,7 @@ const statusStyles: Record<string, string> = {
 
 export function StatusBadge({ status }: { status: AppointmentStatus | LabReportStatus | string }) {
   return (
-    <span className={`inline-flex px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wide ${statusStyles[status] ?? 'bg-slate-100 text-slate-600 border border-slate-200'}`}>
+    <span className={`inline-flex px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wide ${statusStyles[status] ?? 'bg-neutral-100 text-neutral-600 border border-neutral-200'}`}>
       {status}
     </span>
   );

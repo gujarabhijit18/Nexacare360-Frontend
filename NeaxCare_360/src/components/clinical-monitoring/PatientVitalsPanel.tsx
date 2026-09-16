@@ -84,13 +84,13 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
     isError && error instanceof Error && error.message.includes('No live vitals available');
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div>
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
+          <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900">
             Patient Vitals
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-neutral-500 mt-0.5">
             Source: <span className="font-semibold">Machine</span> · Refreshes every 2s (ICU)
             {vitals?.recorded_at && (
               <span className="block sm:inline sm:ml-2">
@@ -106,7 +106,7 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
         </div>
 
         <select
-          className="rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white min-w-[220px]"
+          className="rounded-lg border border-neutral-200 px-3 py-2 text-sm bg-white min-w-[220px]"
           value={selectedBedId ?? ''}
           disabled={bedsLoading || beds.length === 0}
           onChange={(e) => onBedChange(Number(e.target.value))}
@@ -128,15 +128,15 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
           {vitals ? (
             <OverallStatusBadge hasActiveAlerts={vitals.has_active_alerts} />
           ) : (
-            <span className="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide border bg-slate-50 text-slate-500 border-slate-200">
+            <span className="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide border bg-neutral-50 text-neutral-500 border-neutral-200">
               Waiting
             </span>
           )}
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-neutral-500">
             {selectedBed.floorName} · {selectedBed.roomName} · machine monitoring
           </span>
           {isFetching && !isLoading && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400">
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-neutral-400">
               <Loader2 className="h-3 w-3 animate-spin" />
               Syncing
             </span>
@@ -167,9 +167,9 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
           )}
         </div>
       ) : !selectedBedId ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
-          <p className="text-sm font-bold text-slate-700">No monitored beds available</p>
-          <p className="text-xs text-slate-500 mt-1">
+        <div className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50 px-4 py-10 text-center">
+          <p className="text-sm font-bold text-neutral-700">No monitored beds available</p>
+          <p className="text-xs text-neutral-500 mt-1">
             Assign patients to ICU beds in Bed Allocation, or register ICU monitoring devices for beds.
           </p>
         </div>
@@ -180,9 +180,9 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
           ))}
         </div>
       ) : isEmptyVitals ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
-          <p className="text-sm font-bold text-slate-700">No Live Vitals Available</p>
-          <p className="text-xs text-slate-500 mt-1">
+        <div className="rounded-xl border border-dashed border-neutral-200 bg-neutral-50 px-4 py-10 text-center">
+          <p className="text-sm font-bold text-neutral-700">No Live Vitals Available</p>
+          <p className="text-xs text-neutral-500 mt-1">
             This bed is not currently connected to an active monitoring device.
           </p>
         </div>

@@ -1059,7 +1059,7 @@ export function PharmacyReportsPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
       fullWidth
       padding="none"
     >
@@ -1071,11 +1071,11 @@ export function PharmacyReportsPage() {
         />
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Report</span>
+            <span className="text-[10px] uppercase font-bold text-neutral-400">Report</span>
             <select
               value={selectedReportType}
               onChange={(e) => setSelectedReportType(e.target.value as any)}
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
+              className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
             >
               <option value="sales">Sales Report</option>
               <option value="inventory">Inventory Report</option>
@@ -1086,11 +1086,11 @@ export function PharmacyReportsPage() {
           </div>
 
           <div className="flex items-center gap-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Period</span>
+            <span className="text-[10px] uppercase font-bold text-neutral-400">Period</span>
             <select
               value={selectedPeriod}
               onChange={(e) => setSelectedPeriod(e.target.value as any)}
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
+              className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
             >
               <option value="all">All Period</option>
               <option value="daily">Daily</option>
@@ -1101,11 +1101,11 @@ export function PharmacyReportsPage() {
           </div>
 
           <div className="flex items-center gap-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400">Format</span>
+            <span className="text-[10px] uppercase font-bold text-neutral-400">Format</span>
             <select
               value={downloadFormat}
               onChange={(e) => setDownloadFormat(e.target.value as any)}
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
+              className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
             >
               <option value="pdf">PDF (.pdf)</option>
               <option value="excel">Excel (.xlsx)</option>
@@ -1114,21 +1114,21 @@ export function PharmacyReportsPage() {
           </div>
 
           <div className="flex items-center gap-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400">From</span>
+            <span className="text-[10px] uppercase font-bold text-neutral-400">From</span>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
+              className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
             />
           </div>
           <div className="flex items-center gap-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400">To</span>
+            <span className="text-[10px] uppercase font-bold text-neutral-400">To</span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
+              className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
             />
           </div>
           {(startDate || endDate) && (
@@ -1158,7 +1158,7 @@ export function PharmacyReportsPage() {
       </div>
 
       {/* Interactive Modern Report Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-2 border-b border-neutral-200 pb-2 overflow-x-auto no-scrollbar">
         {reportTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = selectedReportType === tab.key;
@@ -1168,10 +1168,10 @@ export function PharmacyReportsPage() {
               onClick={() => setSelectedReportType(tab.key as any)}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${isActive
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200 scale-[1.02]'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 shadow-2xs'
+                  : 'bg-white border border-neutral-200 text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 shadow-2xs'
                 }`}
             >
-              <Icon size={15} className={isActive ? 'text-white' : 'text-slate-400'} />
+              <Icon size={15} className={isActive ? 'text-white' : 'text-neutral-400'} />
               <span>{tab.label}</span>
             </button>
           );
@@ -1189,27 +1189,27 @@ export function PharmacyReportsPage() {
       {/* 1. SALES REPORT TAB OR COMBINED */}
       {/* ========================================================================= */}
       {(selectedReportType === 'sales' || selectedReportType === 'all') && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
             <div>
               <div className="flex items-center gap-2">
                 <TrendingUp size={18} className="text-indigo-600" />
-                <h3 className="text-base font-bold text-slate-900">Sales Report Summary</h3>
+                <h3 className="text-base font-bold text-neutral-900">Sales Report Summary</h3>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-neutral-500 mt-0.5">
                 Real-time report period:{' '}
                 <span className="font-semibold text-indigo-600 capitalize">{activeReport.period || selectedPeriod}</span>
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <label htmlFor="sales-period-select" className="text-xs text-slate-600 font-semibold">
+              <label htmlFor="sales-period-select" className="text-xs text-neutral-600 font-semibold">
                 Report Period:
               </label>
               <select
                 id="sales-period-select"
                 value={selectedPeriod}
                 onChange={(e) => setSelectedPeriod(e.target.value as any)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
+                className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
               >
                 <option value="all">All</option>
                 <option value="daily">Daily</option>
@@ -1223,7 +1223,7 @@ export function PharmacyReportsPage() {
             <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 flex items-center justify-between shadow-2xs">
               <div>
                 <p className="text-[11px] uppercase text-indigo-700 font-bold tracking-wider">Total Sales ({selectedPeriod === 'all' ? 'All Time' : selectedPeriod})</p>
-                <h4 className="text-2xl text-slate-900 font-extrabold mt-1 font-mono">
+                <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                   Rs. {Number(activeReport.total_sales ?? 0).toLocaleString()}
                 </h4>
               </div>
@@ -1235,7 +1235,7 @@ export function PharmacyReportsPage() {
             <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 flex items-center justify-between shadow-2xs">
               <div>
                 <p className="text-[11px] uppercase text-emerald-700 font-bold tracking-wider">Invoice Count</p>
-                <h4 className="text-2xl text-slate-900 font-extrabold mt-1 font-mono">
+                <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                   {activeReport.invoice_count ?? 0} Invoices
                 </h4>
               </div>
@@ -1247,7 +1247,7 @@ export function PharmacyReportsPage() {
             <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-4 flex items-center justify-between shadow-2xs">
               <div>
                 <p className="text-[11px] uppercase text-amber-700 font-bold tracking-wider">Avg Order Value</p>
-                <h4 className="text-2xl text-slate-900 font-extrabold mt-1 font-mono">
+                <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                   Rs. {activeReport.invoice_count > 0 ? (activeReport.total_sales / activeReport.invoice_count).toFixed(2) : '0.00'}
                 </h4>
               </div>
@@ -1266,7 +1266,7 @@ export function PharmacyReportsPage() {
           <div className="space-y-3 pt-2">
             <div className="flex items-center gap-2">
               <Award size={16} className="text-amber-500" />
-              <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Top Selling Medicines</h4>
+              <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Top Selling Medicines</h4>
             </div>
             <DataTable
               rows={activeReport.top_medicines || []}
@@ -1275,14 +1275,14 @@ export function PharmacyReportsPage() {
                   key: 'medicine_name',
                   header: 'Medicine Name',
                   render: (row: any) => (
-                    <span className="font-semibold text-slate-900">{row.medicine_name || row.name || 'Unknown'}</span>
+                    <span className="font-semibold text-neutral-900">{row.medicine_name || row.name || 'Unknown'}</span>
                   ),
                 },
                 {
                   key: 'quantity_sold',
                   header: 'Quantity Sold',
                   render: (row: any) => (
-                    <span className="font-mono text-slate-800 font-semibold">{row.quantity_sold ?? row.quantity ?? 0} units</span>
+                    <span className="font-mono text-neutral-800 font-semibold">{row.quantity_sold ?? row.quantity ?? 0} units</span>
                   ),
                 },
                 {
@@ -1305,24 +1305,24 @@ export function PharmacyReportsPage() {
       {/* 2. INVENTORY REPORT TAB OR COMBINED */}
       {/* ========================================================================= */}
       {(selectedReportType === 'inventory' || selectedReportType === 'all') && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
             <div>
               <div className="flex items-center gap-2">
                 <Package size={18} className="text-indigo-600" />
-                <h3 className="text-base font-bold text-slate-900">Inventory Intelligence & Category Analytics</h3>
+                <h3 className="text-base font-bold text-neutral-900">Inventory Intelligence & Category Analytics</h3>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">Real-time stock monitoring & status breakdown</p>
+              <p className="text-xs text-neutral-500 mt-0.5">Real-time stock monitoring & status breakdown</p>
             </div>
             <div className="flex items-center gap-2">
-              <label htmlFor="inv-period-select" className="text-xs text-slate-600 font-semibold">
+              <label htmlFor="inv-period-select" className="text-xs text-neutral-600 font-semibold">
                 Period:
               </label>
               <select
                 id="inv-period-select"
                 value={selectedPeriod}
                 onChange={(e) => setSelectedPeriod(e.target.value as any)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
+                className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
               >
                 <option value="all">All</option>
                 <option value="daily">Daily</option>
@@ -1334,9 +1334,9 @@ export function PharmacyReportsPage() {
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-              <p className="text-[10px] uppercase text-slate-500 font-bold tracking-wider">Total Medicines</p>
-              <h4 className="text-xl text-slate-900 font-extrabold mt-1 font-mono">{inventoryCounts.totalMedicines}</h4>
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5">
+              <p className="text-[10px] uppercase text-neutral-500 font-bold tracking-wider">Total Medicines</p>
+              <h4 className="text-xl text-neutral-900 font-extrabold mt-1 font-mono">{inventoryCounts.totalMedicines}</h4>
             </div>
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
               <p className="text-[10px] uppercase text-emerald-700 font-bold tracking-wider">Active / In Stock</p>
@@ -1354,9 +1354,9 @@ export function PharmacyReportsPage() {
               <p className="text-[10px] uppercase text-indigo-700 font-bold tracking-wider">Total Stock Qty</p>
               <h4 className="text-xl text-indigo-900 font-extrabold mt-1 font-mono">{inventoryCounts.totalStockQuantity.toLocaleString()}</h4>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-100/70 p-3.5">
-              <p className="text-[10px] uppercase text-slate-600 font-bold tracking-wider">Inactive Items</p>
-              <h4 className="text-xl text-slate-800 font-extrabold mt-1 font-mono">{inventoryCounts.inactiveMedicines}</h4>
+            <div className="rounded-xl border border-neutral-200 bg-neutral-100/70 p-3.5">
+              <p className="text-[10px] uppercase text-neutral-600 font-bold tracking-wider">Inactive Items</p>
+              <h4 className="text-xl text-neutral-800 font-extrabold mt-1 font-mono">{inventoryCounts.inactiveMedicines}</h4>
             </div>
           </div>
 
@@ -1366,12 +1366,12 @@ export function PharmacyReportsPage() {
           </div>
 
           <div className="space-y-3 pt-2">
-            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Category Breakdown Table</h4>
+            <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Category Breakdown Table</h4>
             <DataTable
               rows={liveCategoryReport}
               columns={[
-                { key: 'name', header: 'Category Name', render: (r: any) => <span className="font-semibold text-slate-900">{r.name}</span> },
-                { key: 'value', header: 'Quantity / Units', render: (r: any) => <span className="font-mono text-slate-800 font-bold">{r.value} units</span> },
+                { key: 'name', header: 'Category Name', render: (r: any) => <span className="font-semibold text-neutral-900">{r.name}</span> },
+                { key: 'value', header: 'Quantity / Units', render: (r: any) => <span className="font-mono text-neutral-800 font-bold">{r.value} units</span> },
               ]}
               emptyText="No category breakdown data available."
             />
@@ -1383,17 +1383,17 @@ export function PharmacyReportsPage() {
       {/* 3. EXPIRY REPORT TAB OR COMBINED */}
       {/* ========================================================================= */}
       {(selectedReportType === 'expiry' || selectedReportType === 'all') && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
           {/* Expiry Header Bar with Title, Subtitle, and Export Actions */}
-          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-slate-100 pb-4">
+          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-neutral-100 pb-4">
             <div>
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
                   <Clock size={18} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Pharmacy Expiry Intelligence & Risk Pipeline</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <h3 className="text-base font-bold text-neutral-900">Pharmacy Expiry Intelligence & Risk Pipeline</h3>
+                  <p className="text-xs text-neutral-500 mt-0.5">
                     Real-time shelf-life tracking, FEFO batch prioritization, and backend expiry alerts integration
                   </p>
                 </div>
@@ -1440,7 +1440,7 @@ export function PharmacyReportsPage() {
                 onClick={() => fetchAllPharmacyReports()}
                 disabled={apiLoading}
                 title="Refresh Expiry Data from Server"
-                className="p-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+                className="p-1.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
               >
                 <RefreshCw size={14} className={apiLoading ? 'animate-spin text-indigo-600' : ''} />
               </button>
@@ -1448,10 +1448,10 @@ export function PharmacyReportsPage() {
           </div>
 
           {/* Interactive Backend Filter Bar for Expiry Pipeline */}
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-slate-50/80 p-3.5 rounded-2xl border border-slate-200">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-neutral-50/80 p-3.5 rounded-2xl border border-neutral-200">
             {/* Days Filter Pills (Matches backend /pharmacy/expiry-alerts?days=...) */}
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Threshold:</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400 mr-1">Threshold:</span>
               {[
                 { key: '30', label: '≤ 30 Days (Urgent)', count: expiryMetrics.expiring30 },
                 { key: '60', label: '≤ 60 Days', count: expiryMetrics.expiring60 },
@@ -1469,12 +1469,12 @@ export function PharmacyReportsPage() {
                     onClick={() => setExpiryDaysFilter(f.key as any)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${isActive
                         ? 'bg-rose-600 text-white shadow-xs scale-[1.02]'
-                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 shadow-2xs'
+                        : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100 shadow-2xs'
                       }`}
                   >
                     <span>{f.label}</span>
                     {f.count !== undefined && f.count > 0 && (
-                      <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold ${isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                      <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-extrabold ${isActive ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-700'}`}>
                         {f.count}
                       </span>
                     )}
@@ -1486,18 +1486,18 @@ export function PharmacyReportsPage() {
             {/* Quick Search & Status Filter */}
             <div className="flex items-center gap-2 w-full lg:w-auto">
               <div className="relative flex-1 lg:w-60">
-                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
                 <input
                   type="text"
                   value={expirySearchQuery}
                   onChange={(e) => setExpirySearchQuery(e.target.value)}
                   placeholder="Search medicine, SKU, batch..."
-                  className="w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-rose-500 focus:outline-none shadow-2xs font-medium"
+                  className="w-full rounded-xl border border-neutral-200 bg-white pl-8 pr-3 py-1.5 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-rose-500 focus:outline-none shadow-2xs font-medium"
                 />
                 {expirySearchQuery && (
                   <button
                     onClick={() => setExpirySearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-slate-600"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-neutral-400 hover:text-neutral-600"
                   >
                     ×
                   </button>
@@ -1507,7 +1507,7 @@ export function PharmacyReportsPage() {
               <select
                 value={expiryStatusFilter}
                 onChange={(e) => setExpiryStatusFilter(e.target.value as any)}
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer"
+                className="rounded-xl border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-800 font-semibold shadow-2xs outline-none focus:border-rose-500 cursor-pointer"
               >
                 <option value="all">All Statuses</option>
                 <option value="expired">Expired Only</option>
@@ -1518,13 +1518,13 @@ export function PharmacyReportsPage() {
 
           {/* 6 Summary Metric KPI Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 shadow-2xs">
-              <div className="flex items-center justify-between text-slate-500">
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50/80 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between text-neutral-500">
                 <p className="text-[10px] uppercase font-bold tracking-wider">Total Medicines</p>
                 <Package size={14} />
               </div>
-              <h4 className="text-xl text-slate-900 font-extrabold mt-1 font-mono">{expiryMetrics.totalMeds}</h4>
-              <p className="text-[10px] text-slate-400 mt-0.5">Cataloged items</p>
+              <h4 className="text-xl text-neutral-900 font-extrabold mt-1 font-mono">{expiryMetrics.totalMeds}</h4>
+              <p className="text-[10px] text-neutral-400 mt-0.5">Cataloged items</p>
             </div>
 
             <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 shadow-2xs">
@@ -1598,11 +1598,11 @@ export function PharmacyReportsPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldAlert size={16} className="text-rose-600" />
-                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">
                   Monitored Expiry Pipeline Items ({liveExpiryRows.length})
                 </h4>
               </div>
-              <div className="text-[11px] text-slate-500 font-medium">
+              <div className="text-[11px] text-neutral-500 font-medium">
                 Active Threshold: <span className="font-bold text-rose-600">{expiryDaysFilter === 'all' ? 'All (365 Days)' : (expiryDaysFilter === 'expired' ? 'Expired Only' : `≤ ${expiryDaysFilter} Days`)}</span>
               </div>
             </div>
@@ -1616,8 +1616,8 @@ export function PharmacyReportsPage() {
                   className: 'min-w-[220px]',
                   render: (row: any) => (
                     <div className="space-y-0.5">
-                      <span className="font-bold text-slate-900 block">{row.name || row.medicine_name || `Medicine #${row.medicine_id || row.id}`}</span>
-                      <span className="font-mono text-[10px] text-slate-400 block">ID: {row.medicine_id || row.id}</span>
+                      <span className="font-bold text-neutral-900 block">{row.name || row.medicine_name || `Medicine #${row.medicine_id || row.id}`}</span>
+                      <span className="font-mono text-[10px] text-neutral-400 block">ID: {row.medicine_id || row.id}</span>
                     </div>
                   ),
                 },
@@ -1627,8 +1627,8 @@ export function PharmacyReportsPage() {
                   className: 'w-36',
                   render: (row: any) => (
                     <div className="space-y-0.5">
-                      <span className="font-mono text-xs font-semibold text-slate-700 block">{row.sku || '—'}</span>
-                      <span className="font-mono text-[10px] text-slate-400 block">Batch: {row.batchNumber || row.batch_number || '—'}</span>
+                      <span className="font-mono text-xs font-semibold text-neutral-700 block">{row.sku || '—'}</span>
+                      <span className="font-mono text-[10px] text-neutral-400 block">Batch: {row.batchNumber || row.batch_number || '—'}</span>
                     </div>
                   ),
                 },
@@ -1638,8 +1638,8 @@ export function PharmacyReportsPage() {
                   className: 'w-32',
                   render: (row: any) => (
                     <div className="flex items-center gap-1.5">
-                      <Calendar size={12} className="text-slate-400" />
-                      <span className="font-mono text-xs font-semibold text-slate-800">{row.expiryDate || row.expiry_date || '—'}</span>
+                      <Calendar size={12} className="text-neutral-400" />
+                      <span className="font-mono text-xs font-semibold text-neutral-800">{row.expiryDate || row.expiry_date || '—'}</span>
                     </div>
                   ),
                 },
@@ -1650,7 +1650,7 @@ export function PharmacyReportsPage() {
                   render: (row: any) => {
                     const days = row.days_until_expiry !== undefined ? Number(row.days_until_expiry) : null;
                     if (days === null) {
-                      return <span className="font-mono text-xs text-slate-500">—</span>;
+                      return <span className="font-mono text-xs text-neutral-500">—</span>;
                     }
                     if (days <= 0) {
                       return (
@@ -1687,7 +1687,7 @@ export function PharmacyReportsPage() {
                   header: 'Stock Qty',
                   className: 'w-24',
                   render: (row: any) => (
-                    <span className="font-mono text-xs font-bold text-slate-800">
+                    <span className="font-mono text-xs font-bold text-neutral-800">
                       {row.quantity ?? row.stock_quantity ?? row.qty ?? 0} units
                     </span>
                   ),
@@ -1741,24 +1741,24 @@ export function PharmacyReportsPage() {
       {/* 4. PROFIT & LOSS REPORT TAB OR COMBINED */}
       {/* ========================================================================= */}
       {(selectedReportType === 'profit_loss' || selectedReportType === 'all') && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
             <div>
               <div className="flex items-center gap-2">
                 <DollarSign size={18} className="text-emerald-600" />
-                <h3 className="text-base font-bold text-slate-900">Profit & Loss Intelligence</h3>
+                <h3 className="text-base font-bold text-neutral-900">Profit & Loss Intelligence</h3>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">Revenue, wastage losses, net operating profit & margins</p>
+              <p className="text-xs text-neutral-500 mt-0.5">Revenue, wastage losses, net operating profit & margins</p>
             </div>
             <div className="flex items-center gap-2">
-              <label htmlFor="pl-period-select" className="text-xs text-slate-600 font-semibold">
+              <label htmlFor="pl-period-select" className="text-xs text-neutral-600 font-semibold">
                 Period:
               </label>
               <select
                 id="pl-period-select"
                 value={selectedPeriod}
                 onChange={(e) => setSelectedPeriod(e.target.value as any)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
+                className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-medium outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
               >
                 <option value="all">All</option>
                 <option value="daily">Daily</option>
@@ -1781,11 +1781,11 @@ export function PharmacyReportsPage() {
               <p className="text-[10px] uppercase text-indigo-700 font-bold">Total Sales Revenue</p>
               <h3 className="text-xl text-indigo-900 font-extrabold mt-1 font-mono">Rs. {totalSalesVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-[10px] uppercase text-slate-500 font-bold">Total Goods Cost</p>
-              <h3 className="text-xl text-slate-900 font-extrabold mt-1 font-mono">Rs. {totalCostVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+            <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
+              <p className="text-[10px] uppercase text-neutral-500 font-bold">Total Goods Cost</p>
+              <h3 className="text-xl text-neutral-900 font-extrabold mt-1 font-mono">Rs. {totalCostVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
               {profitLossApiData?.medicine_count !== undefined && (
-                <p className="text-[10px] text-slate-500 font-medium mt-0.5">{profitLossApiData.medicine_count} Medicines</p>
+                <p className="text-[10px] text-neutral-500 font-medium mt-0.5">{profitLossApiData.medicine_count} Medicines</p>
               )}
             </div>
             <div className="rounded-2xl border border-purple-200 bg-purple-50/50 p-4">
@@ -1799,7 +1799,7 @@ export function PharmacyReportsPage() {
           </div>
 
           <div className="space-y-3 pt-2">
-            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Financial Statement Summary</h4>
+            <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Financial Statement Summary</h4>
             <DataTable
               rows={[
                 { metric: 'Total Sales Revenue', value: `Rs. ${totalSalesVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
@@ -1810,7 +1810,7 @@ export function PharmacyReportsPage() {
                 { metric: 'Medicines Sold Count', value: String(profitLossApiData?.medicine_count ?? activeReport.top_medicines?.length ?? 0) },
               ]}
               columns={[
-                { key: 'metric', header: 'Financial Metric', render: (r: any) => <span className="font-semibold text-slate-900">{r.metric}</span> },
+                { key: 'metric', header: 'Financial Metric', render: (r: any) => <span className="font-semibold text-neutral-900">{r.metric}</span> },
                 { key: 'value', header: 'Amount / Valuation', render: (r: any) => <span className="font-mono text-indigo-700 font-extrabold">{r.value}</span> },
               ]}
               emptyText="No financial metrics available."

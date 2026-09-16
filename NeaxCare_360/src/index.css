@@ -97,22 +97,22 @@
   }
 
   /* Improve text readability and contrast in default dark mode */
-  .text-slate-500 {
+  .text-neutral-500 {
     color: #94a3b8;
     /* Raised from #64748b */
   }
 
-  .text-slate-400 {
+  .text-neutral-400 {
     color: #cbd5e1;
     /* Raised from #94a3b8 */
   }
 
-  .text-slate-300 {
+  .text-neutral-300 {
     color: #e2e8f0;
     /* Raised from #cbd5e1 */
   }
 
-  .text-slate-200 {
+  .text-neutral-200 {
     color: #f1f5f9;
     /* Raised from #e2e8f0 */
   }
@@ -440,19 +440,19 @@ html:not(.dark) {
     color: #ffffff !important;
   }
 
-  .text-slate-400 {
+  .text-neutral-400 {
     color: #64748b !important;
   }
 
-  .text-slate-300 {
+  .text-neutral-300 {
     color: #475569 !important;
   }
 
-  .text-slate-200 {
+  .text-neutral-200 {
     color: #334155 !important;
   }
 
-  .text-slate-500 {
+  .text-neutral-500 {
     color: #64748b !important;
   }
 
@@ -579,6 +579,13 @@ html:not(.dark) {
 .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.08); border-radius: 999px; }
 .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.15); }
 
+.scrollbar-dark::-webkit-scrollbar { width: 6px; }
+.scrollbar-dark::-webkit-scrollbar-track { background: transparent; }
+.scrollbar-dark::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.2); border-radius: 999px; }
+.scrollbar-dark::-webkit-scrollbar-thumb:hover { background: rgba(0, 0, 0, 0.4); }
+.dark .scrollbar-dark::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); }
+.dark .scrollbar-dark::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+
 /* Hide scrollbar utility */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -588,6 +595,10 @@ html:not(.dark) {
   scrollbar-width: none;
 }
 
+
+.auto-grid-160 {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
 
 /* ==========================================
    RESPONSIVE BREAKPOINT UTILITIES (xs)

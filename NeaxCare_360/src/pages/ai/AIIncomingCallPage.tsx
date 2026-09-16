@@ -506,7 +506,7 @@ export function AIIncomingCallPage() {
           {liveCalls.length > 0 && (
             <div className="space-y-4">
               <div className="flex justify-between items-center">
-                <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
+                <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900">
                   Live Incoming Calls ({liveCalls.length})
                 </h3>
                 <div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
@@ -519,16 +519,16 @@ export function AIIncomingCallPage() {
                 {liveCalls.map((call: any) => (
                   <div
                     key={call.id}
-                    className="p-5 rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col justify-between hover:shadow-md transition-shadow"
+                    className="p-5 rounded-2xl border border-neutral-200 bg-white shadow-sm flex flex-col justify-between hover:shadow-md transition-shadow"
                   >
                     <div className="flex flex-col sm:flex-row justify-between items-start gap-2 mb-3">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-extrabold text-sm text-slate-900">{call.patientName}</span>
-                          <span className="text-xs text-slate-400 font-mono">({call.phone})</span>
+                          <span className="font-extrabold text-sm text-neutral-900">{call.patientName}</span>
+                          <span className="text-xs text-neutral-400 font-mono">({call.phone})</span>
                         </div>
                         <div className="flex items-center gap-2 mt-1">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-neutral-100 text-neutral-600 border border-neutral-200">
                             {call.category}
                           </span>
                           <span
@@ -536,7 +536,7 @@ export function AIIncomingCallPage() {
                               ? 'bg-rose-50 text-rose-700 border border-rose-200'
                               : call.sentiment === 'Calm'
                                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-slate-50 text-slate-700 border border-slate-200'
+                                : 'bg-neutral-50 text-neutral-700 border border-neutral-200'
                               }`}
                           >
                             Sentiment: {call.sentiment}
@@ -553,12 +553,12 @@ export function AIIncomingCallPage() {
                     </div>
 
                     {/* Real-time speech and waveform */}
-                    <div className="bg-slate-50 border border-slate-100 rounded-xl p-3.5 mb-4">
-                      <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                    <div className="bg-neutral-50 border border-neutral-100 rounded-xl p-3.5 mb-4">
+                      <p className="text-xs text-neutral-400 font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5">
                         <Volume2 size={12} className="text-indigo-600 animate-pulse" />
                         Live Transcription
                       </p>
-                      <blockquote className="text-xs italic text-slate-700 font-medium">
+                      <blockquote className="text-xs italic text-neutral-700 font-medium">
                         "{call.speechText}"
                       </blockquote>
 
@@ -577,7 +577,7 @@ export function AIIncomingCallPage() {
 
                     {/* Actions */}
                     <div className="flex justify-between items-center">
-                      <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                      <span className="text-[10px] text-neutral-400 font-bold uppercase tracking-wider">
                         Status: <span className="text-indigo-600 font-extrabold">{call.status}</span>
                       </span>
                       <div className="flex gap-2">
@@ -602,10 +602,10 @@ export function AIIncomingCallPage() {
 
             {/* Section Title */}
             <div>
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900">
                 AI Voice Appointments
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-neutral-500 mt-0.5">
                 Appointments booked via AI Voice Agent only
               </p>
             </div>
@@ -641,17 +641,17 @@ export function AIIncomingCallPage() {
             </div>
 
             {/* Table Card */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
               <div className="overflow-x-auto">
                 {loadingHistory ? (
-                  <div className="py-12 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                  <div className="py-12 text-center text-xs text-neutral-500 flex items-center justify-center gap-2">
                     <RefreshCw className="animate-spin text-indigo-600" size={16} />
                     Loading AI voice appointments (`booking_source=ai_voice`)...
                   </div>
                 ) : (
                   <table className="w-full min-w-[720px] table-auto text-xs text-left">
                     <thead>
-                      <tr className="uppercase text-slate-400 font-extrabold tracking-wider border-b border-slate-100 pb-2">
+                      <tr className="uppercase text-neutral-400 font-extrabold tracking-wider border-b border-neutral-100 pb-2">
                         <th className="pb-3 pr-2 text-center w-12">Sr No.</th>
                         <th className="pb-3 pr-2">Appointment</th>
                         <th className="pb-3 pr-2">Patient Name</th>
@@ -666,7 +666,7 @@ export function AIIncomingCallPage() {
                     <tbody>
                       {paginatedHistory.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="py-8 text-center text-slate-400">
+                          <td colSpan={9} className="py-8 text-center text-neutral-400">
                             No AI voice appointments found. Book via AI Voice Agent to see records here.
                           </td>
                         </tr>
@@ -678,34 +678,34 @@ export function AIIncomingCallPage() {
                             .replace(/_/g, ' ')
                             .replace(/\b\w/g, (c: string) => c.toUpperCase());
                           return [
-                            <tr key={item.id} className="border-b border-slate-50 hover:bg-slate-50/50">
-                              <td className="py-3.5 pr-2 text-center font-bold text-slate-500">
+                            <tr key={item.id} className="border-b border-neutral-50 hover:bg-neutral-50/50">
+                              <td className="py-3.5 pr-2 text-center font-bold text-neutral-500">
                                 {srNo}
                               </td>
                               <td className="py-3.5 pr-2">
                                 <div className="font-bold text-indigo-700 font-mono text-[11px]">
                                   {item.appointmentNumber || '—'}
                                 </div>
-                                <div className="text-[10px] text-slate-400 font-normal">
+                                <div className="text-[10px] text-neutral-400 font-normal">
                                   {item.tokenNumber != null ? `Token #${item.tokenNumber}` : 'ai_voice'}
                                 </div>
                               </td>
-                              <td className="py-3.5 pr-2 font-bold text-slate-900">
+                              <td className="py-3.5 pr-2 font-bold text-neutral-900">
                                 <div>{item.patientName}</div>
-                                <div className="text-[10px] text-slate-400 font-normal font-mono">{item.phone}</div>
+                                <div className="text-[10px] text-neutral-400 font-normal font-mono">{item.phone}</div>
                               </td>
-                              <td className="py-3.5 pr-2 text-slate-900 font-medium">
+                              <td className="py-3.5 pr-2 text-neutral-900 font-medium">
                                 <div className="font-bold">{item.doctorName}</div>
-                                <div className="text-[10px] text-slate-400 font-normal">{item.specialty}</div>
+                                <div className="text-[10px] text-neutral-400 font-normal">{item.specialty}</div>
                               </td>
-                              <td className="py-3.5 pr-2 text-slate-700 font-medium">
+                              <td className="py-3.5 pr-2 text-neutral-700 font-medium">
                                 <div className="max-w-[180px] truncate" title={item.symptoms}>
                                   {item.symptoms || 'General Checkup'}
                                 </div>
                               </td>
-                              <td className="py-3.5 pr-2 text-slate-500 font-medium whitespace-nowrap">
-                                <div className="font-bold text-slate-700">{item.date}</div>
-                                <div className="text-[10px] text-slate-400 font-normal">{item.day} at {item.time}</div>
+                              <td className="py-3.5 pr-2 text-neutral-500 font-medium whitespace-nowrap">
+                                <div className="font-bold text-neutral-700">{item.date}</div>
+                                <div className="text-[10px] text-neutral-400 font-normal">{item.day} at {item.time}</div>
                               </td>
                               <td className="py-3.5 pr-2 whitespace-nowrap">
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
@@ -737,16 +737,16 @@ export function AIIncomingCallPage() {
                               </td>
                             </tr>,
                             isExpanded && (
-                              <tr key={`${item.id}-exp`} className="bg-slate-50/50 border-b border-slate-100">
+                              <tr key={`${item.id}-exp`} className="bg-neutral-50/50 border-b border-neutral-100">
                                 <td colSpan={9} className="p-4">
-                                  <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-inner text-left max-w-2xl mx-auto">
-                                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                                  <div className="bg-white rounded-xl border border-neutral-200 p-4 space-y-3 shadow-inner text-left max-w-2xl mx-auto">
+                                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400 mb-2 flex items-center gap-1.5">
                                       <Volume2 size={12} className="text-indigo-600" />
                                       Call Transcript & Conversation Logs
                                     </p>
                                     {item.notes ? (
-                                      <p className="text-[11px] text-slate-500 border border-slate-100 rounded-lg bg-slate-50 p-2 mb-2">
-                                        <span className="font-bold text-slate-600">Notes: </span>
+                                      <p className="text-[11px] text-neutral-500 border border-neutral-100 rounded-lg bg-neutral-50 p-2 mb-2">
+                                        <span className="font-bold text-neutral-600">Notes: </span>
                                         {item.notes}
                                       </p>
                                     ) : null}
@@ -757,11 +757,11 @@ export function AIIncomingCallPage() {
                                           className={`flex flex-col ${msg.sender === 'User' ? 'items-end' : 'items-start'
                                             }`}
                                         >
-                                          <span className="text-[9px] font-bold text-slate-400 mb-0.5">{msg.sender} • {msg.time}</span>
+                                          <span className="text-[9px] font-bold text-neutral-400 mb-0.5">{msg.sender} • {msg.time}</span>
                                           <div
                                             className={`p-2.5 rounded-2xl max-w-[85%] text-xs ${msg.sender === 'User'
                                               ? 'bg-indigo-600 text-white rounded-tr-none'
-                                              : 'bg-slate-100 text-slate-800 border border-slate-200 rounded-tl-none shadow-sm'
+                                              : 'bg-neutral-100 text-neutral-800 border border-neutral-200 rounded-tl-none shadow-sm'
                                               }`}
                                           >
                                             {msg.text}
@@ -791,7 +791,7 @@ export function AIIncomingCallPage() {
                     setExpandedCallId(null);
                     setCurrentPage(nextPage);
                   }}
-                  className="mt-4 pt-4 border-t border-slate-100"
+                  className="mt-4 pt-4 border-t border-neutral-100"
                 />
               )}
             </div>

@@ -23,7 +23,7 @@ export function NurseLabPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
       fullWidth
       padding="none"
     >
@@ -49,11 +49,11 @@ export function NurseLabPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <GlassCard className="p-4">
               <p className="text-2xl font-bold text-white">{orders.filter(o => !o.sampleCollected).length}</p>
-              <p className="text-xs text-slate-400">Samples Pending Collection</p>
+              <p className="text-xs text-neutral-400">Samples Pending Collection</p>
             </GlassCard>
             <GlassCard className="p-4">
               <p className="text-2xl font-bold text-white">{orders.filter(o => o.sampleCollected).length}</p>
-              <p className="text-xs text-slate-400">Samples Collected</p>
+              <p className="text-xs text-neutral-400">Samples Collected</p>
             </GlassCard>
           </div>
           <DataTable

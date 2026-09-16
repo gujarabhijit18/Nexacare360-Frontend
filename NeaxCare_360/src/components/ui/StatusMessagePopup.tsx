@@ -42,13 +42,13 @@ export function StatusMessagePopup({
             animate={{ opacity: 0.5 }}
             exit={{ opacity: 0 }}
             onClick={shouldAutoDismiss ? undefined : onClose}
-            className="fixed inset-0 bg-slate-900/40 z-[80] backdrop-blur-sm"
+            className="fixed inset-0 bg-neutral-900/40 z-[80] backdrop-blur-sm"
           />
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-[90] shadow-2xl"
+            className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-[90] shadow-2xl"
           >
             <div className="flex items-center gap-3 mb-4">
               <div
@@ -69,17 +69,17 @@ export function StatusMessagePopup({
                 )}
               </div>
               <div>
-                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
+                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900">
                   {title || (type === 'success' ? 'Success' : type === 'info' ? 'Notice' : 'Error')}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-neutral-500 mt-0.5">
                   {subtitle ||
                     (type === 'success' ? 'Operation completed.' : type === 'info' ? 'Information' : 'Operation failed.')}
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-700 font-medium">{text}</p>
+            <p className="text-xs text-neutral-700 font-medium">{text}</p>
 
             {!shouldAutoDismiss && (
               <div className="flex justify-end mt-4">

@@ -791,16 +791,16 @@ export function PharmacyBillingPage() {
         }
       />
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5 shadow-sm">
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-5 shadow-sm">
         {/* Header Section */}
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
               <Receipt size={18} />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 tracking-wide">Create Invoice</h3>
-              <p className="text-[11px] text-slate-500">Select prescription or patient, add medicines, and generate bill.</p>
+              <h3 className="text-sm font-bold text-neutral-900 tracking-wide">Create Invoice</h3>
+              <p className="text-[11px] text-neutral-500">Select prescription or patient, add medicines, and generate bill.</p>
             </div>
           </div>
         </div>
@@ -822,9 +822,9 @@ export function PharmacyBillingPage() {
         )}
 
         {/* Section 1: Prescription & Patient Details */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Prescription (Optional)</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Prescription (Optional)</label>
             <select
               value={selectedPrescriptionId}
               onChange={(e) => {
@@ -930,7 +930,7 @@ export function PharmacyBillingPage() {
                   toast.success(`Prescription ${pres.id} medicines fetched successfully!`);
                 }
               }}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
             >
               <option value="">Select Prescription (Optional)</option>
               {prescriptions.map((p) => (
@@ -942,12 +942,12 @@ export function PharmacyBillingPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Patient Name</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Patient Name</label>
             <select
               value={patientName}
               onChange={(e) => setPatientName(e.target.value)}
               disabled={!!selectedPrescriptionId}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all shadow-xs"
+              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-neutral-100 disabled:cursor-not-allowed transition-all shadow-xs"
             >
               <option value="">Select Patient</option>
               {patients.map((p: any) => {
@@ -963,11 +963,11 @@ export function PharmacyBillingPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Payment Method</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Payment Method</label>
             <select
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'Card' | 'UPI')}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
             >
               <option value="Cash">Cash</option>
               <option value="Card">Card</option>
@@ -976,11 +976,11 @@ export function PharmacyBillingPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Payment Status</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Payment Status</label>
             <select
               value={paymentStatus}
               onChange={(e) => setPaymentStatus(e.target.value as InvoiceStatus)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+              className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
             >
               {INVOICE_PAYMENT_STATUS_OPTIONS.map((status) => (
                 <option key={status} value={status}>
@@ -992,10 +992,10 @@ export function PharmacyBillingPage() {
         </div>
 
         {/* Section 2: Medicine Items List */}
-        <div className="space-y-3 bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
+        <div className="space-y-3 bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">Medicine Items</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-700">Medicine Items</span>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                 {items.length} {items.length === 1 ? 'item' : 'items'}
               </span>
@@ -1024,7 +1024,7 @@ export function PharmacyBillingPage() {
           </div>
 
           {items.length > 0 && (
-            <div className="hidden sm:grid grid-cols-12 gap-3 px-3 py-1 text-[10px] font-bold uppercase text-slate-500 tracking-wider">
+            <div className="hidden sm:grid grid-cols-12 gap-3 px-3 py-1 text-[10px] font-bold uppercase text-neutral-500 tracking-wider">
               <div className="col-span-5">Medicine</div>
               <div className="col-span-3 text-right">Unit Price</div>
               <div className="col-span-2 text-center">Quantity</div>
@@ -1054,7 +1054,7 @@ export function PharmacyBillingPage() {
                         ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
                         : isMissingOrOutOfStock
                         ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
-                        : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
+                        : 'bg-white border-neutral-200 hover:border-neutral-300 shadow-xs'
                     }`}
                   >
                     <div className="sm:col-span-5">
@@ -1086,7 +1086,7 @@ export function PharmacyBillingPage() {
                             ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
                             : isMissingOrOutOfStock
                             ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
-                            : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'
+                            : 'border border-neutral-200 bg-neutral-50/50 text-neutral-800 focus:border-indigo-500'
                         }`}
                       >
                         <option value="" className="text-rose-700 font-bold">
@@ -1105,7 +1105,7 @@ export function PharmacyBillingPage() {
                             <option
                               key={medicine.id}
                               value={medicine.id}
-                              className={mExp.isExpired ? 'text-rose-700 font-bold bg-rose-50' : mExp.isExpiringSoon ? 'text-amber-800 font-bold bg-amber-50' : 'text-slate-800 font-medium'}
+                              className={mExp.isExpired ? 'text-rose-700 font-bold bg-rose-50' : mExp.isExpiringSoon ? 'text-amber-800 font-bold bg-amber-50' : 'text-neutral-800 font-medium'}
                             >
                               {medicine.name} (Available: {medicine.quantity}){medicine.quantity <= 0 ? ' [OUT OF STOCK]' : ''}{expiryTag}
                             </option>
@@ -1116,7 +1116,7 @@ export function PharmacyBillingPage() {
 
                     <div className="sm:col-span-3 flex items-center">
                       <div className="relative w-full">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">Rs.</span>
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neutral-400">Rs.</span>
                         <input
                           type="number"
                           min={0}
@@ -1131,7 +1131,7 @@ export function PharmacyBillingPage() {
                               )
                             )
                           }
-                          className="w-full text-right rounded-xl border border-slate-200 bg-white pl-7 pr-2.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                          className="w-full text-right rounded-xl border border-neutral-200 bg-white pl-7 pr-2.5 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
                         />
                       </div>
                     </div>
@@ -1148,12 +1148,12 @@ export function PharmacyBillingPage() {
                             )
                           )
                         }
-                        className="w-full text-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                        className="w-full text-center rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
                       />
                     </div>
 
                     <div className="sm:col-span-1 flex items-center justify-between sm:justify-end gap-1.5 px-1">
-                      <span className="text-[10px] text-slate-500 sm:hidden">Total:</span>
+                      <span className="text-[10px] text-neutral-500 sm:hidden">Total:</span>
                       <span className="text-xs font-extrabold font-mono text-emerald-700">Rs. {(item.unitPrice * item.quantity).toFixed(2)}</span>
                     </div>
 
@@ -1211,7 +1211,7 @@ export function PharmacyBillingPage() {
             })}
 
             {items.length === 0 && (
-              <div className="text-center py-6 text-xs text-slate-500 italic bg-white rounded-xl border border-slate-200">
+              <div className="text-center py-6 text-xs text-neutral-500 italic bg-white rounded-xl border border-neutral-200">
                 No medicine items added yet. Click "+ Add Medicine" above to add items.
               </div>
             )}
@@ -1219,9 +1219,9 @@ export function PharmacyBillingPage() {
         </div>
 
         {/* Section 3: Tax, Discount & Final Amount Summary */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end bg-neutral-50/80 p-4 rounded-xl border border-neutral-200/60">
           <div className="md:col-span-3 space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tax % (Max 100%)</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Tax % (Max 100%)</label>
             <input
               type="number"
               min={0}
@@ -1236,7 +1236,7 @@ export function PharmacyBillingPage() {
                   setTaxPercent(Math.min(100, Math.max(0, num)));
                 }
               }}
-              className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none ${taxWarning ? 'border-rose-500 focus:border-rose-600' : 'border-slate-200 focus:border-indigo-500'}`}
+              className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none ${taxWarning ? 'border-rose-500 focus:border-rose-600' : 'border-neutral-200 focus:border-indigo-500'}`}
             />
             {taxWarning && (
               <span className="text-[9px] text-rose-600 font-semibold block">{taxWarning}</span>
@@ -1244,7 +1244,7 @@ export function PharmacyBillingPage() {
           </div>
 
           <div className="md:col-span-3 space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Discount % (Max 100%)</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Discount % (Max 100%)</label>
             <input
               type="number"
               min={0}
@@ -1259,7 +1259,7 @@ export function PharmacyBillingPage() {
                   setDiscountPercent(Math.min(100, Math.max(0, num)));
                 }
               }}
-              className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none ${discountWarning ? 'border-rose-500 focus:border-rose-600' : 'border-slate-200 focus:border-indigo-500'}`}
+              className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-neutral-800 focus:outline-none ${discountWarning ? 'border-rose-500 focus:border-rose-600' : 'border-neutral-200 focus:border-indigo-500'}`}
             />
             {discountWarning && (
               <span className="text-[9px] text-rose-600 font-semibold block">{discountWarning}</span>
@@ -1267,7 +1267,7 @@ export function PharmacyBillingPage() {
           </div>
 
           <div className="md:col-span-3 space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Final Amount</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">Final Amount</span>
             <div className="px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold font-mono text-sm">
               Rs. {total.toFixed(2)}
             </div>
@@ -1381,29 +1381,29 @@ export function PharmacyBillingPage() {
               const rawName = row.patientName ? String(row.patientName).replace(/\s*\(?#\d+\)?/g, '').trim() : '';
               const displayName = rawName || row.patientName || 'Walk-in Patient';
               return (
-                <span className="font-bold text-slate-900">
+                <span className="font-bold text-neutral-900">
                   {displayName}
                 </span>
               );
             },
           },
-          { key: 'medicines', header: 'Medicines', render: (row) => <span className="font-semibold text-slate-800 max-w-[220px] truncate block" title={row.medicines}>{row.medicines || 'N/A'}</span> },
+          { key: 'medicines', header: 'Medicines', render: (row) => <span className="font-semibold text-neutral-800 max-w-[220px] truncate block" title={row.medicines}>{row.medicines || 'N/A'}</span> },
           { key: 'amount', header: 'Amount', render: (row) => <span className="font-mono font-bold text-emerald-700">Rs. {row.totalAmount}</span> },
-          { key: 'discount', header: 'Discount', render: (row) => <span className="font-mono font-semibold text-slate-700">{row.discount !== undefined ? `Rs. ${row.discount}` : 'Rs. 0'}</span> },
+          { key: 'discount', header: 'Discount', render: (row) => <span className="font-mono font-semibold text-neutral-700">{row.discount !== undefined ? `Rs. ${row.discount}` : 'Rs. 0'}</span> },
           {
             key: 'method',
             header: 'Method',
             render: (row) => {
               const method = row.paymentMethod || (row as any).payment_method || 'Cash';
               return (
-                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold text-slate-800 bg-slate-100 border border-slate-200 shadow-2xs font-mono">
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold text-neutral-800 bg-neutral-100 border border-neutral-200 shadow-2xs font-mono">
                   {method}
                 </span>
               );
             },
           },
           { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
-          { key: 'date', header: 'Date', render: (row) => <span className="font-mono font-semibold text-slate-700">{row.date}</span> },
+          { key: 'date', header: 'Date', render: (row) => <span className="font-mono font-semibold text-neutral-700">{row.date}</span> },
           {
             key: 'actions',
             header: 'Actions',
@@ -1458,17 +1458,17 @@ export function PharmacyBillingPage() {
 
       {/* Edit Invoice Modal */}
       {editingInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 space-y-4 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-xs">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-6 space-y-4 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Edit Pharmacy Invoice</h3>
-                <p className="text-[11px] text-slate-500">Update invoice details and medicine itemization</p>
+                <h3 className="text-base font-bold text-neutral-900">Edit Pharmacy Invoice</h3>
+                <p className="text-[11px] text-neutral-500">Update invoice details and medicine itemization</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingInvoice(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+                className="text-neutral-400 hover:text-neutral-600 p-1 rounded-lg cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -1477,32 +1477,32 @@ export function PharmacyBillingPage() {
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Invoice ID</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Invoice ID</label>
                   <input
                     type="text"
                     disabled
                     value={editingInvoice.id}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-slate-600 font-mono font-bold"
+                    className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2 text-neutral-600 font-mono font-bold"
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Patient Name</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Patient Name</label>
                   <input
                     type="text"
                     value={editPatientName}
                     onChange={(e) => setEditPatientName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Payment Status</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Payment Status</label>
                   <select
                     value={editPaymentStatus}
                     onChange={(e) => setEditPaymentStatus(e.target.value as any)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
                   >
                     <option value="Paid">Paid</option>
                     <option value="Pending">Pending</option>
@@ -1510,11 +1510,11 @@ export function PharmacyBillingPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Payment Method</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Payment Method</label>
                   <select
                     value={editPaymentMethod}
                     onChange={(e) => setEditPaymentMethod(e.target.value as any)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
                   >
                     <option value="Cash">Cash</option>
                     <option value="Card">Card</option>
@@ -1524,9 +1524,9 @@ export function PharmacyBillingPage() {
               </div>
 
               {/* Medicine Items Editor in Edit Modal */}
-              <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+              <div className="space-y-2.5 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200/80">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">Medicine Items Breakdown</span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600">Medicine Items Breakdown</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -1550,7 +1550,7 @@ export function PharmacyBillingPage() {
 
                 <div className="space-y-2">
                   {editItems.map((item, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-lg border border-slate-200 text-xs">
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-lg border border-neutral-200 text-xs">
                       <div className="col-span-5">
                         <select
                           value={item.medicineId}
@@ -1565,7 +1565,7 @@ export function PharmacyBillingPage() {
                               )
                             );
                           }}
-                          className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-800"
+                          className="w-full rounded-md border border-neutral-200 px-2 py-1 text-xs text-neutral-800"
                         >
                           {medicines.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -1589,7 +1589,7 @@ export function PharmacyBillingPage() {
                             )
                           }
                           placeholder="Price"
-                          className="w-full text-right rounded-md border border-slate-200 px-2 py-1 text-xs font-mono"
+                          className="w-full text-right rounded-md border border-neutral-200 px-2 py-1 text-xs font-mono"
                         />
                       </div>
 
@@ -1605,7 +1605,7 @@ export function PharmacyBillingPage() {
                               )
                             )
                           }
-                          className="w-full text-center rounded-md border border-slate-200 px-2 py-1 text-xs font-mono"
+                          className="w-full text-center rounded-md border border-neutral-200 px-2 py-1 text-xs font-mono"
                         />
                       </div>
 
@@ -1625,7 +1625,7 @@ export function PharmacyBillingPage() {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Discount (Rs., Max Subtotal)</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Discount (Rs., Max Subtotal)</label>
                   <input
                     type="number"
                     min={0}
@@ -1640,12 +1640,12 @@ export function PharmacyBillingPage() {
                         setEditDiscount(subtotal > 0 ? Math.min(subtotal, num) : Math.min(100, num));
                       }
                     }}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Tax % (Max 100%)</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Tax % (Max 100%)</label>
                   <input
                     type="number"
                     min={0}
@@ -1660,28 +1660,28 @@ export function PharmacyBillingPage() {
                         setEditTaxPercent(Math.min(100, Math.max(0, num)));
                       }
                     }}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Total Amount (Rs.)</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Total Amount (Rs.)</label>
                   <input
                     type="number"
                     min={0}
                     value={editTotalAmount}
                     onChange={(e) => setEditTotalAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-mono font-bold text-emerald-700"
+                    className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono font-bold text-emerald-700"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="flex justify-end gap-2 pt-3 border-t border-neutral-100">
               <button
                 type="button"
                 onClick={() => setEditingInvoice(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-neutral-200 text-neutral-600 hover:bg-neutral-50 text-xs font-bold cursor-pointer"
               >
                 Cancel
               </button>
@@ -1757,18 +1757,18 @@ export function PharmacyBillingPage() {
         <SheetContent className="bg-[#0b0f19] border-white/10">
           <SheetHeader className="border-white/10">
             <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">Download Pharmacy Invoice</SheetTitle>
-            <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
+            <SheetCloseButton className="text-neutral-300 hover:bg-white/5" />
           </SheetHeader>
           <SheetBody>
-            <div className="space-y-4 text-xs text-slate-300">
-              <p className="text-slate-400">Select a recent invoice or enter a custom invoice number to download.</p>
+            <div className="space-y-4 text-xs text-neutral-300">
+              <p className="text-neutral-400">Select a recent invoice or enter a custom invoice number to download.</p>
               
               <div className="space-y-2">
-                <label className="text-slate-400 block font-bold">Recent Invoices</label>
+                <label className="text-neutral-400 block font-bold">Recent Invoices</label>
                 <select
                   value={downloadInvoiceId}
                   onChange={(e) => setDownloadInvoiceId(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">Select an invoice...</option>
                   {invoices.map((inv) => (
@@ -1780,13 +1780,13 @@ export function PharmacyBillingPage() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-slate-400 block font-bold">Invoice Number / ID</label>
+                <label className="text-neutral-400 block font-bold">Invoice Number / ID</label>
                 <input
                   type="text"
                   placeholder="e.g. INV-5601"
                   value={downloadInvoiceId}
                   onChange={(e) => setDownloadInvoiceId(e.target.value)}
-                  className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
@@ -1794,7 +1794,7 @@ export function PharmacyBillingPage() {
                 <button
                   type="button"
                   onClick={() => setShowDownloadModal(false)}
-                  className="flex-1 rounded-xl border border-white/10 hover:bg-white/5 text-slate-300 px-3 py-2 text-xs font-semibold"
+                  className="flex-1 rounded-xl border border-white/10 hover:bg-white/5 text-neutral-300 px-3 py-2 text-xs font-semibold"
                 >
                   Cancel
                 </button>
@@ -1843,70 +1843,70 @@ export function PharmacyBillingPage() {
       {/* View Particular Invoice Details Modal */}
       {viewingInvoice && (
         <>
-          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setViewingInvoice(null)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800 space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="fixed inset-0 bg-neutral-900/50 backdrop-blur-xs z-40" onClick={() => setViewingInvoice(null)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800 space-y-5">
+            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
                   <Eye size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
+                  <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">
                     Invoice Details — {viewingInvoice.invoiceNumber || viewingInvoice.id}
                   </h3>
-                  <p className="text-[11px] text-slate-500">Itemized billing breakdown & patient records</p>
+                  <p className="text-[11px] text-neutral-500">Itemized billing breakdown & patient records</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setViewingInvoice(null)}
-                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
             {loadingDetails ? (
-              <div className="py-12 flex flex-col items-center justify-center space-y-2 text-slate-500">
+              <div className="py-12 flex flex-col items-center justify-center space-y-2 text-neutral-500">
                 <Loader2 size={24} className="animate-spin text-indigo-600" />
                 <span className="text-xs font-semibold">Fetching invoice details...</span>
               </div>
             ) : (
               <div className="space-y-4 text-xs">
                 {/* Information Cards Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-neutral-50 p-3.5 rounded-xl border border-neutral-200/80">
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Patient Name</span>
-                    <span className="font-bold text-slate-900 text-sm block truncate">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Patient Name</span>
+                    <span className="font-bold text-neutral-900 text-sm block truncate">
                       {viewingInvoice.patientName ? viewingInvoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : 'Walk-in Patient'}
                     </span>
                     {viewingInvoice.patientId && (
-                      <span className="text-[10px] text-slate-500 font-mono">ID: #{viewingInvoice.patientId}</span>
+                      <span className="text-[10px] text-neutral-500 font-mono">ID: #{viewingInvoice.patientId}</span>
                     )}
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Invoice Date</span>
-                    <span className="font-mono font-semibold text-slate-800">{viewingInvoice.date}</span>
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Invoice Date</span>
+                    <span className="font-mono font-semibold text-neutral-800">{viewingInvoice.date}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Prescription ID</span>
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Prescription ID</span>
                     <span className="font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
                       {viewingInvoice.prescriptionId ? `Rx #${viewingInvoice.prescriptionId}` : 'N/A'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Payment Method</span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[11px] bg-white border border-slate-200 text-slate-800">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Payment Method</span>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md font-bold text-[11px] bg-white border border-neutral-200 text-neutral-800">
                       {viewingInvoice.paymentMethod}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Payment Status</span>
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Payment Status</span>
                     <StatusBadge status={viewingInvoice.paymentStatus} />
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Invoice Number</span>
-                    <span className="font-mono font-bold text-slate-700 text-xs truncate block">
+                    <span className="text-[10px] uppercase font-bold text-neutral-400 block mb-0.5">Invoice Number</span>
+                    <span className="font-mono font-bold text-neutral-700 text-xs truncate block">
                       {viewingInvoice.invoiceNumber || viewingInvoice.id}
                     </span>
                   </div>
@@ -1914,10 +1914,10 @@ export function PharmacyBillingPage() {
 
                 {/* Items Breakdown Table */}
                 <div className="space-y-2">
-                  <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider">Itemized Medicines Breakdown</span>
-                  <div className="rounded-xl border border-slate-200 overflow-hidden">
+                  <span className="text-[11px] uppercase font-bold text-neutral-500 tracking-wider">Itemized Medicines Breakdown</span>
+                  <div className="rounded-xl border border-neutral-200 overflow-hidden">
                     <table className="w-full min-w-[720px] table-auto text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500">
+                      <thead className="bg-neutral-50 border-b border-neutral-200 text-[10px] uppercase font-bold text-neutral-500">
                         <tr>
                           <th className="py-2.5 px-3">Medicine</th>
                           <th className="py-2.5 px-3 text-right">Unit Price</th>
@@ -1925,13 +1925,13 @@ export function PharmacyBillingPage() {
                           <th className="py-2.5 px-3 text-right">Total Price</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
+                      <tbody className="divide-y divide-neutral-100 bg-white">
                         {viewingInvoice.items && viewingInvoice.items.length > 0 ? (
                           viewingInvoice.items.map((it: any, idx: number) => (
-                            <tr key={idx} className="hover:bg-slate-50/50">
-                              <td className="py-2.5 px-3 font-semibold text-slate-900">{it.medicineName}</td>
-                              <td className="py-2.5 px-3 text-right font-mono text-slate-700">Rs. {Number(it.unitPrice || 0).toFixed(2)}</td>
-                              <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">{it.quantity}</td>
+                            <tr key={idx} className="hover:bg-neutral-50/50">
+                              <td className="py-2.5 px-3 font-semibold text-neutral-900">{it.medicineName}</td>
+                              <td className="py-2.5 px-3 text-right font-mono text-neutral-700">Rs. {Number(it.unitPrice || 0).toFixed(2)}</td>
+                              <td className="py-2.5 px-3 text-center font-mono font-bold text-neutral-800">{it.quantity}</td>
                               <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
                                 Rs. {(it.totalPrice || it.lineTotal || (it.unitPrice * it.quantity)).toFixed(2)}
                               </td>
@@ -1939,7 +1939,7 @@ export function PharmacyBillingPage() {
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={4} className="py-3 px-3 text-slate-600 italic text-center">
+                            <td colSpan={4} className="py-3 px-3 text-neutral-600 italic text-center">
                               {viewingInvoice.medicines || 'Medicine breakdown unavailable.'}
                             </td>
                           </tr>
@@ -1950,11 +1950,11 @@ export function PharmacyBillingPage() {
                 </div>
 
                 {/* Totals Breakdown */}
-                <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-200/80 space-y-1.5 font-mono">
+                <div className="rounded-xl bg-neutral-50 p-3.5 border border-neutral-200/80 space-y-1.5 font-mono">
                   {/* Subtotal */}
-                  <div className="flex justify-between text-slate-600 text-xs">
+                  <div className="flex justify-between text-neutral-600 text-xs">
                     <span>Subtotal:</span>
-                    <span className="text-slate-800 font-semibold">
+                    <span className="text-neutral-800 font-semibold">
                       Rs. {Number(
                         viewingInvoice.subtotal ||
                         (viewingInvoice.items || []).reduce((sum: number, it: any) => sum + (Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0)
@@ -1964,7 +1964,7 @@ export function PharmacyBillingPage() {
 
                   {/* Discount */}
                   {Boolean(viewingInvoice.discount || viewingInvoice.discountPercent) && (
-                    <div className="flex justify-between text-slate-600 text-xs">
+                    <div className="flex justify-between text-neutral-600 text-xs">
                       <span>
                         Discount{viewingInvoice.discountPercent ? ` (${viewingInvoice.discountPercent}%)` : ''}:
                       </span>
@@ -1976,7 +1976,7 @@ export function PharmacyBillingPage() {
 
                   {/* Tax / GST */}
                   {Boolean(viewingInvoice.taxAmount || viewingInvoice.taxPercent) && (
-                    <div className="flex justify-between text-slate-600 text-xs">
+                    <div className="flex justify-between text-neutral-600 text-xs">
                       <span>
                         GST / Tax{viewingInvoice.taxPercent ? ` (${viewingInvoice.taxPercent}%)` : ''}:
                       </span>
@@ -1987,7 +1987,7 @@ export function PharmacyBillingPage() {
                   )}
 
                   {/* Total Amount Paid */}
-                  <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-2 mt-1">
+                  <div className="flex justify-between text-sm font-bold text-neutral-900 border-t border-neutral-200 pt-2 mt-1">
                     <span>Total Amount Paid:</span>
                     <span className="text-emerald-700 font-extrabold text-base">
                       Rs. {Number(viewingInvoice.paidAmount || viewingInvoice.totalAmount || 0).toFixed(2)}
@@ -2000,7 +2000,7 @@ export function PharmacyBillingPage() {
                   <button
                     type="button"
                     onClick={() => setViewingInvoice(null)}
-                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm cursor-pointer transition-all"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold shadow-sm cursor-pointer transition-all"
                   >
                     Close
                   </button>

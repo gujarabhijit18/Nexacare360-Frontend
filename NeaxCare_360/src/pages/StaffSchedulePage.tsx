@@ -28,12 +28,12 @@ export function StaffSchedulePage() {
   }, []);
 
   return (
-    <ResponsiveLayout className="min-h-full space-y-6 bg-emerald-50 text-slate-800 p-4 md:p-6" fullWidth padding="none">
-      <div className="border-b border-slate-200 pb-4">
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+    <ResponsiveLayout className="min-h-full space-y-6 bg-emerald-50 text-neutral-800 p-4 md:p-6" fullWidth padding="none">
+      <div className="border-b border-neutral-200 pb-4">
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-neutral-900">
           Staff Schedule Management
         </h1>
-        <p className="text-slate-500 text-sm mt-0.5">
+        <p className="text-neutral-500 text-sm mt-0.5">
           Admin Portal • Manage weekly availability, time slots, and schedule matrix for staff
         </p>
       </div>

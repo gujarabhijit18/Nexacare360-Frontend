@@ -27,13 +27,13 @@ export function AIVoiceAssistant({ open, onOpenChange }: AIVoiceAssistantProps) 
         <DialogHeader>
           <DialogTitle className="text-gradient-cyan">NexaCare Voice Assistant</DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-slate-400">Demo mode — voice UI simulation only</p>
+        <p className="text-sm text-neutral-400">Demo mode — voice UI simulation only</p>
         <div className="flex items-end justify-center gap-1 h-24 my-6">
           {bars.map((h, i) => (
             <motion.div key={i} className="w-2 rounded-full bg-gradient-to-t from-blue-600 to-cyan-400" animate={{ height: listening ? h : 8 }} transition={{ duration: 0.15 }} />
           ))}
         </div>
-        <p className="text-center text-sm text-slate-300 min-h-[24px]">
+        <p className="text-center text-sm text-neutral-300 min-h-[24px]">
           {listening ? 'Listening... "Schedule follow-up for Eleanor Vance"' : 'Tap microphone to start'}
         </p>
         <div className="flex justify-center mt-4">

@@ -154,13 +154,13 @@ export function AddDeviceModal({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !isSubmitting && onOpenChange(next)}>
-      <DialogContent className="max-w-lg border border-slate-200 bg-white p-0 shadow-2xl rounded-3xl text-slate-900 max-h-[90vh] flex flex-col">
-        <DialogHeader className="border-b border-slate-100 px-6 py-4 text-left shrink-0">
-          <DialogTitle className="text-lg font-black text-slate-900">
+      <DialogContent className="max-w-lg border border-neutral-200 bg-white p-0 shadow-2xl rounded-3xl text-neutral-900 max-h-[90vh] flex flex-col">
+        <DialogHeader className="border-b border-neutral-100 px-6 py-4 text-left shrink-0">
+          <DialogTitle className="text-lg font-black text-neutral-900">
             {isEditMode ? 'Update ICU Device' : 'Register ICU Device'}
           </DialogTitle>
           {!isEditMode && (
-            <p className="text-xs font-semibold text-slate-400 mt-1">
+            <p className="text-xs font-semibold text-neutral-400 mt-1">
               Add one or more devices for this bed
             </p>
           )}
@@ -170,7 +170,7 @@ export function AddDeviceModal({
           <div className="space-y-4 px-6 py-5 overflow-y-auto flex-1 text-left">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <p className="text-xs uppercase font-bold text-slate-400">
+                <p className="text-xs uppercase font-bold text-neutral-400">
                   {isEditMode ? 'Device Details' : 'Devices'}
                 </p>
                 {!isEditMode && (
@@ -189,10 +189,10 @@ export function AddDeviceModal({
               {deviceRows.map((row, index) => (
                 <div
                   key={row.id}
-                  className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-3"
+                  className="rounded-xl border border-neutral-200 bg-neutral-50/50 p-3 space-y-3"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-700">
+                    <span className="text-xs font-black text-neutral-700">
                       Device {index + 1}
                     </span>
                     {!isEditMode && deviceRows.length > 1 && (
@@ -200,7 +200,7 @@ export function AddDeviceModal({
                         type="button"
                         onClick={() => removeDeviceRow(row.id)}
                         disabled={isSubmitting}
-                        className="p-1 rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                        className="p-1 rounded-md text-neutral-400 hover:text-rose-500 hover:bg-rose-50 transition-colors disabled:opacity-50"
                         title="Remove device"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -209,7 +209,7 @@ export function AddDeviceModal({
                   </div>
 
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                    <label className="text-[10px] uppercase font-bold text-neutral-400 block mb-1">
                       Device Serial
                     </label>
                     <input
@@ -218,7 +218,7 @@ export function AddDeviceModal({
                       value={row.deviceSerial}
                       onChange={(e) => updateRow(row.id, 'deviceSerial', e.target.value)}
                       disabled={isSubmitting}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5B2D6E] disabled:opacity-60"
+                      className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-sm text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-[#5B2D6E] disabled:opacity-60"
                     />
                     {rowErrors[row.id]?.deviceSerial && (
                       <p className="mt-1 text-xs font-semibold text-rose-500">
@@ -228,7 +228,7 @@ export function AddDeviceModal({
                   </div>
 
                   <div>
-                    <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                    <label className="text-[10px] uppercase font-bold text-neutral-400 block mb-1">
                       Device Name
                     </label>
                     <input
@@ -237,7 +237,7 @@ export function AddDeviceModal({
                       value={row.deviceName}
                       onChange={(e) => updateRow(row.id, 'deviceName', e.target.value)}
                       disabled={isSubmitting}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#5B2D6E] disabled:opacity-60"
+                      className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-sm text-neutral-800 placeholder:text-neutral-400 focus:outline-none focus:border-[#5B2D6E] disabled:opacity-60"
                     />
                     {rowErrors[row.id]?.deviceName && (
                       <p className="mt-1 text-xs font-semibold text-rose-500">
@@ -249,32 +249,32 @@ export function AddDeviceModal({
               ))}
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
-              <p className="text-xs uppercase font-bold text-slate-400">Bed Information</p>
-              <div className="grid grid-cols-1 gap-1.5 text-sm font-semibold text-slate-700">
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3 space-y-2">
+              <p className="text-xs uppercase font-bold text-neutral-400">Bed Information</p>
+              <div className="grid grid-cols-1 gap-1.5 text-sm font-semibold text-neutral-700">
                 <div className="flex justify-between gap-3">
-                  <span className="text-slate-400">Floor</span>
+                  <span className="text-neutral-400">Floor</span>
                   <span>{bedContext?.floorName ?? '—'}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-slate-400">Room</span>
+                  <span className="text-neutral-400">Room</span>
                   <span>{bedContext?.roomName ?? '—'}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-slate-400">Bed</span>
+                  <span className="text-neutral-400">Bed</span>
                   <span>{bedContext?.bedName ?? '—'}</span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-slate-100 px-6 py-4 shrink-0">
+          <div className="flex items-center justify-end gap-2 border-t border-neutral-100 px-6 py-4 shrink-0">
             <Button
               type="button"
               variant="outline"
               onClick={handleClose}
               disabled={isSubmitting}
-              className="border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              className="border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
             >
               Cancel
             </Button>

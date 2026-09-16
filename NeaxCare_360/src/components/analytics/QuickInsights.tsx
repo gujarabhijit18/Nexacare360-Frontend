@@ -35,9 +35,9 @@ export function QuickInsights({ dashboard }: QuickInsightsProps) {
   }, [dashboard]);
 
   return (
-    <Card className="border-slate-200 bg-white shadow-sm">
+    <Card className="border-neutral-200 bg-white shadow-sm">
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base text-slate-900">
+        <CardTitle className="flex items-center gap-2 text-base text-neutral-900">
           <Sparkles className="h-4 w-4 text-indigo-600" />
           Quick Hospital Statistics
         </CardTitle>
@@ -46,7 +46,7 @@ export function QuickInsights({ dashboard }: QuickInsightsProps) {
         {insights.map((insight) => (
           <p
             key={insight}
-            className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+            className="rounded-lg border border-neutral-100 bg-neutral-50 px-3 py-2 text-sm text-neutral-700"
           >
             {insight}
           </p>

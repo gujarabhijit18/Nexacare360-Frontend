@@ -132,15 +132,15 @@ export function RadiologyModulePage() {
   );
 
   return (
-    <div className={`p-4 md:p-6 space-y-6 max-w-7xl mx-auto ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
+    <div className={`p-4 md:p-6 space-y-6 max-w-7xl mx-auto ${theme === 'dark' ? 'text-white' : 'text-neutral-900'}`}>
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-4">
         <div>
           <div className="flex items-center gap-2">
             <Radio className="h-6 w-6 text-cyan-500" />
             <h1 className="text-2xl font-bold tracking-tight">Radiology & Imaging Sub-System</h1>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">
             Workflow: ORDERED → SCHEDULED → PATIENT_READY → SCAN_COMPLETED → RESULT_ENTERED → VERIFIED → REPORT_READY.
           </p>
         </div>
@@ -160,7 +160,7 @@ export function RadiologyModulePage() {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 space-x-4 text-xs font-bold">
+      <div className="flex border-b border-neutral-200 dark:border-neutral-800 space-x-4 text-xs font-bold">
         {[
           { id: 'radiology-orders', label: 'Radiology Orders', icon: Radio },
           { id: 'radiology-schedule', label: 'Modality Schedule', icon: Clock },
@@ -179,7 +179,7 @@ export function RadiologyModulePage() {
               className={`pb-2 border-b-2 flex items-center gap-1.5 transition ${
                 activeTab === tab.id
                   ? 'border-cyan-500 text-cyan-500'
-                  : 'border-transparent text-slate-500 hover:text-slate-700'
+                  : 'border-transparent text-neutral-500 hover:text-neutral-700'
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -192,19 +192,19 @@ export function RadiologyModulePage() {
       {/* Table & Actions */}
       <div className="space-y-4">
         <div className="relative max-w-sm">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
           <input
             type="text"
             placeholder="Search patient, UHID or modality..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 rounded-lg border text-xs bg-transparent border-slate-300 dark:border-slate-700"
+            className="w-full pl-9 pr-4 py-2 rounded-lg border text-xs bg-transparent border-neutral-300 dark:border-neutral-700"
           />
         </div>
 
-        <div className={`overflow-x-auto rounded-xl border shadow-sm ${theme === 'dark' ? 'bg-slate-900/60 border-slate-800' : 'bg-white border-slate-200'}`}>
+        <div className={`overflow-x-auto rounded-xl border shadow-sm ${theme === 'dark' ? 'bg-neutral-900/60 border-neutral-800' : 'bg-white border-neutral-200'}`}>
           <table className="w-full min-w-[720px] table-auto text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-800/50 uppercase font-bold text-slate-500 border-b border-slate-200 dark:border-slate-800">
+            <thead className="bg-neutral-50 dark:bg-neutral-800/50 uppercase font-bold text-neutral-500 border-b border-neutral-200 dark:border-neutral-800">
               <tr>
                 <th className="p-3">Order ID</th>
                 <th className="p-3">Patient & UHID</th>
@@ -215,19 +215,19 @@ export function RadiologyModulePage() {
                 <th className="p-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
               {filteredOrders.map((o) => (
-                <tr key={o.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
+                <tr key={o.id} className="hover:bg-neutral-50/50 dark:hover:bg-neutral-800/30">
                   <td className="p-3 font-bold text-cyan-500">{o.id}</td>
                   <td className="p-3">
-                    <div className="font-semibold text-slate-900 dark:text-slate-100">{o.patientName}</div>
-                    <div className="text-[10px] text-slate-500">{o.uhid}</div>
+                    <div className="font-semibold text-neutral-900 dark:text-neutral-100">{o.patientName}</div>
+                    <div className="text-[10px] text-neutral-500">{o.uhid}</div>
                   </td>
                   <td className="p-3">
-                    <span className="font-bold text-slate-800 dark:text-slate-200">{o.modality}</span>
-                    <div className="text-[10px] text-slate-500">{o.bodyPart}</div>
+                    <span className="font-bold text-neutral-800 dark:text-neutral-200">{o.modality}</span>
+                    <div className="text-[10px] text-neutral-500">{o.bodyPart}</div>
                   </td>
-                  <td className="p-3 text-slate-600 dark:text-slate-300">{o.orderingDoctor}</td>
+                  <td className="p-3 text-neutral-600 dark:text-neutral-300">{o.orderingDoctor}</td>
                   <td className="p-3">
                     <span
                       className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -235,7 +235,7 @@ export function RadiologyModulePage() {
                           ? 'bg-rose-500/10 text-rose-500'
                           : o.priority === 'Urgent'
                           ? 'bg-amber-500/10 text-amber-500'
-                          : 'bg-slate-500/10 text-slate-500'
+                          : 'bg-neutral-500/10 text-neutral-500'
                       }`}
                     >
                       {o.priority}
@@ -294,7 +294,7 @@ export function RadiologyModulePage() {
       {/* Result Entry Modal */}
       {selectedOrder && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-lg rounded-xl border p-6 space-y-4 ${theme === 'dark' ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+          <div className={`w-full max-w-lg rounded-xl border p-6 space-y-4 ${theme === 'dark' ? 'bg-neutral-900 border-neutral-800' : 'bg-white border-neutral-200'}`}>
             <h2 className="text-base font-bold uppercase tracking-wider text-cyan-500 flex items-center gap-2">
               <FileText className="h-5 w-5" />
               Enter Radiology Findings — {selectedOrder.modality} ({selectedOrder.patientName})
@@ -302,25 +302,25 @@ export function RadiologyModulePage() {
 
             <form onSubmit={handleSaveResult} className="space-y-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-500 block mb-1">Radiological Findings</label>
+                <label className="font-semibold text-neutral-500 block mb-1">Radiological Findings</label>
                 <textarea
                   rows={4}
                   value={findings}
                   onChange={(e) => setFindings(e.target.value)}
                   placeholder="Enter detailed radiological findings..."
-                  className="w-full p-2.5 rounded-lg border bg-transparent border-slate-300 dark:border-slate-700"
+                  className="w-full p-2.5 rounded-lg border bg-transparent border-neutral-300 dark:border-neutral-700"
                   required
                 />
               </div>
 
               <div>
-                <label className="font-semibold text-slate-500 block mb-1">Radiologist Impression</label>
+                <label className="font-semibold text-neutral-500 block mb-1">Radiologist Impression</label>
                 <textarea
                   rows={2}
                   value={impression}
                   onChange={(e) => setImpression(e.target.value)}
                   placeholder="Summary diagnostic impression..."
-                  className="w-full p-2.5 rounded-lg border bg-transparent border-slate-300 dark:border-slate-700 font-bold"
+                  className="w-full p-2.5 rounded-lg border bg-transparent border-neutral-300 dark:border-neutral-700 font-bold"
                   required
                 />
               </div>
@@ -329,7 +329,7 @@ export function RadiologyModulePage() {
                 <button
                   type="button"
                   onClick={() => setSelectedOrder(null)}
-                  className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold"
+                  className="px-4 py-2 border border-neutral-300 dark:border-neutral-700 rounded-lg text-xs font-bold"
                 >
                   Cancel
                 </button>

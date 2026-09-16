@@ -26,16 +26,16 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
       <SheetContent className="bg-[#0b0f19] border-white/10">
         <SheetHeader className="border-white/10">
           <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">Invoice Preview</SheetTitle>
-          <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
+          <SheetCloseButton className="text-neutral-300 hover:bg-white/5" />
         </SheetHeader>
         <SheetBody>
-          <div className="space-y-3 text-xs text-slate-300">
+          <div className="space-y-3 text-xs text-neutral-300">
             <p>
               Patient: <span className="font-bold text-white">{cleanPatientName}</span>
             </p>
             <div className="rounded-xl border border-white/10 overflow-hidden">
               <table className="w-full min-w-[720px] table-auto text-left">
-                <thead className="bg-black/20 text-[10px] uppercase text-slate-500">
+                <thead className="bg-black/20 text-[10px] uppercase text-neutral-500">
                   <tr>
                     <th className="py-2 px-3">Medicine</th>
                     <th className="py-2 px-3 text-right">Unit Price</th>

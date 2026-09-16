@@ -1,4 +1,4 @@
-export { StatCard } from './StatCard';
+
 export { FilterTabs } from './FilterTabs';
 export { SearchFilterBar } from './SearchFilterBar';
 export { AppointmentCard } from './AppointmentCard';

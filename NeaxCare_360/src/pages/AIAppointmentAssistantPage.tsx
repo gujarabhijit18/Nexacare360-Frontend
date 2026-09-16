@@ -243,10 +243,10 @@ export function AIAppointmentAssistantPage() {
     <ResponsiveLayout className="space-y-6 text-left relative pb-16" fullWidth padding="none" noOverflow>
 
       {/* Top Header Section */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-neutral-200 shadow-sm">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+            <h1 className="text-2xl md:text-3xl font-extrabold text-neutral-900 tracking-tight flex items-center gap-2">
               <Sparkles className="text-indigo-600 h-7 w-7" />
               AI Appointment Assistant
             </h1>
@@ -254,7 +254,7 @@ export function AIAppointmentAssistantPage() {
               <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
             </span>
           </div>
-          <p className="text-slate-500 text-sm mt-1">Enterprise patient engagement and automated AI reminder console</p>
+          <p className="text-neutral-500 text-sm mt-1">Enterprise patient engagement and automated AI reminder console</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -291,10 +291,10 @@ export function AIAppointmentAssistantPage() {
         ].map((c, i) => {
           const Icon = c.icon;
           return (
-            <div key={i} className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm relative overflow-hidden transition-shadow duration-300 hover:shadow-md">
+            <div key={i} className="p-4 bg-white border border-neutral-200 rounded-2xl shadow-sm relative overflow-hidden transition-shadow duration-300 hover:shadow-md">
               <div className="flex justify-between items-start">
-                <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider truncate w-[75%]">{c.title}</p>
-                <div className="p-1.5 rounded-lg bg-slate-50 border border-slate-100">
+                <p className="text-[10px] uppercase font-bold text-neutral-500 tracking-wider truncate w-[75%]">{c.title}</p>
+                <div className="p-1.5 rounded-lg bg-neutral-50 border border-neutral-100">
                   <Icon size={14} className={
                     c.color === 'emerald' ? 'text-emerald-600' :
                       c.color === 'cyan' ? 'text-cyan-600' :
@@ -303,8 +303,8 @@ export function AIAppointmentAssistantPage() {
                   } />
                 </div>
               </div>
-              <p className="text-2xl font-black text-slate-900 mt-2 tracking-tight">{c.value}</p>
-              <div className="flex items-center gap-1 mt-1 text-[9px] text-slate-500 font-semibold font-mono">
+              <p className="text-2xl font-black text-neutral-900 mt-2 tracking-tight">{c.value}</p>
+              <div className="flex items-center gap-1 mt-1 text-[9px] text-neutral-500 font-semibold font-mono">
                 <TrendingUp size={10} className="text-emerald-600" />
                 {c.trend}
               </div>
@@ -322,9 +322,9 @@ export function AIAppointmentAssistantPage() {
             
              {/* Left Block: Interactive Input Form (7 cols) */}
             <div className="md:col-span-7 space-y-6">
-              <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-                <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
-                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-950 flex items-center gap-2">
+              <div className="rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm">
+                <div className="flex items-center justify-between pb-4 border-b border-neutral-100 mb-6">
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-950 flex items-center gap-2">
                     <Stethoscope className="h-5 w-5 text-indigo-600" />
                     AI Symptom Triage Box
                   </h3>
@@ -333,7 +333,7 @@ export function AIAppointmentAssistantPage() {
 
                 <div className="space-y-5 text-left">
                   <div className="space-y-2">
-                    <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 tracking-wider block">
                       Patient Name
                     </label>
                     <input
@@ -344,12 +344,12 @@ export function AIAppointmentAssistantPage() {
                         const v = e.target.value.replace(/^\s+/, '');
                         setCustomPatientName(v);
                       }}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-xs font-medium text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 font-medium"
+                      className="w-full bg-neutral-50 border border-neutral-200 rounded-2xl px-4 py-3 text-xs font-medium text-neutral-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-neutral-400 font-medium"
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
+                    <label className="text-[10px] uppercase font-bold text-neutral-500 tracking-wider block">
                       Describe how they feel (Clinical Complaint)
                     </label>
                     <div className="relative">
@@ -358,7 +358,7 @@ export function AIAppointmentAssistantPage() {
                         value={symptomsInput}
                         onChange={(e) => setSymptomsInput(e.target.value)}
                         placeholder="e.g. Fever, coughing for 3 days and minor chest tightness when breathing deeply..."
-                        className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs font-medium text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed"
+                        className="w-full bg-neutral-50 border border-neutral-200 rounded-2xl p-4 text-xs font-medium text-neutral-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-neutral-400 leading-relaxed"
                       />
                       
                       <button
@@ -366,7 +366,7 @@ export function AIAppointmentAssistantPage() {
                         onClick={() => {
                           setSymptomsInput("I have sudden acute chest pain radiating down my left arm with cold sweats and shortness of breath.");
                         }}
-                        className="absolute bottom-4 right-4 h-8 w-8 rounded-full bg-white border border-slate-200 hover:border-indigo-500/50 flex items-center justify-center text-slate-400 hover:text-indigo-600 hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+                        className="absolute bottom-4 right-4 h-8 w-8 rounded-full bg-white border border-neutral-200 hover:border-indigo-500/50 flex items-center justify-center text-neutral-400 hover:text-indigo-600 hover:bg-neutral-50 transition-colors shadow-sm cursor-pointer"
                         title="Simulate Voice Symptom Input"
                       >
                         <Mic className="h-4 w-4" />
@@ -376,13 +376,13 @@ export function AIAppointmentAssistantPage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-2">
+                      <label className="text-[10px] uppercase font-bold text-neutral-500 tracking-wider block mb-2">
                         Alert Notification Channel
                       </label>
                       <select
                         value={reminderChannel}
                         onChange={(e) => setReminderChannel(e.target.value as any)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-bold"
+                        className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 font-bold"
                       >
                         <option value="WhatsApp">WhatsApp Business</option>
                         <option value="SMS">SMS Gateway</option>
@@ -392,13 +392,13 @@ export function AIAppointmentAssistantPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block mb-2">
+                      <label className="text-[10px] uppercase font-bold text-neutral-500 tracking-wider block mb-2">
                         Alert Schedule Timing
                       </label>
                       <select
                         value={reminderTrigger}
                         onChange={(e) => setReminderTrigger(e.target.value as any)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-bold"
+                        className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3.5 py-2.5 text-xs text-neutral-900 focus:outline-none focus:border-indigo-500 font-bold"
                       >
                         <option value="24h">24 Hours Before</option>
                         <option value="12h">12 Hours Before</option>
@@ -440,14 +440,14 @@ export function AIAppointmentAssistantPage() {
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.95 }}
-                    className="h-full rounded-3xl border border-slate-200 border-dashed bg-slate-50 p-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[340px]"
+                    className="h-full rounded-3xl border border-neutral-200 border-dashed bg-neutral-50 p-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[340px]"
                   >
-                    <div className="h-16 w-16 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400 shadow-inner">
+                    <div className="h-16 w-16 rounded-full bg-white border border-neutral-200 flex items-center justify-center text-neutral-400 shadow-inner">
                       <Activity className="h-6 w-6" />
                     </div>
                     <div className="space-y-1">
-                      <h4 className="text-xs font-black text-slate-700">Diagnostic Console Idle</h4>
-                      <p className="text-[11px] text-slate-500 max-w-[240px] leading-relaxed">
+                      <h4 className="text-xs font-black text-neutral-700">Diagnostic Console Idle</h4>
+                      <p className="text-[11px] text-neutral-500 max-w-[240px] leading-relaxed">
                         Enter patient health indicators on the left and run analysis to unlock mapped triage levels and specialized recommendations.
                       </p>
                     </div>
@@ -464,15 +464,15 @@ export function AIAppointmentAssistantPage() {
                         <Activity className="h-4.5 w-4 text-indigo-600" />
                       </div>
                       <div>
-                        <h4 className="text-sm font-black text-slate-900">AI Diagnostic Assessment</h4>
-                        <p className="text-[10px] text-slate-500">Neural triage recommendations</p>
+                        <h4 className="text-sm font-black text-neutral-900">AI Diagnostic Assessment</h4>
+                        <p className="text-[10px] text-neutral-500">Neural triage recommendations</p>
                       </div>
                     </div>
 
                     {/* Urgency Badge & Confidence */}
                     <div className="grid grid-cols-2 gap-3 text-left">
-                      <div className="p-3 rounded-2xl bg-white border border-slate-200">
-                        <span className="text-[8px] uppercase text-slate-500 font-bold block mb-1">Triage Level</span>
+                      <div className="p-3 rounded-2xl bg-white border border-neutral-200">
+                        <span className="text-[8px] uppercase text-neutral-500 font-bold block mb-1">Triage Level</span>
                         <span className={`text-xs font-black tracking-wide uppercase ${
                           analysisResult.urgency === 'Critical' ? 'text-rose-600' :
                           analysisResult.urgency === 'High' ? 'text-amber-600' :
@@ -486,8 +486,8 @@ export function AIAppointmentAssistantPage() {
                         </span>
                       </div>
 
-                      <div className="p-3 rounded-2xl bg-white border border-slate-200">
-                        <span className="text-[8px] uppercase text-slate-500 font-bold block mb-1">AI Match Score</span>
+                      <div className="p-3 rounded-2xl bg-white border border-neutral-200">
+                        <span className="text-[8px] uppercase text-neutral-500 font-bold block mb-1">AI Match Score</span>
                         <span className="text-xs font-black text-indigo-600 font-mono">
                           {analysisResult.confidenceScore}%
                         </span>
@@ -495,12 +495,12 @@ export function AIAppointmentAssistantPage() {
                     </div>
 
                     {/* Mapped Department */}
-                    <div className="p-3 rounded-2xl bg-white border border-slate-200 space-y-1">
-                      <span className="text-[8px] uppercase text-slate-500 font-bold block">Target Clinical Specialty</span>
-                      <p className="text-xs font-bold text-slate-900 leading-relaxed">
+                    <div className="p-3 rounded-2xl bg-white border border-neutral-200 space-y-1">
+                      <span className="text-[8px] uppercase text-neutral-500 font-bold block">Target Clinical Specialty</span>
+                      <p className="text-xs font-bold text-neutral-900 leading-relaxed">
                         {analysisResult.specialty} ({analysisResult.department})
                       </p>
-                      <p className="text-[10px] text-slate-500 leading-relaxed mt-1">
+                      <p className="text-[10px] text-neutral-500 leading-relaxed mt-1">
                         Clinical symptoms mapped to {analysisResult.department} specialty.
                       </p>
                     </div>
@@ -512,16 +512,16 @@ export function AIAppointmentAssistantPage() {
                       return (
                         <div className="space-y-4">
                           <div>
-                            <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Recommended Specialist</span>
+                            <span className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider block mb-2">Recommended Specialist</span>
                             
                             <div className="p-3 rounded-2xl border border-indigo-100 bg-indigo-50/30 flex items-center gap-3.5">
                               <div className="h-10 w-10 rounded-xl bg-indigo-100 flex items-center justify-center shrink-0 border border-indigo-200 text-indigo-600 font-black text-xs">
                                 {matchedDoc.name.split(' ').map((n: string) => n[0]).join('')}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <span className="text-xs font-bold text-slate-900 block truncate">{matchedDoc.name}</span>
+                                <span className="text-xs font-bold text-neutral-900 block truncate">{matchedDoc.name}</span>
                                 <span className="text-[9px] text-indigo-600 block font-semibold truncate">{matchedDoc.specialty}</span>
-                                <span className="inline-flex items-center gap-1 text-[8px] text-slate-500 font-mono mt-0.5">
+                                <span className="inline-flex items-center gap-1 text-[8px] text-neutral-500 font-mono mt-0.5">
                                   <Smile className="h-3 w-3 text-emerald-600" />
                                   {matchedDoc.rating || '4.9'} Rating (Available)
                                 </span>
@@ -532,21 +532,21 @@ export function AIAppointmentAssistantPage() {
                           {/* Date Picker */}
                           <div className="grid grid-cols-2 gap-3">
                             <div>
-                              <span className="text-[8px] uppercase font-bold text-slate-500 block mb-1">Select Date</span>
+                              <span className="text-[8px] uppercase font-bold text-neutral-500 block mb-1">Select Date</span>
                               <input
                                 type="date"
                                 value={bookingDate}
                                 onChange={(e) => setBookingDate(e.target.value)}
-                                className="w-full bg-white border border-slate-200 rounded-xl px-2 py-1.5 text-[10px] text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                className="w-full bg-white border border-neutral-200 rounded-xl px-2 py-1.5 text-[10px] text-neutral-900 focus:outline-none focus:border-indigo-500 font-mono"
                               />
                             </div>
 
                             <div>
-                              <span className="text-[8px] uppercase font-bold text-slate-500 block mb-1">Select Slot</span>
+                              <span className="text-[8px] uppercase font-bold text-neutral-500 block mb-1">Select Slot</span>
                               <select
                                 value={selectedSlot}
                                 onChange={(e) => setSelectedSlot(e.target.value)}
-                                className="w-full bg-white border border-slate-200 rounded-xl px-2 py-1.5 text-[10px] text-slate-900 focus:outline-none focus:border-indigo-500 font-mono font-bold"
+                                className="w-full bg-white border border-neutral-200 rounded-xl px-2 py-1.5 text-[10px] text-neutral-900 focus:outline-none focus:border-indigo-500 font-mono font-bold"
                               >
                                 {(analysisResult.suggestedSlots || []).map((s: string) => (
                                   <option key={s} value={s}>{s}</option>
@@ -557,21 +557,21 @@ export function AIAppointmentAssistantPage() {
 
                           {/* Alternate Doctors selection */}
                           <div>
-                            <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Alternate Doctors</span>
+                            <span className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider block mb-2">Alternate Doctors</span>
                             <div className="grid grid-cols-1 gap-1.5">
                               {demoDoctors.filter(d => d.department === analysisResult.department && d.name !== matchedDoc.name).slice(0, 2).map((doc) => (
                                 <button
                                   key={doc.id}
                                   type="button"
                                   onClick={() => setSelectedDoctorName(doc.name)}
-                                  className="p-2 rounded-xl border border-slate-200 bg-white text-left flex items-center gap-2 hover:border-indigo-500/40 transition-all cursor-pointer"
+                                  className="p-2 rounded-xl border border-neutral-200 bg-white text-left flex items-center gap-2 hover:border-indigo-500/40 transition-all cursor-pointer"
                                 >
-                                  <div className="h-6 w-6 rounded bg-slate-50 border border-slate-200 flex items-center justify-center text-[8px] font-black text-slate-500">
+                                  <div className="h-6 w-6 rounded bg-neutral-50 border border-neutral-200 flex items-center justify-center text-[8px] font-black text-neutral-500">
                                     {doc.name.split(' ').map((n: string) => n[0]).join('')}
                                   </div>
                                   <div className="min-w-0 flex-1">
-                                    <span className="text-[10px] font-bold text-slate-950 block truncate">{doc.name}</span>
-                                    <span className="text-[8px] text-slate-500 block truncate">{doc.specialty}</span>
+                                    <span className="text-[10px] font-bold text-neutral-950 block truncate">{doc.name}</span>
+                                    <span className="text-[8px] text-neutral-500 block truncate">{doc.specialty}</span>
                                   </div>
                                 </button>
                               ))}
@@ -588,7 +588,7 @@ export function AIAppointmentAssistantPage() {
                             <Button
                               variant="ghost"
                               onClick={() => setAnalysisResult(null)}
-                              className="py-3 px-4 rounded-xl border border-slate-200 text-slate-500 text-[10px] cursor-pointer"
+                              className="py-3 px-4 rounded-xl border border-neutral-200 text-neutral-500 text-[10px] cursor-pointer"
                             >
                               Reset
                             </Button>
@@ -607,9 +607,9 @@ export function AIAppointmentAssistantPage() {
             
             {/* Left Block: Channels list & simulated logs (6 columns) */}
             <div className="md:col-span-6 space-y-6 text-left">
-              <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-5">
-                  <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-950 flex items-center gap-2">
+              <div className="rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm">
+                <div className="flex items-center justify-between pb-3 border-b border-neutral-100 mb-5">
+                  <h3 className="text-base font-extrabold uppercase tracking-wider text-neutral-950 flex items-center gap-2">
                     <Bell className="h-5 w-5 text-indigo-600" />
                     AI Automated Reminders Console
                   </h3>
@@ -619,11 +619,11 @@ export function AIAppointmentAssistantPage() {
                 </div>
 
                 {/* Tab Toggles */}
-                <div className="grid grid-cols-3 gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-200 mb-5">
+                <div className="grid grid-cols-3 gap-2 bg-neutral-50 p-1.5 rounded-2xl border border-neutral-200 mb-5">
                   <button
                     onClick={() => setReminderSimTab('whatsapp')}
                     className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      reminderSimTab === 'whatsapp' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
+                      reminderSimTab === 'whatsapp' ? 'bg-indigo-600 text-white shadow-lg' : 'text-neutral-500 hover:text-neutral-700'
                     }`}
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
@@ -632,7 +632,7 @@ export function AIAppointmentAssistantPage() {
                   <button
                     onClick={() => setReminderSimTab('sms')}
                     className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      reminderSimTab === 'sms' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
+                      reminderSimTab === 'sms' ? 'bg-indigo-600 text-white shadow-lg' : 'text-neutral-500 hover:text-neutral-700'
                     }`}
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
@@ -641,7 +641,7 @@ export function AIAppointmentAssistantPage() {
                   <button
                     onClick={() => setReminderSimTab('voice')}
                     className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      reminderSimTab === 'voice' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
+                      reminderSimTab === 'voice' ? 'bg-indigo-600 text-white shadow-lg' : 'text-neutral-500 hover:text-neutral-700'
                     }`}
                   >
                     <Phone className="h-3.5 w-3.5" />
@@ -652,7 +652,7 @@ export function AIAppointmentAssistantPage() {
                 {/* TAB CONTENT 1: WHATSAPP */}
                 {reminderSimTab === 'whatsapp' && (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between text-[9px] uppercase font-bold text-slate-500 tracking-wider">
+                    <div className="flex items-center justify-between text-[9px] uppercase font-bold text-neutral-500 tracking-wider">
                       <span>Interactive Sandbox Sessions</span>
                       <span className="text-emerald-600 font-mono">● sandbox ready</span>
                     </div>
@@ -667,19 +667,19 @@ export function AIAppointmentAssistantPage() {
                             className={`p-3 rounded-2xl border transition-all text-left flex justify-between items-center cursor-pointer ${
                               isSessionActive 
                                 ? 'bg-indigo-50 border-indigo-200 shadow-sm' 
-                                : 'bg-slate-50 border-slate-200 hover:border-slate-350'
+                                : 'bg-neutral-50 border-neutral-200 hover:border-neutral-350'
                             }`}
                           >
                             <div className="min-w-0 flex-1">
-                              <span className="text-[10px] font-black text-slate-900 block truncate">To: {log.patientName}</span>
-                              <span className="text-[8px] text-slate-500 font-mono block mt-0.5 truncate">{log.doctorName} Alert ({log.timeTrigger})</span>
+                              <span className="text-[10px] font-black text-neutral-900 block truncate">To: {log.patientName}</span>
+                              <span className="text-[8px] text-neutral-500 font-mono block mt-0.5 truncate">{log.doctorName} Alert ({log.timeTrigger})</span>
                             </div>
                             
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-bold ${
                               log.status === 'Confirmed' ? 'bg-emerald-50 border border-emerald-200 text-emerald-700' :
                               log.status === 'Failed' ? 'bg-rose-50 border border-rose-200 text-rose-700' :
                               log.status === 'Escalated' ? 'bg-amber-50 border border-amber-250 text-amber-800' :
-                              'bg-slate-100 border border-slate-200 text-slate-600'
+                              'bg-neutral-100 border border-neutral-200 text-neutral-600'
                             }`}>
                               {log.status}
                             </span>
@@ -693,21 +693,21 @@ export function AIAppointmentAssistantPage() {
                 {/* TAB CONTENT 2: SMS GATEWAY */}
                 {reminderSimTab === 'sms' && (
                   <div className="space-y-4">
-                    <div className="text-[9px] uppercase font-bold text-slate-500 tracking-wider text-left">
+                    <div className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider text-left">
                       Outbound SMS Gateway Logs
                     </div>
 
                     <div className="space-y-3 max-h-[220px] overflow-y-auto pr-1">
                       {reminders.filter(r => r.channel === 'SMS').map((log) => (
-                        <div key={log.id} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-left space-y-1.5">
+                        <div key={log.id} className="p-3.5 rounded-2xl bg-neutral-50 border border-neutral-200 text-left space-y-1.5">
                           <div className="flex justify-between items-center">
-                            <span className="text-[10px] font-bold text-slate-950">NEXACARE SMS ({log.patientName})</span>
-                            <span className="text-[8px] font-mono text-slate-500">{log.time}</span>
+                            <span className="text-[10px] font-bold text-neutral-950">NEXACARE SMS ({log.patientName})</span>
+                            <span className="text-[8px] font-mono text-neutral-500">{log.time}</span>
                           </div>
-                          <p className="text-[10px] text-slate-700 font-mono leading-relaxed bg-white p-2.5 rounded-xl border border-slate-200">
+                          <p className="text-[10px] text-neutral-700 font-mono leading-relaxed bg-white p-2.5 rounded-xl border border-neutral-200">
                             Hi {log.patientName}, your appointment with {log.doctorName} is scheduled for tomorrow at {log.time}. Please confirm or reschedule.
                           </p>
-                          <div className="flex justify-between items-center text-[8px] text-slate-500 font-semibold font-mono">
+                          <div className="flex justify-between items-center text-[8px] text-neutral-500 font-semibold font-mono">
                             <span>Status: DELIVERED SUCCESS</span>
                             <span className="text-emerald-600">✔ SENT GATEWAY</span>
                           </div>
@@ -720,7 +720,7 @@ export function AIAppointmentAssistantPage() {
                 {/* TAB CONTENT 3: OUTBOUND CALL LIST */}
                 {reminderSimTab === 'voice' && (
                   <div className="space-y-4">
-                    <div className="text-[9px] uppercase font-bold text-slate-500 tracking-wider text-left">
+                    <div className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider text-left">
                       Voice reminders trigger queue
                     </div>
 
@@ -728,11 +728,11 @@ export function AIAppointmentAssistantPage() {
                       {reminders.filter(r => r.status !== 'Confirmed').map((log) => (
                         <div
                           key={log.id}
-                          className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex justify-between items-center text-left"
+                          className="p-3 rounded-2xl bg-neutral-50 border border-neutral-200 flex justify-between items-center text-left"
                         >
                           <div className="min-w-0 flex-1 pr-2">
-                            <span className="text-[10px] font-bold text-slate-900 block truncate">Outbound Voice Agent: {log.patientName}</span>
-                            <span className="text-[8px] text-slate-500 block font-mono mt-0.5 truncate">Doctor: {log.doctorName} ({log.timeTrigger})</span>
+                            <span className="text-[10px] font-bold text-neutral-900 block truncate">Outbound Voice Agent: {log.patientName}</span>
+                            <span className="text-[8px] text-neutral-500 block font-mono mt-0.5 truncate">Doctor: {log.doctorName} ({log.timeTrigger})</span>
                           </div>
 
                           <Button
@@ -757,40 +757,40 @@ export function AIAppointmentAssistantPage() {
               
               {/* WHATSAPP WIREFRAME SCREEN */}
               {reminderSimTab === 'whatsapp' && (
-                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-sm">
                   {(() => {
                     const previewReminder = reminders.find(r => r.id === previewReminderId) || reminders.find(r => r.channel === 'WhatsApp') || reminders[0];
                     return previewReminder ? (
-                      <div className="border border-slate-250 bg-slate-50 rounded-2xl overflow-hidden shadow-sm min-h-[300px] flex flex-col justify-between">
+                      <div className="border border-neutral-250 bg-neutral-50 rounded-2xl overflow-hidden shadow-sm min-h-[300px] flex flex-col justify-between">
                         {/* WhatsApp top bar */}
-                        <div className="bg-slate-100 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                        <div className="bg-neutral-100 border-b border-neutral-200 px-4 py-3 flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center">
                               <MessageSquare className="h-4.5 w-4 text-emerald-600" />
                             </div>
                             <div className="text-left">
-                              <h4 className="text-xs font-black text-slate-900">NexaCare Verification Bot</h4>
+                              <h4 className="text-xs font-black text-neutral-900">NexaCare Verification Bot</h4>
                               <span className="text-[8px] text-emerald-600 font-bold block">● Business Assistant</span>
                             </div>
                           </div>
-                          <span className="text-[8px] text-slate-400 font-mono font-semibold">Sandbox Session</span>
+                          <span className="text-[8px] text-neutral-400 font-mono font-semibold">Sandbox Session</span>
                         </div>
 
                         {/* Message Sandbox chat logs */}
                         <div className="flex-1 p-4 space-y-3.5 overflow-y-auto">
                           <div className="flex justify-start text-left">
-                            <div className="bg-white rounded-2xl p-3.5 border border-slate-200 text-[10px] text-slate-800 max-w-[90%] shadow-sm relative">
+                            <div className="bg-white rounded-2xl p-3.5 border border-neutral-200 text-[10px] text-neutral-800 max-w-[90%] shadow-sm relative">
                               <p className="font-bold text-emerald-700 mb-1 flex items-center gap-1 text-[9px]">
                                 <MessageSquare className="h-3 w-3" />
                                 NexaCare Automated Reminder
                               </p>
-                              <p className="text-xs leading-relaxed text-slate-800">
+                              <p className="text-xs leading-relaxed text-neutral-800">
                                 Hello <strong>{previewReminder.patientName}</strong>, this is NexaCare's AI Verification Assistant. 
                                 Your appointment with <strong>{previewReminder.doctorName}</strong> is scheduled for tomorrow at <strong>{previewReminder.time}</strong>.
                               </p>
-                              <span className="text-[8px] text-slate-400 block mt-1.5 font-semibold">Reply status: {previewReminder.status}</span>
+                              <span className="text-[8px] text-neutral-400 block mt-1.5 font-semibold">Reply status: {previewReminder.status}</span>
                               
-                              <div className="flex flex-col gap-1.5 mt-3 pt-2 border-t border-slate-100">
+                              <div className="flex flex-col gap-1.5 mt-3 pt-2 border-t border-neutral-100">
                                 <button
                                   type="button"
                                   onClick={() => triggerWhatsAppResponse(previewReminder.id, 'confirm')}
@@ -802,14 +802,14 @@ export function AIAppointmentAssistantPage() {
                                   <button
                                     type="button"
                                     onClick={() => triggerWhatsAppResponse(previewReminder.id, 'reschedule')}
-                                    className="py-1.5 bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700 rounded-lg text-[9px] font-bold cursor-pointer text-center"
+                                    className="py-1.5 bg-neutral-100 border border-neutral-200 hover:bg-neutral-200 text-neutral-700 rounded-lg text-[9px] font-bold cursor-pointer text-center"
                                   >
                                     ↺ Reschedule
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => triggerWhatsAppResponse(previewReminder.id, 'cancel')}
-                                    className="py-1.5 bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700 rounded-lg text-[9px] font-bold cursor-pointer text-center"
+                                    className="py-1.5 bg-neutral-100 border border-neutral-200 hover:bg-neutral-200 text-neutral-700 rounded-lg text-[9px] font-bold cursor-pointer text-center"
                                   >
                                     ✗ Cancel
                                   </button>
@@ -820,7 +820,7 @@ export function AIAppointmentAssistantPage() {
                         </div>
                       </div>
                     ) : (
-                      <div className="h-48 border border-slate-200 border-dashed rounded-xl bg-slate-50 flex items-center justify-center text-[10px] text-slate-500">
+                      <div className="h-48 border border-neutral-200 border-dashed rounded-xl bg-neutral-50 flex items-center justify-center text-[10px] text-neutral-500">
                         No active WhatsApp sandbox sessions
                       </div>
                     );
@@ -830,44 +830,44 @@ export function AIAppointmentAssistantPage() {
 
               {/* SMS PREVIEW WIREFRAME SCREEN */}
               {reminderSimTab === 'sms' && (
-                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-sm">
                   {(() => {
                     const previewReminder = reminders.find(r => r.id === previewReminderId) || reminders.find(r => r.channel === 'SMS') || reminders[0];
                     return previewReminder ? (
-                      <div className="border border-slate-250 bg-slate-50 rounded-2xl overflow-hidden shadow-sm min-h-[300px] flex flex-col justify-between">
+                      <div className="border border-neutral-250 bg-neutral-50 rounded-2xl overflow-hidden shadow-sm min-h-[300px] flex flex-col justify-between">
                         {/* SMS Carrier top bar */}
-                        <div className="bg-slate-100 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                        <div className="bg-neutral-100 border-b border-neutral-200 px-4 py-3 flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
                             <div className="h-8 w-8 rounded-full bg-cyan-50 border border-cyan-200 flex items-center justify-center">
                               <MessageCircle className="h-4.5 w-4 text-cyan-600" />
                             </div>
                             <div className="text-left">
-                              <h4 className="text-xs font-black text-slate-900">NexaCare SMS Gateway</h4>
+                              <h4 className="text-xs font-black text-neutral-900">NexaCare SMS Gateway</h4>
                               <span className="text-[8px] text-cyan-600 font-bold block">● Outbound Gateway Active</span>
                             </div>
                           </div>
-                          <span className="text-[8px] text-slate-400 font-mono font-semibold">SMS Outbound</span>
+                          <span className="text-[8px] text-neutral-400 font-mono font-semibold">SMS Outbound</span>
                         </div>
 
                         {/* SMS carrier text messages */}
                         <div className="flex-1 p-4 space-y-3.5 overflow-y-auto">
                           <div className="flex justify-start text-left">
-                            <div className="bg-white rounded-2xl p-3.5 border border-slate-200 text-[10px] text-slate-800 max-w-[90%] shadow-sm relative">
+                            <div className="bg-white rounded-2xl p-3.5 border border-neutral-200 text-[10px] text-neutral-800 max-w-[90%] shadow-sm relative">
                               <p className="font-bold text-cyan-700 mb-1 flex items-center gap-1 text-[9px]">
                                 <MessageCircle className="h-3 w-3" />
                                 Outbound Carrier Payload
                               </p>
-                              <p className="text-xs leading-relaxed text-slate-800">
+                              <p className="text-xs leading-relaxed text-neutral-800">
                                 Hello <strong>{previewReminder.patientName}</strong>, your NexaCare appointment with <strong>{previewReminder.doctorName}</strong> is scheduled for tomorrow at <strong>{previewReminder.time}</strong>.
                                 Please confirm your availability by replying to this message.
                               </p>
-                              <span className="text-[8px] text-slate-400 block mt-1.5 font-semibold">Delivery Status: DELIVERED</span>
+                              <span className="text-[8px] text-neutral-400 block mt-1.5 font-semibold">Delivery Status: DELIVERED</span>
                             </div>
                           </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="h-48 border border-slate-200 border-dashed rounded-xl bg-slate-50 flex items-center justify-center text-[10px] text-slate-500">
+                      <div className="h-48 border border-neutral-200 border-dashed rounded-xl bg-neutral-50 flex items-center justify-center text-[10px] text-neutral-500">
                         No active SMS sandbox sessions
                       </div>
                     );
@@ -877,15 +877,15 @@ export function AIAppointmentAssistantPage() {
 
               {/* VOICE CALL WIREFRAME SCREEN */}
               {reminderSimTab === 'voice' && (
-                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="rounded-3xl border border-neutral-200 bg-white p-5 shadow-sm">
                   {!liveCall.active ? (
                     <div className="py-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[300px]">
-                      <div className="h-14 w-14 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-cyan-600 shadow-inner">
+                      <div className="h-14 w-14 rounded-full bg-neutral-50 border border-neutral-200 flex items-center justify-center text-cyan-600 shadow-inner">
                         <Phone className="h-6 w-6" />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-xs font-bold text-slate-700">Voice simulation inactive</p>
-                        <p className="text-[10px] text-slate-500 w-56 leading-relaxed">
+                        <p className="text-xs font-bold text-neutral-700">Voice simulation inactive</p>
+                        <p className="text-[10px] text-neutral-500 w-56 leading-relaxed">
                           Select a patient from the voice reminder queue on the left to initiate an automated outbound AI call.
                         </p>
                       </div>
@@ -893,14 +893,14 @@ export function AIAppointmentAssistantPage() {
                   ) : (
                     <div className="space-y-4 text-left">
                       {/* Phone Header Mock */}
-                      <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between">
+                      <div className="p-3.5 rounded-2xl border border-neutral-200 bg-neutral-50 flex items-center justify-between">
                         <div>
-                          <span className="text-[8px] uppercase text-slate-500 font-bold block">Patient Name</span>
-                          <span className="text-xs font-black text-slate-900 block">{liveCall.patientName}</span>
-                          <span className="text-[9px] text-slate-500 font-mono block">{liveCall.phone}</span>
+                          <span className="text-[8px] uppercase text-neutral-500 font-bold block">Patient Name</span>
+                          <span className="text-xs font-black text-neutral-900 block">{liveCall.patientName}</span>
+                          <span className="text-[9px] text-neutral-500 font-mono block">{liveCall.phone}</span>
                         </div>
                         <div className="text-right">
-                          <span className="text-[8px] uppercase text-slate-500 font-bold block">Call status</span>
+                          <span className="text-[8px] uppercase text-neutral-500 font-bold block">Call status</span>
                           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-cyan-50 border border-cyan-200 text-cyan-700">
                             <span className="relative flex h-1.5 w-1.5">
                               <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-cyan-500 animate-ping"></span>
@@ -911,7 +911,7 @@ export function AIAppointmentAssistantPage() {
                       </div>
 
                       {/* Waveform Visualization */}
-                      <div className="h-10 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center gap-1 px-3">
+                      <div className="h-10 bg-neutral-50 border border-neutral-200 rounded-xl flex items-center justify-center gap-1 px-3">
                         {waveformBars.map((h, i) => (
                           <motion.div
                             key={i}
@@ -923,15 +923,15 @@ export function AIAppointmentAssistantPage() {
                       </div>
 
                       {/* Chat Script Window */}
-                      <div className="h-32 bg-slate-50 border border-slate-200 rounded-xl p-3 overflow-y-auto space-y-2.5 text-[10px]">
+                      <div className="h-32 bg-neutral-50 border border-neutral-200 rounded-xl p-3 overflow-y-auto space-y-2.5 text-[10px]">
                         {liveCall.conversation.map((msg: any, idx: number) => (
                           <div key={idx} className={`flex ${msg.sender === 'bot' ? 'justify-start' : 'justify-end'}`}>
                             <div className={`p-2 rounded-xl max-w-[85%] text-left ${msg.sender === 'bot'
-                              ? 'bg-white border border-slate-200 text-slate-800'
+                              ? 'bg-white border border-neutral-200 text-neutral-800'
                               : 'bg-cyan-600 text-white font-semibold'
                               }`}>
                               <p>{msg.text}</p>
-                              <span className="text-[7px] text-slate-400 block text-right mt-0.5 font-semibold font-mono">{msg.time}</span>
+                              <span className="text-[7px] text-neutral-400 block text-right mt-0.5 font-semibold font-mono">{msg.time}</span>
                             </div>
                           </div>
                         ))}
@@ -951,7 +951,7 @@ export function AIAppointmentAssistantPage() {
                                 setPatientVoiceInput('');
                               }
                             }}
-                            className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-[11px] text-slate-900 focus:outline-none focus:border-cyan-500 placeholder-slate-400"
+                            className="flex-1 bg-white border border-neutral-200 rounded-xl px-3 py-1.5 text-[11px] text-neutral-900 focus:outline-none focus:border-cyan-500 placeholder-neutral-400"
                           />
                           <Button
                             onClick={() => {
@@ -969,7 +969,7 @@ export function AIAppointmentAssistantPage() {
 
                       {/* DTMF Keypad Responses */}
                       <div className="space-y-1">
-                        <span className="text-[8px] uppercase font-bold text-slate-500 tracking-wider block">DTMF Dialpad Responses</span>
+                        <span className="text-[8px] uppercase font-bold text-neutral-500 tracking-wider block">DTMF Dialpad Responses</span>
                         <div className="grid grid-cols-4 gap-2">
                           {[
                             { key: '1', label: '1 - Confirm' },
@@ -981,7 +981,7 @@ export function AIAppointmentAssistantPage() {
                               key={k.key}
                               type="button"
                               onClick={() => submitDTMF(k.key)}
-                              className="py-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-center cursor-pointer active:scale-95 transition-all text-xs font-bold text-slate-700"
+                              className="py-2 bg-white border border-neutral-200 hover:bg-neutral-50 rounded-xl text-center cursor-pointer active:scale-95 transition-all text-xs font-bold text-neutral-700"
                             >
                               {k.label}
                             </button>
@@ -1012,9 +1012,9 @@ export function AIAppointmentAssistantPage() {
         <div className="lg:col-span-5 space-y-6">
 
           {/* SECTION 4 — LIVE APPOINTMENT REMINDER QUEUE */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-200 mb-3">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 flex items-center gap-2">
                 <Clock size={16} className="text-indigo-600" />
                 Live Reminder Sync Queue
               </h2>
@@ -1023,7 +1023,7 @@ export function AIAppointmentAssistantPage() {
                   <button
                     key={f}
                     onClick={() => setReminderFilter(f)}
-                    className={`px-2 py-0.5 rounded text-[8px] font-bold cursor-pointer transition-colors ${reminderFilter === f ? 'bg-indigo-600 text-white' : 'bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100'
+                    className={`px-2 py-0.5 rounded text-[8px] font-bold cursor-pointer transition-colors ${reminderFilter === f ? 'bg-indigo-600 text-white' : 'bg-neutral-50 border border-neutral-200 text-neutral-600 hover:bg-neutral-100'
                       }`}
                   >
                     {f}
@@ -1038,16 +1038,16 @@ export function AIAppointmentAssistantPage() {
                 .map((rem) => {
                   return (
                     <ResponsiveLayout
-                      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 p-3 bg-white border border-slate-150 rounded-xl flex items-center justify-between gap-3 text-left shadow-sm"
+                      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 p-3 bg-white border border-neutral-150 rounded-xl flex items-center justify-between gap-3 text-left shadow-sm"
                       fullWidth
                       padding="none"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-slate-900">{rem.patientName}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[7px] font-mono text-slate-600 font-semibold">{rem.id}</span>
+                          <span className="font-bold text-xs text-neutral-900">{rem.patientName}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-neutral-50 border border-neutral-200 text-[7px] font-mono text-neutral-600 font-semibold">{rem.id}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-[9px] text-slate-500 font-medium mt-0.5">
+                        <div className="flex items-center gap-1.5 text-[9px] text-neutral-500 font-medium mt-0.5">
                           <span>{rem.channel} ({rem.timeTrigger})</span>
                           <span>•</span>
                           <span className="font-mono text-[8px]">{rem.time}</span>
@@ -1061,7 +1061,7 @@ export function AIAppointmentAssistantPage() {
                               rem.status === 'Delivered' ? 'bg-cyan-50 border-cyan-200 text-cyan-700' :
                                 rem.status === 'Failed' ? 'bg-rose-50 border-rose-200 text-rose-700' :
                                   rem.status === 'Escalated' ? 'bg-amber-50 border-amber-200 text-amber-800 font-extrabold' :
-                                    'bg-slate-50 border-slate-200 text-slate-700'}`}>
+                                    'bg-neutral-50 border-neutral-200 text-neutral-700'}`}>
                           {rem.status}
                         </span>
 
@@ -1093,9 +1093,9 @@ export function AIAppointmentAssistantPage() {
 
 
           {/* SECTION 7 — ANALYTICS & REPORTS (Recharts Graphs) */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+          <div className="bg-white border border-neutral-200 rounded-2xl p-6 shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-200 mb-3">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 flex items-center gap-2">
                 <Activity size={16} className="text-cyan-600" />
                 AI Reminder Performance Reports
               </h2>
@@ -1144,15 +1144,15 @@ export function AIAppointmentAssistantPage() {
       </div>
 
       {/* FOOTER LIVE AUDIT LOGS */}
-      <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
-        <div className="flex justify-between items-center pb-2 border-b border-slate-200 mb-2.5">
-          <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider flex items-center gap-1.5">
+      <div className="p-4 bg-white border border-neutral-200 rounded-2xl shadow-sm">
+        <div className="flex justify-between items-center pb-2 border-b border-neutral-200 mb-2.5">
+          <span className="text-[9px] uppercase font-bold text-neutral-500 tracking-wider flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 rounded-full bg-cyan-500"></span>
             Real-time Subsystem Audit Stream
           </span>
-          <span className="text-[8px] text-slate-500 font-mono">Live Sync Engine v1.2</span>
+          <span className="text-[8px] text-neutral-500 font-mono">Live Sync Engine v1.2</span>
         </div>
-        <div className="h-20 overflow-y-auto space-y-1 pr-1 font-mono text-[9px] text-slate-600 text-left">
+        <div className="h-20 overflow-y-auto space-y-1 pr-1 font-mono text-[9px] text-neutral-600 text-left">
           {liveLogs.map((l, i) => (
             <div key={i} className="py-0.5 leading-relaxed truncate">{l}</div>
           ))}
@@ -1166,7 +1166,7 @@ export function AIAppointmentAssistantPage() {
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="w-[320px] h-[380px] rounded-2xl border border-slate-200 bg-white shadow-xl flex flex-col overflow-hidden"
+            className="w-[320px] h-[380px] rounded-2xl border border-neutral-200 bg-white shadow-xl flex flex-col overflow-hidden"
           >
             {/* Chatbot Header */}
             <div className="p-3 bg-indigo-600 text-white flex items-center justify-between">
@@ -1187,11 +1187,11 @@ export function AIAppointmentAssistantPage() {
             </div>
 
             {/* Chat Messages */}
-            <div className="flex-1 p-3 overflow-y-auto space-y-2 text-[10px] bg-slate-50">
+            <div className="flex-1 p-3 overflow-y-auto space-y-2 text-[10px] bg-neutral-50">
               {chatMessages.map((msg, idx) => (
                 <div key={idx} className={`flex ${msg.sender === 'bot' ? 'justify-start' : 'justify-end'}`}>
                   <div className={`p-2 rounded-xl max-w-[85%] text-left ${msg.sender === 'bot'
-                    ? 'bg-white border border-slate-200 text-slate-800'
+                    ? 'bg-white border border-neutral-200 text-neutral-800'
                     : 'bg-indigo-600 text-white font-semibold'
                     }`}>
                     <p>{msg.text}</p>
@@ -1200,7 +1200,7 @@ export function AIAppointmentAssistantPage() {
               ))}
               {isChatbotTyping && (
                 <div className="flex justify-start">
-                  <div className="p-2 rounded-xl bg-white border border-slate-200 text-slate-500">
+                  <div className="p-2 rounded-xl bg-white border border-neutral-200 text-neutral-500">
                     AI typing...
                   </div>
                 </div>
@@ -1208,7 +1208,7 @@ export function AIAppointmentAssistantPage() {
             </div>
 
             {/* Chat Input */}
-            <div className="p-2 border-t border-slate-200 bg-slate-100 flex gap-2">
+            <div className="p-2 border-t border-neutral-200 bg-neutral-100 flex gap-2">
               <input
                 type="text"
                 placeholder="Ask about slots, patients..."
@@ -1217,7 +1217,7 @@ export function AIAppointmentAssistantPage() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleChatbotSend();
                 }}
-                className="flex-1 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-[10px] text-slate-900 focus:outline-none focus:border-indigo-500"
+                className="flex-1 bg-white border border-neutral-200 rounded-xl px-2.5 py-1.5 text-[10px] text-neutral-900 focus:outline-none focus:border-indigo-500"
               />
               <button
                 onClick={handleChatbotSend}

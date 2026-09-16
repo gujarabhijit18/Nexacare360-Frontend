@@ -1150,14 +1150,14 @@ export function PrescriptionManagementPage() {
   };
 
   return (
-    <ResponsiveLayout className="space-y-6 text-slate-800" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-800" fullWidth padding="none" noOverflow>
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-neutral-900 tracking-tight">
             Prescription Management
           </h1>
-          <p className="text-slate-500 text-sm mt-0.5">
+          <p className="text-neutral-500 text-sm mt-0.5">
             Create, update, and manage patient clinical prescriptions
           </p>
         </div>
@@ -1171,11 +1171,11 @@ export function PrescriptionManagementPage() {
       </div>
 
       {/* Toolbar */}
-      <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
+      <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
           <Input
-            className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
+            className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400"
             placeholder="Search by patient name or medicine..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -1190,7 +1190,7 @@ export function PrescriptionManagementPage() {
       </div>
 
       {/* List/Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
+      <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
         {loading && (
           <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">
             <Loader2 className="animate-spin text-cyan-600" size={32} />
@@ -1204,7 +1204,7 @@ export function PrescriptionManagementPage() {
               key: 'patientName',
               label: 'Patient Name',
               render: (row: Prescription) => (
-                <div className="font-semibold text-slate-900">
+                <div className="font-semibold text-neutral-900">
                   <ExpandableText text={row.patientName} maxLength={28} />
                 </div>
               ),
@@ -1213,7 +1213,7 @@ export function PrescriptionManagementPage() {
               key: 'doctorName',
               label: 'Doctor Name',
               render: (row: Prescription) => (
-                <div className="text-slate-700 text-xs font-medium">
+                <div className="text-neutral-700 text-xs font-medium">
                   {row.doctorName || '—'}
                 </div>
               ),
@@ -1233,7 +1233,7 @@ export function PrescriptionManagementPage() {
                 return (
                   <div className="space-y-1.5 py-1">
                     {items.map((item, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5 text-xs text-slate-800 font-medium">
+                      <div key={idx} className="flex items-center gap-1.5 text-xs text-neutral-800 font-medium">
                         <span className="h-1.5 w-1.5 rounded-full bg-cyan-500 shrink-0" />
                         <span>{item.name}</span>
                       </div>
@@ -1251,13 +1251,13 @@ export function PrescriptionManagementPage() {
                   : row.dosage.split(',').map(d => ({ dosage: d.trim() }));
 
                 if (items.length <= 1) {
-                  return <span className="text-slate-600 text-xs font-mono">{items[0]?.dosage || row.dosage}</span>;
+                  return <span className="text-neutral-600 text-xs font-mono">{items[0]?.dosage || row.dosage}</span>;
                 }
 
                 return (
                   <div className="space-y-1.5 py-1">
                     {items.map((item, idx) => (
-                      <div key={idx} className="text-xs text-slate-600 font-mono">
+                      <div key={idx} className="text-xs text-neutral-600 font-mono">
                         {item.dosage || '—'}
                       </div>
                     ))}
@@ -1274,13 +1274,13 @@ export function PrescriptionManagementPage() {
                   : row.duration.split(',').map(dur => ({ duration: dur.trim() }));
 
                 if (items.length <= 1) {
-                  return <span className="text-slate-600 text-xs font-mono">{items[0]?.duration || row.duration}</span>;
+                  return <span className="text-neutral-600 text-xs font-mono">{items[0]?.duration || row.duration}</span>;
                 }
 
                 return (
                   <div className="space-y-1.5 py-1">
                     {items.map((item, idx) => (
-                      <div key={idx} className="text-xs text-slate-600 font-mono">
+                      <div key={idx} className="text-xs text-neutral-600 font-mono">
                         {item.duration || '—'}
                       </div>
                     ))}
@@ -1292,7 +1292,7 @@ export function PrescriptionManagementPage() {
               key: 'notes',
               label: 'Notes',
               render: (row: Prescription) => (
-                <span className="truncate max-w-[150px] block text-slate-300" title={row.notes}>
+                <span className="truncate max-w-[150px] block text-neutral-300" title={row.notes}>
                   {row.notes || '—'}
                 </span>
               )
@@ -1323,7 +1323,7 @@ export function PrescriptionManagementPage() {
                     {!isPrescriptionCompleted(row.status) && (
                       <button
                         onClick={() => openEditModal(row)}
-                        className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
+                        className="p-1 text-neutral-500 hover:text-cyan-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
                         title="Edit"
                       >
                         <Edit2 size={14} />
@@ -1331,7 +1331,7 @@ export function PrescriptionManagementPage() {
                     )}
                     <button
                       onClick={() => setDeleteConfirm({ id: row.id, label: `Rx for ${row.patientName}` })}
-                      className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
+                      className="p-1 text-neutral-500 hover:text-rose-600 hover:bg-neutral-100 dark:hover:bg-white/5 rounded-md transition-colors"
                       title="Delete"
                     >
                       <Trash2 size={14} />
@@ -1344,8 +1344,8 @@ export function PrescriptionManagementPage() {
           data={filteredPrescriptions}
         />
         {!loading && filteredPrescriptions.length === 0 && (
-          <div className="p-8 text-center text-slate-500">
-            <ClipboardList className="mx-auto mb-2 text-slate-300" size={32} />
+          <div className="p-8 text-center text-neutral-500">
+            <ClipboardList className="mx-auto mb-2 text-neutral-300" size={32} />
             <p className="text-sm font-semibold">No prescriptions found</p>
             <p className="text-xs mt-1">Try refining your search or add a new prescription.</p>
           </div>
@@ -1368,13 +1368,13 @@ export function PrescriptionManagementPage() {
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="font-semibold text-slate-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 block mb-1">
                         Patient <span className="text-rose-600">*</span>
                       </label>
                       <select
                         value={selectedPatientId}
                         onChange={(e) => setSelectedPatientId(e.target.value)}
-                        className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                        className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
                         required
                       >
                         <option value="">Select Patient</option>
@@ -1390,7 +1390,7 @@ export function PrescriptionManagementPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-slate-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 block mb-1">
                         Doctor <span className="text-rose-600">*</span>
                       </label>
                       <input
@@ -1402,7 +1402,7 @@ export function PrescriptionManagementPage() {
                           }
                           return currentUser?.name ? `Dr. ${currentUser.name}` : '';
                         })()}
-                        className="w-full h-10 rounded-xl bg-slate-100 border border-slate-200 px-3 text-xs text-slate-600 cursor-not-allowed font-medium"
+                        className="w-full h-10 rounded-xl bg-neutral-100 border border-neutral-200 px-3 text-xs text-neutral-600 cursor-not-allowed font-medium"
                         disabled
                         readOnly
                       />
@@ -1413,13 +1413,13 @@ export function PrescriptionManagementPage() {
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
+                    <label className="font-semibold text-neutral-500 block mb-1">
                       Appointment <span className="text-rose-600">*</span>
                     </label>
                     <select
                       value={selectedAppointmentId}
                       onChange={(e) => setSelectedAppointmentId(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                      className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
                       required
                     >
                       <option value="">Select Appointment</option>
@@ -1434,28 +1434,28 @@ export function PrescriptionManagementPage() {
                     )}
                   </div>
 
-                  <div className="border-t border-slate-100 pt-3 mt-3">
-                    <h4 className="font-bold text-slate-700 mb-2 flex items-center gap-1">
+                  <div className="border-t border-neutral-100 pt-3 mt-3">
+                    <h4 className="font-bold text-neutral-700 mb-2 flex items-center gap-1">
                       <Pill size={12} className="text-cyan-600" /> Medicine Details
                     </h4>
                   </div>
 
                   {addedMedicines.length > 0 && (
-                    <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl mb-3 space-y-2">
-                      <span className="font-semibold text-slate-700 block">Added Medicines ({addedMedicines.length})</span>
+                    <div className="bg-neutral-50 border border-neutral-200 p-3 rounded-xl mb-3 space-y-2">
+                      <span className="font-semibold text-neutral-700 block">Added Medicines ({addedMedicines.length})</span>
                       <div className="space-y-1.5 max-h-[150px] overflow-y-auto pr-1">
                         {addedMedicines.map((med, index) => (
-                          <div key={index} className="flex justify-between items-center bg-white p-2.5 rounded-lg border border-slate-150 shadow-2xs">
+                          <div key={index} className="flex justify-between items-center bg-white p-2.5 rounded-lg border border-neutral-150 shadow-2xs">
                             <div>
-                              <p className="font-bold text-slate-800">{med.medicine_name}</p>
-                              <p className="text-[10px] text-slate-500">
-                                Dosage: <span className="font-medium text-slate-700">{med.dosage}</span> |
-                                Freq: <span className="font-medium text-slate-700">{med.frequency}</span> |
-                                Qty: <span className="font-medium text-slate-700">{med.quantity}</span> |
-                                Days: <span className="font-medium text-slate-700">{med.duration_days}</span>
+                              <p className="font-bold text-neutral-800">{med.medicine_name}</p>
+                              <p className="text-[10px] text-neutral-500">
+                                Dosage: <span className="font-medium text-neutral-700">{med.dosage}</span> |
+                                Freq: <span className="font-medium text-neutral-700">{med.frequency}</span> |
+                                Qty: <span className="font-medium text-neutral-700">{med.quantity}</span> |
+                                Days: <span className="font-medium text-neutral-700">{med.duration_days}</span>
                               </p>
                               {med.instructions && (
-                                <p className="text-[10px] text-slate-400 italic mt-0.5">
+                                <p className="text-[10px] text-neutral-400 italic mt-0.5">
                                   Inst: {med.instructions}
                                 </p>
                               )}
@@ -1475,13 +1475,13 @@ export function PrescriptionManagementPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="font-semibold text-slate-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 block mb-1">
                         Medicine {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <select
                         value={selectedMedicineId}
                         onChange={(e) => setSelectedMedicineId(e.target.value)}
-                        className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                        className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
                       >
                         <option value="">Select Medicine</option>
                         {availableMedicines.map((m: any) => (
@@ -1496,13 +1496,13 @@ export function PrescriptionManagementPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-slate-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 block mb-1">
                         Dosage {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
                         value={dosage}
                         onChange={(e) => setDosage(e.target.value)}
-                        className={`bg-slate-50 ${formErrors.dosage ? 'border-rose-400' : 'border-slate-200'}`}
+                        className={`bg-neutral-50 ${formErrors.dosage ? 'border-rose-400' : 'border-neutral-200'}`}
                         placeholder="e.g. 500 mg"
                       />
                       {formErrors.dosage && (
@@ -1513,13 +1513,13 @@ export function PrescriptionManagementPage() {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
-                      <label className="font-semibold text-slate-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 block mb-1">
                         Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
                         value={frequency}
                         onChange={(e) => setFrequency(e.target.value)}
-                        className={`bg-slate-50 ${formErrors.frequency ? 'border-rose-400' : 'border-slate-200'}`}
+                        className={`bg-neutral-50 ${formErrors.frequency ? 'border-rose-400' : 'border-neutral-200'}`}
                         placeholder="e.g. Twice a day"
                       />
                       {formErrors.frequency && (
@@ -1528,7 +1528,7 @@ export function PrescriptionManagementPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-slate-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 block mb-1">
                         Duration (Days) {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
@@ -1541,7 +1541,7 @@ export function PrescriptionManagementPage() {
                           }
                         }}
                         onChange={(e) => setDurationDays(e.target.value.replace(/\D/g, ''))}
-                        className={`bg-slate-50 ${formErrors.durationDays ? 'border-rose-400' : 'border-slate-200'}`}
+                        className={`bg-neutral-50 ${formErrors.durationDays ? 'border-rose-400' : 'border-neutral-200'}`}
                         placeholder="e.g. 5"
                       />
                       {formErrors.durationDays && (
@@ -1550,7 +1550,7 @@ export function PrescriptionManagementPage() {
                     </div>
 
                     <div>
-                      <label className="font-semibold text-slate-500 block mb-1">
+                      <label className="font-semibold text-neutral-500 block mb-1">
                         Quantity {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
@@ -1563,7 +1563,7 @@ export function PrescriptionManagementPage() {
                           }
                         }}
                         onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ''))}
-                        className={`bg-slate-50 ${formErrors.quantity ? 'border-rose-400' : 'border-slate-200'}`}
+                        className={`bg-neutral-50 ${formErrors.quantity ? 'border-rose-400' : 'border-neutral-200'}`}
                         placeholder="e.g. 10"
                       />
                       {formErrors.quantity && (
@@ -1573,13 +1573,13 @@ export function PrescriptionManagementPage() {
                   </div>
 
                   <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
+                    <label className="font-semibold text-neutral-500 block mb-1">
                       Medicine Instructions
                     </label>
                     <Input
                       value={itemInstructions}
                       onChange={(e) => setItemInstructions(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
+                      className="bg-neutral-50 border-neutral-200"
                       placeholder="e.g. Take after breakfast and dinner"
                     />
                   </div>
@@ -1598,21 +1598,21 @@ export function PrescriptionManagementPage() {
               ) : (
                 <>
                   <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
+                    <label className="font-semibold text-neutral-500 block mb-1">
                       Patient Name <span className="text-rose-600">*</span>
                     </label>
                     <Input
                       value={patientName}
-                      className="bg-slate-100 border-slate-200 text-slate-700 font-semibold cursor-not-allowed"
+                      className="bg-neutral-100 border-neutral-200 text-neutral-700 font-semibold cursor-not-allowed"
                       placeholder="e.g. John Doe"
                       disabled
                       readOnly
                     />
                   </div>
 
-                  <div className="border-t border-slate-100 pt-3 mt-3">
+                  <div className="border-t border-neutral-100 pt-3 mt-3">
                     <div className="flex justify-between items-center mb-2">
-                      <h4 className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
+                      <h4 className="font-bold text-neutral-800 flex items-center gap-1.5 text-xs">
                         <Pill size={14} className="text-cyan-600" />
                         Prescribed Medicines ({editMedicines.length})
                       </h4>
@@ -1631,10 +1631,10 @@ export function PrescriptionManagementPage() {
                     {editMedicines.map((med, idx) => (
                       <div
                         key={idx}
-                        className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3 relative hover:border-slate-300 transition-colors"
+                        className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-3 relative hover:border-neutral-300 transition-colors"
                       >
-                        <div className="flex justify-between items-center pb-2 border-b border-slate-200/70">
-                          <span className="font-bold text-xs text-slate-800 flex items-center gap-1.5">
+                        <div className="flex justify-between items-center pb-2 border-b border-neutral-200/70">
+                          <span className="font-bold text-xs text-neutral-800 flex items-center gap-1.5">
                             <span className="h-5 w-5 rounded-full bg-cyan-100 text-cyan-700 text-[10px] font-bold flex items-center justify-center">
                               {idx + 1}
                             </span>
@@ -1654,7 +1654,7 @@ export function PrescriptionManagementPage() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label className="font-semibold text-slate-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
                               Medicine Name <span className="text-rose-600">*</span>
                             </label>
                             <select
@@ -1665,7 +1665,7 @@ export function PrescriptionManagementPage() {
                                 handleEditMedicineChange(idx, 'medicine_id', selectedId);
                                 handleEditMedicineChange(idx, 'medicine_name', found?.name || found?.medicine_name || med.medicine_name);
                               }}
-                              className={`w-full h-9 rounded-xl bg-white border ${formErrors[`med_${idx}_name`] ? 'border-rose-400' : 'border-slate-200'} px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 font-medium`}
+                              className={`w-full h-9 rounded-xl bg-white border ${formErrors[`med_${idx}_name`] ? 'border-rose-400' : 'border-neutral-200'} px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 font-medium`}
                             >
                               <option value="">Select Medicine</option>
                               {medicinesList.map((m: any) => (
@@ -1680,13 +1680,13 @@ export function PrescriptionManagementPage() {
                           </div>
 
                           <div>
-                            <label className="font-semibold text-slate-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
                               Dosage <span className="text-rose-600">*</span>
                             </label>
                             <Input
                               value={med.dosage}
                               onChange={(e) => handleEditMedicineChange(idx, 'dosage', e.target.value)}
-                              className={`bg-white h-9 text-xs ${formErrors[`med_${idx}_dosage`] ? 'border-rose-400' : 'border-slate-200'}`}
+                              className={`bg-white h-9 text-xs ${formErrors[`med_${idx}_dosage`] ? 'border-rose-400' : 'border-neutral-200'}`}
                               placeholder="e.g. 500 mg / 1 tablet"
                               required
                             />
@@ -1698,19 +1698,19 @@ export function PrescriptionManagementPage() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
-                            <label className="font-semibold text-slate-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
                               Frequency
                             </label>
                             <Input
                               value={med.frequency}
                               onChange={(e) => handleEditMedicineChange(idx, 'frequency', e.target.value)}
-                              className="bg-white border-slate-200 h-9 text-xs"
+                              className="bg-white border-neutral-200 h-9 text-xs"
                               placeholder="e.g. Twice a day"
                             />
                           </div>
 
                           <div>
-                            <label className="font-semibold text-slate-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
                               Duration (Days) <span className="text-rose-600">*</span>
                             </label>
                             <Input
@@ -1723,7 +1723,7 @@ export function PrescriptionManagementPage() {
                                 }
                               }}
                               onChange={(e) => handleEditMedicineChange(idx, 'duration_days', e.target.value.replace(/\D/g, ''))}
-                              className={`bg-white h-9 text-xs ${formErrors[`med_${idx}_duration`] ? 'border-rose-400' : 'border-slate-200'}`}
+                              className={`bg-white h-9 text-xs ${formErrors[`med_${idx}_duration`] ? 'border-rose-400' : 'border-neutral-200'}`}
                               placeholder="e.g. 5"
                               required
                             />
@@ -1733,7 +1733,7 @@ export function PrescriptionManagementPage() {
                           </div>
 
                           <div>
-                            <label className="font-semibold text-slate-500 text-[11px] block mb-1">
+                            <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
                               Quantity
                             </label>
                             <Input
@@ -1746,20 +1746,20 @@ export function PrescriptionManagementPage() {
                                 }
                               }}
                               onChange={(e) => handleEditMedicineChange(idx, 'quantity', e.target.value.replace(/\D/g, ''))}
-                              className="bg-white border-slate-200 h-9 text-xs"
+                              className="bg-white border-neutral-200 h-9 text-xs"
                               placeholder="e.g. 10"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="font-semibold text-slate-500 text-[11px] block mb-1">
+                          <label className="font-semibold text-neutral-500 text-[11px] block mb-1">
                             Frequency / Instructions
                           </label>
                           <Input
                             value={med.instructions}
                             onChange={(e) => handleEditMedicineChange(idx, 'instructions', e.target.value)}
-                            className="bg-white border-slate-200 h-9 text-xs"
+                            className="bg-white border-neutral-200 h-9 text-xs"
                             placeholder="e.g. Take after breakfast and dinner"
                           />
                         </div>
@@ -1770,13 +1770,13 @@ export function PrescriptionManagementPage() {
               )}
 
               <div>
-                <label className="font-semibold text-slate-500 block mb-1">
+                <label className="font-semibold text-neutral-500 block mb-1">
                   General Instructions / Notes
                 </label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full min-h-[80px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                  className="w-full min-h-[80px] rounded-xl bg-neutral-50 border border-neutral-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
                   placeholder="e.g. Take medicines after food and drink plenty of water"
                 />
               </div>
@@ -1786,7 +1786,7 @@ export function PrescriptionManagementPage() {
                   type="button"
                   variant="outline"
                   onClick={() => setShowModal(false)}
-                  className="border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                  className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 dark:border-white/10 dark:text-neutral-300 dark:hover:bg-white/5"
                   disabled={submitting}
                 >
                   Cancel
@@ -1811,21 +1811,21 @@ export function PrescriptionManagementPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/40 backdrop-blur-xs"
           >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
+            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-neutral-200 shadow-2xl">
+              <div className="flex justify-between items-center mb-6 border-b border-neutral-100 pb-3">
+                <h3 className="font-bold text-lg text-neutral-900 flex items-center gap-2 dark:text-white">
                   <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
                   Prescription Details
                   {loadingDetail && <Loader2 size={14} className="animate-spin text-cyan-600 ml-2" />}
                 </h3>
-                <button onClick={() => setShowViewModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5 cursor-pointer">
+                <button onClick={() => setShowViewModal(false)} className="p-1.5 hover:bg-neutral-100 rounded-lg dark:hover:bg-white/5 cursor-pointer">
                   <X size={18} />
                 </button>
               </div>
 
-              <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
+              <div className="space-y-4 text-xs text-neutral-700 dark:text-neutral-300">
                 <DetailViewBody onClose={() => setShowViewModal(false)}>
                   <DetailViewGrid>
                     <DetailViewField
@@ -1856,19 +1856,19 @@ export function PrescriptionManagementPage() {
 
                   {selectedPrescription.instructions && (
                     <div className="space-y-1">
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Instructions / Notes</span>
-                      <p className="text-xs text-slate-800 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-line">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Instructions / Notes</span>
+                      <p className="text-xs text-neutral-800 bg-neutral-50 p-2.5 rounded-lg border border-neutral-100 leading-relaxed whitespace-pre-line">
                         {selectedPrescription.instructions}
                       </p>
                     </div>
                   )}
 
                   <div className="space-y-2">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Medicines / Items</span>
-                    <div className="border border-slate-150 rounded-xl overflow-hidden">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Medicines / Items</span>
+                    <div className="border border-neutral-150 rounded-xl overflow-hidden">
                       <table className="w-full min-w-[720px] table-auto text-left border-collapse text-[11px]">
                         <thead>
-                          <tr className="bg-slate-50 border-b border-slate-150 text-slate-500 font-bold uppercase text-[9px] tracking-wider">
+                          <tr className="bg-neutral-50 border-b border-neutral-150 text-neutral-500 font-bold uppercase text-[9px] tracking-wider">
                             <th className="p-3">Medicine Name</th>
                             <th className="p-3">Dosage</th>
                             <th className="p-3">Frequency</th>
@@ -1876,11 +1876,11 @@ export function PrescriptionManagementPage() {
                             <th className="p-3 text-right">Qty</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-150">
+                        <tbody className="divide-y divide-neutral-150">
                           {selectedPrescription.items && selectedPrescription.items.length > 0 ? (
                             selectedPrescription.items.map((item: any, idx: number) => (
-                              <tr key={idx} className="hover:bg-slate-50/50">
-                                <td className="p-3 font-semibold text-slate-900">
+                              <tr key={idx} className="hover:bg-neutral-50/50">
+                                <td className="p-3 font-semibold text-neutral-900">
                                   <ExpandableText text={medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`} maxLength={28} />
                                 </td>
                                 <td className="p-3">{item.dosage}</td>
@@ -1891,7 +1891,7 @@ export function PrescriptionManagementPage() {
                             ))
                           ) : (
                             <tr>
-                              <td colSpan={5} className="p-3 text-center text-slate-400">No prescription items found.</td>
+                              <td colSpan={5} className="p-3 text-center text-neutral-400">No prescription items found.</td>
                             </tr>
                           )}
                         </tbody>

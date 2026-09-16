@@ -72,8 +72,8 @@ export function CallbackTickets({ tickets, loading, error, onRetry, onStatusChan
   return (
     <section className="space-y-4">
       <div>
-        <h3 className="text-lg font-bold text-slate-900">Callback Tickets</h3>
-        <p className="text-sm text-slate-500">
+        <h3 className="text-lg font-bold text-neutral-900">Callback Tickets</h3>
+        <p className="text-sm text-neutral-500">
           Calls that need staff follow-up after Voice AI handling.
         </p>
       </div>
@@ -98,18 +98,18 @@ export function CallbackTickets({ tickets, loading, error, onRetry, onStatusChan
 
       <div className="flex flex-col gap-3">
         <div className="relative">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tickets, patients, phone, reason"
-            className={`pl-9 pr-9 bg-slate-50 ${lightInputClassName}`}
+            className={`pl-9 pr-9 bg-neutral-50 ${lightInputClassName}`}
             aria-label="Search callback tickets"
           />
           {search && (
             <button
               type="button"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400"
               aria-label="Clear search"
               onClick={() => setSearch('')}
             >
@@ -127,7 +127,7 @@ export function CallbackTickets({ tickets, loading, error, onRetry, onStatusChan
                 'rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors',
                 status === item
                   ? 'bg-indigo-600 text-white border-indigo-600'
-                  : 'bg-white text-slate-600 border-slate-200'
+                  : 'bg-white text-neutral-600 border-neutral-200'
               )}
             >
               {item}
@@ -137,17 +137,17 @@ export function CallbackTickets({ tickets, loading, error, onRetry, onStatusChan
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-          <h4 className="font-semibold text-slate-900">No callback tickets found</h4>
-          <p className="text-sm text-slate-500 mt-1">
+        <div className="rounded-2xl border border-dashed border-neutral-300 p-10 text-center">
+          <h4 className="font-semibold text-neutral-900">No callback tickets found</h4>
+          <p className="text-sm text-neutral-500 mt-1">
             No tickets match your search or status filter.
           </p>
         </div>
       ) : (
-        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+        <div className="rounded-2xl border border-neutral-200 bg-white overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+              <thead className="bg-neutral-50 text-left text-xs uppercase tracking-wider text-neutral-500">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Ticket ID</th>
                   <th className="px-4 py-3 font-semibold">Patient ID</th>
@@ -164,7 +164,7 @@ export function CallbackTickets({ tickets, loading, error, onRetry, onStatusChan
                 {filtered.map((ticket) => (
                   <tr
                     key={ticket.id}
-                    className="border-t border-slate-100 hover:bg-slate-50"
+                    className="border-t border-neutral-100 hover:bg-neutral-50"
                   >
                     <td className="px-4 py-3 font-semibold text-indigo-600">{ticket.id}</td>
                     <td className="px-4 py-3">{ticket.patientId}</td>
@@ -179,7 +179,7 @@ export function CallbackTickets({ tickets, loading, error, onRetry, onStatusChan
                     <td className="px-4 py-3 whitespace-nowrap">{formatDateTime(ticket.createdAt)}</td>
                     <td className="px-4 py-3">{ticket.assignedTo}</td>
                     <td className="px-4 py-3">
-                      <Button type="button" size="sm" variant="outline" onClick={() => setSelected(ticket)} className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+                      <Button type="button" size="sm" variant="outline" onClick={() => setSelected(ticket)} className="border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50">
                         View
                       </Button>
                     </td>

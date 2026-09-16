@@ -2076,7 +2076,7 @@ export const BillingPage: React.FC = () => {
     if (s === 'partiallypaid' || s === 'partial') return 'bg-blue-500/10 border-blue-500/20 text-blue-400';
     if (s === 'overdue') return 'bg-rose-500/10 border-rose-500/20 text-rose-400';
     if (s === 'refunded') return 'bg-purple-500/10 border-purple-500/20 text-purple-400';
-    if (s === 'cancelled') return 'bg-slate-500/10 border-slate-500/20 text-slate-400';
+    if (s === 'cancelled') return 'bg-neutral-500/10 border-neutral-500/20 text-neutral-400';
     return 'bg-amber-500/10 border-amber-500/20 text-amber-400';
   };
 
@@ -2101,10 +2101,10 @@ export const BillingPage: React.FC = () => {
   }, [revenueSummary]);
 
   return (
-    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800" fullWidth padding="none" noOverflow>
 
       {/* Title & Top Navigation */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200 pb-5">
         <PageHeader
           title="Billing & Payment Ledger"
           subtitle="Enterprise invoice management, payment collections, refund processing, and financial reporting."
@@ -2132,14 +2132,14 @@ export const BillingPage: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1">
+      <div className="flex flex-nowrap overflow-x-auto border border-neutral-200 p-1 rounded-xl bg-neutral-100 w-full md:w-fit gap-1 hide-scrollbar">
         {(['dashboard', 'ledger', 'reports'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${activeTab === tab
-              ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
+            className={`flex-1 md:flex-initial whitespace-nowrap px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${activeTab === tab
+              ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
+              : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
               }`}
           >
             {tab === 'ledger' ? 'Invoices Ledger' : tab === 'reports' ? 'Financial Reports' : 'Dashboard'}
@@ -2161,38 +2161,38 @@ export const BillingPage: React.FC = () => {
             className="space-y-6"
           >
             {/* Filter Controls Bar (Daily, Monthly, Yearly) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
                   <Calendar size={18} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Dashboard Report Period</h4>
-                  <p className="text-[10px] text-slate-500 mt-0.5">
+                  <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Dashboard Report Period</h4>
+                  <p className="text-[10px] text-neutral-500 mt-0.5">
                     Financial collection and revenue breakdown
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                 {dashboardTimeFilter === 'daily' && (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date</span>
+                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Date</span>
                     <input
                       type="date"
                       value={dailyDate}
                       onChange={(e) => setDailyDate(e.target.value)}
-                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium"
+                      className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium"
                     />
                   </div>
                 )}
                 {dashboardTimeFilter === 'monthly' && (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Month & Year</span>
+                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Month & Year</span>
                     <select
                       value={monthlyMonth}
                       onChange={(e) => setMonthlyMonth(Number(e.target.value))}
-                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                      className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
                     >
                       {MONTHS_LIST.map((m) => (
                         <option key={m.value} value={m.value}>
@@ -2203,7 +2203,7 @@ export const BillingPage: React.FC = () => {
                     <select
                       value={monthlyYear}
                       onChange={(e) => setMonthlyYear(Number(e.target.value))}
-                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                      className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
                     >
                       {YEARS_LIST.map((y) => (
                         <option key={y} value={y}>
@@ -2213,14 +2213,14 @@ export const BillingPage: React.FC = () => {
                     </select>
                   </div>
                 )}
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-100 border border-neutral-200/80">
                   {(['daily', 'monthly', 'yearly'] as const).map((filter) => (
                     <button
                       key={filter}
                       onClick={() => setDashboardTimeFilter(filter)}
                       className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${dashboardTimeFilter === filter
                         ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                        : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/50'
                         }`}
                     >
                       {filter}
@@ -2234,7 +2234,7 @@ export const BillingPage: React.FC = () => {
             {loadingSummary || loadingReports ? (
               <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-5">
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="h-28 rounded-2xl border bg-slate-50 border-slate-200 animate-pulse" />
+                  <div key={i} className="h-28 rounded-2xl border bg-neutral-50 border-neutral-200 animate-pulse" />
                 ))}
               </div>
             ) : dashboardTimeFilter === 'daily' ? (
@@ -2243,54 +2243,54 @@ export const BillingPage: React.FC = () => {
                 {/* Left Column: Summary Metric Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 content-start">
                   {/* Total Collected Card */}
-                  <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Collected</p>
+                  <div className="p-4 sm:p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between gap-3 min-w-0">
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Collected</p>
                         {(dailyReport?.date ?? dailyReport?.target_date ?? dailyDate) && (
-                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 font-bold border border-emerald-100">
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 font-bold border border-emerald-100 whitespace-nowrap">
                             {dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
                           </span>
                         )}
                       </div>
-                      <h3 className="text-xl font-bold tracking-tight text-emerald-600">
+                      <h3 className="text-xl font-bold tracking-tight text-emerald-600 truncate">
                         {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
                       </h3>
-                      <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
-                        <Check size={10} /> Daily collection total
+                      <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-1">
+                        <Check size={10} className="shrink-0" /> <span className="truncate">Daily collection total</span>
                       </span>
                     </div>
-                    <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600">
+                    <div className="p-2 sm:p-3 rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
                       <CreditCard size={20} />
                     </div>
                   </div>
 
                   {/* Payment Count Card */}
-                  <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
-                    <div className="space-y-1.5">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Payment Count</p>
-                      <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                  <div className="p-4 sm:p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between gap-3 min-w-0">
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider truncate">Payment Count</p>
+                      <h3 className="text-xl font-bold tracking-tight text-neutral-900 truncate">
                         {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
                       </h3>
-                      <span className="text-[9px] text-indigo-600 font-medium flex items-center gap-0.5">
-                        <Receipt size={10} /> Recorded transactions
+                      <span className="text-[9px] text-indigo-600 font-medium flex items-center gap-1">
+                        <Receipt size={10} className="shrink-0" /> <span className="truncate">Recorded transactions</span>
                       </span>
                     </div>
-                    <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600">
+                    <div className="p-2 sm:p-3 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
                       <Receipt size={20} />
                     </div>
                   </div>
                 </div>
 
                 {/* Right Column: Payment Method Breakdown Summary Card */}
-                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
                     <div>
-                      <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                      <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 flex items-center gap-2">
                         <Wallet size={16} className="text-indigo-600" />
                         Payment Method Breakdown
                       </h4>
-                      <p className="text-[10px] text-slate-500 mt-0.5">Collection distribution from backend by_method</p>
+                      <p className="text-[10px] text-neutral-500 mt-0.5">Collection distribution from backend by_method</p>
                     </div>
                   </div>
 
@@ -2307,7 +2307,7 @@ export const BillingPage: React.FC = () => {
 
                       if (entries.length === 0) {
                         return (
-                          <div className="py-6 text-center text-slate-400 text-xs italic">
+                          <div className="py-6 text-center text-neutral-400 text-xs italic">
                             No payment method breakdown available for this date.
                           </div>
                         );
@@ -2327,12 +2327,12 @@ export const BillingPage: React.FC = () => {
                         return (
                           <div key={methodKey} className="space-y-1.5">
                             <div className="flex justify-between items-center text-xs font-medium">
-                              <span className="text-slate-700 font-bold">{formattedName}</span>
-                              <span className="text-slate-900 font-mono">
+                              <span className="text-neutral-700 font-bold">{formattedName}</span>
+                              <span className="text-neutral-900 font-mono">
                                 {isRefund && amt < 0 ? '-' : ''}{formatCurrency(displayAmt)} ({pct}%)
                               </span>
                             </div>
-                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                            <div className="h-2 w-full bg-neutral-100 rounded-full overflow-hidden">
                               <div
                                 style={{ width: `${pct}%` }}
                                 className={`h-full ${isRefund
@@ -2351,12 +2351,12 @@ export const BillingPage: React.FC = () => {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5">
                 {/* Total Revenue / Billed */}
-                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
                       {`${dashboardTimeFilter} Revenue`}
                     </p>
-                    <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
                         : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
@@ -2371,10 +2371,10 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 {/* Total Paid / Collected */}
-                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Paid</p>
-                    <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Paid</p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
                         : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
@@ -2389,10 +2389,10 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 {/* Total Pending */}
-                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Pending</p>
-                    <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Pending</p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
                         : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)}
@@ -2407,15 +2407,15 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 {/* Bill Count */}
-                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Bill Count</p>
-                    <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Bill Count</p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
                         : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
                     </h3>
-                    <span className="text-[9px] text-slate-500 font-medium">Receipts / Bills count</span>
+                    <span className="text-[9px] text-neutral-500 font-medium">Receipts / Bills count</span>
                   </div>
                   <div className="p-3 rounded-xl bg-purple-50 text-purple-600">
                     <FileText size={20} />
@@ -2423,10 +2423,10 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 {/* Payment Count */}
-                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Payment Count</p>
-                    <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Payment Count</p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
                         : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
@@ -2441,9 +2441,9 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 {/* Overdue / Refunds */}
-                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Refunds / Overdue</p>
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Refunds / Overdue</p>
                     <h3 className="text-xl font-bold tracking-tight text-rose-600">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
@@ -2464,11 +2464,11 @@ export const BillingPage: React.FC = () => {
             <div className="w-full">
 
               {/* Recent Bills & Collections */}
-              <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex flex-col">
+              <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex flex-col">
                 <div className="mb-4 flex justify-between items-center">
                   <div>
-                    <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Recent Ledger Invoices</h4>
-                    <p className="text-[10px] text-slate-500 mt-0.5">Quick lookup of latest bills.</p>
+                    <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Recent Ledger Invoices</h4>
+                    <p className="text-[10px] text-neutral-500 mt-0.5">Quick lookup of latest bills.</p>
                   </div>
                   <button
                     onClick={() => setActiveTab('ledger')}
@@ -2481,10 +2481,10 @@ export const BillingPage: React.FC = () => {
                 <div className="space-y-3.5 flex-1 overflow-y-auto max-h-[260px] pr-1">
                   {loadingBills ? (
                     Array.from({ length: 4 }).map((_, i) => (
-                      <div key={i} className="h-14 rounded-xl bg-slate-50/50 border border-slate-100 animate-pulse" />
+                      <div key={i} className="h-14 rounded-xl bg-neutral-50/50 border border-neutral-100 animate-pulse" />
                     ))
                   ) : bills.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center py-12 text-slate-500 text-xs italic">
+                    <div className="h-full flex flex-col items-center justify-center py-12 text-neutral-500 text-xs italic">
                       No invoices on record.
                     </div>
                   ) : (
@@ -2498,7 +2498,7 @@ export const BillingPage: React.FC = () => {
                           onClick={() => {
                             setSelectedBillId(billNum);
                           }}
-                          className="p-3 rounded-xl bg-slate-50 border border-slate-100 hover:border-slate-200 hover:bg-slate-100/50 transition-all flex items-center justify-between cursor-pointer"
+                          className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 hover:border-neutral-200 hover:bg-neutral-100/50 transition-all flex items-center justify-between cursor-pointer"
                         >
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
@@ -2507,13 +2507,13 @@ export const BillingPage: React.FC = () => {
                                 {formatStatusLabel(status)}
                               </span>
                             </div>
-                            <p className="text-[10px] text-slate-500 font-medium truncate max-w-[140px]">
+                            <p className="text-[10px] text-neutral-500 font-medium truncate max-w-[140px]">
                               {getPatientDisplay(bill.patient_id ?? bill.patientId, bill)}
                             </p>
                           </div>
                           <div className="text-right space-y-1">
-                            <span className="text-xs font-bold text-slate-900 block">{formatCurrency(totalAmt)}</span>
-                            <span className="text-[8px] text-slate-500 block font-mono">{formatDate(bill.created_at ?? bill.createdAt)}</span>
+                            <span className="text-xs font-bold text-neutral-900 block">{formatCurrency(totalAmt)}</span>
+                            <span className="text-[8px] text-neutral-500 block font-mono">{formatDate(bill.created_at ?? bill.createdAt)}</span>
                           </div>
                         </div>
                       );
@@ -2538,11 +2538,11 @@ export const BillingPage: React.FC = () => {
             className="space-y-5"
           >
             {/* Filters Bar */}
-            <div className="p-4 pr-6 md:pr-10 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-3 md:gap-4 items-start md:items-center">
+            <div className="p-4 pr-6 md:pr-10 rounded-xl border bg-white border-neutral-200 shadow-sm flex flex-wrap gap-3 md:gap-4 items-start md:items-center">
 
               {/* Search */}
               <div className="relative flex-1 min-w-[240px]">
-                <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                <Search size={14} className="absolute left-3.5 top-3 text-neutral-400" />
                 <input
                   type="text"
                   placeholder="Search by bill number or patient..."
@@ -2551,7 +2551,7 @@ export const BillingPage: React.FC = () => {
                     setSearchQuery(e.target.value);
                     setPage(1);
                   }}
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-9 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium"
+                  className="w-full bg-white border border-neutral-200 rounded-xl pl-9 pr-9 py-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium"
                 />
                 {searchQuery.trim() && (
                   <button
@@ -2560,7 +2560,7 @@ export const BillingPage: React.FC = () => {
                       setSearchQuery('');
                       setPage(1);
                     }}
-                    className="absolute right-2.5 top-2.5 p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all cursor-pointer"
+                    className="absolute right-2.5 top-2.5 p-1 rounded-md text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100 transition-all cursor-pointer"
                     aria-label="Clear search"
                     title="Clear search"
                   >
@@ -2571,14 +2571,14 @@ export const BillingPage: React.FC = () => {
 
               {/* Status Filter */}
               <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status</span>
+                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Status</span>
                 <select
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="All">All Statuses</option>
                   <option value="Pending">Pending</option>
@@ -2592,14 +2592,14 @@ export const BillingPage: React.FC = () => {
 
               {/* Bill Type Filter */}
               <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Bill Type</span>
+                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Bill Type</span>
                 <select
                   value={billTypeFilter}
                   onChange={(e) => {
                     setBillTypeFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="All">All</option>
                   <option value="pharmacy">Pharmacy</option>
@@ -2608,21 +2608,21 @@ export const BillingPage: React.FC = () => {
               </div>
 
               {/* Date Filters */}
-              <div className="flex flex-col gap-1.5 min-w-[300px] md:mr-6">
+              <div className="flex flex-col gap-1.5 min-w-0 w-full lg:w-auto md:mr-6">
                 <div className="flex items-center gap-2 whitespace-nowrap">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Filter By</span>
+                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Filter By</span>
                   <select
                     value={dateFilterType}
                     onChange={(e) => {
                       setDateFilterType(e.target.value as 'created_at' | 'due_date');
                       setPage(1);
                     }}
-                    className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
+                    className="bg-white border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
                   >
                     <option value="created_at">Created Date</option>
                     <option value="due_date">Due Date</option>
                   </select>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest ml-2">Date Range</span>
+                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest ml-2">Date Range</span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <input
@@ -2636,9 +2636,9 @@ export const BillingPage: React.FC = () => {
                       setStartDate(e.target.value);
                       setPage(1);
                     }}
-                    className="w-[140px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    className="flex-1 min-w-[120px] w-full bg-white border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
-                  <span className="text-slate-500 text-xs">to</span>
+                  <span className="text-neutral-500 text-xs">to</span>
                   <input
                     type={endDate ? "date" : "text"}
                     onFocus={(e) => { e.target.type = "date"; }}
@@ -2650,7 +2650,7 @@ export const BillingPage: React.FC = () => {
                       setEndDate(e.target.value);
                       setPage(1);
                     }}
-                    className="w-[140px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    className="flex-1 min-w-[120px] w-full bg-white border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
                 {dateRangeError && (
@@ -2679,12 +2679,12 @@ export const BillingPage: React.FC = () => {
             </div>
 
             {/* Invoices List Table */}
-            <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
+            <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm">
 
               {loadingBills ? (
                 <div className="space-y-3 py-6">
                   {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="h-12 rounded-xl bg-slate-50 border border-slate-200 animate-pulse" />
+                    <div key={i} className="h-12 rounded-xl bg-neutral-50 border border-neutral-200 animate-pulse" />
                   ))}
                 </div>
               ) : errorBills ? (
@@ -2699,16 +2699,16 @@ export const BillingPage: React.FC = () => {
                   </button>
                 </div>
               ) : visibleBills.length === 0 ? (
-                <div className="py-20 flex flex-col items-center justify-center space-y-3 text-slate-500">
+                <div className="py-20 flex flex-col items-center justify-center space-y-3 text-neutral-500">
                   <Wallet size={40} className="stroke-1" />
                   <p className="text-xs italic">No invoice records match the current filters.</p>
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
+                  <div className="overflow-x-auto min-w-0">
+                    <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                       <thead>
-                        <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                        <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                           <th className="py-3.5 px-3">SR. NO.</th>
                           <th className="py-3.5 px-3">Bill Number</th>
                           <th className="py-3.5 px-3">Patient</th>
@@ -2720,7 +2720,7 @@ export const BillingPage: React.FC = () => {
                           <th className="py-3.5 px-3 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-neutral-100">
                         {visibleBills.map((bill, index) => {
                           const srNo = (page - 1) * pageSize + index + 1;
                           const billIdStr = String(bill.id);
@@ -2737,15 +2737,15 @@ export const BillingPage: React.FC = () => {
                           const balanceNum = Number(balance || 0);
 
                           return (
-                            <tr key={billNum} className="hover:bg-slate-50/50 transition-colors group">
-                              <td className="py-4 px-3 font-mono font-semibold text-slate-500">
+                            <tr key={billNum} className="hover:bg-neutral-50/50 transition-colors group">
+                              <td className="py-4 px-3 font-mono font-semibold text-neutral-500">
                                 {srNo}
                               </td>
                               <td className="py-4 px-3 font-mono font-bold text-indigo-600">
                                 {billNum}
                               </td>
                               <td className="py-4 px-3">
-                                <div className="font-bold text-slate-900">{getPatientDisplay(patId, bill)}</div>
+                                <div className="font-bold text-neutral-900">{getPatientDisplay(patId, bill)}</div>
                               </td>
                               <td className="py-4 px-3">
                                 <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
@@ -2757,8 +2757,8 @@ export const BillingPage: React.FC = () => {
                               </td>
                               <td className="py-4 px-3 font-mono text-xs">
                                 <div className="space-y-0.5">
-                                  <div className="text-slate-900 font-bold">
-                                    <span className="text-slate-500 font-medium font-sans">Total: </span>
+                                  <div className="text-neutral-900 font-bold">
+                                    <span className="text-neutral-500 font-medium font-sans">Total: </span>
                                     {formatCurrency(total)}
                                   </div>
                                   <div className="text-emerald-600 font-semibold">
@@ -2766,7 +2766,7 @@ export const BillingPage: React.FC = () => {
                                     {formatCurrency(paid)}
                                   </div>
                                   <div className={`font-semibold ${balanceNum > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                                    <span className="text-slate-500 font-medium font-sans">Balance: </span>
+                                    <span className="text-neutral-500 font-medium font-sans">Balance: </span>
                                     {formatCurrency(balance)}
                                   </div>
                                 </div>
@@ -2787,8 +2787,8 @@ export const BillingPage: React.FC = () => {
                                     )}
                                 </div>
                               </td>
-                              <td className="py-4 px-3 font-mono text-slate-500">{formatDate(dueDate)}</td>
-                              <td className="py-4 px-3 font-mono text-slate-500">{formatDate(createdAt)}</td>
+                              <td className="py-4 px-3 font-mono text-neutral-500">{formatDate(dueDate)}</td>
+                              <td className="py-4 px-3 font-mono text-neutral-500">{formatDate(createdAt)}</td>
                               <td className="py-4 px-3 text-right">
                                 <div className="flex justify-end gap-1.5">
                                   <ViewActionButton
@@ -2843,7 +2843,7 @@ export const BillingPage: React.FC = () => {
                     totalItems={totalBills}
                     pageSize={pageSize}
                     onPageChange={setPage}
-                    className="border-slate-100"
+                    className="border-neutral-100"
                   />
                 </div>
               )}
@@ -2863,7 +2863,7 @@ export const BillingPage: React.FC = () => {
             className="space-y-6"
           >
             {/* Sub Tabs */}
-            <div className="flex border-b border-slate-200 pb-2 gap-4">
+            <div className="flex border-b border-neutral-200 pb-2 gap-4">
               {[
                 { id: 'daily', label: 'Daily Collection' },
                 { id: 'monthly', label: 'Monthly Revenue' },
@@ -2880,7 +2880,7 @@ export const BillingPage: React.FC = () => {
                       fetchRevenueSummary();
                     }
                   }}
-                  className={`py-2 text-xs font-bold transition-all relative cursor-pointer ${reportsTab === subTab.id ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-900'
+                  className={`py-2 text-xs font-bold transition-all relative cursor-pointer ${reportsTab === subTab.id ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'
                     }`}
                 >
                   {subTab.label}
@@ -2895,12 +2895,12 @@ export const BillingPage: React.FC = () => {
             </div>
 
             {/* Sub Tab Content */}
-            <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-h-[300px] flex flex-col justify-start">
+            <div className="p-6 rounded-2xl border bg-white border-neutral-200 shadow-sm min-h-[300px] flex flex-col justify-start">
 
               {loadingReports ? (
                 <div className="flex-1 flex flex-col items-center justify-center space-y-3 py-16">
                   <Loader2 className="animate-spin text-indigo-500" size={32} />
-                  <p className="text-xs text-slate-500">Generating live report from API...</p>
+                  <p className="text-xs text-neutral-500">Generating live report from API...</p>
                 </div>
               ) : (
                 <>
@@ -2909,37 +2909,37 @@ export const BillingPage: React.FC = () => {
                     <div className="space-y-6">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Daily Collections Summary</h4>
-                          <p className="text-[10px] text-slate-500 mt-0.5">Summary of receipts sorted by transaction method.</p>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Daily Collections Summary</h4>
+                          <p className="text-[10px] text-neutral-500 mt-0.5">Summary of receipts sorted by transaction method.</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Target Date</span>
+                          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Target Date</span>
                           <input
                             type="date"
                             value={dailyDate}
                             onChange={(e) => setDailyDate(e.target.value)}
-                            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                           />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
                         {/* Summary Metrics */}
-                        <div className="grid grid-cols-2 gap-4">
-                          <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                            <span className="text-[9px] font-bold text-slate-500 uppercase">Total Collected</span>
-                            <h3 className="text-xl font-bold text-slate-900">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
+                            <h3 className="text-xl font-bold text-neutral-900">
                               {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
                             </h3>
                           </div>
-                          <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                            <span className="text-[9px] font-bold text-slate-500 uppercase">Receipts Count</span>
+                          <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Receipts Count</span>
                             <h3 className="text-xl font-bold text-indigo-600">
                               {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
                             </h3>
                           </div>
-                          <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1 col-span-2">
-                            <span className="text-[9px] font-bold text-slate-500 uppercase">Refunds Issued</span>
+                          <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1 col-span-2">
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
                             <h3 className="text-xl font-bold text-rose-600">
                               {formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
                             </h3>
@@ -2947,8 +2947,8 @@ export const BillingPage: React.FC = () => {
                         </div>
 
                         {/* Breakdown */}
-                        <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-3">
-                          <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Method Share</h5>
+                        <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-3">
+                          <h5 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">Method Share</h5>
                           <div className="space-y-2">
                             {(() => {
                               const methods = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
@@ -2969,12 +2969,12 @@ export const BillingPage: React.FC = () => {
                               return (
                                 <div key={method} className="space-y-1">
                                   <div className="flex justify-between text-[11px] font-medium">
-                                    <span className="text-slate-600 font-bold">{method}</span>
-                                    <span className="text-slate-900 font-mono">
+                                    <span className="text-neutral-600 font-bold">{method}</span>
+                                    <span className="text-neutral-900 font-mono">
                                       {isRefund && amt < 0 ? '-' : ''}{formatCurrency(displayAmt)} ({pct}%)
                                     </span>
                                   </div>
-                                  <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                  <div className="h-1.5 w-full bg-neutral-100 rounded-full overflow-hidden">
                                     <div
                                       style={{ width: `${pct}%` }}
                                       className={`h-full bg-gradient-to-r ${isRefund ? 'from-rose-500 to-rose-400' : 'from-indigo-500 to-purple-500'} transition-all duration-500`}
@@ -2994,15 +2994,15 @@ export const BillingPage: React.FC = () => {
                     <div className="space-y-6">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Monthly Billing & Performance</h4>
-                          <p className="text-[10px] text-slate-500 mt-0.5">Performance tracking for selected month.</p>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Monthly Billing & Performance</h4>
+                          <p className="text-[10px] text-neutral-500 mt-0.5">Performance tracking for selected month.</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Month & Year</span>
+                          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Month & Year</span>
                           <select
                             value={monthlyMonth}
                             onChange={(e) => setMonthlyMonth(Number(e.target.value))}
-                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                            className="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
                           >
                             {MONTHS_LIST.map((m) => (
                               <option key={m.value} value={m.value}>
@@ -3013,7 +3013,7 @@ export const BillingPage: React.FC = () => {
                           <select
                             value={monthlyYear}
                             onChange={(e) => setMonthlyYear(Number(e.target.value))}
-                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                            className="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
                           >
                             {YEARS_LIST.map((y) => (
                               <option key={y} value={y}>
@@ -3024,39 +3024,39 @@ export const BillingPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Total Billed</span>
-                          <p className="text-lg font-bold text-slate-900">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Billed</span>
+                          <p className="text-lg font-bold text-neutral-900">
                             {formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Total Collected</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
                           <p className="text-lg font-bold text-emerald-600">
                             {formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Pending Amount</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Pending Amount</span>
                           <p className="text-lg font-bold text-amber-600">
                             {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Refunds Issued</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
                           <p className="text-lg font-bold text-rose-600">
                             {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Invoices Created</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Invoices Created</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Payment Count</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Payment Count</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0}
                           </p>
@@ -3064,7 +3064,7 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       {/* Collection Performance Meter */}
-                      <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-2.5">
+                      <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-2.5">
                         {(() => {
                           const billed = Number(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0);
                           const collected = Number(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0);
@@ -3072,10 +3072,10 @@ export const BillingPage: React.FC = () => {
                           return (
                             <>
                               <div className="flex justify-between items-center text-xs font-bold">
-                                <span className="text-slate-500 uppercase tracking-widest text-[9px]">Collection Efficiency Rate</span>
+                                <span className="text-neutral-500 uppercase tracking-widest text-[9px]">Collection Efficiency Rate</span>
                                 <span className="text-indigo-600 font-mono text-sm">{rate}%</span>
                               </div>
-                              <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div className="h-2 w-full bg-neutral-100 rounded-full overflow-hidden">
                                 <div
                                   style={{ width: `${rate}%` }}
                                   className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
@@ -3092,43 +3092,43 @@ export const BillingPage: React.FC = () => {
                   {reportsTab === 'yearly' && (
                     <div className="space-y-6">
                       <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Yearly Financial Summary</h4>
-                        <p className="text-[10px] text-slate-500 mt-0.5">Annual corporate revenue aggregates.</p>
+                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Yearly Financial Summary</h4>
+                        <p className="text-[10px] text-neutral-500 mt-0.5">Annual corporate revenue aggregates.</p>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Total Billed</span>
-                          <p className="text-lg font-bold text-slate-900">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Billed</span>
+                          <p className="text-lg font-bold text-neutral-900">
                             {formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Total Collected</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
                           <p className="text-lg font-bold text-emerald-600">
                             {formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Pending Amount</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Pending Amount</span>
                           <p className="text-lg font-bold text-amber-600">
                             {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Refunds Issued</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
                           <p className="text-lg font-bold text-rose-600">
                             {formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Invoices Created</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Invoices Created</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0}
                           </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-slate-500 uppercase">Payment Count</span>
+                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Payment Count</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0}
                           </p>
@@ -3136,7 +3136,7 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       {/* Collection Performance Meter */}
-                      <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-2.5">
+                      <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-2.5">
                         {(() => {
                           const billed = Number(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0);
                           const collected = Number(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0);
@@ -3144,10 +3144,10 @@ export const BillingPage: React.FC = () => {
                           return (
                             <>
                               <div className="flex justify-between items-center text-xs font-bold">
-                                <span className="text-slate-500 uppercase tracking-widest text-[9px]">Collection Efficiency Rate</span>
+                                <span className="text-neutral-500 uppercase tracking-widest text-[9px]">Collection Efficiency Rate</span>
                                 <span className="text-indigo-600 font-mono text-sm">{rate}%</span>
                               </div>
-                              <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div className="h-2 w-full bg-neutral-100 rounded-full overflow-hidden">
                                 <div
                                   style={{ width: `${rate}%` }}
                                   className="h-full bg-gradient-to-r from-emerald-500 to-indigo-400 transition-all duration-500"
@@ -3164,20 +3164,20 @@ export const BillingPage: React.FC = () => {
                   {reportsTab === 'pending' && (
                     <div className="space-y-4">
                       <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Pending Collections Ledger</h4>
-                        <p className="text-[10px] text-slate-500 mt-0.5">Active outstanding patient balances requiring immediate collection.</p>
+                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Pending Collections Ledger</h4>
+                        <p className="text-[10px] text-neutral-500 mt-0.5">Active outstanding patient balances requiring immediate collection.</p>
                       </div>
 
                       {(!Array.isArray(pendingPayments) || pendingPayments.length === 0) ? (
-                        <div className="py-12 flex flex-col items-center justify-center text-slate-500 text-xs italic">
+                        <div className="py-12 flex flex-col items-center justify-center text-neutral-500 text-xs italic">
                           No pending collections on file.
                         </div>
                       ) : (
                         <div className="space-y-3">
-                          <div className="overflow-x-auto">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
+                          <div className="overflow-x-auto min-w-0">
+                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                               <thead>
-                                <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                   <th className="py-3 px-3">Bill Number</th>
                                   <th className="py-3 px-3">Patient</th>
                                   <th className="py-3 px-3">Due Date</th>
@@ -3186,17 +3186,17 @@ export const BillingPage: React.FC = () => {
                                   <th className="py-3 px-3 text-right">Quick Action</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-slate-100">
+                              <tbody className="divide-y divide-neutral-100">
                                 {Array.isArray(pendingPayments) && pendingPayments.map((item, idx) => {
                                   const billNum = item.bill_number ?? item.billNumber ?? item.bill_id ?? item.billId ?? '—';
                                   const balance = item.balance_amount ?? item.balanceAmount ?? 0;
                                   const status = getEffectiveBillStatus(item);
 
                                   return (
-                                    <tr key={idx} className="hover:bg-slate-50/50">
+                                    <tr key={idx} className="hover:bg-neutral-50/50">
                                       <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
-                                      <td className="py-3 px-3 font-semibold text-slate-900">{getPatientDisplay(item.patient_id ?? item.patientId, item)}</td>
-                                      <td className="py-3 px-3 font-mono text-slate-500">{formatDate(item.due_date ?? item.dueDate)}</td>
+                                      <td className="py-3 px-3 font-semibold text-neutral-900">{getPatientDisplay(item.patient_id ?? item.patientId, item)}</td>
+                                      <td className="py-3 px-3 font-mono text-neutral-500">{formatDate(item.due_date ?? item.dueDate)}</td>
                                       <td className="py-3 px-3 font-mono text-amber-600 font-semibold">{formatCurrency(balance)}</td>
                                       <td className="py-3 px-3">
                                         <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border ${getStatusBadgeStyle(status)}`}>
@@ -3241,7 +3241,7 @@ export const BillingPage: React.FC = () => {
                               setPendingPage(1);
                             }}
                             alwaysShow={true}
-                            className="border-slate-100 rounded-xl"
+                            className="border-neutral-100 rounded-xl"
                           />
                         </div>
                       )}
@@ -3253,18 +3253,18 @@ export const BillingPage: React.FC = () => {
                     <div className="space-y-6">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Revenue Summary</h4>
-                          <p className="text-[10px] text-slate-500 mt-0.5">Comprehensive real-time revenue metrics from backend API.</p>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Revenue Summary</h4>
+                          <p className="text-[10px] text-neutral-500 mt-0.5">Comprehensive real-time revenue metrics from backend API.</p>
                         </div>
                       </div>
 
                       {loadingSummary ? (
                         <div className="flex flex-col items-center justify-center space-y-3 py-16">
                           <Loader2 className="animate-spin text-indigo-600" size={32} />
-                          <p className="text-xs text-slate-500 font-medium">Fetching live revenue summary data...</p>
+                          <p className="text-xs text-neutral-500 font-medium">Fetching live revenue summary data...</p>
                         </div>
                       ) : !revenueSummary || Object.keys(revenueSummary).length === 0 ? (
-                        <div className="py-16 flex flex-col items-center justify-center text-slate-500 text-xs italic">
+                        <div className="py-16 flex flex-col items-center justify-center text-neutral-500 text-xs italic">
                           No revenue summary data available on record.
                         </div>
                       ) : (
@@ -3321,9 +3321,9 @@ export const BillingPage: React.FC = () => {
                                       : 'bg-indigo-50 text-indigo-600';
 
                                 return (
-                                  <div key={key} className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5 flex flex-col justify-between">
+                                  <div key={key} className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/70 space-y-1.5 flex flex-col justify-between">
                                     <div className="flex items-center justify-between">
-                                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{formattedLabel}</span>
+                                      <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{formattedLabel}</span>
                                       <div className={`p-1.5 rounded-lg ${iconBg}`}>
                                         {isCurr ? <Coins size={14} /> : <FileText size={14} />}
                                       </div>
@@ -3347,12 +3347,12 @@ export const BillingPage: React.FC = () => {
                               if (Array.isArray(val)) {
                                 if (val.length === 0) return null;
                                 return (
-                                  <div key={key} className="p-5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-3">
-                                    <h5 className="font-bold text-xs uppercase tracking-wider text-slate-900">{formattedLabel}</h5>
-                                    <div className="overflow-x-auto">
-                                      <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-700">
+                                  <div key={key} className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/70 space-y-3">
+                                    <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-900">{formattedLabel}</h5>
+                                    <div className="overflow-x-auto min-w-0">
+                                      <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                                         <thead>
-                                          <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                                          <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold">
                                             {Object.keys(val[0]).map((col) => (
                                               <th key={col} className="py-2 px-3">
                                                 {col.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
@@ -3360,7 +3360,7 @@ export const BillingPage: React.FC = () => {
                                             ))}
                                           </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-slate-100">
+                                        <tbody className="divide-y divide-neutral-100">
                                           {val.map((item, idx) => (
                                             <tr key={idx} className="hover:bg-white transition-colors">
                                               {Object.entries(item).map(([k, v]: [string, any]) => (
@@ -3380,13 +3380,13 @@ export const BillingPage: React.FC = () => {
                               }
 
                               return (
-                                <div key={key} className="p-5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-3">
-                                  <h5 className="font-bold text-xs uppercase tracking-wider text-slate-900">{formattedLabel}</h5>
+                                <div key={key} className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/70 space-y-3">
+                                  <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-900">{formattedLabel}</h5>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                                     {Object.entries(val).map(([k, v]: [string, any]) => (
-                                      <div key={k} className="p-3 rounded-lg bg-white border border-slate-200/60 flex justify-between items-center">
-                                        <span className="text-xs text-slate-600 font-medium capitalize">{k.replace(/_/g, ' ')}</span>
-                                        <span className="text-xs font-bold font-mono text-slate-900">
+                                      <div key={k} className="p-3 rounded-lg bg-white border border-neutral-200/60 flex justify-between items-center">
+                                        <span className="text-xs text-neutral-600 font-medium capitalize">{k.replace(/_/g, ' ')}</span>
+                                        <span className="text-xs font-bold font-mono text-neutral-900">
                                           {typeof v === 'number' ? formatCurrency(v) : String(v ?? '—')}
                                         </span>
                                       </div>
@@ -3418,11 +3418,11 @@ export const BillingPage: React.FC = () => {
                 const billNumDisplay = selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? 'Loading...';
                 return (
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">
+                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest font-mono">
                       {isPharmacy ? 'Pharmacy Invoice Ledger' : 'Invoice Ledger'}
                     </span>
                     <div className="flex items-center gap-2 mt-1">
-                      <h3 className="font-extrabold text-lg text-slate-900 font-mono">
+                      <h3 className="font-extrabold text-lg text-neutral-900 font-mono">
                         {billNumDisplay}
                       </h3>
                       {selectedBillDetail && (
@@ -3443,7 +3443,7 @@ export const BillingPage: React.FC = () => {
             {loadingDetail ? (
               <div className="space-y-6 py-12 flex flex-col items-center justify-center">
                 <Loader2 className="animate-spin text-indigo-500" size={32} />
-                <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
+                <p className="text-xs text-neutral-500">Retrieving invoice ledger...</p>
               </div>
             ) : selectedBillDetail ? (
               (() => {
@@ -3522,13 +3522,13 @@ export const BillingPage: React.FC = () => {
 
                     {/* Items table */}
                     <div className="space-y-2">
-                      <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <h4 className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
                         {isPharmacy ? 'Pharmacy Items & Medicines' : 'Consultation & Service Items'}
                       </h4>
-                      <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50">
                         <div className="overflow-x-auto min-w-0 table-scroll-safe">
                         <table className="w-full min-w-[720px] table-auto text-left text-xs">
-                          <thead className="bg-slate-100/50 border-b border-slate-200 text-[9px] uppercase text-slate-500 font-bold">
+                          <thead className="bg-neutral-100/50 border-b border-neutral-200 text-[9px] uppercase text-neutral-500 font-bold">
                             <tr>
                               <th className="py-2.5 px-3">
                                 {isPharmacy ? 'Medicine / Item Description' : 'Service Description'}
@@ -3539,7 +3539,7 @@ export const BillingPage: React.FC = () => {
                               <th className="py-2.5 px-3 text-right">Total</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
+                          <tbody className="divide-y divide-neutral-200 font-medium text-neutral-700">
                             {detailItems.length > 0 ? (
                               detailItems.map((item: any, idx: number) => {
                                 const qty = Number(item.quantity ?? item.qty ?? 1);
@@ -3554,7 +3554,7 @@ export const BillingPage: React.FC = () => {
 
                                 return (
                                   <tr key={idx}>
-                                    <td className="py-2.5 px-3 text-slate-900">
+                                    <td className="py-2.5 px-3 text-neutral-900">
                                       <p className="font-semibold max-w-[180px] truncate">{desc}</p>
                                       <div className="flex items-center gap-1.5 mt-0.5">
                                         <span className={`text-[8px] px-1.5 py-0.2 rounded font-bold uppercase border ${isPharmacy
@@ -3564,22 +3564,22 @@ export const BillingPage: React.FC = () => {
                                           {itemTypeRaw}
                                         </span>
                                         {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
-                                          <span className="text-[8px] text-slate-400 font-mono">
+                                          <span className="text-[8px] text-neutral-400 font-mono">
                                             Batch: {item.batch_number ?? item.batchNumber ?? item.batch_no}
                                           </span>
                                         )}
                                       </div>
                                     </td>
-                                    <td className="py-2.5 px-2 text-center text-slate-700 font-mono font-bold">{qty}</td>
-                                    <td className="py-2.5 px-2 text-right text-slate-600 font-mono">{formatCurrency(price)}</td>
-                                    <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{gst}%</td>
-                                    <td className="py-2.5 px-3 text-right text-slate-900 font-mono font-bold">{formatCurrency(tot)}</td>
+                                    <td className="py-2.5 px-2 text-center text-neutral-700 font-mono font-bold">{qty}</td>
+                                    <td className="py-2.5 px-2 text-right text-neutral-600 font-mono">{formatCurrency(price)}</td>
+                                    <td className="py-2.5 px-2 text-right text-neutral-500 font-mono">{gst}%</td>
+                                    <td className="py-2.5 px-3 text-right text-neutral-900 font-mono font-bold">{formatCurrency(tot)}</td>
                                   </tr>
                                 );
                               })
                             ) : (
                               <tr>
-                                <td colSpan={5} className="py-8 text-center text-slate-500 italic">
+                                <td colSpan={5} className="py-8 text-center text-neutral-500 italic">
                                   {isPharmacy ? 'No pharmacy items listed' : 'No service items listed'}
                                 </td>
                               </tr>
@@ -3591,8 +3591,8 @@ export const BillingPage: React.FC = () => {
                     </div>
 
                     {/* Financial Summary */}
-                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 font-semibold text-xs text-slate-600">
-                      <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
+                    <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2.5 font-semibold text-xs text-neutral-600">
+                      <h4 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
 
                       {(() => {
                         const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
@@ -3619,9 +3619,9 @@ export const BillingPage: React.FC = () => {
 
                         return (
                           <>
-                            <div className="flex justify-between text-slate-600">
+                            <div className="flex justify-between text-neutral-600">
                               <span>Subtotal</span>
-                              <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
+                              <span className="text-neutral-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
                             </div>
                             {(Number(discountRate) > 0 || estDiscount > 0) && (
                               <div className="flex justify-between text-emerald-600 font-semibold">
@@ -3629,15 +3629,15 @@ export const BillingPage: React.FC = () => {
                                 <span className="font-mono font-bold">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
                               </div>
                             )}
-                            <div className="flex justify-between text-slate-600">
+                            <div className="flex justify-between text-neutral-600">
                               <span>GST ({gstRate}%)</span>
-                              <span className="text-slate-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / (1 + gstRate / 100)))}</span>
+                              <span className="text-neutral-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / (1 + gstRate / 100)))}</span>
                             </div>
-                            <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
+                            <div className="border-t border-neutral-200 pt-2.5 flex justify-between text-neutral-900 font-bold text-sm">
                               <span>Grand Total</span>
-                              <span className="font-mono text-slate-900 font-bold">{formatCurrency(total)}</span>
+                              <span className="font-mono text-neutral-900 font-bold">{formatCurrency(total)}</span>
                             </div>
-                            <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
+                            <div className="border-t border-neutral-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
                               <span>Paid Amount</span>
                               <span className="font-mono">{formatCurrency(paid)}</span>
                             </div>
@@ -3659,11 +3659,11 @@ export const BillingPage: React.FC = () => {
                       if (!remarksText) return null;
 
                       return (
-                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                          <span className="text-[9px] uppercase font-bold text-slate-400">
+                        <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-1">
+                          <span className="text-[9px] uppercase font-bold text-neutral-400">
                             {isPharmacy ? 'Prescription / Pharmacy Remarks' : 'Ledger Remarks'}
                           </span>
-                          <p className="text-xs text-slate-600 italic">
+                          <p className="text-xs text-neutral-600 italic">
                             "<ExpandableText text={String(remarksText)} maxLength={100} />"
                           </p>
                         </div>
@@ -3671,8 +3671,8 @@ export const BillingPage: React.FC = () => {
                     })()}
 
                     {selectedBillDetail.insurance && (
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Insurance Link</span>
+                      <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex justify-between items-center text-xs">
+                        <span className="text-[9px] uppercase font-bold text-neutral-400">Insurance Link</span>
                         <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
                       </div>
                     )}
@@ -3681,7 +3681,7 @@ export const BillingPage: React.FC = () => {
                 );
               })()
             ) : (
-              <div className="py-12 text-center text-slate-500 text-xs italic">Failed to retrieve ledger data.</div>
+              <div className="py-12 text-center text-neutral-500 text-xs italic">Failed to retrieve ledger data.</div>
             )}
 
             {/* Actions Footer */}
@@ -3719,7 +3719,7 @@ export const BillingPage: React.FC = () => {
                 (refundAmount > 0 && refundAmount >= paidAmount);
 
               return (
-                <div className="pt-5 mt-6 grid grid-cols-2 gap-3.5">
+                <div className="pt-5 mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <button
                     onClick={() => setShowPaymentModal(true)}
                     disabled={isCollectPaymentDisabled}
@@ -3761,14 +3761,14 @@ export const BillingPage: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setShowEditModal(true)}
-                    className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className="py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Edit2 size={14} /> Modify Invoice
                   </button>
                   <button
                     onClick={() => handleDownloadInvoice(selectedBillId!)}
                     disabled={downloadingInvoiceId === selectedBillId}
-                    className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {downloadingInvoiceId === selectedBillId ? (
                       <Loader2 size={14} className="animate-spin" />
@@ -3804,7 +3804,7 @@ export const BillingPage: React.FC = () => {
               {/* Select Patient & Meta */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Patient Selection *</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Patient Selection *</label>
                   <SearchableSelect
                     options={accountantPatientOptions}
                     value={newBillPatientId}
@@ -3817,12 +3817,12 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Appointment *</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Appointment *</label>
                   <select
                     disabled={!newBillPatientId || loadingAppointments}
                     value={newBillAppointmentId}
                     onChange={(e) => setNewBillAppointmentId(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-slate-50"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-neutral-50"
                   >
                     {loadingAppointments ? (
                       <option value="">Loading appointments...</option>
@@ -3852,7 +3852,7 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Due Date</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Due Date</label>
                   <input
                     type="date"
                     required
@@ -3861,7 +3861,7 @@ export const BillingPage: React.FC = () => {
                       setNewBillDueDate(e.target.value);
                       setNewBillDueDateError(null);
                     }}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   />
                   {newBillDueDate && newBillDueDate < todayDateString && (
                     <p className="text-[10px] font-semibold text-rose-600">
@@ -3871,12 +3871,12 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Discount</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Discount</label>
                   <div className="flex gap-2">
                     <select
                       value={newBillDiscountType}
                       onChange={(e) => setNewBillDiscountType(e.target.value as any)}
-                      className="w-1/3 bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-1/3 bg-white border border-neutral-200 rounded-xl px-2 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                     >
                       <option value="percentage">%</option>
                       <option value="amount">₹</option>
@@ -3886,7 +3886,7 @@ export const BillingPage: React.FC = () => {
                       min="0"
                       value={newBillDiscount}
                       onChange={(e) => setNewBillDiscount(Math.max(0, Number(e.target.value)))}
-                      className="w-2/3 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-2/3 bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 </div>
@@ -3894,13 +3894,13 @@ export const BillingPage: React.FC = () => {
 
               {/* Remarks */}
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Notes / Remarks</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">Notes / Remarks</label>
                 <textarea
                   placeholder="Enter billing instructions..."
                   rows={2}
                   value={newBillNotes}
                   onChange={(e) => setNewBillNotes(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
@@ -3908,7 +3908,7 @@ export const BillingPage: React.FC = () => {
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-2">
-                    <label className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Billing Items</label>
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Billing Items</label>
                     {loadingApptItems && (
                       <span className="flex items-center gap-1 text-[10px] text-indigo-600 font-medium animate-pulse">
                         <Loader2 size={10} className="animate-spin" /> Fetching items...
@@ -3930,7 +3930,7 @@ export const BillingPage: React.FC = () => {
 
                 <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
                   {newBillItems.length > 0 && (
-                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex items-center">
+                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 tracking-wider hidden sm:flex items-center">
                       <div className="w-7 shrink-0"></div>
                       <div className="flex-1 min-w-[100px]">Description</div>
                       <div className="w-24 shrink-0">Item Type</div>
@@ -3940,7 +3940,7 @@ export const BillingPage: React.FC = () => {
                     </div>
                   )}
                   {newBillItems.map((item, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                    <div key={idx} className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
 
                       {/* Remove */}
                       <div className="w-7 shrink-0 flex justify-center">
@@ -3966,7 +3966,7 @@ export const BillingPage: React.FC = () => {
                           placeholder="Description..."
                           value={item.description}
                           onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
+                          className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none"
                         />
                       </div>
 
@@ -3982,7 +3982,7 @@ export const BillingPage: React.FC = () => {
                               handleItemChange(idx, 'item_type', val);
                             }
                           }}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
+                          className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none"
                         >
                           <option value="Consultation">Consultation</option>
                           <option value="Laboratory">Laboratory</option>
@@ -3998,7 +3998,7 @@ export const BillingPage: React.FC = () => {
                             placeholder="Specify type..."
                             value={item.item_type === 'Other' ? '' : item.item_type}
                             onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
-                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none mt-1"
                           />
                         )}
                       </div>
@@ -4012,7 +4012,7 @@ export const BillingPage: React.FC = () => {
                           placeholder="Qty"
                           value={item.quantity}
                           onChange={(e) => handleItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                          className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
                         />
                       </div>
 
@@ -4026,7 +4026,7 @@ export const BillingPage: React.FC = () => {
                           placeholder="Price"
                           value={item.unit_price}
                           onChange={(e) => handleItemChange(idx, 'unit_price', e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                          className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
                         />
                       </div>
 
@@ -4040,7 +4040,7 @@ export const BillingPage: React.FC = () => {
                           placeholder="Tax %"
                           value={item.gst_rate}
                           onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                          className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
                         />
                       </div>
                     </div>
@@ -4052,10 +4052,10 @@ export const BillingPage: React.FC = () => {
               </div>
 
               {/* Calculations Preview */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
+              <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2 text-xs font-semibold text-neutral-600">
                 <div className="flex justify-between">
                   <span>Service Total</span>
-                  <span className="text-slate-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
+                  <span className="text-neutral-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
                 </div>
                 <div className="flex justify-between text-rose-600">
                   <span>Discount Amount</span>
@@ -4063,9 +4063,9 @@ export const BillingPage: React.FC = () => {
                 </div>
                 <div className="flex justify-between">
                   <span>Tax Amount</span>
-                  <span className="text-slate-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
+                  <span className="text-neutral-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
                 </div>
-                <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
+                <div className="border-t border-neutral-200 pt-2 flex justify-between text-neutral-900 font-bold text-sm">
                   <span>Final Payable Amount</span>
                   <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
                 </div>
@@ -4076,7 +4076,7 @@ export const BillingPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -4109,30 +4109,30 @@ export const BillingPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
             {loadingDetail && !selectedBillDetail ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-400">
+              <div className="py-12 flex flex-col items-center justify-center gap-3 text-neutral-400">
                 <Loader2 size={24} className="animate-spin text-indigo-600" />
                 <span className="text-xs font-medium">Fetching invoice details...</span>
               </div>
             ) : (
               <form onSubmit={handleEditBill} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Discount Rate (%)</label>
                   <input
                     type="number"
                     min="0"
                     max="100"
                     value={editDiscount}
                     onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Status</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Invoice Status</label>
                   <select
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="Pending">Pending</option>
                     <option value="Partially Paid">Partially Paid</option>
@@ -4144,41 +4144,41 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Due Date</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Due Date</label>
                   <input
                     type="date"
                     value={editDueDate}
                     onChange={(e) => setEditDueDate(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">GST / Tax Rate (%)</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">GST / Tax Rate (%)</label>
                   <input
                     type="number"
                     min="0"
                     max="100"
                     value={editGstRate}
                     onChange={(e) => setEditGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Remarks</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Invoice Remarks</label>
                   <textarea
                     rows={2}
                     value={editNotes}
                     onChange={(e) => setEditNotes(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 {/* Edit Items Section */}
-                <div className="pt-2 border-t border-slate-100">
+                <div className="pt-2 border-t border-neutral-100">
                   <div className="flex items-center justify-between mb-3">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Billing Items</label>
+                    <label className="text-[9px] uppercase font-bold text-neutral-400">Billing Items</label>
                     <button
                       type="button"
                       onClick={handleEditAddItem}
@@ -4190,7 +4190,7 @@ export const BillingPage: React.FC = () => {
 
                   <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
                     {editItems.length > 0 && (
-                      <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex items-center">
+                      <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 tracking-wider hidden sm:flex items-center">
                         <div className="w-7 shrink-0"></div>
                         <div className="flex-1 min-w-[100px]">Description</div>
                         <div className="w-24 shrink-0">Item Type</div>
@@ -4200,7 +4200,7 @@ export const BillingPage: React.FC = () => {
                       </div>
                     )}
                     {editItems.map((item, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                      <div key={idx} className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
                         <div className="w-7 shrink-0 flex justify-center">
                           <button
                             type="button"
@@ -4222,7 +4222,7 @@ export const BillingPage: React.FC = () => {
                             placeholder="Description..."
                             value={item.description}
                             onChange={(e) => handleEditItemChange(idx, 'description', e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
+                            className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none"
                           />
                         </div>
                         <div className="w-24 shrink-0 flex flex-col gap-1">
@@ -4236,7 +4236,7 @@ export const BillingPage: React.FC = () => {
                                 handleEditItemChange(idx, 'item_type', val);
                               }
                             }}
-                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
+                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none"
                           >
                             <option value="Consultation">Consultation</option>
                             <option value="Laboratory">Laboratory</option>
@@ -4252,7 +4252,7 @@ export const BillingPage: React.FC = () => {
                               placeholder="Specify type..."
                               value={item.item_type === 'Other' ? '' : item.item_type}
                               onChange={(e) => handleEditItemChange(idx, 'item_type', e.target.value || 'Other')}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                              className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none mt-1"
                             />
                           )}
                         </div>
@@ -4264,7 +4264,7 @@ export const BillingPage: React.FC = () => {
                             placeholder="Qty"
                             value={item.quantity}
                             onChange={(e) => handleEditItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
-                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
                           />
                         </div>
                         <div className="w-20 shrink-0">
@@ -4276,7 +4276,7 @@ export const BillingPage: React.FC = () => {
                             placeholder="Price"
                             value={item.unit_price}
                             onChange={(e) => handleEditItemChange(idx, 'unit_price', e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
                           />
                         </div>
                         <div className="w-16 shrink-0">
@@ -4288,7 +4288,7 @@ export const BillingPage: React.FC = () => {
                             placeholder="Tax %"
                             value={item.gst_rate}
                             onChange={(e) => handleEditItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
-                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
                           />
                         </div>
                       </div>
@@ -4298,11 +4298,11 @@ export const BillingPage: React.FC = () => {
 
                 {/* Financial Summary Preview */}
                 {editBillCalculations && (
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
-                    <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Financial Summary</h4>
+                  <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2 text-xs font-semibold text-neutral-600">
+                    <h4 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-2">Financial Summary</h4>
                     <div className="flex justify-between">
                       <span>Subtotal</span>
-                      <span className="text-slate-900 font-mono">{formatCurrency(editBillCalculations.subtotal)}</span>
+                      <span className="text-neutral-900 font-mono">{formatCurrency(editBillCalculations.subtotal)}</span>
                     </div>
                     <div className="flex justify-between text-rose-600">
                       <span>Discount Amount</span>
@@ -4310,9 +4310,9 @@ export const BillingPage: React.FC = () => {
                     </div>
                     <div className="flex justify-between">
                       <span>GST / Tax Amount</span>
-                      <span className="text-slate-900 font-mono">+{formatCurrency(editBillCalculations.gstAmount)}</span>
+                      <span className="text-neutral-900 font-mono">+{formatCurrency(editBillCalculations.gstAmount)}</span>
                     </div>
-                    <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
+                    <div className="border-t border-neutral-200 pt-2 flex justify-between text-neutral-900 font-bold text-sm">
                       <span>Total Amount</span>
                       <span className="font-mono text-indigo-600">{formatCurrency(editBillCalculations.grandTotal)}</span>
                     </div>
@@ -4331,7 +4331,7 @@ export const BillingPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowEditModal(false)}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                    className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -4359,7 +4359,7 @@ export const BillingPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleCollectPayment} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Collect Amount ($)</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">Collect Amount ($)</label>
                 <input
                   type="number"
                   required
@@ -4367,21 +4367,21 @@ export const BillingPage: React.FC = () => {
                   min="0.01"
                   value={collectAmount}
                   onChange={(e) => setCollectAmount(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                 />
                 {selectedBillDetail && (
-                  <span className="text-[9px] text-slate-500 font-medium font-mono">
+                  <span className="text-[9px] text-neutral-500 font-medium font-mono">
                     Max Balance: {formatCurrency(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount)}
                   </span>
                 )}
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Payment Mode</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">Payment Mode</label>
                 <select
                   value={collectMethod}
                   onChange={(e) => setCollectMethod(e.target.value as any)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="Cash">Cash</option>
                   <option value="Card">Card</option>
@@ -4391,13 +4391,13 @@ export const BillingPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Transaction Reference</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">Transaction Reference</label>
                 <input
                   type="text"
                   placeholder="e.g. TXN182937482"
                   value={collectReference}
                   onChange={(e) => setCollectReference(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
@@ -4405,7 +4405,7 @@ export const BillingPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPaymentModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -4432,7 +4432,7 @@ export const BillingPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleProcessRefund} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Refund Amount ($)</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">Refund Amount ($)</label>
                 <input
                   type="number"
                   required
@@ -4440,24 +4440,24 @@ export const BillingPage: React.FC = () => {
                   min="0.01"
                   value={refundAmount}
                   onChange={(e) => setRefundAmount(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                 />
                 {selectedBillDetail && (
-                  <span className="text-[9px] text-slate-500 font-medium font-mono">
+                  <span className="text-[9px] text-neutral-500 font-medium font-mono">
                     Max Refundable: {formatCurrency(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount)}
                   </span>
                 )}
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Refund Reason</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">Refund Reason</label>
                 <textarea
                   required
                   rows={2}
                   placeholder="Enter reason for reimbursement..."
                   value={refundReason}
                   onChange={(e) => setRefundReason(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
@@ -4465,7 +4465,7 @@ export const BillingPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowRefundModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -4484,24 +4484,24 @@ export const BillingPage: React.FC = () => {
 
       {/* CONFIRM DELETE MODAL */}
       <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white border border-slate-200 text-slate-800 rounded-2xl shadow-2xl !translate-y-[-50%] !translate-x-[-50%]">
+        <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white border border-neutral-200 text-neutral-800 rounded-2xl shadow-2xl !translate-y-[-50%] !translate-x-[-50%]">
           <DialogTitle className="sr-only">Void Invoice Confirmation</DialogTitle>
           <div className="flex items-center gap-3 mb-4">
             <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
               <AlertTriangle className="text-rose-600 h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
+              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900">
                 Void Invoice
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-neutral-500 mt-0.5">
                 This action is permanent and cannot be undone.
               </p>
             </div>
           </div>
 
           <div className="space-y-4">
-            <p className="text-xs text-slate-700 font-medium font-sans text-left">
+            <p className="text-xs text-neutral-700 font-medium font-sans text-left">
               Are you sure you want to delete this invoice?
             </p>
             <div className="flex gap-2">
@@ -4516,7 +4516,7 @@ export const BillingPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer"
               >
                 Cancel
               </button>

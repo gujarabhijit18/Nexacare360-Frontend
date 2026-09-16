@@ -1,6 +1,10 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { normalizeAppLanguage } from '@/i18n';
 import { useApp } from '../context/AppContext';
+import { StatCard } from '@/components/cards/StatCard';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus,
@@ -69,6 +73,66 @@ import {
   listFloorsApi,
 } from '../api/api';
 
+const APPOINTMENT_STATUS_I18N_KEY: Record<string, string> = {
+  All: 'status.all',
+  Scheduled: 'status.scheduled',
+  Completed: 'status.completed',
+  Cancelled: 'status.cancelled',
+  Pending: 'status.pending',
+  Confirmed: 'status.confirmed',
+  'In Progress': 'status.inProgress',
+  'Checked-In': 'status.checkedIn',
+  'Checked-Out': 'status.checkedOut',
+  Admitted: 'status.admitted',
+  Waiting: 'status.waiting',
+};
+
+function translateAppointmentStatus(status: string, t: TFunction): string {
+  const key = APPOINTMENT_STATUS_I18N_KEY[status];
+  return key ? t(key) : status;
+}
+
+const WARD_OPTION_I18N_KEY: Record<string, string> = {
+  'General Ward': 'appointmentManagement.wards.generalWard',
+  ICU: 'appointmentManagement.wards.icu',
+  'Emergency Ward': 'appointmentManagement.wards.emergencyWard',
+  'Private Ward': 'appointmentManagement.wards.privateWard',
+};
+
+function translateWardLabel(ward: string, t: TFunction): string {
+  const key = WARD_OPTION_I18N_KEY[ward];
+  return key ? t(key) : ward;
+}
+
+type MetricCardFilter =
+  | 'all'
+  | 'today'
+  | 'scheduled'
+  | 'pending'
+  | 'confirmed'
+  | 'in-progress'
+  | 'checked-in'
+  | 'completed'
+  | 'checked-out'
+  | 'cancelled'
+  | 'admitted'
+  | 'waiting';
+
+const METRIC_LIST_SUFFIX_KEY: Record<MetricCardFilter, string> = {
+  all: 'all',
+  today: 'today',
+  scheduled: 'scheduled',
+  pending: 'pending',
+  confirmed: 'confirmed',
+  'in-progress': 'inProgress',
+  'checked-in': 'checkedIn',
+  completed: 'completed',
+  'checked-out': 'checkedOut',
+  cancelled: 'cancelled',
+  admitted: 'admitted',
+  waiting: 'waiting',
+};
+
 function unwrapDoctorPage(res: any) {
   const data = res?.data ?? res;
   const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
@@ -114,12 +178,43 @@ export const AppointmentsPage: React.FC = () => {
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
-  type MetricCardFilter = 'all' | 'today' | 'scheduled' | 'pending' | 'confirmed' | 'in-progress' | 'checked-in' | 'completed' | 'checked-out' | 'cancelled';
   const [metricCardFilter, setMetricCardFilter] = useState<MetricCardFilter | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showBookModal, setShowBookModal] = useState(false);
   const [highlightedApptId, setHighlightedApptId] = useState<string | null>(null);
   const { toast } = useToast();
+  const { t, i18n } = useTranslation();
+  const dateLocale = useMemo(() => {
+    const lang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+    if (lang === 'hi') return 'hi-IN';
+    if (lang === 'mr') return 'mr-IN';
+    return 'en-US';
+  }, [i18n.language, i18n.resolvedLanguage]);
+  const weekdaysShort = useMemo(
+    () => t('appointmentManagement.calendar.weekdaysShort', { returnObjects: true }) as string[],
+    [t, i18n.language]
+  );
+  const weekdaysMonth = useMemo(
+    () => t('appointmentManagement.calendar.weekdaysMonth', { returnObjects: true }) as string[],
+    [t, i18n.language]
+  );
+  const translateStatus = useCallback((status: string) => translateAppointmentStatus(status, t), [t]);
+  const formatVisitCategoryLabel = useCallback(
+    (appt: Appointment) => {
+      if (
+        appt.admissionRecommended ||
+        String(appt.type).toUpperCase() === 'IPD' ||
+        String(appt.type).toUpperCase() === 'EMERGENCY'
+      ) {
+        return t('appointmentManagement.detail.ipd');
+      }
+      if (appt.status === 'Completed' || appt.status === 'Checked-Out') {
+        return t('appointmentManagement.detail.completedVisit');
+      }
+      return t('appointmentManagement.detail.opd');
+    },
+    [t]
+  );
   const [loading, setLoading] = useState(false);
   const [workflowAction, setWorkflowAction] = useState<
     'confirm' | 'check-in' | 'check-out' | 'complete' | 'admit' | null
@@ -402,6 +497,8 @@ export const AppointmentsPage: React.FC = () => {
   const [inProgressCount, setInProgressCount] = useState(0);
   const [checkedInCount, setCheckedInCount] = useState(0);
   const [checkedOutCount, setCheckedOutCount] = useState(0);
+  const [admittedCount, setAdmittedCount] = useState(0);
+  const [waitingCount, setWaitingCount] = useState(0);
 
   // Active Advanced Filter States
   const [isAdvancedFilterActive, setIsAdvancedFilterActive] = useState(false);
@@ -503,6 +600,10 @@ export const AppointmentsPage: React.FC = () => {
         return statusRaw === 'cancelled' || statusRaw === 'cancel';
       case 'scheduled':
         return isScheduledApiAppointment(item);
+      case 'admitted':
+        return statusRaw === 'admitted';
+      case 'waiting':
+        return statusRaw === 'waiting';
       default:
         return true;
     }
@@ -530,6 +631,10 @@ export const AppointmentsPage: React.FC = () => {
         return appt.status === 'Checked-Out';
       case 'cancelled':
         return appt.status === 'Cancelled';
+      case 'admitted':
+        return appt.status === 'Admitted';
+      case 'waiting':
+        return appt.status === 'Waiting';
       default:
         return true;
     }
@@ -1129,6 +1234,8 @@ export const AppointmentsPage: React.FC = () => {
     if (typeof data.in_progress === 'number') setInProgressCount(data.in_progress);
     if (typeof data.checked_in === 'number') setCheckedInCount(data.checked_in);
     if (typeof data.checked_out === 'number') setCheckedOutCount(data.checked_out);
+    if (typeof data.admitted === 'number') setAdmittedCount(data.admitted);
+    if (typeof data.waiting === 'number') setWaitingCount(data.waiting);
   }, []);
 
   // Fetch stats dashboard counts
@@ -1180,6 +1287,8 @@ export const AppointmentsPage: React.FC = () => {
         let ip = 0;  // in_progress
         let ci = 0;  // checked_in
         let co = 0;  // checked_out
+        let a = 0;   // admitted
+        let w = 0;   // waiting
 
         for (const item of targetItems) {
           const statusRaw = String(item.appointment_status || item.status || 'Pending').toLowerCase().trim();
@@ -1189,7 +1298,11 @@ export const AppointmentsPage: React.FC = () => {
             td++;
           }
 
-          if (statusRaw === 'completed' || statusRaw === 'complete') {
+          if (statusRaw === 'admitted') {
+            a++;
+          } else if (statusRaw === 'waiting') {
+            w++;
+          } else if (statusRaw === 'completed' || statusRaw === 'complete') {
             c++;
           } else if (statusRaw === 'cancelled' || statusRaw === 'cancel') {
             cn++;
@@ -1210,7 +1323,7 @@ export const AppointmentsPage: React.FC = () => {
           }
         }
 
-        return { s, c, cn, td, p, cf, ip, ci, co };
+        return { s, c, cn, td, p, cf, ip, ci, co, a, w };
       };
 
       if (isDoctor) {
@@ -1227,6 +1340,8 @@ export const AppointmentsPage: React.FC = () => {
         setInProgressCount(res.ip);
         setCheckedInCount(res.ci);
         setCheckedOutCount(res.co);
+        setAdmittedCount(res.a);
+        setWaitingCount(res.w);
       } else {
         // For Admin / Receptionist: use API summary counts or calculate from all items
         const hasApiSummary =
@@ -1251,6 +1366,8 @@ export const AppointmentsPage: React.FC = () => {
           setInProgressCount(res.ip);
           setCheckedInCount(res.ci);
           setCheckedOutCount(res.co);
+          setAdmittedCount(res.a);
+          setWaitingCount(res.w);
         }
       }
 
@@ -1442,7 +1559,7 @@ export const AppointmentsPage: React.FC = () => {
 
       const res = await createAppointmentApi(payload);
       if (res?.success) {
-        showStatus(res.message || 'Appointment booked successfully.', 'success');
+        showStatus(res.message || t('appointmentManagement.toasts.booked'), 'success');
         setShowAddModal(false);
         setTime('11:00 AM');
         setNotes('');
@@ -1450,10 +1567,10 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        showStatus(res?.message || 'Failed to book appointment.', 'error');
+        showStatus(res?.message || t('appointmentManagement.toasts.bookFailed'), 'error');
       }
     } catch (err: any) {
-      showStatus(err?.message || 'Failed to book appointment.', 'error');
+      showStatus(err?.message || t('appointmentManagement.toasts.bookFailed'), 'error');
     } finally {
       setLoading(false);
     }
@@ -1486,10 +1603,10 @@ export const AppointmentsPage: React.FC = () => {
       const apptIdNum = parseInt(String(apptId).replace(/^[^\d]+/, ''), 10);
       const res = await confirmAppointmentApi({ appointment_id: apptIdNum });
       if (!res?.success) throw new Error(res?.message || 'Unable to confirm appointment.');
-      showStatus('Appointment confirmed successfully.', 'success');
+      showStatus(t('appointmentManagement.toasts.confirmed'), 'success');
       await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
-      showStatus(getMutationError(err, 'Unable to confirm appointment. Please try again.'), 'error');
+      showStatus(getMutationError(err, t('appointmentManagement.toasts.confirmFailed')), 'error');
     } finally {
       setWorkflowAction(null);
     }
@@ -1504,10 +1621,10 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await checkInAppointmentApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to check in appointment.');
-      showStatus('Appointment checked in successfully.', 'success');
+      showStatus(t('appointmentManagement.toasts.checkedIn'), 'success');
       await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
-      showStatus(getMutationError(err, 'Unable to check in appointment. Please confirm the appointment first.'), 'error');
+      showStatus(getMutationError(err, t('appointmentManagement.toasts.checkInFailed')), 'error');
     } finally {
       setWorkflowAction(null);
     }
@@ -1522,10 +1639,10 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await checkOutAppointmentApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to check out appointment.');
-      showStatus('Appointment checked out successfully.', 'success');
+      showStatus(t('appointmentManagement.toasts.checkedOut'), 'success');
       await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
-      showStatus(getMutationError(err, 'Unable to check out appointment. Please try again.'), 'error');
+      showStatus(getMutationError(err, t('appointmentManagement.toasts.checkOutFailed')), 'error');
     } finally {
       setWorkflowAction(null);
     }
@@ -1540,10 +1657,10 @@ export const AppointmentsPage: React.FC = () => {
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
       const res = await completeQueueTokenApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to complete queue token.');
-      showStatus('Queue token completed successfully.', 'success');
+      showStatus(t('appointmentManagement.toasts.queueCompleted'), 'success');
       await refreshWorkflowAppointment(apptId);
     } catch (err: any) {
-      showStatus(getMutationError(err, 'Unable to complete queue token. Please try again.'), 'error');
+      showStatus(getMutationError(err, t('appointmentManagement.toasts.queueCompleteFailed')), 'error');
     } finally {
       setWorkflowAction(null);
     }
@@ -1554,7 +1671,7 @@ export const AppointmentsPage: React.FC = () => {
     if (!selectedApptDetails || workflowAction) return;
     const expectedLos = Number(admissionForm.expectedLos);
     if (!admissionForm.diagnosis.trim() || !admissionForm.admissionReason.trim() || !Number.isFinite(expectedLos) || expectedLos <= 0 || !admissionForm.recommendedWard) {
-      showStatus('Diagnosis, admission reason, expected LOS, and ward are required.', 'error');
+      showStatus(t('appointmentManagement.toasts.admissionFieldsRequired'), 'error');
       return;
     }
     setWorkflowAction('admit');
@@ -1568,10 +1685,10 @@ export const AppointmentsPage: React.FC = () => {
       });
       if (!res?.success) throw new Error(res?.message || 'Unable to recommend admission.');
       setShowAdmissionModal(false);
-      showStatus('Admission recommended successfully.', 'success');
+      showStatus(t('appointmentManagement.toasts.admissionRecommended'), 'success');
       await refreshWorkflowAppointment(selectedApptDetails.id);
     } catch (err: any) {
-      showStatus(getMutationError(err, 'Unable to recommend admission. Please try again.'), 'error');
+      showStatus(getMutationError(err, t('appointmentManagement.toasts.admissionFailed')), 'error');
     } finally {
       setWorkflowAction(null);
     }
@@ -1581,7 +1698,7 @@ export const AppointmentsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedApptDetails) return;
     if (!cancelReason.trim()) {
-      showStatus('Cancel reason is mandatory.', 'error');
+      showStatus(t('appointmentManagement.toasts.cancelReasonRequired'), 'error');
       return;
     }
     const apptId = selectedApptDetails.id;
@@ -1592,7 +1709,7 @@ export const AppointmentsPage: React.FC = () => {
         reason: cancelReason.trim(),
       });
       if (res?.success) {
-        showStatus('Appointment cancelled successfully!', 'success');
+        showStatus(t('appointmentManagement.toasts.cancelled'), 'success');
         setSelectedApptDetails(null);
         setShowCancelModal(false);
         setCancelReason('');
@@ -1616,10 +1733,10 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        showStatus(res?.message || 'Failed to cancel appointment.', 'error');
+        showStatus(res?.message || t('appointmentManagement.toasts.cancelFailed'), 'error');
       }
     } catch (err: any) {
-      showStatus(err?.message || 'Failed to cancel appointment.', 'error');
+      showStatus(err?.message || t('appointmentManagement.toasts.cancelFailed'), 'error');
     } finally {
       setLoading(false);
     }
@@ -1629,12 +1746,12 @@ export const AppointmentsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedApptDetails) return;
     if (!rescheduleDate || !rescheduleTime || !rescheduleDoctorId) {
-      showStatus('Doctor, date, and time slot are required.', 'error');
+      showStatus(t('appointmentManagement.toasts.rescheduleFieldsRequired'), 'error');
       return;
     }
     const todayStr = new Date().toISOString().split('T')[0];
     if (rescheduleDate < todayStr) {
-      showStatus('Appointments can only be rescheduled to today or a future date.', 'error');
+      showStatus(t('appointmentManagement.toasts.rescheduleFutureOnly'), 'error');
       return;
     }
     const apptId = selectedApptDetails.id;
@@ -1659,7 +1776,7 @@ export const AppointmentsPage: React.FC = () => {
       const doctorIdStr = String(rescheduleDoctorId || selectedApptDetails.doctorId || '');
       const doctorFromDb = dbDoctors.find((d) => String(d.id) === doctorIdStr);
       if (doctorFromDb?.availability_status === 'on_leave') {
-        showStatus("Doctor is on leave on selected date.", "error");
+        showStatus(t('appointmentManagement.toasts.doctorOnLeave'), 'error');
         setLoading(false);
         return;
       }
@@ -1684,7 +1801,7 @@ export const AppointmentsPage: React.FC = () => {
       });
 
       if (isAlreadyBooked) {
-        showStatus("Doctor is not available on selected date and time slot.", "error");
+        showStatus(t('appointmentManagement.toasts.doctorUnavailable'), 'error');
         setLoading(false);
         return;
       }
@@ -1715,7 +1832,7 @@ export const AppointmentsPage: React.FC = () => {
           }
         }
 
-        showStatus('Appointment rescheduled successfully!', 'success');
+        showStatus(t('appointmentManagement.toasts.rescheduled'), 'success');
 
         setSelectedApptDetails(null);
         setShowRescheduleModal(false);
@@ -1729,10 +1846,10 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        showStatus(res?.message || 'Failed to reschedule appointment.', 'error');
+        showStatus(res?.message || t('appointmentManagement.toasts.rescheduleFailed'), 'error');
       }
     } catch (err: any) {
-      showStatus(err?.message || 'Failed to reschedule appointment.', 'error');
+      showStatus(err?.message || t('appointmentManagement.toasts.rescheduleFailed'), 'error');
     } finally {
       setLoading(false);
     }
@@ -1742,7 +1859,7 @@ export const AppointmentsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedApptDetails) return;
     if (selectedApptDetails.status === 'Cancelled') {
-      showStatus('Cannot update notes for a cancelled appointment.', 'error');
+      showStatus(t('appointmentManagement.toasts.cannotUpdateCancelled'), 'error');
       setShowUpdateModal(false);
       return;
     }
@@ -1766,17 +1883,17 @@ export const AppointmentsPage: React.FC = () => {
         notes: updateNotes,
       });
       if (res?.success) {
-        showStatus('Appointment updated successfully!', 'success');
+        showStatus(t('appointmentManagement.toasts.updated'), 'success');
         setSelectedApptDetails(null);
         setShowUpdateModal(false);
         setUpdateNotes('');
         fetchAppointmentsData();
         refreshAppointments();
       } else {
-        showStatus(res?.message || 'Failed to update appointment.', 'error');
+        showStatus(res?.message || t('appointmentManagement.toasts.updateFailed'), 'error');
       }
     } catch (err: any) {
-      showStatus(err?.message || 'Failed to update appointment.', 'error');
+      showStatus(err?.message || t('appointmentManagement.toasts.updateFailed'), 'error');
     } finally {
       setLoading(false);
     }
@@ -1787,16 +1904,16 @@ export const AppointmentsPage: React.FC = () => {
       setLoading(true);
       const res = await deleteAppointmentApi(parseInt(apptId, 10));
       if (res?.success) {
-        showStatus('Appointment deleted successfully.', 'success');
+        showStatus(t('appointmentManagement.toasts.deleted'), 'success');
         setSelectedApptDetails(null);
         fetchAppointmentsData();
         fetchCounts();
         refreshAppointments();
       } else {
-        showStatus(res?.message || 'Failed to delete appointment.', 'error');
+        showStatus(res?.message || t('appointmentManagement.toasts.deleteFailed'), 'error');
       }
     } catch (err: any) {
-      showStatus(err?.message || 'Failed to delete appointment.', 'error');
+      showStatus(err?.message || t('appointmentManagement.toasts.deleteFailed'), 'error');
     } finally {
       setLoading(false);
     }
@@ -2184,11 +2301,15 @@ export const AppointmentsPage: React.FC = () => {
     return range.length > 0 ? range : baseHours;
   }, [filteredAppts, weekDays, viewType, selectedDate, currentMonthDate]);
 
-  const formatHourLabel = (h: number): string => {
-    if (h === 0) return '12 AM';
-    if (h === 12) return '12 PM';
-    return h > 12 ? `${h - 12} PM` : `${h} AM`;
-  };
+  const formatHourLabel = useCallback(
+    (h: number): string => {
+      if (h === 0) return t('appointmentManagement.calendar.hourMidnight');
+      if (h === 12) return t('appointmentManagement.calendar.hourNoon');
+      if (h > 12) return t('appointmentManagement.calendar.hourPm', { hour: h - 12 });
+      return t('appointmentManagement.calendar.hourAm', { hour: h });
+    },
+    [t]
+  );
 
   const reportInfo = useMemo(() => {
     if (!selectedApptDetails) return null;
@@ -2212,14 +2333,14 @@ export const AppointmentsPage: React.FC = () => {
         fileUrl = `https://api-testing.nexacare360.com${fileUrl}`;
       }
       return {
-        fileName: selectedApptDetails.document.file_name || 'Clinical Report',
+        fileName: selectedApptDetails.document.file_name || t('appointmentManagement.detail.clinicalReport'),
         fileUrl,
         cleanNotes: selectedApptDetails.notes
       };
     }
 
     return null;
-  }, [selectedApptDetails]);
+  }, [selectedApptDetails, t]);
 
   const selectedAppointmentType = String(selectedApptDetails?.appointmentType || selectedApptDetails?.type || '').toUpperCase();
   const isDirectAdmissionType = selectedAppointmentType === 'IPD' || selectedAppointmentType === 'EMERGENCY';
@@ -2241,38 +2362,41 @@ export const AppointmentsPage: React.FC = () => {
     <ResponsiveLayout className="space-y-3 text-left relative font-sans" fullWidth padding="none" noOverflow>
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <PageHeader title="Appointment Management" subtitle="AI-optimized scheduling & physician slots" />
+        <PageHeader title={t('appointmentManagement.title')} subtitle={t('appointmentManagement.subtitle')} />
         <div className="flex items-center gap-2">
           <RefreshButton
             onRefresh={handleRefresh}
             loading={isRefreshing || loading}
+            text={t('common.refresh')}
+            refreshingText={t('common.refreshing')}
+            title={t('common.refresh')}
           />
           <button
             onClick={() => setShowAdvancedFilterModal(true)}
             className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all font-bold text-xs shadow-sm cursor-pointer ${isAdvancedFilterActive
               ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-              : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+              : 'bg-white border-neutral-200 hover:bg-neutral-50 text-neutral-700'
               }`}
           >
             <Filter size={12} />
-            Advanced Filter
+            {t('appointmentManagement.advancedFilter')}
             {isAdvancedFilterActive && (
               <span className="ml-1 h-2 w-2 rounded-full bg-indigo-600" />
             )}
           </button>
           <button
             onClick={() => navigate(`/${activeRole}/confirm-visit-list`)}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all font-bold text-xs text-neutral-700 shadow-sm cursor-pointer"
           >
             <Check size={12} />
-            Confirm Visit List
+            {t('appointmentManagement.confirmVisitList')}
           </button>
           <button
             onClick={() => setShowBookModal(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
           >
             <Plus size={14} />
-            Book Appointment
+            {t('appointmentManagement.bookAppointment')}
           </button>
           {/* <button
             onClick={() => setShowAddModal(true)}
@@ -2284,69 +2408,74 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 10 Appointment Stats Cards - Clickable filters */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+      {/* 12 Appointment Stats Cards - Clickable filters */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
         {([
-          { filter: 'all' as MetricCardFilter, label: 'Total Appts', count: totalAppointmentsCount, icon: Calendar, iconBg: 'bg-indigo-50 text-indigo-600', hoverBorder: 'hover:border-indigo-200', activeBorder: 'border-indigo-400 ring-2 ring-indigo-200' },
-          { filter: 'today' as MetricCardFilter, label: "Today's Appts", count: todayCount, icon: Clock, iconBg: 'bg-sky-50 text-sky-600', hoverBorder: 'hover:border-sky-200', activeBorder: 'border-sky-400 ring-2 ring-sky-200' },
-          { filter: 'scheduled' as MetricCardFilter, label: 'Scheduled', count: scheduledCount, icon: Calendar, iconBg: 'bg-blue-50 text-blue-600', hoverBorder: 'hover:border-blue-200', activeBorder: 'border-blue-400 ring-2 ring-blue-200' },
-          { filter: 'pending' as MetricCardFilter, label: 'Pending', count: pendingCount, icon: AlertTriangle, iconBg: 'bg-purple-50 text-purple-600', hoverBorder: 'hover:border-purple-200', activeBorder: 'border-purple-400 ring-2 ring-purple-200' },
-          { filter: 'confirmed' as MetricCardFilter, label: 'Confirmed', count: confirmedCount, icon: Check, iconBg: 'bg-teal-50 text-teal-600', hoverBorder: 'hover:border-teal-200', activeBorder: 'border-teal-400 ring-2 ring-teal-200' },
-          { filter: 'in-progress' as MetricCardFilter, label: 'In Progress', count: inProgressCount, icon: RefreshCw, iconBg: 'bg-cyan-50 text-cyan-600', hoverBorder: 'hover:border-cyan-200', activeBorder: 'border-cyan-400 ring-2 ring-cyan-200' },
-          { filter: 'checked-in' as MetricCardFilter, label: 'Checked-In', count: checkedInCount, icon: UserCheck, iconBg: 'bg-amber-50 text-amber-600', hoverBorder: 'hover:border-amber-200', activeBorder: 'border-amber-400 ring-2 ring-amber-200' },
-          { filter: 'completed' as MetricCardFilter, label: 'Completed', count: completedCount, icon: Check, iconBg: 'bg-emerald-50 text-emerald-600', hoverBorder: 'hover:border-emerald-200', activeBorder: 'border-emerald-400 ring-2 ring-emerald-200' },
-          { filter: 'checked-out' as MetricCardFilter, label: 'Checked-Out', count: checkedOutCount, icon: LogOut, iconBg: 'bg-emerald-100/70 text-emerald-800', hoverBorder: 'hover:border-emerald-300', activeBorder: 'border-emerald-500 ring-2 ring-emerald-200' },
-          { filter: 'cancelled' as MetricCardFilter, label: 'Cancelled', count: cancelledCount, icon: X, iconBg: 'bg-rose-50 text-rose-600', hoverBorder: 'hover:border-rose-200', activeBorder: 'border-rose-400 ring-2 ring-rose-200' },
-        ]).map(({ filter, label, count, icon: Icon, iconBg, hoverBorder, activeBorder }) => {
+          { filter: 'all' as MetricCardFilter, label: t('appointmentManagement.metrics.totalAppts'), count: totalAppointmentsCount, icon: Calendar, color: 'indigo' as const, activeClasses: 'ring-2 ring-indigo-500/50 border-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20' },
+          { filter: 'today' as MetricCardFilter, label: t('appointmentManagement.metrics.todayAppts'), count: todayCount, icon: Clock, color: 'cyan' as const, activeClasses: 'ring-2 ring-cyan-500/50 border-cyan-500 bg-cyan-50/50 dark:bg-cyan-900/20' },
+          { filter: 'scheduled' as MetricCardFilter, label: t('status.scheduled'), count: scheduledCount, icon: Calendar, color: 'blue' as const, activeClasses: 'ring-2 ring-blue-500/50 border-blue-500 bg-blue-50/50 dark:bg-blue-900/20' },
+          { filter: 'pending' as MetricCardFilter, label: t('status.pending'), count: pendingCount, icon: AlertTriangle, color: 'purple' as const, activeClasses: 'ring-2 ring-purple-500/50 border-purple-500 bg-purple-50/50 dark:bg-purple-900/20' },
+          { filter: 'confirmed' as MetricCardFilter, label: t('status.confirmed'), count: confirmedCount, icon: Check, color: 'teal' as const, activeClasses: 'ring-2 ring-teal-500/50 border-teal-500 bg-teal-50/50 dark:bg-teal-900/20' },
+          { filter: 'waiting' as MetricCardFilter, label: t('status.waiting', 'Waiting'), count: waitingCount, icon: Clock, color: 'amber' as const, activeClasses: 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20' },
+          { filter: 'in-progress' as MetricCardFilter, label: t('status.inProgress'), count: inProgressCount, icon: RefreshCw, color: 'cyan' as const, activeClasses: 'ring-2 ring-cyan-500/50 border-cyan-500 bg-cyan-50/50 dark:bg-cyan-900/20' },
+          { filter: 'checked-in' as MetricCardFilter, label: t('status.checkedIn'), count: checkedInCount, icon: UserCheck, color: 'amber' as const, activeClasses: 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20' },
+          { filter: 'admitted' as MetricCardFilter, label: t('status.admitted', 'Admitted'), count: admittedCount, icon: Bed, color: 'rose' as const, activeClasses: 'ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50 dark:bg-rose-900/20' },
+          { filter: 'completed' as MetricCardFilter, label: t('status.completed'), count: completedCount, icon: Check, color: 'emerald' as const, activeClasses: 'ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20' },
+          { filter: 'checked-out' as MetricCardFilter, label: t('status.checkedOut'), count: checkedOutCount, icon: LogOut, color: 'emerald' as const, activeClasses: 'ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20' },
+          { filter: 'cancelled' as MetricCardFilter, label: t('status.cancelled'), count: cancelledCount, icon: X, color: 'rose' as const, activeClasses: 'ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50 dark:bg-rose-900/20' },
+        ]).map(({ filter, label, count, icon: Icon, color, activeClasses }) => {
           const isActive = filter === 'all' ? metricCardFilter === null && viewType === 'list' : metricCardFilter === filter;
           return (
-            <button
+            <StatCard
               key={filter}
-              type="button"
+              title={label}
+              value={count}
+              icon={Icon}
+              color={color}
+              className={`cursor-pointer transition-all duration-200 h-full hover:scale-[1.02] ${isActive ? activeClasses : ''}`}
+              role="button"
+              tabIndex={0}
               onClick={() => handleMetricCardClick(filter)}
-              className={`bg-white border rounded-xl p-2.5 shadow-xs hover:shadow-sm transition-all flex items-center gap-2 text-left cursor-pointer w-full ${hoverBorder} ${isActive ? activeBorder : 'border-slate-200/80'}`}
-            >
-              <div className={`p-1.5 rounded-lg shrink-0 ${iconBg}`}>
-                <Icon size={15} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider truncate">{label}</p>
-                <h3 className="text-base font-extrabold text-slate-900 leading-tight">{count}</h3>
-              </div>
-            </button>
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleMetricCardClick(filter);
+                }
+              }}
+            />
           );
         })}
       </div>
 
       {/* View Switcher Controls - Clean Light Theme */}
-      <div className="flex flex-row flex-wrap items-center gap-2 xl:gap-3 p-2.5 border border-slate-200 bg-white shadow-sm rounded-2xl overflow-x-auto min-w-0">
+      <div className="flex flex-row flex-wrap items-center gap-2 xl:gap-3 p-2.5 border border-neutral-200 bg-white shadow-sm rounded-2xl overflow-x-auto min-w-0">
 
         {/* Navigation for Date Ranges — hidden while advanced filter is active or list view */}
         <div className="flex items-center gap-2 shrink-0 min-w-0">
           {isAdvancedFilterActive ? (
-            <h3 className="text-sm font-black font-heading text-slate-800">
-              All time data
+            <h3 className="text-sm font-black font-heading text-neutral-800">
+              {t('appointmentManagement.views.allTimeData')}
             </h3>
           ) : viewType === 'list' ? (
             <div className="flex items-center gap-2 min-w-0">
-              <h3 className="text-xs font-black font-heading text-slate-800 whitespace-nowrap hidden sm:block">
-                All Appointments List
+              <h3 className="text-xs font-black font-heading text-neutral-800 whitespace-nowrap hidden sm:block">
+                {t('appointmentManagement.views.allAppointmentsList')}
               </h3>
               {/* Search Box shown ONLY when List view is selected */}
               <div className="relative min-w-[160px] sm:min-w-[220px]">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={15} />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none" size={15} />
                 <input
                   type="text"
-                  placeholder="Search patient, doctor, ID..."
+                  placeholder={t('appointmentManagement.searchPlaceholder')}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-slate-50 hover:bg-slate-100/80 transition-all text-slate-800 placeholder-slate-400 shadow-xs"
+                  className="w-full pl-9 pr-8 py-2 rounded-xl border border-neutral-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 bg-neutral-50 hover:bg-neutral-100/80 transition-all text-neutral-800 placeholder-neutral-400 shadow-xs"
                 />
                 {search && (
                   <button
                     onClick={() => setSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-                    title="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 p-0.5 cursor-pointer"
+                    title={t('appointmentManagement.clearSearch')}
                   >
                     <X size={14} />
                   </button>
@@ -2376,7 +2505,7 @@ export const AppointmentsPage: React.FC = () => {
                       setSelectedDate(d);
                     }
                   }}
-                  className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-600 transition-colors cursor-pointer"
                 >
                   <ChevronLeft size={14} />
                 </button>
@@ -2393,10 +2522,10 @@ export const AppointmentsPage: React.FC = () => {
                   }}
                   className={`px-2 py-1 rounded-lg border text-[11px] font-black whitespace-nowrap transition-all cursor-pointer ${formatDateString(selectedDate) === formatDateString(new Date())
                     ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/30'
-                    : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold'
+                    : 'border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 font-bold'
                     }`}
                 >
-                  Today
+                  {t('common.today')}
                 </button>
 
                 <button
@@ -2419,34 +2548,34 @@ export const AppointmentsPage: React.FC = () => {
                       setSelectedDate(d);
                     }
                   }}
-                  className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-600 transition-colors cursor-pointer"
                 >
                   <ChevronRight size={14} />
                 </button>
               </div>
 
-              <h3 className="text-xs font-black font-heading text-slate-800 flex items-center gap-1.5 whitespace-nowrap">
+              <h3 className="text-xs font-black font-heading text-neutral-800 flex items-center gap-1.5 whitespace-nowrap">
                 {viewType === 'day' ? (
                   <>
-                    <span>{selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                    <span>{selectedDate.toLocaleDateString(dateLocale, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</span>
                     {formatDateString(selectedDate) === formatDateString(new Date()) && (
                       <span className="bg-indigo-600 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow-xs">
-                        Today
+                        {t('common.today')}
                       </span>
                     )}
                   </>
                 ) : viewType === 'week' ? (
                   <>
-                    {currentWeekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                    <span className="text-slate-400 mx-2">→</span>
+                    {currentWeekStart.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', year: 'numeric' })}
+                    <span className="text-neutral-400 mx-2">→</span>
                     {(() => {
                       const end = new Date(currentWeekStart);
                       end.setDate(end.getDate() + 6);
-                      return end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                      return end.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', year: 'numeric' });
                     })()}
                   </>
                 ) : (
-                  currentMonthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+                  currentMonthDate.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
                 )}
               </h3>
             </>
@@ -2454,25 +2583,25 @@ export const AppointmentsPage: React.FC = () => {
         </div>
 
         {/* Categories Indicators */}
-        <div className="hidden md:flex items-center gap-2 lg:gap-3 shrink-0 text-[9px] lg:text-[10px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
+        <div className="hidden md:flex items-center gap-2 lg:gap-3 shrink-0 text-[9px] lg:text-[10px] font-bold text-neutral-400 uppercase tracking-wider whitespace-nowrap">
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-indigo-500" />
-            <span>Scheduled</span>
+            <span>{t('appointmentManagement.legend.scheduled')}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            <span>Completed</span>
+            <span>{t('appointmentManagement.legend.completed')}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-rose-500" />
-            <span>Cancelled</span>
+            <span>{t('appointmentManagement.legend.cancelled')}</span>
           </div>
         </div>
 
         {/* Status Filter & View Selection Controls */}
         <div className="flex flex-wrap items-center gap-1.5 lg:gap-2 ml-auto shrink-0">
           {/* Status Filter Pill Tabs */}
-          <div className="flex gap-0.5 p-0.5 rounded-xl border bg-slate-50 border-slate-200/80 shadow-xs shrink-0">
+          <div className="flex gap-0.5 p-0.5 rounded-xl border bg-neutral-50 border-neutral-200/80 shadow-xs shrink-0">
             {(['All', 'Scheduled', 'Completed', 'Cancelled'] as const).map((tab) => {
               const isActive = statusFilter === tab;
               return (
@@ -2486,21 +2615,21 @@ export const AppointmentsPage: React.FC = () => {
                   className={`px-2 lg:px-2.5 py-1 rounded-lg text-[11px] lg:text-xs font-semibold whitespace-nowrap transition-all cursor-pointer
                     ${isActive
                       ? 'bg-indigo-600 text-white font-bold shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
+                      : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100'}`}
                 >
-                  {tab}
+                  {translateStatus(tab)}
                 </button>
               );
             })}
           </div>
 
           {/* View Selection Buttons (Daily / Week / Month / List) */}
-          <div className="flex gap-0.5 p-0.5 rounded-xl bg-slate-50 border border-slate-100 shrink-0">
+          <div className="flex gap-0.5 p-0.5 rounded-xl bg-neutral-50 border border-neutral-100 shrink-0">
             {([
-              { id: 'day', label: 'Daily' },
-              { id: 'week', label: 'Week' },
-              { id: 'month', label: 'Month' },
-              { id: 'list', label: 'List' }
+              { id: 'day', label: t('appointmentManagement.views.daily') },
+              { id: 'week', label: t('appointmentManagement.views.week') },
+              { id: 'month', label: t('appointmentManagement.views.month') },
+              { id: 'list', label: t('appointmentManagement.views.list') }
             ] as const).map((v) => {
               const isActive = viewType === v.id;
               return (
@@ -2510,7 +2639,7 @@ export const AppointmentsPage: React.FC = () => {
                   className={`px-2 lg:px-2.5 py-1 rounded-lg text-[11px] lg:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer
                     ${isActive
                       ? 'bg-indigo-600 text-white font-bold shadow-sm'
-                      : 'text-slate-400 hover:text-slate-900'}`}
+                      : 'text-neutral-400 hover:text-neutral-900'}`}
                 >
                   {v.label}
                 </button>
@@ -2522,10 +2651,10 @@ export const AppointmentsPage: React.FC = () => {
 
       {isAdvancedFilterActive && (
         <div className="flex flex-wrap items-center gap-2 p-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl">
-          <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider">Active Filters:</span>
+          <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider">{t('appointmentManagement.activeFilters.label')}</span>
           {advPatientId && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Patient: {dbPatients.find(p => String(p.id) === advPatientId) ? `${dbPatients.find(p => String(p.id) === advPatientId).first_name} ${dbPatients.find(p => String(p.id) === advPatientId).last_name}` : 'Patient #' + advPatientId}
+              {t('appointmentManagement.activeFilters.patient')}: {dbPatients.find(p => String(p.id) === advPatientId) ? `${dbPatients.find(p => String(p.id) === advPatientId).first_name} ${dbPatients.find(p => String(p.id) === advPatientId).last_name}` : t('appointmentManagement.activeFilters.patientFallback', { id: advPatientId })}
               <button onClick={() => { setAdvPatientId(''); triggerClearOrUpdateFilter('patient', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
                 <X size={10} />
               </button>
@@ -2533,7 +2662,7 @@ export const AppointmentsPage: React.FC = () => {
           )}
           {advDoctorId && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Doctor: Dr. {dbDoctors.find(d => String(d.id) === advDoctorId) ? `${dbDoctors.find(d => String(d.id) === advDoctorId).first_name} ${dbDoctors.find(d => String(d.id) === advDoctorId).last_name}` : 'Doctor #' + advDoctorId}
+              {t('appointmentManagement.activeFilters.doctor')}: Dr. {dbDoctors.find(d => String(d.id) === advDoctorId) ? `${dbDoctors.find(d => String(d.id) === advDoctorId).first_name} ${dbDoctors.find(d => String(d.id) === advDoctorId).last_name}` : t('appointmentManagement.activeFilters.doctorFallback', { id: advDoctorId })}
               <button onClick={() => { setAdvDoctorId(''); triggerClearOrUpdateFilter('doctor', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
                 <X size={10} />
               </button>
@@ -2541,7 +2670,7 @@ export const AppointmentsPage: React.FC = () => {
           )}
           {advDepartmentId && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Dept: {advDepartments.find(d => String(d.department_id) === advDepartmentId)?.department_name || 'Dept #' + advDepartmentId}
+              {t('appointmentManagement.activeFilters.dept')}: {advDepartments.find(d => String(d.department_id) === advDepartmentId)?.department_name || t('appointmentManagement.activeFilters.deptFallback', { id: advDepartmentId })}
               <button onClick={() => { setAdvDepartmentId(''); triggerClearOrUpdateFilter('department', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
                 <X size={10} />
               </button>
@@ -2549,7 +2678,7 @@ export const AppointmentsPage: React.FC = () => {
           )}
           {advStatus && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Status: {advStatus}
+              {t('appointmentManagement.activeFilters.status')}: {translateStatus(advStatus)}
               <button onClick={() => { setAdvStatus(''); triggerClearOrUpdateFilter('status', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
                 <X size={10} />
               </button>
@@ -2557,7 +2686,7 @@ export const AppointmentsPage: React.FC = () => {
           )}
           {advAppointmentDate && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Date: {advAppointmentDate}
+              {t('appointmentManagement.activeFilters.date')}: {advAppointmentDate}
               <button onClick={() => { setAdvAppointmentDate(''); triggerClearOrUpdateFilter('date', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
                 <X size={10} />
               </button>
@@ -2565,7 +2694,7 @@ export const AppointmentsPage: React.FC = () => {
           )}
           {customStartDate && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              From: {customStartDate}
+              {t('appointmentManagement.activeFilters.from')}: {customStartDate}
               <button onClick={() => { setCustomStartDate(''); triggerClearOrUpdateFilter('start', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
                 <X size={10} />
               </button>
@@ -2573,7 +2702,7 @@ export const AppointmentsPage: React.FC = () => {
           )}
           {customEndDate && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              To: {customEndDate}
+              {t('appointmentManagement.activeFilters.to')}: {customEndDate}
               <button onClick={() => { setCustomEndDate(''); triggerClearOrUpdateFilter('end', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
                 <X size={10} />
               </button>
@@ -2583,7 +2712,7 @@ export const AppointmentsPage: React.FC = () => {
             onClick={clearAllAdvancedFilters}
             className="text-[10px] font-bold text-rose-600 hover:text-rose-700 ml-auto cursor-pointer"
           >
-            Clear All
+            {t('appointmentManagement.activeFilters.clearAll')}
           </button>
         </div>
       )}
@@ -2596,12 +2725,12 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* Daily Calendar View - Single Day Hourly Schedule */}
       {viewType === 'day' && (
-        <div className="border border-slate-200 bg-white rounded-2xl p-4 overflow-x-auto shadow-sm">
+        <div className="border border-neutral-200 bg-white rounded-2xl p-4 overflow-x-auto shadow-sm">
           <div className="min-w-[600px]">
             {/* Grid Header */}
-            <div className="grid grid-cols-[100px_1fr] gap-2 border-b border-slate-100 pb-3 mb-2">
+            <div className="grid grid-cols-[100px_1fr] gap-2 border-b border-neutral-100 pb-3 mb-2">
               <div className="text-center font-black text-xs text-black uppercase py-3 flex items-center justify-center font-mono">
-                Hour
+                {t('common.hour')}
               </div>
               {(() => {
                 const isToday = formatDateString(selectedDate) === formatDateString(new Date());
@@ -2609,19 +2738,19 @@ export const AppointmentsPage: React.FC = () => {
                   <div
                     className={`text-center py-2.5 px-3 flex flex-col items-center border rounded-xl relative transition-all ${isToday
                       ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-400/40 shadow-sm'
-                      : 'border-slate-200 bg-slate-50'
+                      : 'border-neutral-200 bg-neutral-50'
                       }`}
                   >
                     {isToday && (
                       <span className="bg-indigo-600 text-white text-[9.5px] font-black uppercase px-3 py-0.5 rounded-full shadow-xs mb-1">
-                        Today
+                        {t('common.today')}
                       </span>
                     )}
                     <span className="text-xs uppercase font-black text-black tracking-wider">
-                      {selectedDate.toLocaleDateString('en-US', { weekday: 'long' })}
+                      {selectedDate.toLocaleDateString(dateLocale, { weekday: 'long' })}
                     </span>
                     <span className="text-sm font-black text-black mt-0.5">
-                      {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      {selectedDate.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric', year: 'numeric' })}
                     </span>
                   </div>
                 );
@@ -2629,7 +2758,7 @@ export const AppointmentsPage: React.FC = () => {
             </div>
 
             {/* Grid Rows */}
-            <div className="divide-y divide-slate-150 border-t border-slate-100">
+            <div className="divide-y divide-neutral-150 border-t border-neutral-100">
               {hours.map((hour) => {
                 const dayStr = formatDateString(selectedDate);
                 const cellAppts = filteredAppts.filter((appt) => {
@@ -2639,16 +2768,16 @@ export const AppointmentsPage: React.FC = () => {
                 return (
                   <div key={hour} className="grid grid-cols-[100px_1fr] gap-0 min-h-[90px] items-stretch">
                     {/* Hour column */}
-                    <div className="text-right pr-4 py-3 border-r border-slate-200 flex items-start justify-end bg-slate-50/20">
+                    <div className="text-right pr-4 py-3 border-r border-neutral-200 flex items-start justify-end bg-neutral-50/20">
                       <span className="font-mono text-xs font-black text-black uppercase">
                         {formatHourLabel(hour)}
                       </span>
                     </div>
 
                     {/* Appointments container for this hour */}
-                    <div className="p-2 border-b border-slate-200 bg-white hover:bg-slate-50/30 transition-all flex flex-wrap gap-2 items-start min-h-[90px]">
+                    <div className="p-2 border-b border-neutral-200 bg-white hover:bg-neutral-50/30 transition-all flex flex-wrap gap-2 items-start min-h-[90px]">
                       {cellAppts.length === 0 ? (
-                        <span className="text-[10px] text-slate-300 italic py-2 pl-2">No appointments</span>
+                        <span className="text-[10px] text-neutral-300 italic py-2 pl-2">{t('appointmentManagement.calendar.noAppointments')}</span>
                       ) : (
                         cellAppts.map((appt) => {
                           const isSurgery = appt.type === 'Surgery';
@@ -2665,7 +2794,7 @@ export const AppointmentsPage: React.FC = () => {
                               onClick={() => handleOpenAppointmentDetails(appt)}
                               className={`rounded-xl p-3 text-left cursor-pointer transition-all border shadow-sm flex-1 min-w-[240px] max-w-[360px] hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''
                                 } ${isCancelled
-                                  ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300'
+                                  ? 'bg-rose-50/40 border-rose-200 text-neutral-400 line-through decoration-rose-300'
                                   : isCompletedOrCheckedOut
                                     ? 'bg-emerald-50/90 border-emerald-300 text-emerald-950 hover:bg-emerald-100/80 shadow-sm font-semibold'
                                     : isCheckedIn
@@ -2683,19 +2812,19 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5 min-w-0">
-                                  <div className="h-5 w-5 rounded-full bg-slate-200/60 flex items-center justify-center shrink-0">
-                                    <User size={12} className="text-slate-600 opacity-80" />
+                                  <div className="h-5 w-5 rounded-full bg-neutral-200/60 flex items-center justify-center shrink-0">
+                                    <User size={12} className="text-neutral-600 opacity-80" />
                                   </div>
-                                  <span className="font-extrabold text-xs text-slate-900 truncate block">{appt.patientName}</span>
+                                  <span className="font-extrabold text-xs text-neutral-900 truncate block">{appt.patientName}</span>
                                 </div>
-                                <span className="text-[10px] font-mono font-bold bg-white/80 px-2 py-0.5 rounded border border-black/5 text-slate-700 shrink-0">
+                                <span className="text-[10px] font-mono font-bold bg-white/80 px-2 py-0.5 rounded border border-black/5 text-neutral-700 shrink-0">
                                   {appt.time}
                                 </span>
                               </div>
                               <div className="flex items-center justify-between mt-2 pt-2 border-t border-black/[0.04] text-[10px]">
-                                <span className="font-semibold text-slate-600 truncate">{appt.doctorName} ({appt.specialty})</span>
-                                <span className="px-2 py-0.5 rounded bg-white/90 font-bold border border-black/5 text-[9px] text-slate-800 shrink-0">
-                                  {appt.admissionRecommended || String(appt.type).toUpperCase() === 'IPD' || String(appt.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (appt.status === 'Completed' || appt.status === 'Checked-Out' ? 'Completed' : 'OPD')}
+                                <span className="font-semibold text-neutral-600 truncate">{appt.doctorName} ({appt.specialty})</span>
+                                <span className="px-2 py-0.5 rounded bg-white/90 font-bold border border-black/5 text-[9px] text-neutral-800 shrink-0">
+                                  {formatVisitCategoryLabel(appt)}
                                 </span>
                               </div>
                             </div>
@@ -2713,18 +2842,18 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* Week Calendar View - Clean Light Clinical UI */}
       {viewType === 'week' && (
-        <div className="border border-slate-200 bg-white rounded-2xl p-4 overflow-x-auto shadow-sm">
+        <div className="border border-neutral-200 bg-white rounded-2xl p-4 overflow-x-auto shadow-sm">
           <div className="min-w-[900px]">
             {/* Grid Header */}
-            <div className="grid grid-cols-8 gap-2 border-b border-slate-100 pb-3 mb-2">
+            <div className="grid grid-cols-8 gap-2 border-b border-neutral-100 pb-3 mb-2">
               <div className="text-center font-black text-xs text-black uppercase py-3 flex items-center justify-center font-mono">
-                Hour
+                {t('common.hour')}
               </div>
               {weekDays.map((day, idx) => {
                 const isToday = formatDateString(day) === formatDateString(new Date());
                 const isSelected = formatDateString(day) === formatDateString(selectedDate);
-                const dayLabel = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day.getDay()];
-                const monthLabel = day.toLocaleDateString('en-US', { month: 'short' });
+                const dayLabel = weekdaysShort[day.getDay()] ?? '';
+                const monthLabel = day.toLocaleDateString(dateLocale, { month: 'short' });
 
                 return (
                   <div
@@ -2736,12 +2865,12 @@ export const AppointmentsPage: React.FC = () => {
                         ? 'border-indigo-400 bg-indigo-50 text-black ring-2 ring-indigo-300'
                         : isSelected
                           ? 'border-indigo-500 bg-indigo-50/40 text-black ring-2 ring-indigo-500/20'
-                          : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                          : 'border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-800'
                       }`}
                   >
                     {isToday && (
                       <span className="text-[8.5px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider mb-0.5 bg-white text-black border border-indigo-200 shadow-xs">
-                        Today
+                        {t('common.today')}
                       </span>
                     )}
                     <span className="text-[9px] uppercase font-black text-black tracking-wider">
@@ -2756,11 +2885,11 @@ export const AppointmentsPage: React.FC = () => {
             </div>
 
             {/* Grid Rows */}
-            <div className="divide-y divide-slate-150 border-t border-slate-100">
+            <div className="divide-y divide-neutral-150 border-t border-neutral-100">
               {hours.map((hour) => (
                 <div key={hour} className="grid grid-cols-8 gap-0 min-h-[95px] items-stretch">
                   {/* Hour column */}
-                  <div className="text-right pr-4 py-3 border-r border-slate-200 flex items-start justify-end bg-slate-50/20">
+                  <div className="text-right pr-4 py-3 border-r border-neutral-200 flex items-start justify-end bg-neutral-50/20">
                     <span className="font-mono text-xs font-black text-black uppercase">
                       {formatHourLabel(hour)}
                     </span>
@@ -2777,7 +2906,7 @@ export const AppointmentsPage: React.FC = () => {
                     return (
                       <div
                         key={idx}
-                        className={`p-1.5 border-r border-b border-slate-200 transition-all relative flex flex-col gap-1 min-h-[95px] items-stretch ${isSelected ? 'bg-indigo-50/10' : 'bg-white hover:bg-slate-50/30'
+                        className={`p-1.5 border-r border-b border-neutral-200 transition-all relative flex flex-col gap-1 min-h-[95px] items-stretch ${isSelected ? 'bg-indigo-50/10' : 'bg-white hover:bg-neutral-50/30'
                           }`}
                       >
                         {cellAppts.map((appt) => {
@@ -2794,7 +2923,7 @@ export const AppointmentsPage: React.FC = () => {
                               key={appt.id}
                               onClick={() => handleOpenAppointmentDetails(appt)}
                               className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''} ${isCancelled
-                                ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300 hover:bg-rose-50/70'
+                                ? 'bg-rose-50/40 border-rose-200 text-neutral-400 line-through decoration-rose-300 hover:bg-rose-50/70'
                                 : isCompletedOrCheckedOut
                                   ? 'bg-emerald-50/90 border-emerald-300 text-emerald-950 hover:bg-emerald-100/80 hover:border-emerald-400 shadow-sm font-semibold'
                                   : isCheckedIn
@@ -2812,15 +2941,15 @@ export const AppointmentsPage: React.FC = () => {
                             >
                               <div className="space-y-0.5">
                                 <div className="flex items-center gap-1.5">
-                                  <div className="h-4 w-4 rounded-full bg-slate-200/50 flex items-center justify-center shrink-0">
-                                    <User size={10} className="text-slate-600 opacity-80" />
+                                  <div className="h-4 w-4 rounded-full bg-neutral-200/50 flex items-center justify-center shrink-0">
+                                    <User size={10} className="text-neutral-600 opacity-80" />
                                   </div>
                                   <span className="font-extrabold text-[9px] truncate block leading-tight">{appt.patientName}</span>
                                 </div>
-                                <span className="text-[8px] font-mono text-slate-500 block truncate font-bold">{appt.time}</span>
+                                <span className="text-[8px] font-mono text-neutral-500 block truncate font-bold">{appt.time}</span>
                               </div>
                               <div className="flex items-center justify-between mt-1 pt-1 border-t border-black/[0.03]">
-                                <span className="text-[7.5px] uppercase tracking-wider font-semibold text-slate-500 truncate">{appt.doctorName}</span>
+                                <span className="text-[7.5px] uppercase tracking-wider font-semibold text-neutral-500 truncate">{appt.doctorName}</span>
                                 <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${isCompletedOrCheckedOut ? 'bg-emerald-500' :
                                   isCheckedIn ? 'bg-amber-500' :
                                     isCancelled ? 'bg-rose-500' : 'bg-indigo-500'
@@ -2841,10 +2970,10 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* Month Calendar View - Clean Bordered Individual Cards & Light UI */}
       {viewType === 'month' && (
-        <div className="border border-slate-200 bg-white rounded-2xl p-5 shadow-sm">
-          <div className="grid grid-cols-7 gap-2 border-b border-slate-100 pb-3 mb-3">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
-              <div key={day} className="text-center font-extrabold text-[10px] text-slate-400 uppercase py-1">
+        <div className="border border-neutral-200 bg-white rounded-2xl p-5 shadow-sm">
+          <div className="grid grid-cols-7 gap-2 border-b border-neutral-100 pb-3 mb-3">
+            {weekdaysMonth.map((day) => (
+              <div key={day} className="text-center font-extrabold text-[10px] text-neutral-400 uppercase py-1">
                 {day}
               </div>
             ))}
@@ -2856,8 +2985,8 @@ export const AppointmentsPage: React.FC = () => {
               const cellAppts = filteredAppts.filter((appt) => appt.date === cellDateStr);
               const isToday = cellDateStr === formatDateString(new Date());
               const isSelected = cellDateStr === formatDateString(selectedDate);
-              const dayName = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][cell.date.getDay()];
-              const monthRelation = cell.date.toLocaleDateString('en-US', { month: 'short' });
+              const dayName = weekdaysShort[cell.date.getDay()] ?? '';
+              const monthRelation = cell.date.toLocaleDateString(dateLocale, { month: 'short' });
 
               return (
                 <div
@@ -2867,28 +2996,28 @@ export const AppointmentsPage: React.FC = () => {
                     const cellDateStr = formatDateString(cell.date);
                     const cellAppts = filteredAppts.filter((appt) => appt.date === cellDateStr);
                     if (cellAppts.length === 0) {
-                      showStatus('There are no appointments scheduled for this date.', 'info', {
+                      showStatus(t('appointmentManagement.toasts.noApptsOnDate'), 'info', {
                         autoDismiss: false,
-                        title: 'Notice',
-                        subtitle: 'No appointments',
+                        title: t('appointmentManagement.toasts.noticeTitle'),
+                        subtitle: t('appointmentManagement.toasts.noApptsSubtitle'),
                       });
                     } else {
                       setSelectedDateForPopup(cell.date);
                     }
                   }}
-                  className={`min-h-[105px] p-3 bg-white border rounded-xl flex flex-col justify-between transition-all hover:bg-slate-50/50 hover:border-indigo-400 hover:shadow-md cursor-pointer ${!cell.currentMonth ? 'opacity-40' : ''
+                  className={`min-h-[105px] p-3 bg-white border rounded-xl flex flex-col justify-between transition-all hover:bg-neutral-50/50 hover:border-indigo-400 hover:shadow-md cursor-pointer ${!cell.currentMonth ? 'opacity-40' : ''
                     } ${isSelected
                       ? 'border-indigo-500 ring-2 ring-indigo-500/10 bg-indigo-50/20'
-                      : 'border-slate-200'
+                      : 'border-neutral-200'
                     }`}
                 >
                   <div className="flex justify-between items-center mb-1">
-                    <span className="text-[9px] uppercase font-extrabold text-slate-400 tracking-wider">
+                    <span className="text-[9px] uppercase font-extrabold text-neutral-400 tracking-wider">
                       {dayName}
                     </span>
                     <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${isToday
                       ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-800'
+                      : 'text-neutral-800'
                       }`}>
                       {monthRelation} {cell.date.getDate()}
                     </span>
@@ -2907,7 +3036,7 @@ export const AppointmentsPage: React.FC = () => {
                             handleOpenAppointmentDetails(appt);
                           }}
                           className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500' : ''} ${isCancelled
-                            ? 'bg-rose-50 border-rose-200 text-slate-400 line-through decoration-rose-300'
+                            ? 'bg-rose-50 border-rose-200 text-neutral-400 line-through decoration-rose-300'
                             : isCompletedOrCheckedOut
                               ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-extrabold'
                               : isCheckedIn
@@ -2927,7 +3056,7 @@ export const AppointmentsPage: React.FC = () => {
                     })}
                     {cellAppts.length > 3 && (
                       <span className="text-[7.5px] text-indigo-600 font-bold block text-center mt-0.5 bg-indigo-50 rounded py-0.5">
-                        + {cellAppts.length - 3} more
+                        {t('appointmentManagement.calendar.moreCount', { count: cellAppts.length - 3 })}
                       </span>
                     )}
                   </div>
@@ -2940,63 +3069,62 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* List (Table) View */}
       {viewType === 'list' && (
-        <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm">
           {metricCardFilter && listAppts.length > 0 && (
-            <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
-              <p className="text-xs font-bold text-slate-700">
-                Showing <span className="text-indigo-600">{listAppts.length}</span>{' '}
-                {({
-                  today: "today's",
-                  scheduled: 'scheduled',
-                  pending: 'pending',
-                  confirmed: 'confirmed',
-                  'in-progress': 'in progress',
-                  'checked-in': 'checked-in',
-                  completed: 'completed',
-                  'checked-out': 'checked-out',
-                  cancelled: 'cancelled',
-                  all: '',
-                } as Record<MetricCardFilter, string>)[metricCardFilter]}{' '}
-                appointment{listAppts.length === 1 ? '' : 's'}
+            <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-100">
+              <p className="text-xs font-bold text-neutral-700">
+                {listAppts.length === 1
+                  ? t('appointmentManagement.list.showingCount', {
+                      count: listAppts.length,
+                      suffix: t(`appointmentManagement.list.metricSuffix.${METRIC_LIST_SUFFIX_KEY[metricCardFilter]}`),
+                    })
+                  : t('appointmentManagement.list.showingCountPlural', {
+                      count: listAppts.length,
+                      suffix: t(`appointmentManagement.list.metricSuffix.${METRIC_LIST_SUFFIX_KEY[metricCardFilter]}`),
+                    })}
               </p>
               {displayTotalPages > 1 && (
-                <p className="text-[10px] font-semibold text-slate-400">
-                  Page {page} of {displayTotalPages}
+                <p className="text-[10px] font-semibold text-neutral-400">
+                  {t('appointmentManagement.list.showingPage', { page, total: displayTotalPages })}
                 </p>
               )}
             </div>
           )}
           {listAppts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-slate-500">
-              <Calendar size={48} className="text-slate-300 mb-2" />
+            <div className="flex flex-col items-center justify-center py-12 text-neutral-500">
+              <Calendar size={48} className="text-neutral-300 mb-2" />
               <p className="text-sm font-bold">
-                {search.trim() ? `No appointments found matching "${search}"` : 'No appointments found'}
+                {search.trim()
+                  ? t('appointmentManagement.list.noMatch', { query: search })
+                  : t('appointmentManagement.list.noRecords')}
               </p>
-              <p className="text-xs text-slate-400">
-                {search.trim() ? 'Try searching with a different term or clear the search filter.' : 'There are no appointment records to display.'}
+              <p className="text-xs text-neutral-400">
+                {search.trim()
+                  ? t('appointmentManagement.list.noMatchHint')
+                  : t('appointmentManagement.list.noRecordsHint')}
               </p>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-600">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-600">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-400 text-[10px] uppercase font-bold">
-                    <th className="py-2.5 px-3">Sr No</th>
-                    <th className="py-2.5 px-3">Patient Name</th>
-                    <th className="py-2.5 px-3">Physician assigned</th>
-                    <th className="py-2.5 px-3">Timing</th>
-                    <th className="py-2.5 px-3">Consult Category</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3 text-right">Triage Actions</th>
+                  <tr className="border-b border-neutral-200 text-neutral-400 text-[10px] uppercase font-bold">
+                    <th className="py-2.5 px-3">{t('appointmentManagement.table.srNo')}</th>
+                    <th className="py-2.5 px-3">{t('appointmentManagement.table.patientName')}</th>
+                    <th className="py-2.5 px-3">{t('appointmentManagement.table.physician')}</th>
+                    <th className="py-2.5 px-3">{t('appointmentManagement.table.timing')}</th>
+                    <th className="py-2.5 px-3">{t('appointmentManagement.table.consultCategory')}</th>
+                    <th className="py-2.5 px-3">{t('common.status')}</th>
+                    <th className="py-2.5 px-3 text-right">{t('appointmentManagement.table.triageActions')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-neutral-100">
                   {paginatedListAppts.map((appt, index) => (
-                    <tr key={appt.id} className={`hover:bg-slate-50/40 transition-colors ${highlightedApptId === appt.id ? 'bg-indigo-50/40 ring-2 ring-inset ring-indigo-500' : ''}`}>
-                      <td className="py-3 px-3 font-semibold text-slate-500">{(page - 1) * pageSize + index + 1}</td>
+                    <tr key={appt.id} className={`hover:bg-neutral-50/40 transition-colors ${highlightedApptId === appt.id ? 'bg-indigo-50/40 ring-2 ring-inset ring-indigo-500' : ''}`}>
+                      <td className="py-3 px-3 font-semibold text-neutral-500">{(page - 1) * pageSize + index + 1}</td>
                       <td className="py-3 px-3">
                         <div>
-                          <span className="font-bold text-slate-900 block"><ExpandableText text={appt.patientName} maxLength={22} /></span>
+                          <span className="font-bold text-neutral-900 block"><ExpandableText text={appt.patientName} maxLength={22} /></span>
                           {appt.symptoms && (
                             <span className="text-[10px] text-rose-500 block mt-0.5 max-w-[200px]" title={appt.symptoms}>
                               <ExpandableText text={appt.symptoms} maxLength={20} />
@@ -3006,19 +3134,19 @@ export const AppointmentsPage: React.FC = () => {
                       </td>
                       <td className="py-3 px-3">
                         <div>
-                          <span className="font-bold text-slate-800"><ExpandableText text={appt.doctorName} maxLength={22} /></span>
+                          <span className="font-bold text-neutral-800"><ExpandableText text={appt.doctorName} maxLength={22} /></span>
                           <span className="text-[9px] text-indigo-500 block font-semibold"><ExpandableText text={appt.specialty} maxLength={20} /></span>
                         </div>
                       </td>
                       <td className="py-3 px-3">
                         <div>
-                          <span className="font-mono font-semibold block text-slate-800">{appt.time}</span>
-                          <span className="text-[9px] text-slate-500 block font-mono">{appt.date}</span>
+                          <span className="font-mono font-semibold block text-neutral-800">{appt.time}</span>
+                          <span className="text-[9px] text-neutral-500 block font-mono">{appt.date}</span>
                         </div>
                       </td>
                       <td className="py-3 px-3">
                         <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 font-semibold text-[10px]">
-                          {appt.admissionRecommended || String(appt.type).toUpperCase() === 'IPD' || String(appt.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (appt.status === 'Completed' || appt.status === 'Checked-Out' ? 'Completed' : 'OPD')}
+                          {formatVisitCategoryLabel(appt)}
                         </span>
                       </td>
                       <td className="py-3 px-3">
@@ -3027,15 +3155,15 @@ export const AppointmentsPage: React.FC = () => {
                             appt.status === 'Checked-In' ? 'bg-amber-50 border-amber-200 text-amber-700' :
                               appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-200 text-rose-700' :
                                 'bg-indigo-50 border-indigo-200 text-indigo-700'}`}>
-                          {appt.status}
+                          {translateStatus(appt.status)}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-right">
                         <button
                           onClick={() => handleOpenAppointmentDetails(appt)}
-                          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold transition-colors text-[10px] cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg border border-neutral-200 hover:bg-neutral-50 text-neutral-600 font-bold transition-colors text-[10px] cursor-pointer"
                         >
-                          View details
+                          {t('appointmentManagement.viewDetails')}
                         </button>
                       </td>
                     </tr>
@@ -3050,7 +3178,7 @@ export const AppointmentsPage: React.FC = () => {
                   totalItems={displayTotalItems}
                   pageSize={pageSize}
                   onPageChange={setPage}
-                  className="mt-0 border-t border-slate-100 bg-transparent"
+                  className="mt-0 border-t border-neutral-100 bg-transparent"
                 />
               )}
             </div>
@@ -3067,21 +3195,21 @@ export const AppointmentsPage: React.FC = () => {
               animate={{ opacity: 0.4 }}
               exit={{ opacity: 0 }}
               onClick={() => setSelectedDateForPopup(null)}
-              className="fixed inset-0 bg-slate-900/40 z-50 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-50 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[440px] h-fit max-h-[85vh] bg-white border border-slate-200 rounded-2xl p-6 z-55 shadow-2xl flex flex-col gap-4 text-slate-800"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[440px] h-fit max-h-[85vh] bg-white border border-neutral-200 rounded-2xl p-6 z-55 shadow-2xl flex flex-col gap-4 text-neutral-800"
             >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
                 <div className="flex flex-col">
-                  <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">
-                    Day Schedule Preview
+                  <span className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider">
+                    {t('appointmentManagement.dayPopup.badge')}
                   </span>
-                  <h4 className="text-sm font-black text-slate-900 mt-0.5">
-                    {selectedDateForPopup.toLocaleDateString('en-US', {
+                  <h4 className="text-sm font-black text-neutral-900 mt-0.5">
+                    {selectedDateForPopup.toLocaleDateString(dateLocale, {
                       weekday: 'long',
                       month: 'short',
                       day: 'numeric',
@@ -3091,7 +3219,7 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
                 <button
                   onClick={() => setSelectedDateForPopup(null)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-neutral-100 text-neutral-400 transition-colors cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -3108,15 +3236,15 @@ export const AppointmentsPage: React.FC = () => {
                   if (sortedAppts.length === 0) {
                     return (
                       <ResponsiveLayout
-                        className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex flex-col items-center justify-center py-10 px-4 text-center"
+                        className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6 flex flex-col items-center justify-center py-10 px-4 text-center"
                         fullWidth
                         padding="none"
                       >
-                        <div className="h-12 w-12 rounded-full bg-slate-50 border border-slate-150 flex items-center justify-center text-slate-400 mb-3">
+                        <div className="h-12 w-12 rounded-full bg-neutral-50 border border-neutral-150 flex items-center justify-center text-neutral-400 mb-3">
                           <Calendar size={20} />
                         </div>
-                        <p className="text-xs font-bold text-slate-700">No Appointments Available</p>
-                        <p className="text-[10px] text-slate-400 mt-1">There are no slots booked for this day.</p>
+                        <p className="text-xs font-bold text-neutral-700">{t('appointmentManagement.dayPopup.emptyTitle')}</p>
+                        <p className="text-[10px] text-neutral-400 mt-1">{t('appointmentManagement.dayPopup.emptySubtitle')}</p>
                       </ResponsiveLayout>
                     );
                   }
@@ -3137,7 +3265,7 @@ export const AppointmentsPage: React.FC = () => {
                       >
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1.5">
-                            <span className="text-[9px] font-bold font-mono text-slate-600 bg-white/80 border border-slate-200 px-1.5 py-0.5 rounded">
+                            <span className="text-[9px] font-bold font-mono text-neutral-600 bg-white/80 border border-neutral-200 px-1.5 py-0.5 rounded">
                               {appt.time}
                             </span>
                             <span className={`text-[9px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${isCompletedOrCheckedOut ? 'bg-emerald-100 border-emerald-300 text-emerald-800' :
@@ -3145,32 +3273,32 @@ export const AppointmentsPage: React.FC = () => {
                                   appt.status === 'Cancelled' ? 'bg-rose-100 border-rose-300 text-rose-800' :
                                     'bg-indigo-100 border-indigo-300 text-indigo-800'
                               }`}>
-                              {appt.status}
+                              {translateStatus(appt.status)}
                             </span>
                           </div>
-                          <h5 className="text-xs font-black text-slate-800 truncate">{appt.patientName}</h5>
+                          <h5 className="text-xs font-black text-neutral-800 truncate">{appt.patientName}</h5>
                           {appt.symptoms && (
                             <p className="text-[10px] text-rose-500 truncate mt-0.5" title={appt.symptoms}>
                               🤒 {appt.symptoms}
                             </p>
                           )}
-                          <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                          <p className="text-[10px] text-neutral-400 truncate mt-0.5">
                             {appt.doctorName}
                           </p>
                         </div>
-                        <ChevronRight size={14} className="text-slate-400 shrink-0" />
+                        <ChevronRight size={14} className="text-neutral-400 shrink-0" />
                       </div>
                     );
                   });
                 })()}
               </div>
 
-              <div className="flex gap-2 border-t border-slate-100 pt-3">
+              <div className="flex gap-2 border-t border-neutral-100 pt-3">
                 <button
                   onClick={() => setSelectedDateForPopup(null)}
-                  className="flex-1 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer transition-colors"
+                  className="flex-1 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer transition-colors"
                 >
-                  Close
+                  {t('common.close')}
                 </button>
               </div>
             </motion.div>
@@ -3187,25 +3315,25 @@ export const AppointmentsPage: React.FC = () => {
               animate={{ opacity: 0.4 }}
               exit={{ opacity: 0 }}
               onClick={() => setSelectedApptDetails(null)}
-              className="fixed inset-0 bg-slate-900/40 z-50 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-50 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="fixed left-1/2 top-1/2 z-55 flex w-[92%] max-w-[390px] max-h-[min(90vh,calc(100dvh-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl"
+              className="fixed left-1/2 top-1/2 z-55 flex w-[92%] max-w-[390px] max-h-[min(90vh,calc(100dvh-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white text-neutral-800 shadow-2xl"
             >
-              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-5 py-4">
                 <div className="flex items-center gap-2">
                   <div className="h-8 w-8 rounded-full bg-indigo-500/10 flex items-center justify-center text-indigo-500">
                     <User size={16} />
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <h4 className="text-xs font-black text-slate-950">{selectedApptDetails.patientName}</h4>
+                      <h4 className="text-xs font-black text-neutral-950">{selectedApptDetails.patientName}</h4>
                       {selectedApptDetails.date === formatDateString(new Date()) && (
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[8px] font-extrabold bg-emerald-500 text-white animate-pulse">
-                          ⚡ Today
+                          ⚡ {t('appointmentManagement.detail.todayBadge')}
                         </span>
                       )}
                     </div>
@@ -3216,13 +3344,13 @@ export const AppointmentsPage: React.FC = () => {
                       selectedApptDetails.status === 'Checked-In' ? 'bg-amber-50 border-amber-200 text-amber-700' :
                         selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-200 text-rose-700' :
                           'bg-indigo-50 border-indigo-200 text-indigo-700'}`}>
-                    {selectedApptDetails.status}
+                    {translateStatus(selectedApptDetails.status)}
                   </span>
                   <button
                     onClick={() => setSelectedApptDetails(null)}
-                    className="p-1 rounded hover:bg-slate-100 cursor-pointer"
+                    className="p-1 rounded hover:bg-neutral-100 cursor-pointer"
                   >
-                    <X size={14} className="text-slate-400" />
+                    <X size={14} className="text-neutral-400" />
                   </button>
                 </div>
               </div>
@@ -3231,75 +3359,75 @@ export const AppointmentsPage: React.FC = () => {
               <DetailViewBody showClose={false}>
                 <DetailViewGrid>
                   <DetailViewField 
-                    label="Visit Type" 
-                    value={selectedApptDetails.admissionRecommended || String(selectedApptDetails.type).toUpperCase() === 'IPD' || String(selectedApptDetails.type).toUpperCase() === 'EMERGENCY' ? 'IPD' : (selectedApptDetails.status === 'Completed' || selectedApptDetails.status === 'Checked-Out' ? 'Completed' : 'OPD')} 
+                    label={t('appointmentManagement.detail.visitType')} 
+                    value={formatVisitCategoryLabel(selectedApptDetails)} 
                   />
-                  <DetailViewField label="Physician" value={selectedApptDetails.doctorName} />
+                  <DetailViewField label={t('appointmentManagement.detail.physician')} value={selectedApptDetails.doctorName} />
                   <DetailViewField
-                    label="Date"
+                    label={t('common.date')}
                     value={
                       selectedApptDetails.date
                         ? (() => {
                           const [year, month, day] = selectedApptDetails.date.split('-').map(Number);
-                          return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
+                          return new Date(year, month - 1, day).toLocaleDateString(dateLocale, {
                             weekday: 'short',
                             day: 'numeric',
                             month: 'short',
                             year: 'numeric',
                           });
                         })()
-                        : 'N/A'
+                        : t('appointmentManagement.detail.notAvailable')
                     }
                   />
-                  <DetailViewField label="Timing" value={selectedApptDetails.time} variant="mono" />
+                  <DetailViewField label={t('appointmentManagement.detail.timing')} value={selectedApptDetails.time} variant="mono" />
                   <DetailViewField
-                    label="Status"
-                    value={selectedApptDetails.status}
+                    label={t('common.status')}
+                    value={translateStatus(selectedApptDetails.status)}
                     variant="badge"
                     badgeActive={selectedApptDetails.status === 'Completed'}
                   />
                 </DetailViewGrid>
 
                 {/* Backend-driven appointment journey */}
-                <div className="p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-xl space-y-3 shadow-xs">
+                <div className="p-3.5 bg-neutral-50/80 border border-neutral-200/80 rounded-xl space-y-3 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-500">Appointment Journey</span>
+                    <span className="text-[9px] uppercase tracking-wider font-extrabold text-neutral-500">{t('appointmentManagement.detail.journeyTitle')}</span>
                     <span className="text-[9px] font-mono font-extrabold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700">
-                      {selectedApptDetails.status}
+                      {translateStatus(selectedApptDetails.status)}
                     </span>
                   </div>
                   <div className="grid grid-cols-4 gap-1">
                     {[
-                      { label: 'Confirmed', icon: Check, index: 0 },
-                      { label: 'Check-In', icon: LogIn, index: 1 },
-                      { label: 'Check-Out', icon: LogOut, index: 2 },
-                      { label: 'Complete', icon: Flag, index: 3 },
+                      { label: t('appointmentManagement.detail.stepConfirmed'), icon: Check, index: 0 },
+                      { label: t('appointmentManagement.detail.stepCheckIn'), icon: LogIn, index: 1 },
+                      { label: t('appointmentManagement.detail.stepCheckOut'), icon: LogOut, index: 2 },
+                      { label: t('appointmentManagement.detail.stepComplete'), icon: Flag, index: 3 },
                     ].map(({ label, icon: Icon, index }) => {
                       const current = getAppointmentStepIndex(selectedApptDetails.status);
                       const completed = current > index;
                       const active = current === index;
                       return (
                         <div key={label} className="relative flex flex-col items-center gap-1 text-center">
-                          <div className={`h-8 w-8 rounded-full border flex items-center justify-center ${completed ? 'bg-emerald-600 border-emerald-600 text-white' : active ? 'bg-indigo-600 border-indigo-600 text-white ring-2 ring-indigo-200' : 'bg-white border-slate-300 text-slate-400'}`}>
+                          <div className={`h-8 w-8 rounded-full border flex items-center justify-center ${completed ? 'bg-emerald-600 border-emerald-600 text-white' : active ? 'bg-indigo-600 border-indigo-600 text-white ring-2 ring-indigo-200' : 'bg-white border-neutral-300 text-neutral-400'}`}>
                             {completed ? <Check size={13} /> : <Icon size={13} />}
                           </div>
-                          <span className={`text-[8px] font-bold ${active ? 'text-indigo-700' : completed ? 'text-emerald-700' : 'text-slate-500'}`}>{label}</span>
+                          <span className={`text-[8px] font-bold ${active ? 'text-indigo-700' : completed ? 'text-emerald-700' : 'text-neutral-500'}`}>{label}</span>
                         </div>
                       );
                     })}
                   </div>
                   {(selectedApptDetails.queueStatus || selectedApptDetails.queueToken) && (
-                    <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-600 border-t border-slate-200 pt-2">
-                      <span>Queue: {selectedApptDetails.queueStatus || 'Pending'}</span>
-                      {selectedApptDetails.queueToken && <span>Token: {selectedApptDetails.queueToken}</span>}
+                    <div className="flex flex-wrap gap-2 text-[10px] font-bold text-neutral-600 border-t border-neutral-200 pt-2">
+                      <span>{t('appointmentManagement.detail.queue')}: {selectedApptDetails.queueStatus || t('appointmentManagement.detail.queuePending')}</span>
+                      {selectedApptDetails.queueToken && <span>{t('appointmentManagement.detail.token')}: {selectedApptDetails.queueToken}</span>}
                     </div>
                   )}
                 </div>
 
                 {/* Legacy visual retained for layout compatibility but superseded by the backend-driven journey above. */}
-                <div className="hidden p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-xl space-y-3 shadow-xs">
+                <div className="hidden p-3.5 bg-neutral-50/80 border border-neutral-200/80 rounded-xl space-y-3 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-[9px] uppercase tracking-wider font-extrabold text-slate-500 block">
+                    <span className="text-[9px] uppercase tracking-wider font-extrabold text-neutral-500 block">
                       Appointment Lifecycle Flow
                     </span>
                     <span className="text-[9px] font-mono font-extrabold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700">
@@ -3307,7 +3435,7 @@ export const AppointmentsPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex items-center justify-between relative mt-2 px-2">
-                    <div className="absolute top-[14px] left-[12%] right-[12%] h-[2px] bg-slate-200 z-0" />
+                    <div className="absolute top-[14px] left-[12%] right-[12%] h-[2px] bg-neutral-200 z-0" />
                     <div
                       className="absolute top-[14px] left-[12%] h-[2px] bg-gradient-to-r from-indigo-500 via-amber-500 to-emerald-500 transition-all duration-500 z-0"
                       style={{
@@ -3321,11 +3449,11 @@ export const AppointmentsPage: React.FC = () => {
                         ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
                         : getAppointmentStepIndex(selectedApptDetails.status) === 0
                           ? 'bg-indigo-600 border-indigo-600 text-white ring-2 ring-indigo-200 shadow-sm animate-pulse'
-                          : 'bg-white border-slate-300 text-slate-400'
+                          : 'bg-white border-neutral-300 text-neutral-400'
                         }`}>
                         {getAppointmentStepIndex(selectedApptDetails.status) > 0 ? <Check size={12} /> : '1'}
                       </div>
-                      <span className="text-[8px] font-extrabold mt-1 text-slate-600">Confirmed</span>
+                      <span className="text-[8px] font-extrabold mt-1 text-neutral-600">Confirmed</span>
                     </div>
 
                     {/* Step 2: Checked-In */}
@@ -3334,11 +3462,11 @@ export const AppointmentsPage: React.FC = () => {
                         ? 'bg-amber-500 border-amber-500 text-white shadow-sm'
                         : getAppointmentStepIndex(selectedApptDetails.status) === 1
                           ? 'bg-amber-500 border-amber-500 text-white ring-2 ring-amber-200 shadow-sm animate-pulse'
-                          : 'bg-white border-slate-300 text-slate-400'
+                          : 'bg-white border-neutral-300 text-neutral-400'
                         }`}>
                         {getAppointmentStepIndex(selectedApptDetails.status) > 1 ? <Check size={12} /> : '2'}
                       </div>
-                      <span className="text-[8px] font-extrabold mt-1 text-slate-600">Checked-In</span>
+                      <span className="text-[8px] font-extrabold mt-1 text-neutral-600">Checked-In</span>
                     </div>
 
                     {/* Step 3: Completed */}
@@ -3347,30 +3475,30 @@ export const AppointmentsPage: React.FC = () => {
                         ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
                         : getAppointmentStepIndex(selectedApptDetails.status) === 2
                           ? 'bg-emerald-600 border-emerald-600 text-white ring-2 ring-emerald-200 shadow-sm animate-pulse'
-                          : 'bg-white border-slate-300 text-slate-400'
+                          : 'bg-white border-neutral-300 text-neutral-400'
                         }`}>
                         {getAppointmentStepIndex(selectedApptDetails.status) > 2 ? <Check size={12} /> : '3'}
                       </div>
-                      <span className="text-[8px] font-extrabold mt-1 text-slate-600">Completed</span>
+                      <span className="text-[8px] font-extrabold mt-1 text-neutral-600">Completed</span>
                     </div>
 
                     {/* Step 4: Checked-Out */}
                     <div className="flex flex-col items-center z-10">
                       <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${getAppointmentStepIndex(selectedApptDetails.status) === 3
                         ? 'bg-teal-600 border-teal-600 text-white ring-2 ring-teal-200 shadow-sm'
-                        : 'bg-white border-slate-300 text-slate-400'
+                        : 'bg-white border-neutral-300 text-neutral-400'
                         }`}>
                         {getAppointmentStepIndex(selectedApptDetails.status) === 3 ? <Check size={12} /> : '4'}
                       </div>
-                      <span className="text-[8px] font-extrabold mt-1 text-slate-600">Checked-Out</span>
+                      <span className="text-[8px] font-extrabold mt-1 text-neutral-600">Checked-Out</span>
                     </div>
                   </div>
                 </div>
 
                 {selectedApptDetails.symptoms && (
                   <div className="p-3 rounded-xl border bg-rose-50/20 border-rose-100">
-                    <span className="text-[9px] uppercase font-bold text-rose-500 block mb-1">Symptoms</span>
-                    <p className="text-[10px] leading-relaxed font-sans text-slate-700 break-words">
+                    <span className="text-[9px] uppercase font-bold text-rose-500 block mb-1">{t('appointmentManagement.detail.symptoms')}</span>
+                    <p className="text-[10px] leading-relaxed font-sans text-neutral-700 break-words">
                       {selectedApptDetails.symptoms}
                     </p>
                   </div>
@@ -3380,30 +3508,30 @@ export const AppointmentsPage: React.FC = () => {
                   <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-left">
                     <div className="flex items-center gap-2 text-amber-800 text-xs font-black">
                       {activeBedAllocation ? <Bed size={14} /> : selectedAppointmentType === 'EMERGENCY' ? <AlertTriangle size={14} /> : <Hospital size={14} />}
-                      {activeBedAllocation ? 'Bed Allocated' : selectedAppointmentType === 'EMERGENCY' ? 'Emergency Admission Required' : 'Admission Required'}
+                      {activeBedAllocation ? t('appointmentManagement.detail.bedAllocated') : selectedAppointmentType === 'EMERGENCY' ? t('appointmentManagement.detail.emergencyAdmission') : t('appointmentManagement.detail.admissionRequired')}
                     </div>
                     <div className="grid grid-cols-2 gap-2 mt-2 text-[10px] text-amber-900">
-                      <span>Admission: {selectedApptDetails.admissionNumber || 'Pending'}</span>
-                      <span>Ward: {selectedApptDetails.recommendedWard || 'Not assigned'}</span>
-                      <span>Expected LOS: {selectedApptDetails.expectedLos ?? '—'} days</span>
-                      <span>Status: {activeBedAllocation ? 'Bed Assigned' : selectedApptDetails.admissionStatus || 'Recommended'}</span>
+                      <span>{t('appointmentManagement.detail.admissionLabel')}: {selectedApptDetails.admissionNumber || t('status.pending')}</span>
+                      <span>{t('appointmentManagement.detail.wardLabel')}: {selectedApptDetails.recommendedWard ? translateWardLabel(selectedApptDetails.recommendedWard, t) : t('appointmentManagement.detail.notAssigned')}</span>
+                      <span>{t('appointmentManagement.detail.expectedLos')}: {selectedApptDetails.expectedLos ?? '—'} {t('appointmentManagement.detail.days')}</span>
+                      <span>{t('common.status')}: {activeBedAllocation ? t('appointmentManagement.detail.bedAssigned') : selectedApptDetails.admissionStatus || t('appointmentManagement.detail.recommended')}</span>
                     </div>
                     {activeBedAllocation ? (
                       <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-[10px] text-emerald-900">
                         <div className="font-black">
-                          {activeBedAllocation.bed_name || 'Assigned bed'}
+                          {activeBedAllocation.bed_name || t('appointmentManagement.detail.assignedBed')}
                           {activeBedAllocation.bed_type ? ` (${activeBedAllocation.bed_type})` : ''}
                         </div>
                         <div className="mt-1">
-                          Room: {activeBedAllocation.room_number || activeBedAllocation.room_name || '—'} · Floor: {activeBedAllocation.floor_name || activeBedAllocation.floor_number || '—'}
+                          {t('appointmentManagement.detail.room')}: {activeBedAllocation.room_number || activeBedAllocation.room_name || '—'} · {t('appointmentManagement.detail.floor')}: {activeBedAllocation.floor_name || activeBedAllocation.floor_number || '—'}
                         </div>
                         {activeBedAllocation.allocation_time && (
-                          <div className="mt-1">Allocated: {new Date(activeBedAllocation.allocation_time).toLocaleString('en-IN')}</div>
+                          <div className="mt-1">{t('appointmentManagement.detail.allocated')}: {new Date(activeBedAllocation.allocation_time).toLocaleString(dateLocale)}</div>
                         )}
                       </div>
                     ) : bedAllocationChecking ? (
                       <div className="mt-3 rounded-lg border border-amber-200 bg-white/70 px-2.5 py-2 text-[10px] font-semibold text-amber-800">
-                        Checking bed status...
+                        {t('appointmentManagement.detail.checkingBedStatus')}
                       </div>
                     ) : canConfirmVisit ? (
                       <button
@@ -3417,24 +3545,24 @@ export const AppointmentsPage: React.FC = () => {
                         }}
                         className="mt-3 w-full py-2 rounded-lg bg-amber-700 text-white text-[10px] font-bold flex items-center justify-center gap-1.5"
                       >
-                        <Bed size={13} /> Go to Bed Allocation
+                        <Bed size={13} /> {t('appointmentManagement.detail.goToBedAllocation')}
                       </button>
                     ) : null}
                   </div>
                 )}
 
-                <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
-                  <p className="text-[10px] leading-relaxed font-sans text-slate-600 break-words">
-                    <ExpandableText text={reportInfo ? reportInfo.cleanNotes : (selectedApptDetails.notes || "No notes available.")} maxLength={100} />
+                <div className="p-3 rounded-xl border bg-neutral-50 border-neutral-100">
+                  <span className="text-[9px] uppercase font-bold text-neutral-400 block mb-1">{t('appointmentManagement.detail.caseNotes')}</span>
+                  <p className="text-[10px] leading-relaxed font-sans text-neutral-600 break-words">
+                    <ExpandableText text={reportInfo ? reportInfo.cleanNotes : (selectedApptDetails.notes || t('appointmentManagement.detail.noNotes'))} maxLength={100} />
                   </p>
                 </div>
 
                 {reportInfo && (
                   <div className="p-3 rounded-xl border bg-indigo-50/30 border-indigo-100 flex flex-col gap-2">
-                    <span className="text-[9px] uppercase font-bold text-indigo-500 block">Uploaded Report</span>
+                    <span className="text-[9px] uppercase font-bold text-indigo-500 block">{t('appointmentManagement.detail.uploadedReport')}</span>
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold text-slate-700 truncate max-w-[200px]" title={reportInfo.fileName}>
+                      <span className="text-[10px] font-bold text-neutral-700 truncate max-w-[200px]" title={reportInfo.fileName}>
                         📄 {reportInfo.fileName}
                       </span>
                       <div className="flex gap-1.5 shrink-0">
@@ -3444,7 +3572,7 @@ export const AppointmentsPage: React.FC = () => {
                           rel="noreferrer"
                           className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[9px] cursor-pointer transition-colors"
                         >
-                          View
+                          {t('common.view')}
                         </a>
                         <a
                           href={reportInfo.fileUrl}
@@ -3453,7 +3581,7 @@ export const AppointmentsPage: React.FC = () => {
                           rel="noreferrer"
                           className="px-2.5 py-1 rounded border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50 font-bold text-[9px] cursor-pointer transition-colors"
                         >
-                          Download
+                          {t('common.download')}
                         </a>
                       </div>
                     </div>
@@ -3463,7 +3591,7 @@ export const AppointmentsPage: React.FC = () => {
               </DetailViewBody>
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-slate-100 bg-white px-5 py-4">
+              <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-neutral-100 bg-white px-5 py-4">
                 {canConfirmVisit && selectedApptDetails.status !== 'Cancelled' && (
                   <div className="w-full flex flex-col gap-2">
                     {/* Scheduled -> Confirm */}
@@ -3476,12 +3604,12 @@ export const AppointmentsPage: React.FC = () => {
                         {workflowAction === 'confirm' ? (
                           <>
                             <Loader2 size={14} className="animate-spin text-white" />
-                            <span>Confirming...</span>
+                            <span>{t('appointmentManagement.detail.confirming')}</span>
                           </>
                         ) : (
                           <>
                             <Check size={14} className="text-white" />
-                            <span>Confirm Appointment</span>
+                            <span>{t('appointmentManagement.detail.confirmAppointment')}</span>
                           </>
                         )}
                       </button>
@@ -3497,12 +3625,12 @@ export const AppointmentsPage: React.FC = () => {
                         {workflowAction === 'check-in' ? (
                           <>
                             <Loader2 size={14} className="animate-spin text-white" />
-                            <span>Checking in...</span>
+                            <span>{t('appointmentManagement.detail.checkingIn')}</span>
                           </>
                         ) : (
                           <>
                             <UserCheck size={14} className="text-white" />
-                            <span>Check In Patient</span>
+                            <span>{t('appointmentManagement.detail.checkInPatient')}</span>
                           </>
                         )}
                       </button>
@@ -3518,12 +3646,12 @@ export const AppointmentsPage: React.FC = () => {
                         {workflowAction === 'check-out' ? (
                           <>
                             <Loader2 size={14} className="animate-spin text-white" />
-                            <span>Checking Out...</span>
+                            <span>{t('appointmentManagement.detail.checkingOut')}</span>
                           </>
                         ) : (
                           <>
                             <LogOut size={14} className="text-white" />
-                            <span>Mark Checked-Out</span>
+                            <span>{t('appointmentManagement.detail.markCheckedOut')}</span>
                           </>
                         )}
                       </button>
@@ -3537,7 +3665,7 @@ export const AppointmentsPage: React.FC = () => {
                         className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
                       >
                         {workflowAction === 'complete' ? <Loader2 size={14} className="animate-spin" /> : <Flag size={14} />}
-                        {workflowAction === 'complete' ? 'Completing...' : 'Complete Token'}
+                        {workflowAction === 'complete' ? t('appointmentManagement.detail.completing') : t('appointmentManagement.detail.completeToken')}
                       </button>
                     )}
 
@@ -3548,7 +3676,7 @@ export const AppointmentsPage: React.FC = () => {
                           disabled={workflowAction !== null}
                           className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-all shadow-sm flex items-center justify-center gap-2"
                         >
-                          <Hospital size={14} /> Recommend Admission
+                          <Hospital size={14} /> {t('appointmentManagement.detail.recommendAdmission')}
                         </button>
                       )}
 
@@ -3580,7 +3708,7 @@ export const AppointmentsPage: React.FC = () => {
                       }}
                       className="flex-1 min-w-[110px] py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer transition-colors"
                     >
-                      Reschedule
+                      {t('common.reschedule')}
                     </button>
                     <button
                       onClick={() => {
@@ -3589,7 +3717,7 @@ export const AppointmentsPage: React.FC = () => {
                       }}
                       className="flex-1 min-w-[90px] py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer transition-colors"
                     >
-                      Cancel
+                      {t('common.cancel')}
                     </button>
                   </>
                 )}
@@ -3602,7 +3730,7 @@ export const AppointmentsPage: React.FC = () => {
                     }}
                     className="flex-1 min-w-[110px] py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer transition-colors"
                   >
-                    Update Notes
+                    {t('appointmentManagement.updateNotes')}
                   </button>
                 )}
 
@@ -3613,14 +3741,14 @@ export const AppointmentsPage: React.FC = () => {
                   }}
                   className="flex-1 min-w-[90px] py-2 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-100 text-red-600 font-bold text-xs cursor-pointer transition-colors"
                 >
-                  Delete
+                  {t('common.delete')}
                 </button>
 
                 <button
                   onClick={() => setSelectedApptDetails(null)}
-                  className="flex-1 min-w-[100px] py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs cursor-pointer transition-colors"
+                  className="flex-1 min-w-[100px] py-2 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-600 font-bold text-xs cursor-pointer transition-colors"
                 >
-                  Close Panel
+                  {t('appointmentManagement.closePanel')}
                 </button>
               </div>
             </motion.div>
@@ -3637,21 +3765,21 @@ export const AppointmentsPage: React.FC = () => {
               animate={{ opacity: 0.5 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowAddModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-40 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[480px] h-[520px] border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-55 overflow-y-auto shadow-2xl"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[480px] h-[520px] border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-55 overflow-y-auto shadow-2xl"
             >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-100 mb-4">
+                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900">
                   Create Appointment Slot
                 </h3>
                 <button
                   onClick={() => setShowAddModal(false)}
-                  className="p-1 rounded cursor-pointer hover:bg-slate-100 text-slate-400"
+                  className="p-1 rounded cursor-pointer hover:bg-neutral-100 text-neutral-400"
                 >
                   <X size={16} />
                 </button>
@@ -3659,11 +3787,11 @@ export const AppointmentsPage: React.FC = () => {
 
               <form onSubmit={handleBook} className="space-y-4 text-left">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Patient Name</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Patient Name</label>
                   <select
                     value={selectedPatientId}
                     onChange={(e) => setSelectedPatientId(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900"
                   >
                     {dbPatients.length === 0 ? (
                       <option value="">No patients available</option>
@@ -3677,11 +3805,11 @@ export const AppointmentsPage: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Physician assigned</label>
+                    <label className="text-[9px] uppercase font-bold text-neutral-400">Physician assigned</label>
                     <select
                       value={selectedDoctorId}
                       onChange={(e) => setSelectedDoctorId(e.target.value)}
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                      className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900"
                     >
                       {dbDoctors.length === 0 ? (
                         <option value="">No doctors available</option>
@@ -3694,11 +3822,11 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Category</label>
+                    <label className="text-[9px] uppercase font-bold text-neutral-400">Category</label>
                     <select
                       value={type}
                       onChange={(e) => setType(e.target.value as any)}
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                      className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900"
                     >
                       <option value="Consultation">Consultation</option>
                       <option value="Follow-up">Follow-up</option>
@@ -3709,27 +3837,27 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Slot Time</label>
+                    <label className="text-[9px] uppercase font-bold text-neutral-400">Slot Time</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. 02:30 PM"
                       value={time}
                       onChange={(e) => setTime(e.target.value)}
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono bg-slate-50 text-slate-900"
+                      className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono bg-neutral-50 text-neutral-900"
                     />
                   </div>
 
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Case Notes / Symptoms</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">Case Notes / Symptoms</label>
                   <textarea
                     rows={3}
                     placeholder="Provide case outline or checkup parameters..."
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 font-sans bg-slate-50 text-slate-900"
+                    className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 font-sans bg-neutral-50 text-neutral-900"
                   />
                 </div>
 
@@ -3756,43 +3884,43 @@ export const AppointmentsPage: React.FC = () => {
             <motion.div
               initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }}
               onClick={() => setShowAdmissionModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-50 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-50 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }}
-              className="fixed inset-0 m-auto w-[92%] max-w-lg h-fit max-h-[90vh] overflow-y-auto border border-slate-200 bg-white rounded-2xl p-5 z-55 shadow-2xl"
+              className="fixed inset-0 m-auto w-[92%] max-w-lg h-fit max-h-[90vh] overflow-y-auto border border-neutral-200 bg-white rounded-2xl p-5 z-55 shadow-2xl"
             >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3 mb-4">
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">Recommend Patient for Admission</h3>
-                  <p className="text-[10px] text-slate-500 mt-1">{selectedApptDetails.patientName} · {selectedApptDetails.doctorName}</p>
+                  <h3 className="text-sm font-black text-neutral-900">{t('appointmentManagement.modals.recommendAdmissionTitle')}</h3>
+                  <p className="text-[10px] text-neutral-500 mt-1">{selectedApptDetails.patientName} · {selectedApptDetails.doctorName}</p>
                 </div>
-                <button type="button" onClick={() => setShowAdmissionModal(false)} aria-label="Close admission recommendation"><X size={16} className="text-slate-400" /></button>
+                <button type="button" onClick={() => setShowAdmissionModal(false)} aria-label={t('appointmentManagement.modals.closeAdmissionAria')}><X size={16} className="text-neutral-400" /></button>
               </div>
               <form onSubmit={handleRecommendAdmission} className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-[10px] font-bold text-slate-500">Diagnosis *
-                    <input required value={admissionForm.diagnosis} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, diagnosis: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                  <label className="text-[10px] font-bold text-neutral-500">{t('appointmentManagement.modals.diagnosis')}
+                    <input required value={admissionForm.diagnosis} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, diagnosis: e.target.value }))} className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-800 focus:border-indigo-500 focus:outline-none" />
                   </label>
-                  <label className="text-[10px] font-bold text-slate-500">Expected LOS (days) *
-                    <input required min="1" type="number" value={admissionForm.expectedLos} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, expectedLos: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                  <label className="text-[10px] font-bold text-neutral-500">{t('appointmentManagement.modals.expectedLosDays')}
+                    <input required min="1" type="number" value={admissionForm.expectedLos} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, expectedLos: e.target.value }))} className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-800 focus:border-indigo-500 focus:outline-none" />
                   </label>
                 </div>
-                <label className="block text-[10px] font-bold text-slate-500">Admission Reason *
-                  <textarea required rows={2} value={admissionForm.admissionReason} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, admissionReason: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                <label className="block text-[10px] font-bold text-neutral-500">{t('appointmentManagement.modals.admissionReason')}
+                  <textarea required rows={2} value={admissionForm.admissionReason} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, admissionReason: e.target.value }))} className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-800 focus:border-indigo-500 focus:outline-none" />
                 </label>
-                <label className="block text-[10px] font-bold text-slate-500">Recommended Ward *
-                  <select required value={admissionForm.recommendedWard} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, recommendedWard: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none">
-                    <option value="">Select ward</option><option value="General Ward">General Ward</option><option value="ICU">ICU</option><option value="Emergency Ward">Emergency Ward</option><option value="Private Ward">Private Ward</option>
+                <label className="block text-[10px] font-bold text-neutral-500">{t('appointmentManagement.modals.recommendedWard')}
+                  <select required value={admissionForm.recommendedWard} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, recommendedWard: e.target.value }))} className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-800 focus:border-indigo-500 focus:outline-none">
+                    <option value="">{t('appointmentManagement.modals.selectWard')}</option><option value="General Ward">{t('appointmentManagement.wards.generalWard')}</option><option value="ICU">{t('appointmentManagement.wards.icu')}</option><option value="Emergency Ward">{t('appointmentManagement.wards.emergencyWard')}</option><option value="Private Ward">{t('appointmentManagement.wards.privateWard')}</option>
                   </select>
                 </label>
-                <label className="block text-[10px] font-bold text-slate-500">Notes
-                  <textarea rows={2} value={admissionForm.notes} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, notes: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none" />
+                <label className="block text-[10px] font-bold text-neutral-500">{t('common.notes')}
+                  <textarea rows={2} value={admissionForm.notes} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, notes: e.target.value }))} className="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-800 focus:border-indigo-500 focus:outline-none" />
                 </label>
                 <div className="flex gap-2 pt-2">
-                  <button type="button" onClick={() => setShowAdmissionModal(false)} className="flex-1 rounded-lg border border-slate-200 py-2.5 text-xs font-bold text-slate-600">Cancel</button>
+                  <button type="button" onClick={() => setShowAdmissionModal(false)} className="flex-1 rounded-lg border border-neutral-200 py-2.5 text-xs font-bold text-neutral-600">{t('common.cancel')}</button>
                   <button type="submit" disabled={workflowAction !== null} className="flex-1 rounded-lg bg-amber-600 py-2.5 text-xs font-bold text-white disabled:opacity-60">
-                    {workflowAction === 'admit' ? <span className="flex items-center justify-center gap-2"><Loader2 size={13} className="animate-spin" /> Recommending...</span> : 'Recommend Admission'}
+                    {workflowAction === 'admit' ? <span className="flex items-center justify-center gap-2"><Loader2 size={13} className="animate-spin" /> {t('appointmentManagement.modals.recommending')}</span> : t('appointmentManagement.detail.recommendAdmission')}
                   </button>
                 </div>
               </form>
@@ -3807,20 +3935,20 @@ export const AppointmentsPage: React.FC = () => {
               animate={{ opacity: 0.5 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowRescheduleModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-60 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-70 shadow-2xl"
             >
-              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900 mb-4">
-                Reschedule Appointment
+              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900 mb-4">
+                {t('appointmentManagement.modals.rescheduleTitle')}
               </h3>
               <form onSubmit={handleReschedule} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Doctor</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('common.doctor')}</label>
                   <select
                     required
                     value={rescheduleDoctorId}
@@ -3828,9 +3956,9 @@ export const AppointmentsPage: React.FC = () => {
                       setRescheduleDoctorId(e.target.value);
                       setRescheduleTime('');
                     }}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900"
                   >
-                    <option value="">Select a doctor</option>
+                    <option value="">{t('appointmentManagement.modals.selectDoctor')}</option>
                     {dbDoctors.map((d) => (
                       <option key={d.id} value={d.id}>
                         {formatRescheduleDoctorLabel(d)}
@@ -3839,7 +3967,7 @@ export const AppointmentsPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('common.date')}</label>
                   <input
                     type="date"
                     required
@@ -3857,28 +3985,28 @@ export const AppointmentsPage: React.FC = () => {
                       setRescheduleTime('');
                     }}
                     min={new Date().toISOString().split('T')[0]}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Slot</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('appointmentManagement.modals.slot')}</label>
                   {!rescheduleDoctorId || !rescheduleDate ? (
-                    <p className="text-[10px] text-slate-400 italic">
-                      Select a doctor and date to view available slots.
+                    <p className="text-[10px] text-neutral-400 italic">
+                      {t('appointmentManagement.modals.selectDoctorDateHint')}
                     </p>
                   ) : rescheduleLoadingSlots ? (
                     <div className="flex items-center gap-2 py-2">
                       <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                      <span className="text-xs text-slate-500">Loading available slots...</span>
+                      <span className="text-xs text-neutral-500">{t('appointmentManagement.modals.loadingSlots')}</span>
                     </div>
                   ) : rescheduleSlotStatus === 'available' ? (
                     <select
                       required
                       value={rescheduleTime}
                       onChange={(e) => setRescheduleTime(e.target.value)}
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 font-mono"
+                      className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 font-mono"
                     >
-                      <option value="">Select a time slot</option>
+                      <option value="">{t('appointmentManagement.modals.selectTimeSlot')}</option>
                       {rescheduleAvailableSlots.map((slot) => (
                         <option key={slot} value={slot}>
                           {slot}
@@ -3887,31 +4015,31 @@ export const AppointmentsPage: React.FC = () => {
                     </select>
                   ) : rescheduleSlotStatus === 'not_available' ? (
                     <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
-                      This doctor is not available on the selected date.
+                      {t('appointmentManagement.modals.doctorNotAvailable')}
                     </p>
                   ) : rescheduleSlotStatus === 'fully_booked' ? (
                     <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
-                      No appointment slots are available for the selected date.
+                      {t('appointmentManagement.modals.noSlotsForDate')}
                     </p>
                   ) : null}
                   {rescheduleSlotStatus !== 'available' && rescheduleDoctorId && rescheduleDate && !rescheduleLoadingSlots && (
                     <select
                       disabled
                       value=""
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-400 cursor-not-allowed mt-1"
+                      className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs bg-neutral-100 text-neutral-400 cursor-not-allowed mt-1"
                     >
-                      <option value="">No slots available</option>
+                      <option value="">{t('appointmentManagement.modals.noSlotsAvailable')}</option>
                     </select>
                   )}
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Reschedule Notes</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('appointmentManagement.modals.rescheduleNotes')}</label>
                   <textarea
                     rows={3}
-                    placeholder="Provide reason or comments..."
+                    placeholder={t('appointmentManagement.modals.rescheduleNotesPlaceholder')}
                     value={rescheduleNotes}
                     onChange={(e) => setRescheduleNotes(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                    className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900"
                   />
                 </div>
                 <div className="flex gap-2">
@@ -3920,14 +4048,14 @@ export const AppointmentsPage: React.FC = () => {
                     disabled={loading || rescheduleLoadingSlots || rescheduleSlotStatus !== 'available' || !rescheduleTime}
                     className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Reschedule
+                    {t('common.reschedule')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowRescheduleModal(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer"
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </form>
@@ -3945,29 +4073,29 @@ export const AppointmentsPage: React.FC = () => {
               animate={{ opacity: 0.5 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowCancelModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-60 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-70 shadow-2xl"
             >
-              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900 mb-4">
-                Cancel Appointment
+              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900 mb-4">
+                {t('appointmentManagement.modals.cancelTitle')}
               </h3>
               <form onSubmit={handleCancel} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400 flex items-center">
-                    Reason for Cancellation <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">*</span>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center">
+                    {t('appointmentManagement.modals.cancelReason')} <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">{t('common.required')}</span>
                   </label>
                   <textarea
                     rows={3}
                     required
-                    placeholder="Provide reason for cancellation..."
+                    placeholder={t('appointmentManagement.modals.cancelReasonPlaceholder')}
                     value={cancelReason}
                     onChange={(e) => setCancelReason(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                    className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900"
                   />
                 </div>
                 <div className="flex gap-2">
@@ -3975,14 +4103,14 @@ export const AppointmentsPage: React.FC = () => {
                     type="submit"
                     className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
                   >
-                    Confirm Cancel
+                    {t('appointmentManagement.modals.confirmCancel')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowCancelModal(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer"
                   >
-                    Close
+                    {t('common.close')}
                   </button>
                 </div>
               </form>
@@ -4000,26 +4128,26 @@ export const AppointmentsPage: React.FC = () => {
               animate={{ opacity: 0.5 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowUpdateModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-60 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-70 shadow-2xl"
             >
-              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900 mb-4">
-                Update Appointment Details
+              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900 mb-4">
+                {t('appointmentManagement.modals.updateTitle')}
               </h3>
               <form onSubmit={handleUpdateNotes} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Notes</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('common.notes')}</label>
                   <textarea
                     rows={4}
-                    placeholder="Update notes/comments..."
+                    placeholder={t('appointmentManagement.modals.updateNotesPlaceholder')}
                     value={updateNotes}
                     onChange={(e) => setUpdateNotes(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                    className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900"
                   />
                 </div>
                 <div className="flex gap-2">
@@ -4027,14 +4155,14 @@ export const AppointmentsPage: React.FC = () => {
                     type="submit"
                     className="flex-1 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer"
                   >
-                    Save Changes
+                    {t('appointmentManagement.modals.saveChanges')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowUpdateModal(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer"
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </form>
@@ -4055,31 +4183,31 @@ export const AppointmentsPage: React.FC = () => {
                 setShowDeleteModal(false);
                 setApptIdToDelete(null);
               }}
-              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-60 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-70 shadow-2xl"
             >
               <div className="flex items-center gap-3 mb-4">
                 <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
                   <AlertTriangle className="text-rose-600 h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                    Delete Appointment
+                  <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900">
+                    {t('appointmentManagement.modals.deleteTitle')}
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    This action is permanent and cannot be undone.
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    {t('appointmentManagement.modals.deleteSubtitle')}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-4">
-                <p className="text-xs text-slate-700 font-medium">
-                  Are you sure you want to delete this appointment?
+                <p className="text-xs text-neutral-700 font-medium">
+                  {t('appointmentManagement.modals.deleteConfirm')}
                 </p>
                 <div className="flex gap-2">
                   <button
@@ -4091,7 +4219,7 @@ export const AppointmentsPage: React.FC = () => {
                     }}
                     className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
                   >
-                    Yes, Delete
+                    {t('appointmentManagement.modals.yesDelete')}
                   </button>
                   <button
                     type="button"
@@ -4099,9 +4227,9 @@ export const AppointmentsPage: React.FC = () => {
                       setShowDeleteModal(false);
                       setApptIdToDelete(null);
                     }}
-                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer"
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </div>
@@ -4120,8 +4248,12 @@ export const AppointmentsPage: React.FC = () => {
         appointmentsList={enrichedAppointments}
         onBooked={(appointmentId, appointment) => {
           setShowBookModal(false);
-          const appointmentNumber = appointment?.appointment_number ? `Appointment ${appointment.appointment_number}` : 'Appointment scheduled';
-          const token = appointment?.token_number ? `Token ${appointment.token_number}` : '';
+          const appointmentNumber = appointment?.appointment_number
+            ? t('appointmentManagement.bookToast.appointmentNumber', { n: appointment.appointment_number })
+            : t('appointmentManagement.bookToast.appointmentScheduled');
+          const token = appointment?.token_number
+            ? t('appointmentManagement.bookToast.token', { n: appointment.token_number })
+            : '';
           const patient = appointment?.patient_name ? String(appointment.patient_name) : '';
           const type = appointment?.appointment_type ? String(appointment.appointment_type) : '';
           toast.success([appointmentNumber, patient, type, token].filter(Boolean).join(' · '));
@@ -4155,26 +4287,26 @@ export const AppointmentsPage: React.FC = () => {
               animate={{ opacity: 0.4 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowAdvancedFilterModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-50 backdrop-blur-sm"
+              className="fixed inset-0 bg-neutral-900/40 z-50 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[480px] h-fit max-h-[90vh] bg-white border border-slate-200 rounded-2xl p-6 z-55 shadow-2xl flex flex-col gap-4 text-slate-800"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[480px] h-fit max-h-[90vh] bg-white border border-neutral-200 rounded-2xl p-6 z-55 shadow-2xl flex flex-col gap-4 text-neutral-800"
             >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
                 <div className="flex flex-col text-left">
                   <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider">
-                    Search & Filter
+                    {t('appointmentManagement.modals.advancedFilterBadge')}
                   </span>
-                  <h4 className="text-sm font-black text-slate-900 mt-0.5">
-                    Advanced Appointments Filter
+                  <h4 className="text-sm font-black text-neutral-900 mt-0.5">
+                    {t('appointmentManagement.modals.advancedFilterTitle')}
                   </h4>
                 </div>
                 <button
                   onClick={() => setShowAdvancedFilterModal(false)}
-                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer"
                 >
                   <X size={16} />
                 </button>
@@ -4183,13 +4315,13 @@ export const AppointmentsPage: React.FC = () => {
               <div className="space-y-4 py-2 overflow-y-auto max-h-[60vh] text-left">
                 {/* Patient Filter */}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Patient</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500">{t('common.patient')}</label>
                   <select
                     value={tempPatientId}
                     onChange={(e) => setTempPatientId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-xs bg-neutral-50 text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">All Patients</option>
+                    <option value="">{t('appointmentManagement.modals.allPatients')}</option>
                     {dbPatients.map((p) => (
                       <option key={p.id} value={String(p.id)}>
                         {p.first_name} {p.last_name} (ID: #{p.id})
@@ -4200,16 +4332,16 @@ export const AppointmentsPage: React.FC = () => {
 
                 {/* Doctor Filter */}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Doctor</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500">{t('common.doctor')}</label>
                   <select
                     value={tempDoctorId}
                     onChange={(e) => setTempDoctorId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-xs bg-neutral-50 text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">All Doctors</option>
+                    <option value="">{t('appointmentManagement.modals.allDoctors')}</option>
                     {dbDoctors.map((d) => (
                       <option key={d.id} value={String(d.id)}>
-                        Dr. {d.first_name} {d.last_name} ({d.specialization || 'General'})
+                        Dr. {d.first_name} {d.last_name} ({d.specialization || t('appointmentManagement.modals.generalSpecialization')})
                       </option>
                     ))}
                   </select>
@@ -4217,13 +4349,13 @@ export const AppointmentsPage: React.FC = () => {
 
                 {/* Department Filter */}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Department</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500">{t('common.department')}</label>
                   <select
                     value={tempDepartmentId}
                     onChange={(e) => setTempDepartmentId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-xs bg-neutral-50 text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">All Departments</option>
+                    <option value="">{t('appointmentManagement.modals.allDepartments')}</option>
                     {advDepartments.map((d) => (
                       <option key={d.department_id} value={String(d.department_id)}>
                         {d.department_name}
@@ -4234,55 +4366,55 @@ export const AppointmentsPage: React.FC = () => {
 
                 {/* Status Filter */}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Status</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500">{t('common.status')}</label>
                   <select
                     value={tempStatus}
                     onChange={(e) => setTempStatus(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-xs bg-neutral-50 text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="">All Statuses</option>
-                    <option value="Scheduled">Scheduled</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Cancelled">Cancelled</option>
+                    <option value="">{t('appointmentManagement.modals.allStatuses')}</option>
+                    <option value="Scheduled">{t('status.scheduled')}</option>
+                    <option value="Completed">{t('status.completed')}</option>
+                    <option value="Cancelled">{t('status.cancelled')}</option>
                   </select>
                 </div>
 
                 {/* Date Filter */}
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase font-bold text-slate-500">Appointment Date</label>
+                  <label className="text-[10px] uppercase font-bold text-neutral-500">{t('appointmentManagement.modals.appointmentDate')}</label>
                   <input
                     type="date"
                     value={tempAppointmentDate}
                     onChange={(e) => setTempAppointmentDate(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-xs bg-neutral-50 text-neutral-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 {/* Custom Date Range */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-slate-500">Start Date</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500">{t('appointmentManagement.modals.startDate')}</label>
                     <input
                       type="date"
                       value={tempStartDate}
                       onChange={(e) => setTempStartDate(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-xs bg-neutral-50 text-neutral-800 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-slate-500">End Date</label>
+                    <label className="text-[10px] uppercase font-bold text-neutral-500">{t('appointmentManagement.modals.endDate')}</label>
                     <input
                       type="date"
                       value={tempEndDate}
                       min={tempStartDate || undefined}
                       onChange={(e) => setTempEndDate(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                      className="w-full rounded-xl border border-neutral-200 px-3 py-2 text-xs bg-neutral-50 text-neutral-800 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-2">
+              <div className="flex items-center justify-between border-t border-neutral-100 pt-3 mt-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -4294,17 +4426,17 @@ export const AppointmentsPage: React.FC = () => {
                     setTempStartDate('');
                     setTempEndDate('');
                   }}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-500 hover:text-neutral-700 text-xs font-bold transition-all cursor-pointer"
                 >
-                  Reset Form
+                  {t('appointmentManagement.resetForm')}
                 </button>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => setShowAdvancedFilterModal(false)}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold transition-all cursor-pointer"
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                   <button
                     type="button"
@@ -4332,7 +4464,7 @@ export const AppointmentsPage: React.FC = () => {
                     }}
                     className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md cursor-pointer"
                   >
-                    Apply Filters
+                    {t('appointmentManagement.applyFilters')}
                   </button>
                 </div>
               </div>

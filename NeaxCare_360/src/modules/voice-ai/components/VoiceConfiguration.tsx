@@ -13,7 +13,7 @@ interface VoiceConfigurationProps {
 
 function FieldLabel({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
   return (
-    <label htmlFor={htmlFor} className="block text-xs font-semibold text-slate-600 mb-1.5">
+    <label htmlFor={htmlFor} className="block text-xs font-semibold text-neutral-600 mb-1.5">
       {children}
     </label>
   );
@@ -38,7 +38,7 @@ function SelectField({
       className={lightSelectClassName}
     >
       {options.map((option) => (
-        <option key={option} value={option} className="text-slate-900">
+        <option key={option} value={option} className="text-neutral-900">
           {option}
         </option>
       ))}
@@ -73,7 +73,7 @@ function SecretInput({
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-neutral-500 hover:bg-neutral-100"
           aria-label={visible ? `Hide ${label}` : `Show ${label}`}
         >
           {visible ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -89,11 +89,11 @@ export function VoiceConfigurationForm({ value, onChange }: VoiceConfigurationPr
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 md:p-6 shadow-sm">
+    <div className="rounded-2xl border border-neutral-200 bg-white p-5 md:p-6 shadow-sm">
       <div className="flex items-center justify-between gap-3 mb-5">
         <div>
-          <h3 className="text-lg font-bold text-slate-900">Voice Configuration</h3>
-          <p className="text-sm text-slate-500 mt-1">
+          <h3 className="text-lg font-bold text-neutral-900">Voice Configuration</h3>
+          <p className="text-sm text-neutral-500 mt-1">
             Configure telephony, voice profile, and AI status for hospital callers.
           </p>
         </div>
@@ -217,10 +217,10 @@ export function VoiceConfigurationForm({ value, onChange }: VoiceConfigurationPr
         </div>
       </div>
 
-      <div className="mt-5 flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+      <div className="mt-5 flex items-center justify-between rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
         <div>
-          <p className="text-sm font-semibold text-slate-900">AI Status</p>
-          <p className="text-xs text-slate-500">Active / Inactive</p>
+          <p className="text-sm font-semibold text-neutral-900">AI Status</p>
+          <p className="text-xs text-neutral-500">Active / Inactive</p>
         </div>
         <button
           type="button"
@@ -230,7 +230,7 @@ export function VoiceConfigurationForm({ value, onChange }: VoiceConfigurationPr
           onClick={() => update('aiStatus', value.aiStatus === 'Active' ? 'Inactive' : 'Active')}
           className={cn(
             'relative h-7 w-12 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
-            value.aiStatus === 'Active' ? 'bg-emerald-500' : 'bg-slate-300'
+            value.aiStatus === 'Active' ? 'bg-emerald-500' : 'bg-neutral-300'
           )}
         >
           <span

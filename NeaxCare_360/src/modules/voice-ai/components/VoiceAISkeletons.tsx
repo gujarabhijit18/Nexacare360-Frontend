@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 
 function SkeletonBlock({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-2xl bg-slate-200', className)} />;
+  return <div className={cn('animate-pulse rounded-2xl bg-neutral-200', className)} />;
 }
 
 export function VoiceConfigSkeleton() {
