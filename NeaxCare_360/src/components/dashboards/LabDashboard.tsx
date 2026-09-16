@@ -383,7 +383,7 @@ export function LabDashboard() {
             </div>
           ) : (
             <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                 <BarChart data={pipelineChart} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
                   <XAxis dataKey="stage" stroke="#64748b" fontSize={10} tickLine={false} />
@@ -423,7 +423,7 @@ export function LabDashboard() {
           ) : (
             <div className="h-64 flex flex-col">
               <div className="flex-1 min-h-[180px]">
-                <ResponsiveContainer width="100%" height="100%">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                   <PieChart>
                     <Pie
                       data={statusPie}
