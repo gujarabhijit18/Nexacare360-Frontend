@@ -443,7 +443,7 @@ export const TransactionHistoryPage: React.FC = () => {
     // Create Transaction History State (POST /api/v1/transaction-history)
     const [showCreateHistoryModal, setShowCreateHistoryModal] = useState(false);
     const [historyEventType, setHistoryEventType] = useState('Payment Received');
-    const [historyTransactionId, setHistoryTransactionId] = useState('');
+    const [historyReferenceNo, setHistoryReferenceNo] = useState('');
     const [historyDescription, setHistoryDescription] = useState('');
     const [historyAmount, setHistoryAmount] = useState('');
     const [historyStatus, setHistoryStatus] = useState('completed');
@@ -453,7 +453,7 @@ export const TransactionHistoryPage: React.FC = () => {
     const [submittingCreateHistory, setSubmittingCreateHistory] = useState(false);
     const [historyFormErrors, setHistoryFormErrors] = useState<{
         historyEventType?: string;
-        historyTransactionId?: string;
+        historyReferenceNo?: string;
         historyDescription?: string;
         historyAmount?: string;
         historyStatus?: string;
@@ -465,7 +465,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
     const resetHistoryForm = () => {
         setHistoryEventType('Payment Received');
-        setHistoryTransactionId('');
+        setHistoryReferenceNo('');
         setHistoryDescription('');
         setHistoryAmount('');
         setHistoryStatus('completed');
@@ -475,10 +475,10 @@ export const TransactionHistoryPage: React.FC = () => {
         setHistoryFormErrors({});
     };
 
-    const handleTransactionIdChange = async (val: string) => {
-        setHistoryTransactionId(val);
-        if (historyFormErrors.historyTransactionId) {
-            setHistoryFormErrors((prev) => ({ ...prev, historyTransactionId: undefined, apiError: undefined }));
+    const handleReferenceNoChange = async (val: string) => {
+        setHistoryReferenceNo(val);
+        if (historyFormErrors.historyReferenceNo) {
+            setHistoryFormErrors((prev) => ({ ...prev, historyReferenceNo: undefined, apiError: undefined }));
         }
         const numId = Number(val.trim());
         if (!isNaN(numId) && numId > 0) {
@@ -754,8 +754,8 @@ export const TransactionHistoryPage: React.FC = () => {
         try {
             const payload = {
                 event_type: historyEventType.trim() || 'Payment Received',
-                transaction_id: historyTransactionId.trim() ? Number(historyTransactionId.trim()) || historyTransactionId.trim() : undefined,
-                reference_no: historyTransactionId.trim() || undefined,
+                transaction_id: historyReferenceNo.trim() ? Number(historyReferenceNo.trim()) || historyReferenceNo.trim() : undefined,
+                reference_no: historyReferenceNo.trim() || undefined,
                 description: historyDescription.trim(),
                 amount: Number(historyAmount) || 0,
                 status: historyStatus.trim() || 'completed',
@@ -2521,22 +2521,17 @@ export const TransactionHistoryPage: React.FC = () => {
                                             id="create-history-transaction-id"
                                             type="text"
                                             value={historyReferenceNo}
-                                            onChange={(e) => {
-                                                setHistoryReferenceNo(e.target.value);
-                                                if (historyFormErrors.historyReferenceNo) {
-                                                    setHistoryFormErrors((prev) => ({ ...prev, historyReferenceNo: undefined, apiError: undefined }));
-                                                }
-                                            }}
+                                            onChange={(e) => handleReferenceNoChange(e.target.value)}
                                             placeholder="e.g. REF-2026-001"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyReferenceNo
                                                     ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
                                                     : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
-                                        {historyFormErrors.historyTransactionId && (
+                                        {historyFormErrors.historyReferenceNo && (
                                             <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
                                                 <AlertCircle size={12} />
-                                                {historyFormErrors.historyTransactionId}
+                                                {historyFormErrors.historyReferenceNo}
                                             </p>
                                         )}
                                     </div>
