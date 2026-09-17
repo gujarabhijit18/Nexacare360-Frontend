@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, Beaker, FileText, Check, Upload, Clock, AlertTriangle, Eye, ShieldCheck, X, FileUp } from 'lucide-react';
+import { Search, Beaker, FileText, Check, Upload, Clock, AlertTriangle, Eye, ShieldCheck, X, FileUp, Loader2 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,7 @@ export function LabTestProcessingPage() {
   // Modals
   const [showResultForm, setShowResultForm] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form Fields
   const [parameterName, setParameterName] = useState('');
@@ -33,8 +34,9 @@ export function LabTestProcessingPage() {
   const [remarks, setRemarks] = useState('');
   const [processedBy, setProcessedBy] = useState('David Miller');
 
-  // Attachment state (mock)
+  // Attachment state & file upload
   const [uploadedFiles, setUploadedFiles] = useState<Array<{ name: string; type: 'pdf' | 'image' | 'scan'; url: string }>>([]);
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
 
   useEffect(() => {
     const initLoad = async () => {
@@ -51,6 +53,7 @@ export function LabTestProcessingPage() {
 
   const handleOpenForm = async (order: any) => {
     setSelectedOrder(order);
+    setDocumentFile(null);
  
     // Check if result already exists for this order (draft)
     let existingResult = testResults.find(r => r.orderId === order.id);
@@ -126,6 +129,7 @@ export function LabTestProcessingPage() {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const file = e.target.files[0];
+      setDocumentFile(file);
       const type = file.name.endsWith('.pdf') ? 'pdf' : file.name.match(/\.(jpeg|jpg|png|gif)$/i) ? 'image' : 'scan';
 
       const newFile = {
@@ -141,6 +145,7 @@ export function LabTestProcessingPage() {
 
   const handleSaveResult = async () => {
     if (!selectedOrder) return;
+    setIsSubmitting(true);
     try {
       const existingResult = testResults.find(r => r.orderId === selectedOrder.id);
       if (existingResult && hasApiAccessToken()) {
@@ -165,11 +170,15 @@ export function LabTestProcessingPage() {
           remarks,
           processedBy,
           attachments: uploadedFiles,
-        });
+          documentFile: documentFile || undefined,
+        } as any);
       }
       toast.success('Result draft saved successfully.');
+      await refreshOrders();
     } catch (err) {
       showApiError(err, 'Failed to save result.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -179,9 +188,10 @@ export function LabTestProcessingPage() {
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      // First save it
-      await saveTestResult({
+      // First save it and capture the created result object
+      const savedResult: any = await saveTestResult({
         orderId: selectedOrder.id,
         testName: selectedOrder.testType,
         parameterName,
@@ -192,16 +202,22 @@ export function LabTestProcessingPage() {
         remarks,
         processedBy,
         attachments: uploadedFiles,
-      });
+        documentFile: documentFile || undefined,
+      } as any);
 
-      // Submit for clinical review
-      await submitForApproval(selectedOrder.id);
+      const resultDbId = savedResult?.dbId || (savedResult?.id ? Number(String(savedResult.id).replace(/\D/g, '')) : undefined);
+
+      // Submit for clinical review with test_result_id
+      await submitForApproval(selectedOrder.id, resultDbId && !isNaN(Number(resultDbId)) ? Number(resultDbId) : undefined);
       toast.success('Results submitted for doctor review and approval.');
+      await refreshOrders();
       setShowResultForm(false);
       setSelectedOrder(null);
     } catch (err: any) {
       console.error(err);
       showApiError(err, 'Failed to submit results.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -549,18 +565,19 @@ export function LabTestProcessingPage() {
               </div>
 
               <div className="p-3 border-t border-white/5 bg-white/5 flex justify-between gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowResultForm(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                <Button variant="outline" size="sm" onClick={() => setShowResultForm(false)} disabled={isSubmitting} className="text-slate-300 border-white/10 hover:bg-white/5">
                   Close
                 </Button>
                 <div className="flex gap-2">
                   {selectedOrder.status !== 'Approved' && (
-                    <Button variant="outline" size="sm" onClick={handleSaveResult} className="text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/5">
+                    <Button variant="outline" size="sm" onClick={handleSaveResult} disabled={isSubmitting} className="text-cyan-400 border-cyan-500/20 hover:bg-cyan-500/5">
+                      {isSubmitting ? <Loader2 size={13} className="mr-1 animate-spin" /> : null}
                       Save Draft
                     </Button>
                   )}
                   {selectedOrder.status !== 'Approved' ? (
-                    <Button size="sm" onClick={handleSubmitApproval} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                      <ShieldCheck size={14} className="mr-1" />
+                    <Button size="sm" onClick={handleSubmitApproval} disabled={isSubmitting} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                      {isSubmitting ? <Loader2 size={13} className="mr-1 animate-spin" /> : <ShieldCheck size={14} className="mr-1" />}
                       Submit for Approval
                     </Button>
                   ) : (

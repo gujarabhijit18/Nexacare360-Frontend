@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Printer, ClipboardList, User, Calendar, ShieldAlert, ArrowRight, Sparkles } from 'lucide-react';
+import { Search, Plus, Printer, ClipboardList, User, Calendar, ShieldAlert, ArrowRight, Sparkles, X } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -75,6 +75,7 @@ export function LabPatientTestManagementPage() {
   const [masterTestSearchQuery, setMasterTestSearchQuery] = useState('');
   const [isCreatingTest, setIsCreatingTest] = useState(false);
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('1');
+  const [isCreateTestModalOpen, setIsCreateTestModalOpen] = useState(false);
 
   const handleCreateLabTestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,6 +115,7 @@ export function LabPatientTestManagementPage() {
         setNewNormalRange('');
         setNewTestDescription('');
         setNewTestStatus('Active');
+        setIsCreateTestModalOpen(false);
       } else {
         toast.error(res?.message || 'Failed to create lab test.');
       }
@@ -325,230 +327,105 @@ export function LabPatientTestManagementPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            onClick={() => setIsCreateTestModalOpen(true)}
+            className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-lg shadow-cyan-500/20 flex items-center gap-1.5 transition-all"
+          >
+            <Plus size={15} />
+            Create New Lab Test
+          </Button>
+
           <div className="flex gap-2 bg-white/5 border border-white/10 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setActiveTab('create-lab-test')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'create-lab-test'
                   ? 'bg-cyan-500 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
               }`}
             >
-              Create New Lab Test
+              Test Catalog
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('patient-test-registration')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'patient-test-registration'
                   ? 'bg-cyan-500 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
               }`}
             >
-              Patient Test Registration
+              Patient Registration
             </button>
           </div>
           <RefreshButton onRefresh={refreshOrders} />
         </div>
       </div>
 
-      {/* Tab 1: Create New Lab Test UI */}
+      {/* Tab 1: Master Lab Tests Catalog UI */}
       {activeTab === 'create-lab-test' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left: Create New Lab Test Form */}
-          <div className="lg:col-span-1">
-            <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
-              <div className="flex justify-between items-center pb-2 border-b border-white/5">
-                <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                  <Plus size={16} className="text-cyan-400" />
-                  New Lab Test Definition
+        <div className="w-full">
+          <GlassCard className="w-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-white/10">
+              <div>
+                <h3 className="font-bold text-base text-white flex items-center gap-2">
+                  <Sparkles size={18} className="text-cyan-400" />
+                  Laboratory Test Catalog
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewTestCode('');
-                    setNewTestName('');
-                    setNewTestCategory('Biochemistry');
-                    setNewSampleType('Blood');
-                    setNewTestPrice('');
-                    setNewTurnaroundHours('24');
-                    setNewNormalRange('');
-                    setNewTestDescription('');
-                    setNewTestStatus('Active');
-                  }}
-                  className="text-[10px] text-slate-400 hover:text-white cursor-pointer"
-                >
-                  Clear
-                </button>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Master list of active diagnostic tests and pricing definitions
+                </p>
               </div>
-
-              <form onSubmit={handleCreateLabTestSubmit} className="space-y-3 text-xs">
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Test Code *</label>
+              <div className="flex items-center gap-3">
+                <div className="relative w-full sm:w-72">
+                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
                   <Input
-                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                    placeholder="E.g., CBC-101, LPT-202"
-                    value={newTestCode}
-                    onChange={(e) => setNewTestCode(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Test Name *</label>
-                  <Input
-                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                    placeholder="E.g., Complete Blood Count"
-                    value={newTestName}
-                    onChange={(e) => setNewTestName(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Category / Dept</label>
-                    <select
-                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={newTestCategory}
-                      onChange={(e) => setNewTestCategory(e.target.value)}
-                    >
-                      <option className="bg-[#0b0f19]" value="Biochemistry">Biochemistry</option>
-                      <option className="bg-[#0b0f19]" value="Hematology">Hematology</option>
-                      <option className="bg-[#0b0f19]" value="Microbiology">Microbiology</option>
-                      <option className="bg-[#0b0f19]" value="Pathology">Pathology</option>
-                      <option className="bg-[#0b0f19]" value="Immunology">Immunology</option>
-                      <option className="bg-[#0b0f19]" value="Radiology">Radiology</option>
-                      <option className="bg-[#0b0f19]" value="Cardiology">Cardiology</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Sample Specimen</label>
-                    <select
-                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={newSampleType}
-                      onChange={(e) => setNewSampleType(e.target.value)}
-                    >
-                      <option className="bg-[#0b0f19]" value="Blood">Blood</option>
-                      <option className="bg-[#0b0f19]" value="Urine">Urine</option>
-                      <option className="bg-[#0b0f19]" value="Stool">Stool</option>
-                      <option className="bg-[#0b0f19]" value="Saliva">Saliva</option>
-                      <option className="bg-[#0b0f19]" value="Sputum">Sputum</option>
-                      <option className="bg-[#0b0f19]" value="Tissue">Tissue</option>
-                      <option className="bg-[#0b0f19]" value="Other">Other</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Price (₹ / $) *</label>
-                    <Input
-                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                      placeholder="E.g., 500"
-                      type="number"
-                      value={newTestPrice}
-                      onChange={(e) => setNewTestPrice(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Turnaround (Hours)</label>
-                    <Input
-                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                      placeholder="E.g., 24"
-                      type="number"
-                      value={newTurnaroundHours}
-                      onChange={(e) => setNewTurnaroundHours(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Normal Range Reference</label>
-                  <Input
-                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                    placeholder="E.g., 4.5 - 11.0 x10^3/uL"
-                    value={newNormalRange}
-                    onChange={(e) => setNewNormalRange(e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Status</label>
-                  <select
-                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={newTestStatus}
-                    onChange={(e) => setNewTestStatus(e.target.value as any)}
-                  >
-                    <option className="bg-[#0b0f19]" value="Active">Active</option>
-                    <option className="bg-[#0b0f19]" value="Inactive">Inactive</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Description / Clinical Notes</label>
-                  <textarea
-                    className="w-full min-h-[50px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    placeholder="Enter clinical guidelines or test notes..."
-                    value={newTestDescription}
-                    onChange={(e) => setNewTestDescription(e.target.value)}
-                  />
-                </div>
-
-                <Button type="submit" disabled={isCreatingTest} className="w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold h-9 mt-2 disabled:opacity-50">
-                  {isCreatingTest ? 'Creating Lab Test...' : <><Plus size={14} className="mr-1.5" /> Save Lab Test</>}
-                </Button>
-              </form>
-            </GlassCard>
-          </div>
-
-          {/* Right: Master Lab Tests Catalog Table */}
-          <div className="lg:col-span-2">
-            <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
-              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
-                <h3 className="font-bold text-sm text-white">Laboratory Test Catalog</h3>
-                <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
-                  <Input
-                    className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-slate-400"
+                    className="pl-9 h-8 text-xs bg-white/5 border-white/10 text-white placeholder:text-slate-400 rounded-xl focus:border-cyan-500/50"
                     placeholder="Search test code, name, category..."
                     value={masterTestSearchQuery}
                     onChange={(e) => setMasterTestSearchQuery(e.target.value)}
                   />
                 </div>
+                <Button
+                  onClick={() => setIsCreateTestModalOpen(true)}
+                  className="bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-semibold text-xs h-8 px-3 rounded-xl flex items-center gap-1.5"
+                >
+                  <Plus size={14} />
+                  Add Test Definition
+                </Button>
               </div>
+            </div>
 
-              <div className="overflow-hidden">
-                <AISmartTable
-                  title=""
-                  columns={[
-                    { key: 'test_code', label: 'Test Code', render: (row) => row.test_code || `LT-${row.id}` },
-                    { key: 'test_name', label: 'Test Name' },
-                    { key: 'category', label: 'Category' },
-                    { key: 'sample_type', label: 'Sample Type' },
-                    { key: 'price', label: 'Price', render: (row) => `₹${row.price}` },
-                    { key: 'turnaround_hours', label: 'Turnaround', render: (row) => `${row.turnaround_hours || 24} hrs` },
-                    {
-                      key: 'is_active',
-                      label: 'Status',
-                      render: (row) => (
-                        <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${
-                          row.is_active !== false
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                        }`}>
-                          {row.is_active !== false ? 'Active' : 'Inactive'}
-                        </span>
-                      )
-                    }
-                  ]}
-                  data={filteredMasterTests}
-                />
-              </div>
-            </GlassCard>
-          </div>
+            <div className="overflow-hidden">
+              <AISmartTable
+                title=""
+                columns={[
+                  { key: 'test_code', label: 'Test Code', render: (row) => <span className="font-mono text-cyan-400 font-bold">{row.test_code || `LT-${row.id}`}</span> },
+                  { key: 'test_name', label: 'Test Name', render: (row) => <span className="font-semibold text-white">{row.test_name}</span> },
+                  { key: 'category', label: 'Category', render: (row) => <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[10px]">{row.category}</Badge> },
+                  { key: 'sample_type', label: 'Sample Type', render: (row) => <span className="capitalize text-slate-300">{row.sample_type}</span> },
+                  { key: 'price', label: 'Price', render: (row) => <span className="font-bold text-emerald-400">₹{row.price}</span> },
+                  { key: 'turnaround_hours', label: 'Turnaround', render: (row) => `${row.turnaround_hours || 24} hrs` },
+                  {
+                    key: 'is_active',
+                    label: 'Status',
+                    render: (row) => (
+                      <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${
+                        row.is_active !== false
+                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                          : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                      }`}>
+                        {row.is_active !== false ? 'Active' : 'Inactive'}
+                      </span>
+                    )
+                  }
+                ]}
+                data={filteredMasterTests}
+              />
+            </div>
+          </GlassCard>
         </div>
       )}
 
@@ -981,6 +858,193 @@ export function LabPatientTestManagementPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
+      {/* Create New Lab Test Definition Modal */}
+      {isCreateTestModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div 
+            className="w-full max-w-2xl bg-[#0b0f19] border border-cyan-500/20 rounded-2xl shadow-2xl shadow-cyan-950/50 overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex justify-between items-center px-6 py-4 border-b border-white/10 bg-white/5">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                  <Plus size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-white tracking-tight">New Lab Test Definition</h3>
+                  <p className="text-xs text-slate-400">Configure diagnostic test parameters in the master catalog</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreateTestModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body / Form */}
+            <form onSubmit={handleCreateLabTestSubmit} className="p-6 space-y-4 text-xs overflow-y-auto custom-scrollbar">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Test Code *</label>
+                  <Input
+                    className="h-9 text-xs bg-white/5 border-white/10 text-white focus:border-cyan-500/50 rounded-xl"
+                    placeholder="E.g., CBC-101, LPT-202"
+                    value={newTestCode}
+                    onChange={(e) => setNewTestCode(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Test Name *</label>
+                  <Input
+                    className="h-9 text-xs bg-white/5 border-white/10 text-white focus:border-cyan-500/50 rounded-xl"
+                    placeholder="E.g., Complete Blood Count"
+                    value={newTestName}
+                    onChange={(e) => setNewTestName(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Category / Dept</label>
+                  <select
+                    className="w-full h-9 rounded-xl bg-slate-900 border border-white/10 px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={newTestCategory}
+                    onChange={(e) => setNewTestCategory(e.target.value)}
+                  >
+                    <option value="Biochemistry">Biochemistry</option>
+                    <option value="Hematology">Hematology</option>
+                    <option value="Microbiology">Microbiology</option>
+                    <option value="Pathology">Pathology</option>
+                    <option value="Immunology">Immunology</option>
+                    <option value="Radiology">Radiology</option>
+                    <option value="Cardiology">Cardiology</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Sample Specimen</label>
+                  <select
+                    className="w-full h-9 rounded-xl bg-slate-900 border border-white/10 px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={newSampleType}
+                    onChange={(e) => setNewSampleType(e.target.value)}
+                  >
+                    <option value="Blood">Blood</option>
+                    <option value="Urine">Urine</option>
+                    <option value="Stool">Stool</option>
+                    <option value="Saliva">Saliva</option>
+                    <option value="Sputum">Sputum</option>
+                    <option value="Tissue">Tissue</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Price (₹ / $) *</label>
+                  <Input
+                    className="h-9 text-xs bg-white/5 border-white/10 text-white focus:border-cyan-500/50 rounded-xl"
+                    placeholder="E.g., 500"
+                    type="number"
+                    value={newTestPrice}
+                    onChange={(e) => setNewTestPrice(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Turnaround (Hours)</label>
+                  <Input
+                    className="h-9 text-xs bg-white/5 border-white/10 text-white focus:border-cyan-500/50 rounded-xl"
+                    placeholder="E.g., 24"
+                    type="number"
+                    value={newTurnaroundHours}
+                    onChange={(e) => setNewTurnaroundHours(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Normal Range Reference</label>
+                  <Input
+                    className="h-9 text-xs bg-white/5 border-white/10 text-white focus:border-cyan-500/50 rounded-xl"
+                    placeholder="E.g., 4.5 - 11.0 x10^3/uL"
+                    value={newNormalRange}
+                    onChange={(e) => setNewNormalRange(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Status</label>
+                  <select
+                    className="w-full h-9 rounded-xl bg-slate-900 border border-white/10 px-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={newTestStatus}
+                    onChange={(e) => setNewTestStatus(e.target.value as any)}
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-bold text-slate-300 uppercase tracking-wider">Description / Clinical Notes</label>
+                <textarea
+                  className="w-full min-h-[70px] rounded-xl bg-white/5 border border-white/10 p-3 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                  placeholder="Enter clinical guidelines or test notes..."
+                  value={newTestDescription}
+                  onChange={(e) => setNewTestDescription(e.target.value)}
+                />
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewTestCode('');
+                    setNewTestName('');
+                    setNewTestCategory('Biochemistry');
+                    setNewSampleType('Blood');
+                    setNewTestPrice('');
+                    setNewTurnaroundHours('24');
+                    setNewNormalRange('');
+                    setNewTestDescription('');
+                    setNewTestStatus('Active');
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                >
+                  Clear Form
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsCreateTestModalOpen(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-white/5 hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <Button 
+                  type="submit" 
+                  disabled={isCreatingTest} 
+                  className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold h-9 px-5 rounded-xl shadow-lg shadow-cyan-500/25 disabled:opacity-50"
+                >
+                  {isCreatingTest ? 'Creating Lab Test...' : <><Plus size={14} className="mr-1.5" /> Save Lab Test</>}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </ResponsiveLayout>
   );
 }
