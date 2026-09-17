@@ -10,7 +10,6 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
-import { StatCard } from '@/components/cards/StatCard';
 
 interface PharmacyPurchasesPageProps {
   hideHeader?: boolean;
@@ -387,8 +386,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       type="button"
                       onClick={() => setViewType(tab.id as 'list' | 'grid')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                         }`}
                     >
                       <Icon size={14} />
@@ -416,8 +415,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   type="button"
                   onClick={() => setViewType(tab.id as 'list' | 'grid')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                     }`}
                 >
                   <Icon size={14} />

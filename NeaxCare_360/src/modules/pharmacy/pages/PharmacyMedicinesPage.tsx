@@ -12,7 +12,6 @@ import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } fro
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
-import { StatCard } from '@/components/cards/StatCard';
 
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
@@ -92,8 +91,8 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
   const mfg = (medicine.supplier && medicine.supplier !== '-' && medicine.supplier !== 'null')
     ? medicine.supplier.trim()
     : (medicine.manufacturer && medicine.manufacturer !== '-' && medicine.manufacturer !== 'null')
-    ? medicine.manufacturer.trim()
-    : null;
+      ? medicine.manufacturer.trim()
+      : null;
 
   return {
     name: medicine.name,
@@ -606,7 +605,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           setTimeout(() => {
             try {
               printWindow.print();
-            } catch {}
+            } catch { }
           }, 350);
           setSuccessMsg('Medicines report print preview opened successfully!');
           return;
@@ -1063,8 +1062,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           type="button"
           onClick={() => setAlertFilter('All')}
           className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'All'
-              ? 'bg-neutral-800 text-white shadow-2xs'
-              : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
+            ? 'bg-neutral-800 text-white shadow-2xs'
+            : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
             }`}
         >
           All Medicines ({medicines.length})
@@ -1073,8 +1072,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           type="button"
           onClick={() => setAlertFilter((prev) => (prev === 'Low Stock' ? 'All' : 'Low Stock'))}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'Low Stock'
-              ? 'bg-amber-500 text-white shadow-2xs ring-2 ring-amber-500/30'
-              : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+            ? 'bg-amber-500 text-white shadow-2xs ring-2 ring-amber-500/30'
+            : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
             }`}
         >
           <AlertTriangle size={13} />
@@ -1084,8 +1083,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           type="button"
           onClick={() => setAlertFilter((prev) => (prev === 'Expiry Alerts' ? 'All' : 'Expiry Alerts'))}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${alertFilter === 'Expiry Alerts'
-              ? 'bg-rose-600 text-white shadow-2xs ring-2 ring-rose-600/30'
-              : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
+            ? 'bg-rose-600 text-white shadow-2xs ring-2 ring-rose-600/30'
+            : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
             }`}
         >
           <Clock size={13} />

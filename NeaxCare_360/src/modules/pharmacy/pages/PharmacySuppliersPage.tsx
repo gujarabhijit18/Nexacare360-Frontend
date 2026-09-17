@@ -13,7 +13,6 @@ import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
-import { StatCard } from '@/components/cards/StatCard';
 
 const emptySupplier: Supplier = {
   id: '',
@@ -637,7 +636,7 @@ export function PharmacySuppliersPage() {
             setTimeout(() => {
               try {
                 printWindow.print();
-              } catch {}
+              } catch { }
             }, 350);
             setSuccessMsg('Suppliers report print preview opened successfully!');
           }
@@ -788,8 +787,8 @@ export function PharmacySuppliersPage() {
                     type="button"
                     onClick={() => setViewType(tab.id as 'list' | 'grid')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                       }`}
                   >
                     <Icon size={14} />

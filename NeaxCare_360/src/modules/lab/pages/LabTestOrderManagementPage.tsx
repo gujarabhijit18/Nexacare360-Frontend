@@ -268,21 +268,9 @@ export function LabTestOrderManagementPage() {
     showCancelModal && !!selectedOrder,
   );
 
-  const resolvePatientName = (patientId: number | string | undefined, fallback?: string) => {
-    if (patientId) {
-      const pat = patients.find(p => String(p.id) === String(patientId) || String(p.dbId) === String(patientId));
-      if (pat) {
-        const fName = (pat as any).first_name || '';
-        const lName = (pat as any).last_name || '';
-        const realName = `${fName} ${lName}`.trim() || pat.name;
-        if (realName && !/^Patient\s*#\d+/i.test(realName)) return realName;
-      }
-    }
-    if (fallback && !/^Patient\s*#\d+/i.test(fallback) && !fallback.includes('#')) {
-      return fallback;
-    }
-    if (patientId) return `Patient #${patientId}`;
-    return fallback || 'Unknown Patient';
+  const resolvePatientName = (patientId: number, fallback?: string) => {
+    const pat = patients.find(p => String(p.id) === String(patientId));
+    return pat?.name || fallback || `Patient #${patientId}`;
   };
 
   const resolveDoctorName = (doctorId: number | null | undefined, fallback?: string) => {
@@ -706,45 +694,39 @@ export function LabTestOrderManagementPage() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
-                        <div className="flex items-center gap-1">
-                          <Calendar size={11} className="text-slate-500" />
-                          {order.orderDate}
-                        </div>
+                        {order.orderDate}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5 p-1 bg-white/5 border border-white/10 rounded-xl shadow-sm">
-                          <button
+                        <div className="flex items-center justify-end gap-1.5 shrink-0">
+                          <Button
+                            size="sm"
                             onClick={() => handleViewDetail(order)}
-                            className="h-7 px-2.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
-                            title="View Order Details"
+                            className="bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] h-7 px-3 font-bold"
                           >
-                            <Eye size={13} />
+                            <FileText size={12} className="mr-1" />
                             View
-                          </button>
-
+                          </Button>
                           <button
                             onClick={() => handleFetchStatus(order)}
-                            className="h-7 w-7 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 flex items-center justify-center transition-all cursor-pointer"
-                            title="Refresh Status"
+                            className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-400 hover:text-white transition-colors cursor-pointer"
+                            title="Refresh status from API"
                           >
-                            <RefreshCw size={13} />
+                            <RefreshCw size={14} />
                           </button>
-
                           <button
                             onClick={() => { setSelectedOrder(order); setShowPrintModal(true); }}
-                            className="h-7 w-7 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 flex items-center justify-center transition-all cursor-pointer"
-                            title="Print Order Receipt"
+                            className="p-1.5 rounded-lg hover:bg-white/10 text-cyan-400 transition-colors cursor-pointer"
+                            title="Print receipt"
                           >
-                            <Printer size={13} />
+                            <Printer size={14} />
                           </button>
-
                           {order.status === 'Pending' && (
                             <button
                               onClick={() => { setSelectedOrder(order); setShowCancelModal(true); }}
-                              className="h-7 w-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 flex items-center justify-center transition-all cursor-pointer"
-                              title="Cancel Order"
+                              className="p-1.5 rounded-lg hover:bg-white/10 text-rose-400 transition-colors cursor-pointer"
+                              title="Cancel order"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={14} />
                             </button>
                           )}
                         </div>
@@ -754,593 +736,548 @@ export function LabTestOrderManagementPage() {
                 </AnimatePresence>
               </tbody>
             </table>
-                      </div>
-                      <p className="text-xs text-neutral-400 truncate mt-0.5">{order.testType} · {order.doctorName}</p>
-                      <div className="flex items-center gap-3 mt-1 text-[10px] text-neutral-500">
-                        <span className="flex items-center gap-1"><Hash size={10} />{order.id}</span>
-                        <span className="flex items-center gap-1"><Calendar size={10} />{order.orderDate}</span>
-                      </div>
-                    </div>
-                  </div >
-    <div className="flex items-center gap-1.5 shrink-0">
-      <Button
-        size="sm"
-        onClick={() => handleViewDetail(order)}
-        className="bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] h-7 px-3 font-bold"
-      >
-        <FileText size={12} className="mr-1" />
-        View
-      </Button>
-      <button
-        onClick={() => handleFetchStatus(order)}
-        className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-400 hover:text-white transition-colors cursor-pointer"
-        title="Refresh status from API"
-      >
-        <RefreshCw size={14} />
-      </button>
-      <button
-        onClick={() => { setSelectedOrder(order); setShowPrintModal(true); }}
-        className="p-1.5 rounded-lg hover:bg-white/10 text-cyan-400 transition-colors cursor-pointer"
-        title="Print receipt"
-      >
-        <Printer size={14} />
-      </button>
-      {order.status === 'Pending' && (
-        <button
-          onClick={() => { setSelectedOrder(order); setShowCancelModal(true); }}
-          className="p-1.5 rounded-lg hover:bg-white/10 text-rose-400 transition-colors cursor-pointer"
-          title="Cancel order"
-        >
-          <Trash2 size={14} />
-        </button>
-      )}
-    </div>
-                </motion.div >
-              ))
-}
-            </AnimatePresence >
-          </div >
+          </div>
         )}
-      </GlassCard >
+      </GlassCard>
 
-  <Sheet open={showBulkActions} onOpenChange={setShowBulkActions}>
-    <SheetContent className="sm:max-w-sm bg-white">
-      <SheetHeader>
-        <SheetTitle className="text-neutral-900">
-          {bulkActionMode === 'upload' ? 'Bulk Upload Orders' : 'Export Lab Orders'}
-        </SheetTitle>
-        <SheetCloseButton />
-      </SheetHeader>
-      <SheetBody>
-        <div className="space-y-3">
-          {bulkActionMode === 'upload' ? (
-            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => bulkFileInputRef.current?.click()}
-                className="w-full justify-start border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
-              >
-                <Upload size={16} className="mr-2 text-cyan-600" />
-                {bulkFile ? bulkFile.name : 'Choose Bulk Upload File'}
-              </Button>
-              <input
-                ref={bulkFileInputRef}
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                className="hidden"
-                onChange={(event) => setBulkFile(event.target.files?.[0] ?? null)}
-              />
-              <Button
-                type="button"
-                onClick={handleBulkUpload}
-                disabled={!bulkFile || bulkUploading}
-                className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
-              >
-                {bulkUploading ? 'Uploading...' : 'Bulk Upload'}
-              </Button>
+      <Sheet open={showBulkActions} onOpenChange={setShowBulkActions}>
+        <SheetContent className="sm:max-w-sm bg-white">
+          <SheetHeader>
+            <SheetTitle className="text-neutral-900">
+              {bulkActionMode === 'upload' ? 'Bulk Upload Orders' : 'Export Lab Orders'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <div className="space-y-3">
+              {bulkActionMode === 'upload' ? (
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => bulkFileInputRef.current?.click()}
+                    className="w-full justify-start border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
+                  >
+                    <Upload size={16} className="mr-2 text-cyan-600" />
+                    {bulkFile ? bulkFile.name : 'Choose Bulk Upload File'}
+                  </Button>
+                  <input
+                    ref={bulkFileInputRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    className="hidden"
+                    onChange={(event) => setBulkFile(event.target.files?.[0] ?? null)}
+                  />
+                  <Button
+                    type="button"
+                    onClick={handleBulkUpload}
+                    disabled={!bulkFile || bulkUploading}
+                    className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
+                  >
+                    {bulkUploading ? 'Uploading...' : 'Bulk Upload'}
+                  </Button>
+                </div>
+              ) : (
+                <div className="border border-neutral-200 rounded-xl bg-neutral-50 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-neutral-600">Export Filters</p>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-neutral-500">Status</label>
+                    <select
+                      value={statusFilter}
+                      onChange={(event) => setStatusFilter(event.target.value)}
+                      className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
+                    >
+                      {['All', 'Pending', 'In Progress', 'Completed', 'Approved'].map((status) => (
+                        <option key={status} value={status}>{status}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-neutral-500">Patient</label>
+                    <select
+                      value={exportPatientId}
+                      onChange={(event) => setExportPatientId(event.target.value)}
+                      className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
+                    >
+                      <option value="">All Patients</option>
+                      {patients.map((patient) => (
+                        <option key={patient.id} value={patient.id}>{patient.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-neutral-500">Doctor</label>
+                    <select
+                      value={exportDoctorId}
+                      onChange={(event) => setExportDoctorId(event.target.value)}
+                      className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
+                    >
+                      <option value="">All Doctors</option>
+                      {doctorsList.map((doctor) => (
+                        <option key={doctor.id} value={doctor.id}>
+                          Dr. {doctor.first_name} {doctor.last_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-neutral-500">Format</label>
+                    <select
+                      value={exportFormat}
+                      onChange={(event) => setExportFormat(event.target.value as 'excel' | 'pdf')}
+                      className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
+                    >
+                      <option value="excel">Excel</option>
+                      <option value="pdf">PDF</option>
+                    </select>
+                  </div>
+                  <div className="pt-1">
+                    <Button
+                      type="button"
+                      onClick={() => handleExport(exportFormat)}
+                      disabled={exportingFormat !== null}
+                      className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
+                    >
+                      <Download size={15} className="mr-1.5" />
+                      {exportingFormat ? 'Exporting...' : `Export ${exportFormat === 'excel' ? 'Excel' : 'PDF'}`}
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="border border-neutral-200 rounded-xl bg-neutral-50 p-3 space-y-2">
-              <p className="text-xs font-semibold text-neutral-600">Export Filters</p>
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-neutral-500">Status</label>
-                <select
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                  className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
-                >
-                  {['All', 'Pending', 'In Progress', 'Completed', 'Approved'].map((status) => (
-                    <option key={status} value={status}>{status}</option>
-                  ))}
-                </select>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Prescription Order Modal */}
+      <AnimatePresence>
+        {showCreateModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
+            >
+              <div className="p-4 border-b border-white/5 flex justify-between items-center">
+                <span className="font-bold text-sm text-white flex items-center gap-1.5">
+                  <ClipboardList className="text-cyan-400" size={16} />
+                  Create Order from Prescription
+                </span>
+                <button onClick={() => setShowCreateModal(false)} className="text-neutral-400 hover:text-white">
+                  <X size={16} />
+                </button>
               </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-neutral-500">Patient</label>
-                <select
-                  value={exportPatientId}
-                  onChange={(event) => setExportPatientId(event.target.value)}
-                  className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
-                >
-                  <option value="">All Patients</option>
-                  {patients.map((patient) => (
-                    <option key={patient.id} value={patient.id}>{patient.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-neutral-500">Doctor</label>
-                <select
-                  value={exportDoctorId}
-                  onChange={(event) => setExportDoctorId(event.target.value)}
-                  className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
-                >
-                  <option value="">All Doctors</option>
-                  {doctorsList.map((doctor) => (
-                    <option key={doctor.id} value={doctor.id}>
-                      Dr. {doctor.first_name} {doctor.last_name}
+
+              <form onSubmit={handleCreateOrder} className="p-5 space-y-4 text-xs">
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">Select Patient *</label>
+                  <select
+                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={prescriptionPatientName}
+                    onChange={(e) => setPrescriptionPatientName(e.target.value)}
+                    required
+                  >
+                    <option className="bg-[#0b0f19]" value="">-- Select Patient --</option>
+                    {patients.map(p => (
+                      <option key={p.id} className="bg-[#0b0f19]" value={p.name}>{p.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">Select Appointment</label>
+                  <select
+                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={selectedAppointmentId}
+                    onChange={(e) => {
+                      const apptId = e.target.value;
+                      setSelectedAppointmentId(apptId);
+                      const appt = patientAppointments.find(a => String(a.id) === apptId);
+                      if (appt?.doctorName) {
+                        setPrescriptionDoctorName(appt.doctorName);
+                      }
+                    }}
+                    disabled={!prescriptionPatientName}
+                  >
+                    <option className="bg-[#0b0f19]" value="">
+                      {!prescriptionPatientName
+                        ? '-- Choose Patient First --'
+                        : patientAppointments.length === 0
+                          ? '-- No Appointments Found --'
+                          : '-- Select Appointment --'}
                     </option>
-                  ))}
-                </select>
+                    {patientAppointments.map(appt => (
+                      <option key={appt.id} className="bg-[#0b0f19]" value={appt.id}>
+                        {appt.date} {appt.time} - {appt.type} ({appt.doctorName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">Doctor Name</label>
+                  {selectedAppointmentId ? (
+                    <Input
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-neutral-300 disabled:opacity-75 disabled:cursor-not-allowed"
+                      value={prescriptionDoctorName}
+                      disabled
+                      readOnly
+                    />
+                  ) : (
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={prescriptionDoctorName}
+                      onChange={(e) => setPrescriptionDoctorName(e.target.value)}
+                    >
+                      {doctorsList.length > 0 ? (
+                        doctorsList.map((d) => {
+                          const fullName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
+                          return (
+                            <option key={d.id} className="bg-[#0b0f19]" value={fullName}>
+                              {fullName} {d.specialization ? `(${d.specialization})` : ''}
+                            </option>
+                          );
+                        })
+                      ) : (
+                        <>
+                          <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiologist)</option>
+                          <option className="bg-[#0b0f19]" value="Dr. Sarah Vance">Dr. Sarah Vance (Neurologist)</option>
+                          <option className="bg-[#0b0f19]" value="Dr. Emily Chen">Dr. Emily Chen (Pulmonologist)</option>
+                        </>
+                      )}
+                    </select>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">Diagnostic Test Type</label>
+                  <select
+                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={prescriptionTestType}
+                    onChange={(e) => setPrescriptionTestType(e.target.value)}
+                  >
+                    {labTests.length > 0 ? (
+                      labTests.map(t => (
+                        <option key={t.id} className="bg-[#0b0f19]" value={t.test_name}>{t.test_name}</option>
+                      ))
+                    ) : (
+                      <>
+                        <option className="bg-[#0b0f19]" value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
+                        <option className="bg-[#0b0f19]" value="Lipid Panel">Lipid Panel</option>
+                        <option className="bg-[#0b0f19]" value="Troponin Test">Troponin Test</option>
+                        <option className="bg-[#0b0f19]" value="CT Scan Brain">CT Scan Brain</option>
+                        <option className="bg-[#0b0f19]" value="X-Ray Chest">X-Ray Chest</option>
+                        <option className="bg-[#0b0f19]" value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">Priority Level</label>
+                  <select
+                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={prescriptionPriority}
+                    onChange={(e) => setPrescriptionPriority(e.target.value as any)}
+                  >
+                    <option className="bg-[#0b0f19]" value="Normal">Normal</option>
+                    <option className="bg-[#0b0f19]" value="Urgent">Urgent</option>
+                    <option className="bg-[#0b0f19]" value="Critical">Critical (STAT)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">Prescription / Clinical Notes</label>
+                  <textarea
+                    className="w-full min-h-[60px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    placeholder="E.g., fast for 12 hours prior to collection..."
+                    value={prescriptionNotes}
+                    onChange={(e) => setPrescriptionNotes(e.target.value)}
+                  />
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2 text-xs">
+                  <Button variant="outline" size="sm" type="button" onClick={() => setShowCreateModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
+                    Cancel
+                  </Button>
+                  <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                    Create Order
+                  </Button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Receipt Preview Modal */}
+      <AnimatePresence>
+        {showPrintModal && selectedOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
+            >
+              <div className="p-4 border-b border-white/5 flex justify-between items-center">
+                <span className="font-bold text-sm text-white flex items-center gap-1.5">
+                  <Printer className="text-cyan-400" size={16} />
+                  Receipt Slip
+                </span>
+                <button onClick={() => setShowPrintModal(false)} className="text-neutral-400 hover:text-white">
+                  <X size={16} />
+                </button>
               </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-medium text-neutral-500">Format</label>
-                <select
-                  value={exportFormat}
-                  onChange={(event) => setExportFormat(event.target.value as 'excel' | 'pdf')}
-                  className="w-full h-9 rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-700"
-                >
-                  <option value="excel">Excel</option>
-                  <option value="pdf">PDF</option>
-                </select>
+
+              <div className="p-5 space-y-4 bg-white text-neutral-800 text-[10px] leading-relaxed font-mono select-none">
+                <div className="text-center pb-2 border-b border-dashed border-neutral-300">
+                  <h4 className="font-extrabold text-sm text-neutral-900">NEXACARE DIAGNOSTICS</h4>
+                  <p className="text-[8px] text-neutral-500">123 Health Ave, Medical District</p>
+                  <p className="text-[8px] text-neutral-500 font-bold mt-1">TEST ORDER SLIP</p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-neutral-700">
+                  <div><span className="font-bold">Order ID:</span> {selectedOrder.id}</div>
+                  <div><span className="font-bold">Date:</span> {selectedOrder.orderDate}</div>
+                  <div><span className="font-bold">Priority:</span> {selectedOrder.priority}</div>
+                  <div><span className="font-bold">Status:</span> {selectedOrder.status}</div>
+                </div>
+
+                <div className="border-t border-neutral-200 pt-2 space-y-1">
+                  <div className="text-xs font-bold text-neutral-900 uppercase">Patient Information</div>
+                  <div><span className="font-bold">Name:</span> {selectedOrder.patientName}</div>
+                  <div><span className="font-bold">ID:</span> {selectedOrder.patientId}</div>
+                </div>
+
+                <div className="border-t border-neutral-200 pt-2 space-y-1">
+                  <div className="text-xs font-bold text-neutral-900 uppercase">Diagnostic details</div>
+                  <div><span className="font-bold">Test:</span> {selectedOrder.testType}</div>
+                  <div><span className="font-bold">Physician:</span> {selectedOrder.doctorName}</div>
+                  {selectedOrder.notes && <div><span className="font-bold">Clinical Notes:</span> {selectedOrder.notes}</div>}
+                </div>
+
+                <div className="text-center pt-4 border-t border-dashed border-neutral-300 space-y-1">
+                  <div className="inline-block px-4 py-1.5 bg-neutral-100 rounded text-center text-xs font-bold border border-neutral-200 tracking-widest">
+                    * {selectedOrder.id} *
+                  </div>
+                </div>
               </div>
-              <div className="pt-1">
-                <Button
-                  type="button"
-                  onClick={() => handleExport(exportFormat)}
-                  disabled={exportingFormat !== null}
-                  className="w-full bg-cyan-600 text-white hover:bg-cyan-700"
-                >
-                  <Download size={15} className="mr-1.5" />
-                  {exportingFormat ? 'Exporting...' : `Export ${exportFormat === 'excel' ? 'Excel' : 'PDF'}`}
+
+              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end gap-2 text-xs">
+                <Button variant="outline" size="sm" onClick={() => setShowPrintModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
+                  Close
+                </Button>
+                <Button size="sm" onClick={() => {
+                  window.print();
+                }} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                  Print Receipt
                 </Button>
               </div>
-            </div>
-          )}
-        </div>
-      </SheetBody>
-    </SheetContent>
-  </Sheet>
-
-{/* Prescription Order Modal */ }
-<AnimatePresence>
-  {showCreateModal && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-      >
-        <div className="p-4 border-b border-white/5 flex justify-between items-center">
-          <span className="font-bold text-sm text-white flex items-center gap-1.5">
-            <ClipboardList className="text-cyan-400" size={16} />
-            Create Order from Prescription
-          </span>
-          <button onClick={() => setShowCreateModal(false)} className="text-neutral-400 hover:text-white">
-            <X size={16} />
-          </button>
-        </div>
-
-        <form onSubmit={handleCreateOrder} className="p-5 space-y-4 text-xs">
-          <div className="space-y-1">
-            <label className="text-[9px] font-semibold text-neutral-400">Select Patient *</label>
-            <select
-              className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              value={prescriptionPatientName}
-              onChange={(e) => setPrescriptionPatientName(e.target.value)}
-              required
-            >
-              <option className="bg-[#0b0f19]" value="">-- Select Patient --</option>
-              {patients.map(p => (
-                <option key={p.id} className="bg-[#0b0f19]" value={p.name}>{p.name}</option>
-              ))}
-            </select>
+            </motion.div>
           </div>
-
-          <div className="space-y-1">
-            <label className="text-[9px] font-semibold text-neutral-400">Select Appointment</label>
-            <select
-              className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              value={selectedAppointmentId}
-              onChange={(e) => {
-                const apptId = e.target.value;
-                setSelectedAppointmentId(apptId);
-                const appt = patientAppointments.find(a => String(a.id) === apptId);
-                if (appt?.doctorName) {
-                  setPrescriptionDoctorName(appt.doctorName);
-                }
-              }}
-              disabled={!prescriptionPatientName}
-            >
-              <option className="bg-[#0b0f19]" value="">
-                {!prescriptionPatientName
-                  ? '-- Choose Patient First --'
-                  : patientAppointments.length === 0
-                    ? '-- No Appointments Found --'
-                    : '-- Select Appointment --'}
-              </option>
-              {patientAppointments.map(appt => (
-                <option key={appt.id} className="bg-[#0b0f19]" value={appt.id}>
-                  {appt.date} {appt.time} - {appt.type} ({appt.doctorName})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[9px] font-semibold text-neutral-400">Doctor Name</label>
-            {selectedAppointmentId ? (
-              <Input
-                className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-neutral-300 disabled:opacity-75 disabled:cursor-not-allowed"
-                value={prescriptionDoctorName}
-                disabled
-                readOnly
-              />
-            ) : (
-              <select
-                className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                value={prescriptionDoctorName}
-                onChange={(e) => setPrescriptionDoctorName(e.target.value)}
-              >
-                {doctorsList.length > 0 ? (
-                  doctorsList.map((d) => {
-                    const fullName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
-                    return (
-                      <option key={d.id} className="bg-[#0b0f19]" value={fullName}>
-                        {fullName} {d.specialization ? `(${d.specialization})` : ''}
-                      </option>
-                    );
-                  })
-                ) : (
-                  <>
-                    <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiologist)</option>
-                    <option className="bg-[#0b0f19]" value="Dr. Sarah Vance">Dr. Sarah Vance (Neurologist)</option>
-                    <option className="bg-[#0b0f19]" value="Dr. Emily Chen">Dr. Emily Chen (Pulmonologist)</option>
-                  </>
-                )}
-              </select>
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[9px] font-semibold text-neutral-400">Diagnostic Test Type</label>
-            <select
-              className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              value={prescriptionTestType}
-              onChange={(e) => setPrescriptionTestType(e.target.value)}
-            >
-              {labTests.length > 0 ? (
-                labTests.map(t => (
-                  <option key={t.id} className="bg-[#0b0f19]" value={t.test_name}>{t.test_name}</option>
-                ))
-              ) : (
-                <>
-                  <option className="bg-[#0b0f19]" value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
-                  <option className="bg-[#0b0f19]" value="Lipid Panel">Lipid Panel</option>
-                  <option className="bg-[#0b0f19]" value="Troponin Test">Troponin Test</option>
-                  <option className="bg-[#0b0f19]" value="CT Scan Brain">CT Scan Brain</option>
-                  <option className="bg-[#0b0f19]" value="X-Ray Chest">X-Ray Chest</option>
-                  <option className="bg-[#0b0f19]" value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
-                </>
-              )}
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[9px] font-semibold text-neutral-400">Priority Level</label>
-            <select
-              className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              value={prescriptionPriority}
-              onChange={(e) => setPrescriptionPriority(e.target.value as any)}
-            >
-              <option className="bg-[#0b0f19]" value="Normal">Normal</option>
-              <option className="bg-[#0b0f19]" value="Urgent">Urgent</option>
-              <option className="bg-[#0b0f19]" value="Critical">Critical (STAT)</option>
-            </select>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[9px] font-semibold text-neutral-400">Prescription / Clinical Notes</label>
-            <textarea
-              className="w-full min-h-[60px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-              placeholder="E.g., fast for 12 hours prior to collection..."
-              value={prescriptionNotes}
-              onChange={(e) => setPrescriptionNotes(e.target.value)}
-            />
-          </div>
-
-          <div className="pt-2 flex justify-end gap-2 text-xs">
-            <Button variant="outline" size="sm" type="button" onClick={() => setShowCreateModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
-              Cancel
-            </Button>
-            <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-              Create Order
-            </Button>
-          </div>
-        </form>
-      </motion.div>
-    </div>
-  )}
-</AnimatePresence>
-
-{/* Receipt Preview Modal */ }
-<AnimatePresence>
-  {showPrintModal && selectedOrder && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-      >
-        <div className="p-4 border-b border-white/5 flex justify-between items-center">
-          <span className="font-bold text-sm text-white flex items-center gap-1.5">
-            <Printer className="text-cyan-400" size={16} />
-            Receipt Slip
-          </span>
-          <button onClick={() => setShowPrintModal(false)} className="text-neutral-400 hover:text-white">
-            <X size={16} />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4 bg-white text-neutral-800 text-[10px] leading-relaxed font-mono select-none">
-          <div className="text-center pb-2 border-b border-dashed border-neutral-300">
-            <h4 className="font-extrabold text-sm text-neutral-900">NEXACARE DIAGNOSTICS</h4>
-            <p className="text-[8px] text-neutral-500">123 Health Ave, Medical District</p>
-            <p className="text-[8px] text-neutral-500 font-bold mt-1">TEST ORDER SLIP</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-neutral-700">
-            <div><span className="font-bold">Order ID:</span> {selectedOrder.id}</div>
-            <div><span className="font-bold">Date:</span> {selectedOrder.orderDate}</div>
-            <div><span className="font-bold">Priority:</span> {selectedOrder.priority}</div>
-            <div><span className="font-bold">Status:</span> {selectedOrder.status}</div>
-          </div>
-
-          <div className="border-t border-neutral-200 pt-2 space-y-1">
-            <div className="text-xs font-bold text-neutral-900 uppercase">Patient Information</div>
-            <div><span className="font-bold">Name:</span> {selectedOrder.patientName}</div>
-            <div><span className="font-bold">ID:</span> {selectedOrder.patientId}</div>
-          </div>
-
-          <div className="border-t border-neutral-200 pt-2 space-y-1">
-            <div className="text-xs font-bold text-neutral-900 uppercase">Diagnostic details</div>
-            <div><span className="font-bold">Test:</span> {selectedOrder.testType}</div>
-            <div><span className="font-bold">Physician:</span> {selectedOrder.doctorName}</div>
-            {selectedOrder.notes && <div><span className="font-bold">Clinical Notes:</span> {selectedOrder.notes}</div>}
-          </div>
-
-          <div className="text-center pt-4 border-t border-dashed border-neutral-300 space-y-1">
-            <div className="inline-block px-4 py-1.5 bg-neutral-100 rounded text-center text-xs font-bold border border-neutral-200 tracking-widest">
-              * {selectedOrder.id} *
-            </div>
-          </div>
-        </div>
-
-        <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end gap-2 text-xs">
-          <Button variant="outline" size="sm" onClick={() => setShowPrintModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
-            Close
-          </Button>
-          <Button size="sm" onClick={() => {
-            window.print();
-          }} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-            Print Receipt
-          </Button>
-        </div>
-      </motion.div>
-    </div>
-  )}
-</AnimatePresence>
-
-{/* Cancel Order Modal */ }
-<AnimatePresence>
-  {showCancelModal && selectedOrder && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="w-full max-w-sm bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl p-5 space-y-4"
-      >
-        <div className="flex gap-3 items-start text-xs">
-          <div className="p-2 bg-rose-500/10 rounded-lg text-rose-500">
-            <AlertTriangle size={18} />
-          </div>
-          <div>
-            <h4 className="font-bold text-sm text-white">Cancel Order {selectedOrder.id}?</h4>
-            <p className="text-neutral-400 mt-1">This will permanently cancel and delete the test order and its sample tracking records.</p>
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 text-xs">
-          <Button variant="outline" size="sm" onClick={() => setShowCancelModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
-            Discard
-          </Button>
-          <Button size="sm" onClick={handleCancel} className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
-            Confirm Cancel
-          </Button>
-        </div>
-      </motion.div>
-    </div>
-  )}
-</AnimatePresence>
-
-
-
-{/* Order Detail Sheet — connected to GET /lab/orders/:id */ }
-<Sheet open={showDetailModal && !!selectedOrder} onOpenChange={(open) => { if (!open) setShowDetailModal(false); }}>
-  <SheetContent className="max-w-lg">
-    <SheetHeader>
-      <SheetTitle className="flex items-center gap-2 text-sm">
-        <ClipboardList className="text-cyan-400" size={16} />
-        Lab Order Details
-        {detailedOrder?.api && (
-          <span className={`ml-1 text-[10px] px-2 py-0.5 rounded-full font-bold border ${statusClass(mapApiStatus(detailedOrder.api.status))}`}>
-            {mapApiStatus(detailedOrder.api.status)}
-          </span>
         )}
-      </SheetTitle>
-      <SheetCloseButton />
-    </SheetHeader>
+      </AnimatePresence>
 
-    <SheetBody>
-      {loadingDetail ? (
-        <div className="flex flex-col items-center justify-center py-16 gap-3">
-          <Loader2 size={28} className="text-cyan-400 animate-spin" />
-          <p className="text-xs text-neutral-500">Loading order from API...</p>
-        </div>
-      ) : detailedOrder ? (
-        <div className="space-y-5">
-          {/* Order header */}
-          <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Order Number</p>
-                <p className="text-lg font-bold text-neutral-900 mt-0.5">
-                  {detailedOrder.api?.order_number || detailedOrder.listOrder.id}
-                </p>
-                {detailedOrder.api?.id && (
-                  <p className="text-[10px] text-neutral-500 mt-0.5">DB ID: #{detailedOrder.api.id}</p>
+      {/* Cancel Order Modal */}
+      <AnimatePresence>
+        {showCancelModal && selectedOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-sm bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl p-5 space-y-4"
+            >
+              <div className="flex gap-3 items-start text-xs">
+                <div className="p-2 bg-rose-500/10 rounded-lg text-rose-500">
+                  <AlertTriangle size={18} />
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-white">Cancel Order {selectedOrder.id}?</h4>
+                  <p className="text-neutral-400 mt-1">This will permanently cancel and delete the test order and its sample tracking records.</p>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 text-xs">
+                <Button variant="outline" size="sm" onClick={() => setShowCancelModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
+                  Discard
+                </Button>
+                <Button size="sm" onClick={handleCancel} className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
+                  Confirm Cancel
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+
+
+      {/* Order Detail Sheet — connected to GET /lab/orders/:id */}
+      <Sheet open={showDetailModal && !!selectedOrder} onOpenChange={(open) => { if (!open) setShowDetailModal(false); }}>
+        <SheetContent className="max-w-lg">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2 text-sm">
+              <ClipboardList className="text-cyan-400" size={16} />
+              Lab Order Details
+              {detailedOrder?.api && (
+                <span className={`ml-1 text-[10px] px-2 py-0.5 rounded-full font-bold border ${statusClass(mapApiStatus(detailedOrder.api.status))}`}>
+                  {mapApiStatus(detailedOrder.api.status)}
+                </span>
+              )}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            {loadingDetail ? (
+              <div className="flex flex-col items-center justify-center py-16 gap-3">
+                <Loader2 size={28} className="text-cyan-400 animate-spin" />
+                <p className="text-xs text-neutral-500">Loading order from API...</p>
+              </div>
+            ) : detailedOrder ? (
+              <div className="space-y-5">
+                {/* Order header */}
+                <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Order Number</p>
+                      <p className="text-lg font-bold text-neutral-900 mt-0.5">
+                        {detailedOrder.api?.order_number || detailedOrder.listOrder.id}
+                      </p>
+                      {detailedOrder.api?.id && (
+                        <p className="text-[10px] text-neutral-500 mt-0.5">DB ID: #{detailedOrder.api.id}</p>
+                      )}
+                    </div>
+                    <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase border ${priorityClass(detailedOrder.api?.priority || detailedOrder.listOrder.priority)}`}>
+                      {detailedOrder.api?.priority || detailedOrder.listOrder.priority}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Patient & Doctor */}
+                <div className="grid grid-cols-1 gap-3">
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1 mb-1">
+                      <User size={11} /> Patient
+                    </p>
+                    <p className="text-sm font-bold text-neutral-900">{detailedOrder.patientName}</p>
+                    {detailedOrder.api?.patient_id && (
+                      <p className="text-xs text-neutral-500 mt-0.5">ID: #{detailedOrder.api.patient_id}</p>
+                    )}
+                  </div>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1 mb-1">
+                      <Stethoscope size={11} /> Referring Doctor
+                    </p>
+                    <p className="text-sm font-bold text-neutral-900">{detailedOrder.doctorName}</p>
+                    {detailedOrder.api?.doctor_id && (
+                      <p className="text-xs text-neutral-500 mt-0.5">ID: #{detailedOrder.api.doctor_id}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Timeline */}
+                <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1">
+                    <Clock size={11} /> Timeline
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-neutral-500">Ordered At</span>
+                      <p className="font-semibold text-neutral-800 mt-0.5">
+                        {formatDateTime(detailedOrder.api?.ordered_at || detailedOrder.listOrder.orderDate)}
+                      </p>
+                    </div>
+                    {detailedOrder.api?.completed_at && (
+                      <div>
+                        <span className="text-neutral-500">Completed At</span>
+                        <p className="font-semibold text-emerald-700 mt-0.5">
+                          {formatDateTime(detailedOrder.api.completed_at)}
+                        </p>
+                      </div>
+                    )}
+                    {detailedOrder.api?.created_at && (
+                      <div>
+                        <span className="text-neutral-500">Created At</span>
+                        <p className="font-semibold text-neutral-800 mt-0.5">
+                          {formatDateTime(detailedOrder.api.created_at)}
+                        </p>
+                      </div>
+                    )}
+                    {detailedOrder.api?.appointment_id ? (
+                      <div>
+                        <span className="text-neutral-500">Appointment</span>
+                        <p className="font-semibold text-neutral-800 mt-0.5">#{detailedOrder.api.appointment_id}</p>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Lab Test Details from API */}
+                {detailedOrder.api?.lab_test ? (
+                  <div className="p-4 rounded-xl bg-cyan-50 border border-cyan-200 space-y-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-700 flex items-center gap-1">
+                      <FlaskConical size={11} /> Lab Test Details
+                    </p>
+                    <p className="text-sm font-bold text-neutral-900">{detailedOrder.api.lab_test.test_name}</p>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div><span className="text-neutral-500">Code</span><p className="font-mono font-semibold text-neutral-800">{detailedOrder.api.lab_test.test_code}</p></div>
+                      <div><span className="text-neutral-500">Category</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.category}</p></div>
+                      <div><span className="text-neutral-500">Sample Type</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.sample_type}</p></div>
+                      <div><span className="text-neutral-500">Price</span><p className="font-semibold text-neutral-800">₹{detailedOrder.api.lab_test.price?.toLocaleString('en-IN')}</p></div>
+                      <div><span className="text-neutral-500">Turnaround</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.turnaround_hours}h</p></div>
+                      <div><span className="text-neutral-500">Status</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.is_active ? 'Active' : 'Inactive'}</p></div>
+                    </div>
+                    {detailedOrder.api.lab_test.normal_range && (
+                      <div className="text-xs">
+                        <span className="text-neutral-500">Normal Range</span>
+                        <p className="font-mono text-neutral-800 mt-0.5 p-2 bg-white rounded-lg border border-cyan-100">{detailedOrder.api.lab_test.normal_range}</p>
+                      </div>
+                    )}
+                    {detailedOrder.api.lab_test.description && (
+                      <div className="text-xs">
+                        <span className="text-neutral-500">Description</span>
+                        <p className="text-neutral-700 mt-0.5 leading-relaxed">{detailedOrder.api.lab_test.description}</p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Test</p>
+                    <p className="text-sm font-bold text-neutral-900">{detailedOrder.listOrder.testType}</p>
+                  </div>
                 )}
-              </div>
-              <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase border ${priorityClass(detailedOrder.api?.priority || detailedOrder.listOrder.priority)}`}>
-                {detailedOrder.api?.priority || detailedOrder.listOrder.priority}
-              </span>
-            </div>
-          </div>
 
-          {/* Patient & Doctor */}
-          <div className="grid grid-cols-1 gap-3">
-            <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1 mb-1">
-                <User size={11} /> Patient
-              </p>
-              <p className="text-sm font-bold text-neutral-900">{detailedOrder.patientName}</p>
-              {detailedOrder.api?.patient_id && (
-                <p className="text-xs text-neutral-500 mt-0.5">ID: #{detailedOrder.api.patient_id}</p>
-              )}
-            </div>
-            <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1 mb-1">
-                <Stethoscope size={11} /> Referring Doctor
-              </p>
-              <p className="text-sm font-bold text-neutral-900">{detailedOrder.doctorName}</p>
-              {detailedOrder.api?.doctor_id && (
-                <p className="text-xs text-neutral-500 mt-0.5">ID: #{detailedOrder.api.doctor_id}</p>
-              )}
-            </div>
-          </div>
-
-          {/* Timeline */}
-          <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1">
-              <Clock size={11} /> Timeline
-            </p>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div>
-                <span className="text-neutral-500">Ordered At</span>
-                <p className="font-semibold text-neutral-800 mt-0.5">
-                  {formatDateTime(detailedOrder.api?.ordered_at || detailedOrder.listOrder.orderDate)}
-                </p>
+                {/* Clinical Notes */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Clinical Notes</p>
+                  <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs text-neutral-700 leading-relaxed whitespace-pre-wrap">
+                    {detailedOrder.api?.notes || detailedOrder.listOrder.notes || 'No notes provided.'}
+                  </div>
+                </div>
               </div>
-              {detailedOrder.api?.completed_at && (
-                <div>
-                  <span className="text-neutral-500">Completed At</span>
-                  <p className="font-semibold text-emerald-700 mt-0.5">
-                    {formatDateTime(detailedOrder.api.completed_at)}
-                  </p>
-                </div>
-              )}
-              {detailedOrder.api?.created_at && (
-                <div>
-                  <span className="text-neutral-500">Created At</span>
-                  <p className="font-semibold text-neutral-800 mt-0.5">
-                    {formatDateTime(detailedOrder.api.created_at)}
-                  </p>
-                </div>
-              )}
-              {detailedOrder.api?.appointment_id ? (
-                <div>
-                  <span className="text-neutral-500">Appointment</span>
-                  <p className="font-semibold text-neutral-800 mt-0.5">#{detailedOrder.api.appointment_id}</p>
-                </div>
-              ) : null}
-            </div>
-          </div>
+            ) : (
+              <div className="text-center py-12 text-sm text-neutral-500">Order details unavailable.</div>
+            )}
+          </SheetBody>
 
-          {/* Lab Test Details from API */}
-          {detailedOrder.api?.lab_test ? (
-            <div className="p-4 rounded-xl bg-cyan-50 border border-cyan-200 space-y-3">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-700 flex items-center gap-1">
-                <FlaskConical size={11} /> Lab Test Details
-              </p>
-              <p className="text-sm font-bold text-neutral-900">{detailedOrder.api.lab_test.test_name}</p>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div><span className="text-neutral-500">Code</span><p className="font-mono font-semibold text-neutral-800">{detailedOrder.api.lab_test.test_code}</p></div>
-                <div><span className="text-neutral-500">Category</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.category}</p></div>
-                <div><span className="text-neutral-500">Sample Type</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.sample_type}</p></div>
-                <div><span className="text-neutral-500">Price</span><p className="font-semibold text-neutral-800">₹{detailedOrder.api.lab_test.price?.toLocaleString('en-IN')}</p></div>
-                <div><span className="text-neutral-500">Turnaround</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.turnaround_hours}h</p></div>
-                <div><span className="text-neutral-500">Status</span><p className="font-semibold text-neutral-800">{detailedOrder.api.lab_test.is_active ? 'Active' : 'Inactive'}</p></div>
-              </div>
-              {detailedOrder.api.lab_test.normal_range && (
-                <div className="text-xs">
-                  <span className="text-neutral-500">Normal Range</span>
-                  <p className="font-mono text-neutral-800 mt-0.5 p-2 bg-white rounded-lg border border-cyan-100">{detailedOrder.api.lab_test.normal_range}</p>
-                </div>
-              )}
-              {detailedOrder.api.lab_test.description && (
-                <div className="text-xs">
-                  <span className="text-neutral-500">Description</span>
-                  <p className="text-neutral-700 mt-0.5 leading-relaxed">{detailedOrder.api.lab_test.description}</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Test</p>
-              <p className="text-sm font-bold text-neutral-900">{detailedOrder.listOrder.testType}</p>
+          {detailedOrder && !loadingDetail && (
+            <div className="flex justify-end gap-2 px-6 py-4 shrink-0 bg-neutral-50 border-t border-neutral-200">
+              <Button variant="outline" size="sm" onClick={() => setShowDetailModal(false)}>Close</Button>
+              <Button
+                size="sm"
+                onClick={() => { setSelectedOrder(detailedOrder.listOrder); setShowPrintModal(true); }}
+                className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold"
+              >
+                <Printer size={13} className="mr-1" /> Print Receipt
+              </Button>
             </div>
           )}
-
-          {/* Clinical Notes */}
-          <div className="space-y-1.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Clinical Notes</p>
-            <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs text-neutral-700 leading-relaxed whitespace-pre-wrap">
-              {detailedOrder.api?.notes || detailedOrder.listOrder.notes || 'No notes provided.'}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="text-center py-12 text-sm text-neutral-500">Order details unavailable.</div>
-      )}
-    </SheetBody>
-
-    {detailedOrder && !loadingDetail && (
-      <div className="flex justify-end gap-2 px-6 py-4 shrink-0 bg-neutral-50 border-t border-neutral-200">
-        <Button variant="outline" size="sm" onClick={() => setShowDetailModal(false)}>Close</Button>
-        <Button
-          size="sm"
-          onClick={() => { setSelectedOrder(detailedOrder.listOrder); setShowPrintModal(true); }}
-          className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold"
-        >
-          <Printer size={13} className="mr-1" /> Print Receipt
-        </Button>
-      </div>
-    )}
-  </SheetContent>
-</Sheet>
-    </div >
+        </SheetContent>
+      </Sheet>
+    </div>
   );
 }

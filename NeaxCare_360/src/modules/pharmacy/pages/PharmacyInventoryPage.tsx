@@ -72,7 +72,6 @@ import { weeklyStockTrend } from '../data';
 import type { InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
-import { StatCard } from '@/components/cards/StatCard';
 
 export function PharmacyInventoryPage() {
   const { toast } = useToast();

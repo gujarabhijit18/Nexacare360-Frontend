@@ -27,6 +27,8 @@ export function LabTestProcessingPage() {
 
   useOverlayScrollLock(showResultForm && !!selectedOrder);
 
+  useOverlayScrollLock(showResultForm && !!selectedOrder);
+
   // Form Fields
   const [parameterName, setParameterName] = useState('');
   const [resultValue, setResultValue] = useState('');

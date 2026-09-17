@@ -9,7 +9,6 @@ import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
-import { StatCard } from '@/components/cards/StatCard';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { demoPatients } from '@/data/patients';
 import { demoDoctors } from '@/data/doctors';
