@@ -56,6 +56,7 @@ import {
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { StatCard } from '@/components/cards/StatCard';
 import {
   createBillApi,
   listBillsApi,
@@ -2242,44 +2243,20 @@ export const BillingPage: React.FC = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Left Column: Summary Metric Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 content-start">
-                  {/* Total Collected Card */}
-                  <div className="p-4 sm:p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between gap-3 min-w-0">
-                    <div className="space-y-1.5 flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Collected</p>
-                        {(dailyReport?.date ?? dailyReport?.target_date ?? dailyDate) && (
-                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 font-bold border border-emerald-100 whitespace-nowrap">
-                            {dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-xl font-bold tracking-tight text-emerald-600 truncate">
-                        {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
-                      </h3>
-                      <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-1">
-                        <Check size={10} className="shrink-0" /> <span className="truncate">Daily collection total</span>
-                      </span>
-                    </div>
-                    <div className="p-2 sm:p-3 rounded-xl bg-emerald-50 text-emerald-600 shrink-0">
-                      <CreditCard size={20} />
-                    </div>
-                  </div>
-
-                  {/* Payment Count Card */}
-                  <div className="p-4 sm:p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between gap-3 min-w-0">
-                    <div className="space-y-1.5 flex-1 min-w-0">
-                      <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider truncate">Payment Count</p>
-                      <h3 className="text-xl font-bold tracking-tight text-neutral-900 truncate">
-                        {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
-                      </h3>
-                      <span className="text-[9px] text-indigo-600 font-medium flex items-center gap-1">
-                        <Receipt size={10} className="shrink-0" /> <span className="truncate">Recorded transactions</span>
-                      </span>
-                    </div>
-                    <div className="p-2 sm:p-3 rounded-xl bg-indigo-50 text-indigo-600 shrink-0">
-                      <Receipt size={20} />
-                    </div>
-                  </div>
+                  <StatCard
+                    title="Total Collected"
+                    value={formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
+                    icon={CreditCard}
+                    color="emerald"
+                    hint={dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
+                  />
+                  <StatCard
+                    title="Payment Count"
+                    value={String(dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)}
+                    icon={Receipt}
+                    color="indigo"
+                    hint="Recorded transactions"
+                  />
                 </div>
 
                 {/* Right Column: Payment Method Breakdown Summary Card */}
@@ -2350,113 +2327,77 @@ export const BillingPage: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5">
-                {/* Total Revenue / Billed */}
-                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
-                  <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
-                      {`${dashboardTimeFilter} Revenue`}
-                    </p>
-                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
-                      {dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
-                        : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
-                    </h3>
-                    <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
-                      <TrendingUp size={10} /> Active ledger
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600">
-                    <Coins size={20} />
-                  </div>
-                </div>
+                <StatCard
+                  title={`${dashboardTimeFilter} Revenue`}
+                  value={
+                    dashboardTimeFilter === 'monthly'
+                      ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
+                      : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)
+                  }
+                  icon={Coins}
+                  color="indigo"
+                  hint="Active ledger"
+                />
 
-                {/* Total Paid / Collected */}
-                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
-                  <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Paid</p>
-                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
-                      {dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
-                        : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
-                    </h3>
-                    <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
-                      <Check size={10} /> Cleared funds
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600">
-                    <CreditCard size={20} />
-                  </div>
-                </div>
+                <StatCard
+                  title="Total Paid"
+                  value={
+                    dashboardTimeFilter === 'monthly'
+                      ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
+                      : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)
+                  }
+                  icon={CreditCard}
+                  color="emerald"
+                  hint="Cleared funds"
+                />
 
-                {/* Total Pending */}
-                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
-                  <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Pending</p>
-                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
-                      {dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
-                        : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)}
-                    </h3>
-                    <span className="text-[9px] text-amber-600 font-medium flex items-center gap-0.5">
-                      <Clock size={10} /> In arrears
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-amber-50 text-amber-600">
-                    <Wallet size={20} />
-                  </div>
-                </div>
+                <StatCard
+                  title="Total Pending"
+                  value={
+                    dashboardTimeFilter === 'monthly'
+                      ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                      : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                  }
+                  icon={Wallet}
+                  color="amber"
+                  hint="In arrears"
+                />
 
-                {/* Bill Count */}
-                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
-                  <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Bill Count</p>
-                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
-                      {dashboardTimeFilter === 'monthly'
-                        ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
-                        : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
-                    </h3>
-                    <span className="text-[9px] text-neutral-500 font-medium">Receipts / Bills count</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-purple-50 text-purple-600">
-                    <FileText size={20} />
-                  </div>
-                </div>
+                <StatCard
+                  title="Bill Count"
+                  value={String(
+                    dashboardTimeFilter === 'monthly'
+                      ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                      : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                  )}
+                  icon={FileText}
+                  color="purple"
+                  hint="Receipts / Bills count"
+                />
 
-                {/* Payment Count */}
-                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
-                  <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Payment Count</p>
-                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
-                      {dashboardTimeFilter === 'monthly'
-                        ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
-                        : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
-                    </h3>
-                    <span className="text-[9px] text-cyan-600 font-medium flex items-center gap-0.5">
-                      <Check size={10} /> Recorded payments
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-cyan-50 text-cyan-600">
-                    <Receipt size={20} />
-                  </div>
-                </div>
+                <StatCard
+                  title="Payment Count"
+                  value={String(
+                    dashboardTimeFilter === 'monthly'
+                      ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
+                      : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)
+                  )}
+                  icon={Receipt}
+                  color="cyan"
+                  hint="Recorded payments"
+                />
 
-                {/* Overdue / Refunds */}
-                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between">
-                  <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Refunds / Overdue</p>
-                    <h3 className="text-xl font-bold tracking-tight text-rose-600">
-                      {dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
-                        : formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)}
-                    </h3>
-                    <span className="text-[9px] text-rose-600 font-medium flex items-center gap-0.5">
-                      <AlertCircle size={10} /> Processed
-                    </span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-rose-50 text-rose-600">
-                    <AlertCircle size={20} />
-                  </div>
-                </div>
+                <StatCard
+                  title="Refunds / Overdue"
+                  value={
+                    dashboardTimeFilter === 'monthly'
+                      ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
+                      : formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
+                  }
+                  icon={AlertCircle}
+                  color="rose"
+                  hint="Processed"
+                />
               </div>
             )}
 
