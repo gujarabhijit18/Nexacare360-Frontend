@@ -39,6 +39,7 @@ import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { KpiCard } from '@/components/cards/KpiCard';
+import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
@@ -1590,30 +1591,30 @@ export const ExpensesPage: React.FC = () => {
                 {activeTab === 'dashboard' && (
                     <motion.div key="dashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                            <KpiCard
+                            <StatCard
                                 title="Total Expenses"
-                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-neutral-400" /> : formatCurrency(expensesSummary?.total_amount || 0)}
-                                change={summaryLoading ? undefined : `${expensesSummary?.total_count || 0} total records`}
+                                value={summaryLoading ? '...' : formatCurrency(expensesSummary?.total_amount || 0)}
+                                hint={summaryLoading ? undefined : `${expensesSummary?.total_count || 0} total records`}
                                 icon={Wallet}
                                 color="blue"
                             />
-                            <KpiCard
+                            <StatCard
                                 title="Total Paid"
-                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-neutral-400" /> : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Paid')?.total_amount || 0)}
-                                change={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Paid')?.count || 0} paid records`}
+                                value={summaryLoading ? '...' : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Paid')?.total_amount || 0)}
+                                hint={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Paid')?.count || 0} paid records`}
                                 icon={Check}
                                 color="emerald"
                             />
-                            <KpiCard
+                            <StatCard
                                 title="Pending Expenses"
-                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-neutral-400" /> : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Pending')?.total_amount || 0)}
-                                change={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Pending')?.count || 0} pending records`}
+                                value={summaryLoading ? '...' : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Pending')?.total_amount || 0)}
+                                hint={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Pending')?.count || 0} pending records`}
                                 icon={AlertCircle}
                                 color="amber"
                             />
-                            <KpiCard
+                            <StatCard
                                 title="Total Vendors"
-                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-neutral-400" /> : (expensesSummary?.by_vendor.length || vendors.length).toString()}
+                                value={summaryLoading ? '...' : (expensesSummary?.by_vendor.length || vendors.length).toString()}
                                 icon={Building}
                                 color="cyan"
                             />

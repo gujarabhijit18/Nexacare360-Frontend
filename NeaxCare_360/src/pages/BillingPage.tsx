@@ -56,6 +56,7 @@ import {
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { StatCard } from '@/components/cards/StatCard';
 import {
   createBillApi,
   listBillsApi,
@@ -1673,11 +1674,11 @@ export const BillingPage: React.FC = () => {
         gstRate: editGstRate,
         ...(editStatus === 'Paid'
           ? {
-              paid_amount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
-              paidAmount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
-              balance_amount: 0,
-              balanceAmount: 0,
-            }
+            paid_amount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
+            paidAmount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
+            balance_amount: 0,
+            balanceAmount: 0,
+          }
           : {}),
         items: items.map((item) => ({
           description: item.description,
@@ -1736,18 +1737,18 @@ export const BillingPage: React.FC = () => {
       setSelectedBillDetail((prev) =>
         prev
           ? {
-              ...prev,
-              status: editStatus,
-              payment_status: editStatus,
-              paymentStatus: editStatus,
-              billing_status: editStatus,
-              billingStatus: editStatus,
-              due_date: editDueDate,
-              dueDate: editDueDate,
-              notes: editNotes,
-              discount_percent: discountPercent,
-              gst_rate: Number(editGstRate),
-            }
+            ...prev,
+            status: editStatus,
+            payment_status: editStatus,
+            paymentStatus: editStatus,
+            billing_status: editStatus,
+            billingStatus: editStatus,
+            due_date: editDueDate,
+            dueDate: editDueDate,
+            notes: editNotes,
+            discount_percent: discountPercent,
+            gst_rate: Number(editGstRate),
+          }
           : prev
       );
 
@@ -2345,8 +2346,8 @@ export const BillingPage: React.FC = () => {
                               <div
                                 style={{ width: `${pct}%` }}
                                 className={`h-full ${isRefund
-                                    ? 'bg-rose-500'
-                                    : 'bg-gradient-to-r from-indigo-500 to-purple-500'
+                                  ? 'bg-rose-500'
+                                  : 'bg-gradient-to-r from-indigo-500 to-purple-500'
                                   } transition-all duration-500`}
                               />
                             </div>
@@ -2760,8 +2761,8 @@ export const BillingPage: React.FC = () => {
                               </td>
                               <td className="py-4 px-3">
                                 <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
-                                    ? 'bg-purple-100 text-purple-700 border-purple-200'
-                                    : 'bg-blue-100 text-blue-700 border-blue-200'
+                                  ? 'bg-purple-100 text-purple-700 border-purple-200'
+                                  : 'bg-blue-100 text-blue-700 border-blue-200'
                                   }`}>
                                   {itemTypeLabel}
                                 </span>
@@ -3539,65 +3540,65 @@ export const BillingPage: React.FC = () => {
                       </h4>
                       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50">
                         <div className="overflow-x-auto min-w-0 table-scroll-safe">
-                        <table className="w-full min-w-[720px] table-auto text-left text-xs">
-                          <thead className="bg-neutral-100/50 border-b border-neutral-200 text-[9px] uppercase text-neutral-500 font-bold">
-                            <tr>
-                              <th className="py-2.5 px-3">
-                                {isPharmacy ? 'Medicine / Item Description' : 'Service Description'}
-                              </th>
-                              <th className="py-2.5 px-2 text-center">Qty</th>
-                              <th className="py-2.5 px-2 text-right">Price</th>
-                              <th className="py-2.5 px-2 text-right">GST</th>
-                              <th className="py-2.5 px-3 text-right">Total</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-neutral-200 font-medium text-neutral-700">
-                            {detailItems.length > 0 ? (
-                              detailItems.map((item: any, idx: number) => {
-                                const qty = Number(item.quantity ?? item.qty ?? 1);
-                                const price = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
-                                const gst = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? 0);
-                                const sub = qty * price;
-                                const tax = sub * (gst / 100);
-                                const tot = sub + tax;
+                          <table className="w-full min-w-[720px] table-auto text-left text-xs">
+                            <thead className="bg-neutral-100/50 border-b border-neutral-200 text-[9px] uppercase text-neutral-500 font-bold">
+                              <tr>
+                                <th className="py-2.5 px-3">
+                                  {isPharmacy ? 'Medicine / Item Description' : 'Service Description'}
+                                </th>
+                                <th className="py-2.5 px-2 text-center">Qty</th>
+                                <th className="py-2.5 px-2 text-right">Price</th>
+                                <th className="py-2.5 px-2 text-right">GST</th>
+                                <th className="py-2.5 px-3 text-right">Total</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-neutral-200 font-medium text-neutral-700">
+                              {detailItems.length > 0 ? (
+                                detailItems.map((item: any, idx: number) => {
+                                  const qty = Number(item.quantity ?? item.qty ?? 1);
+                                  const price = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
+                                  const gst = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? 0);
+                                  const sub = qty * price;
+                                  const tax = sub * (gst / 100);
+                                  const tot = sub + tax;
 
-                                const desc = item.description ?? item.medicine_name ?? item.medicineName ?? item.service_name ?? item.serviceName ?? item.item_name ?? item.itemName ?? item.name ?? (isPharmacy ? 'Medicine' : 'Service Item');
-                                const itemTypeRaw = item.item_type ?? item.itemType ?? item.type ?? item.category ?? (isPharmacy ? 'pharmacy_item' : 'service');
+                                  const desc = item.description ?? item.medicine_name ?? item.medicineName ?? item.service_name ?? item.serviceName ?? item.item_name ?? item.itemName ?? item.name ?? (isPharmacy ? 'Medicine' : 'Service Item');
+                                  const itemTypeRaw = item.item_type ?? item.itemType ?? item.type ?? item.category ?? (isPharmacy ? 'pharmacy_item' : 'service');
 
-                                return (
-                                  <tr key={idx}>
-                                    <td className="py-2.5 px-3 text-neutral-900">
-                                      <p className="font-semibold max-w-[180px] truncate">{desc}</p>
-                                      <div className="flex items-center gap-1.5 mt-0.5">
-                                        <span className={`text-[8px] px-1.5 py-0.2 rounded font-bold uppercase border ${isPharmacy
+                                  return (
+                                    <tr key={idx}>
+                                      <td className="py-2.5 px-3 text-neutral-900">
+                                        <p className="font-semibold max-w-[180px] truncate">{desc}</p>
+                                        <div className="flex items-center gap-1.5 mt-0.5">
+                                          <span className={`text-[8px] px-1.5 py-0.2 rounded font-bold uppercase border ${isPharmacy
                                             ? 'bg-purple-50 text-purple-700 border-purple-100'
                                             : 'bg-blue-50 text-blue-700 border-blue-100'
-                                          }`}>
-                                          {itemTypeRaw}
-                                        </span>
-                                        {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
-                                          <span className="text-[8px] text-neutral-400 font-mono">
-                                            Batch: {item.batch_number ?? item.batchNumber ?? item.batch_no}
+                                            }`}>
+                                            {itemTypeRaw}
                                           </span>
-                                        )}
-                                      </div>
-                                    </td>
-                                    <td className="py-2.5 px-2 text-center text-neutral-700 font-mono font-bold">{qty}</td>
-                                    <td className="py-2.5 px-2 text-right text-neutral-600 font-mono">{formatCurrency(price)}</td>
-                                    <td className="py-2.5 px-2 text-right text-neutral-500 font-mono">{gst}%</td>
-                                    <td className="py-2.5 px-3 text-right text-neutral-900 font-mono font-bold">{formatCurrency(tot)}</td>
-                                  </tr>
-                                );
-                              })
-                            ) : (
-                              <tr>
-                                <td colSpan={5} className="py-8 text-center text-neutral-500 italic">
-                                  {isPharmacy ? 'No pharmacy items listed' : 'No service items listed'}
-                                </td>
-                              </tr>
-                            )}
-                          </tbody>
-                        </table>
+                                          {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
+                                            <span className="text-[8px] text-neutral-400 font-mono">
+                                              Batch: {item.batch_number ?? item.batchNumber ?? item.batch_no}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </td>
+                                      <td className="py-2.5 px-2 text-center text-neutral-700 font-mono font-bold">{qty}</td>
+                                      <td className="py-2.5 px-2 text-right text-neutral-600 font-mono">{formatCurrency(price)}</td>
+                                      <td className="py-2.5 px-2 text-right text-neutral-500 font-mono">{gst}%</td>
+                                      <td className="py-2.5 px-3 text-right text-neutral-900 font-mono font-bold">{formatCurrency(tot)}</td>
+                                    </tr>
+                                  );
+                                })
+                              ) : (
+                                <tr>
+                                  <td colSpan={5} className="py-8 text-center text-neutral-500 italic">
+                                    {isPharmacy ? 'No pharmacy items listed' : 'No service items listed'}
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
                         </div>
                       </div>
                     </div>
