@@ -10,7 +10,7 @@ interface AnalyticsPeriodBannerProps {
 export function AnalyticsPeriodBanner({
   periodStart,
   periodEnd,
-  accentClassName = 'border-slate-200',
+  accentClassName = 'border-neutral-200',
 }: AnalyticsPeriodBannerProps) {
   return (
     <div
@@ -18,14 +18,14 @@ export function AnalyticsPeriodBanner({
     >
       <div className="flex items-center gap-2">
         <CalendarRange className="h-4 w-4 text-indigo-600" />
-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-700">
+        <span className="text-xs font-semibold uppercase tracking-wide text-neutral-700">
           Reporting Period
         </span>
       </div>
-      <p className="text-xs text-slate-500">
-        <span className="font-medium text-slate-800">{formatPeriodDateTime(periodStart)}</span>
-        <span className="mx-2 text-slate-400">→</span>
-        <span className="font-medium text-slate-800">{formatPeriodDateTime(periodEnd)}</span>
+      <p className="text-xs text-neutral-500">
+        <span className="font-medium text-neutral-800">{formatPeriodDateTime(periodStart)}</span>
+        <span className="mx-2 text-neutral-400">→</span>
+        <span className="font-medium text-neutral-800">{formatPeriodDateTime(periodEnd)}</span>
       </p>
     </div>
   );

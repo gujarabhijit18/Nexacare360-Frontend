@@ -28,9 +28,9 @@ export function DashboardHeader({ lastUpdated, isRefreshing, onRefresh }: Dashbo
         subtitle="Hospital performance insights powered by AI"
       />
       <div className="flex items-center gap-3">
-        <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
-          <p className="font-semibold text-slate-700">Last Updated</p>
-          <p className="text-slate-500">{formatLastUpdated(lastUpdated)}</p>
+        <div className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs shadow-sm">
+          <p className="font-semibold text-neutral-700">Last Updated</p>
+          <p className="text-neutral-500">{formatLastUpdated(lastUpdated)}</p>
         </div>
         <RefreshButton
           onRefresh={onRefresh}

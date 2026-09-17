@@ -20,7 +20,7 @@ export function BedDeviceInfo({ device, onEdit }: BedDeviceInfoProps) {
             <button
               type="button"
               onClick={() => onEdit(device)}
-              className="p-0.5 rounded text-slate-400 hover:text-indigo-600 transition-colors"
+              className="p-0.5 rounded text-neutral-400 hover:text-indigo-600 transition-colors"
               title="Change Device"
             >
               <Edit2 className="h-3 w-3" />
@@ -29,14 +29,14 @@ export function BedDeviceInfo({ device, onEdit }: BedDeviceInfoProps) {
         </div>
       </div>
 
-      <div className="space-y-1 text-[10px] font-semibold text-slate-600">
+      <div className="space-y-1 text-[10px] font-semibold text-neutral-600">
         <div className="flex items-start gap-1.5">
-          <span className="text-slate-400 shrink-0">Serial:</span>
-          <span className="font-mono text-slate-700 break-all">{device.device_serial}</span>
+          <span className="text-neutral-400 shrink-0">Serial:</span>
+          <span className="font-mono text-neutral-700 break-all">{device.device_serial}</span>
         </div>
         <div className="flex items-start gap-1.5">
-          <span className="text-slate-400 shrink-0">Name:</span>
-          <span className="text-slate-700 break-words">{device.name}</span>
+          <span className="text-neutral-400 shrink-0">Name:</span>
+          <span className="text-neutral-700 break-words">{device.name}</span>
         </div>
       </div>
     </div>

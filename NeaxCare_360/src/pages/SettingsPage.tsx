@@ -116,7 +116,7 @@ export const SettingsPage: React.FC = () => {
       {enabled ? (
         <ToggleRight size={28} className="text-indigo-500" />
       ) : (
-        <ToggleLeft size={28} className="text-slate-500" />
+        <ToggleLeft size={28} className="text-neutral-500" />
       )}
     </button>
   );
@@ -131,7 +131,7 @@ export const SettingsPage: React.FC = () => {
             System Settings
             {isLoading && <RefreshCw size={16} className="animate-spin text-indigo-400" />}
           </h2>
-          <p className="text-xs text-slate-400">Configure network preferences, security protocols, and notification routing</p>
+          <p className="text-xs text-neutral-400">Configure network preferences, security protocols, and notification routing</p>
         </div>
         <button
           onClick={handleSave}
@@ -180,7 +180,7 @@ export const SettingsPage: React.FC = () => {
                 {theme === 'dark' ? <Moon size={16} className="text-indigo-400" /> : <Sun size={16} className="text-amber-400" />}
                 <div>
                   <span className="text-xs font-bold text-white block">Interface Theme</span>
-                  <span className="text-[9px] text-slate-400">{theme === 'dark' ? 'Dark Mode (Active)' : 'Light Mode (Active)'}</span>
+                  <span className="text-[9px] text-neutral-400">{theme === 'dark' ? 'Dark Mode (Active)' : 'Light Mode (Active)'}</span>
                 </div>
               </div>
               <button
@@ -197,7 +197,7 @@ export const SettingsPage: React.FC = () => {
                 <Monitor size={16} className="text-indigo-400" />
                 <div>
                   <span className="text-xs font-bold text-white block">Compact Mode</span>
-                  <span className="text-[9px] text-slate-400">Reduce spacing for high-density displays</span>
+                  <span className="text-[9px] text-neutral-400">Reduce spacing for high-density displays</span>
                 </div>
               </div>
               <ToggleSwitch enabled={compactMode} onChange={() => setCompactMode(!compactMode)} />
@@ -221,7 +221,7 @@ export const SettingsPage: React.FC = () => {
             <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
               <div>
                 <span className="text-xs font-bold text-white block">Email Notifications</span>
-                <span className="text-[9px] text-slate-400">Receive digests and alerts via email</span>
+                <span className="text-[9px] text-neutral-400">Receive digests and alerts via email</span>
               </div>
               <ToggleSwitch enabled={emailNotifs} onChange={() => setEmailNotifs(!emailNotifs)} />
             </div>
@@ -229,7 +229,7 @@ export const SettingsPage: React.FC = () => {
             <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
               <div>
                 <span className="text-xs font-bold text-white block">Push Notifications</span>
-                <span className="text-[9px] text-slate-400">Browser push alerts for real-time events</span>
+                <span className="text-[9px] text-neutral-400">Browser push alerts for real-time events</span>
               </div>
               <ToggleSwitch enabled={pushNotifs} onChange={() => setPushNotifs(!pushNotifs)} />
             </div>
@@ -237,7 +237,7 @@ export const SettingsPage: React.FC = () => {
             <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-rose-500/10">
               <div>
                 <span className="text-xs font-bold text-rose-400 block">Critical Emergency Alerts</span>
-                <span className="text-[9px] text-slate-400">Always-on code blue & distress broadcasts</span>
+                <span className="text-[9px] text-neutral-400">Always-on code blue & distress broadcasts</span>
               </div>
               <ToggleSwitch enabled={criticalAlerts} onChange={() => setCriticalAlerts(!criticalAlerts)} />
             </div>
@@ -258,11 +258,11 @@ export const SettingsPage: React.FC = () => {
 
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-slate-400">Interface Language</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400">Interface Language</label>
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
-                className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
               >
                 <option value="en-US">English (United States)</option>
                 <option value="es-ES">Español (España)</option>
@@ -273,11 +273,11 @@ export const SettingsPage: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-slate-400">Timezone</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400">Timezone</label>
               <select
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
-                className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
               >
                 <option value="America/New_York">Eastern Time (ET)</option>
                 <option value="America/Chicago">Central Time (CT)</option>
@@ -306,7 +306,7 @@ export const SettingsPage: React.FC = () => {
             <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
               <div>
                 <span className="text-xs font-bold text-white block">Two-Factor Authentication</span>
-                <span className="text-[9px] text-slate-400">TOTP-based verification on login</span>
+                <span className="text-[9px] text-neutral-400">TOTP-based verification on login</span>
               </div>
               <ToggleSwitch enabled={twoFactor} onChange={() => setTwoFactor(!twoFactor)} />
             </div>
@@ -316,7 +316,7 @@ export const SettingsPage: React.FC = () => {
                 <Database size={16} className="text-indigo-400" />
                 <div>
                   <span className="text-xs font-bold text-white block">Automatic Backup</span>
-                  <span className="text-[9px] text-slate-400">Daily EHR snapshots to NexaCloud</span>
+                  <span className="text-[9px] text-neutral-400">Daily EHR snapshots to NexaCloud</span>
                 </div>
               </div>
               <ToggleSwitch enabled={autoBackup} onChange={() => setAutoBackup(!autoBackup)} />
@@ -327,7 +327,7 @@ export const SettingsPage: React.FC = () => {
                 <Zap size={16} className="text-emerald-400" />
                 <div>
                   <span className="text-xs font-bold text-white block">HIPAA Compliance Engine</span>
-                  <span className="text-[9px] text-slate-400">Automated PHI encryption at rest</span>
+                  <span className="text-[9px] text-neutral-400">Automated PHI encryption at rest</span>
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[9px] font-bold">Enforced</span>
@@ -345,15 +345,15 @@ export const SettingsPage: React.FC = () => {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="p-3 rounded-xl bg-black/20 border border-white/5">
-            <span className="text-[9px] uppercase text-slate-400 font-bold block">Facility Name</span>
+            <span className="text-[9px] uppercase text-neutral-400 font-bold block">Facility Name</span>
             <span className="text-sm font-bold text-white">Metro Health Hospital Center</span>
           </div>
           <div className="p-3 rounded-xl bg-black/20 border border-white/5">
-            <span className="text-[9px] uppercase text-slate-400 font-bold block">Network Node</span>
+            <span className="text-[9px] uppercase text-neutral-400 font-bold block">Network Node</span>
             <span className="text-sm font-bold text-white font-mono">NYC-EHR-390</span>
           </div>
           <div className="p-3 rounded-xl bg-black/20 border border-white/5">
-            <span className="text-[9px] uppercase text-slate-400 font-bold block">Platform Version</span>
+            <span className="text-[9px] uppercase text-neutral-400 font-bold block">Platform Version</span>
             <span className="text-sm font-bold text-white font-mono">NexaCare v360.2.1</span>
           </div>
         </div>

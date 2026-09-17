@@ -70,7 +70,7 @@ export function AppointmentKPICards({ appointments }: AppointmentKPICardsProps) 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-300">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-300">
           Appointment Summary
         </h3>
         {pendingCount > 0 && (

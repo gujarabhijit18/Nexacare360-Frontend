@@ -71,11 +71,11 @@ export function CmsCriticalAlertsPage() {
         />
       }
       sidebar={
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-3">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+          <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-3">
             Alert Types
           </h3>
-          <ul className="space-y-2 text-xs text-slate-600">
+          <ul className="space-y-2 text-xs text-neutral-600">
             {[
               'Low SpO₂ Alert',
               'High Heart Rate Alert',
@@ -85,7 +85,7 @@ export function CmsCriticalAlertsPage() {
               'High Temperature Alert',
               'Emergency Alert',
             ].map((type) => (
-              <li key={type} className="flex items-center gap-2 p-2 rounded-lg bg-slate-50">
+              <li key={type} className="flex items-center gap-2 p-2 rounded-lg bg-neutral-50">
                 <span className="h-1.5 w-1.5 rounded-full bg-rose-500 shrink-0" />
                 {type}
               </li>

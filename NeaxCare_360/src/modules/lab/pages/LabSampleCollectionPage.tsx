@@ -435,11 +435,11 @@ Status      : ${sample.status}
   );
 
   return (
-    <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Sample Collection & Tracking</h1>
-          <p className="text-slate-400 text-sm mt-0.5">View collected specimen records, labels, and clinical lab tracking details.</p>
+          <p className="text-neutral-400 text-sm mt-0.5">View collected specimen records, labels, and clinical lab tracking details.</p>
         </div>
         <RefreshButton onRefresh={async () => { await refreshOrders(); await fetchLiveSamples(); }} />
       </div>
@@ -448,9 +448,9 @@ Status      : ${sample.status}
         {/* Search & Filter */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-2 border-b border-white/5">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
-              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-slate-400"
+              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
               placeholder="Search by Sample ID, patient, or order ID..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -576,13 +576,13 @@ Status      : ${sample.status}
             {selectedSample && (
               <form onSubmit={handleCollect} className="space-y-4 text-xs">
                 <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-1">
-                  <div className="text-[10px] text-slate-400 font-semibold uppercase">Patient</div>
+                  <div className="text-[10px] text-neutral-400 font-semibold uppercase">Patient</div>
                   <div className="text-sm font-bold text-white">{selectedSample.patientName}</div>
-                  <div className="text-[10px] text-slate-500">Order ID: {selectedSample.orderId}</div>
+                  <div className="text-[10px] text-neutral-500">Order ID: {selectedSample.orderId}</div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Specimen Type</label>
+                  <label className="text-[9px] font-semibold text-neutral-400">Specimen Type</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={sampleType}
@@ -611,7 +611,7 @@ Status      : ${sample.status}
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Quantity / Volume</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Quantity / Volume</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white disabled:opacity-50 disabled:cursor-not-allowed"
                       placeholder="E.g., 5 mL or 2 tubes"
@@ -622,7 +622,7 @@ Status      : ${sample.status}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Vial Condition</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Vial Condition</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={condition}
@@ -637,7 +637,7 @@ Status      : ${sample.status}
                 </div>
 
                 <div className="flex justify-end gap-2 pt-4 text-xs">
-                  <Button variant="outline" size="sm" type="button" onClick={() => setShowCollectModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                  <Button variant="outline" size="sm" type="button" onClick={() => setShowCollectModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
                     Cancel
                   </Button>
                   <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
@@ -701,9 +701,9 @@ Status      : ${sample.status}
             {selectedSample && (
               <>
                 {/* Barcode label visual sticker */}
-                <div className="p-4 bg-white flex justify-center rounded-lg border border-slate-200 mb-4">
-                  <div className="w-[240px] border-2 border-slate-900 p-3 bg-white text-slate-900 font-mono text-[9px] rounded shadow-sm leading-tight select-none">
-                    <div className="flex justify-between font-bold border-b border-slate-400 pb-1 mb-1.5 text-[10px]">
+                <div className="p-4 bg-white flex justify-center rounded-lg border border-neutral-200 mb-4">
+                  <div className="w-[240px] border-2 border-neutral-900 p-3 bg-white text-neutral-900 font-mono text-[9px] rounded shadow-sm leading-tight select-none">
+                    <div className="flex justify-between font-bold border-b border-neutral-400 pb-1 mb-1.5 text-[10px]">
                       <span>{selectedSample.sampleType.toUpperCase()}</span>
                       <span>{selectedSample.id}</span>
                     </div>
@@ -713,19 +713,19 @@ Status      : ${sample.status}
                     <div><span className="font-bold">BY:</span> {selectedSample.collectedBy || 'Sarah Jenkins'}</div>
 
                     {/* barcode graphic lines */}
-                    <div className="mt-3 pt-2 border-t border-slate-200 flex flex-col items-center gap-1">
-                      <div className="h-6 w-full bg-slate-950 flex gap-[1.5px] items-stretch px-1">
+                    <div className="mt-3 pt-2 border-t border-neutral-200 flex flex-col items-center gap-1">
+                      <div className="h-6 w-full bg-neutral-950 flex gap-[1.5px] items-stretch px-1">
                         {Array.from({ length: 42 }).map((_, i) => (
                           <div key={i} className="bg-white flex-1" style={{ opacity: i % 3 === 0 || i % 7 === 0 ? 0 : 1 }} />
                         ))}
                       </div>
-                      <span className="text-[7px] text-slate-500 font-bold">{selectedSample.id}</span>
+                      <span className="text-[7px] text-neutral-500 font-bold">{selectedSample.id}</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="flex justify-end gap-2 text-xs">
-                  <Button variant="outline" size="sm" onClick={() => setShowLabelModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                  <Button variant="outline" size="sm" onClick={() => setShowLabelModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
                     Close
                   </Button>
                   <Button size="sm" onClick={() => {

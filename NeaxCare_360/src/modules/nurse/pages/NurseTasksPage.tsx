@@ -26,7 +26,7 @@ export function NurseTasksPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
       fullWidth
       padding="none"
     >
@@ -42,7 +42,7 @@ export function NurseTasksPage() {
             <Clock className="text-amber-400" size={24} />
             <div>
               <p className="text-2xl font-bold text-white">{pending}</p>
-              <p className="text-xs text-slate-400">Pending</p>
+              <p className="text-xs text-neutral-400">Pending</p>
             </div>
           </div>
         </GlassCard>
@@ -51,7 +51,7 @@ export function NurseTasksPage() {
             <ClipboardList className="text-emerald-400" size={24} />
             <div>
               <p className="text-2xl font-bold text-white">{completed}</p>
-              <p className="text-xs text-slate-400">Completed</p>
+              <p className="text-xs text-neutral-400">Completed</p>
             </div>
           </div>
         </GlassCard>
@@ -60,7 +60,7 @@ export function NurseTasksPage() {
             <Clock className="text-rose-400" size={24} />
             <div>
               <p className="text-2xl font-bold text-white">{delayed}</p>
-              <p className="text-xs text-slate-400">Delayed</p>
+              <p className="text-xs text-neutral-400">Delayed</p>
             </div>
           </div>
         </GlassCard>

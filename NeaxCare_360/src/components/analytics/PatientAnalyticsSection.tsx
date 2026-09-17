@@ -24,10 +24,10 @@ export function PatientAnalyticsSection() {
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-800">
+          <h2 className="text-sm font-bold uppercase tracking-wide text-neutral-800">
             Patient Analytics
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-neutral-500">
             Population metrics, demographics, and registration trends
           </p>
         </div>
@@ -51,13 +51,13 @@ export function PatientAnalyticsSection() {
             {Array.from({ length: 3 }).map((_, index) => (
               <div
                 key={index}
-                className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-slate-100"
+                className="h-32 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100"
               />
             ))}
           </div>
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-            <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-slate-100 xl:col-span-2" />
-            <div className="h-96 animate-pulse rounded-2xl border border-slate-200 bg-slate-100" />
+            <div className="h-96 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100 xl:col-span-2" />
+            <div className="h-96 animate-pulse rounded-2xl border border-neutral-200 bg-neutral-100" />
           </div>
         </div>
       ) : isError ? (

@@ -16,14 +16,14 @@ export function RecordCard({ record }: { record: MedicalRecord }) {
       <div className={`p-5 ${patientCardHover}`}>
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div>
-            <span className="text-[10px] font-mono text-slate-400">{record.id}</span>
-            <h4 className="font-bold text-slate-900 mt-1">{record.diagnosis}</h4>
-            <p className="text-xs text-slate-500 mt-1">Dr. {record.doctor} · {record.visitDate}</p>
-            <p className="text-xs text-slate-500 mt-2 line-clamp-2">{record.treatment}</p>
+            <span className="text-[10px] font-mono text-neutral-400">{record.id}</span>
+            <h4 className="font-bold text-neutral-900 mt-1">{record.diagnosis}</h4>
+            <p className="text-xs text-neutral-500 mt-1">Dr. {record.doctor} · {record.visitDate}</p>
+            <p className="text-xs text-neutral-500 mt-2 line-clamp-2">{record.treatment}</p>
           </div>
           <div className="flex gap-2 shrink-0">
-            <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => setOpen(true)}><Eye size={12} /> View</Button>
-            <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => showToast('Record downloaded (demo)')}>
+            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => setOpen(true)}><Eye size={12} /> View</Button>
+            <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => showToast('Record downloaded (demo)')}>
               <Download size={12} /> Download
             </Button>
           </div>
@@ -31,9 +31,9 @@ export function RecordCard({ record }: { record: MedicalRecord }) {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={`${patientDialogContent} bg-white border-slate-200 text-slate-900`}>
-          <DialogHeader><DialogTitle className="text-slate-900">{record.id} — Medical Record</DialogTitle></DialogHeader>
-          <div className="space-y-2 text-sm text-slate-700">
+        <DialogContent className={`${patientDialogContent} bg-white border-neutral-200 text-neutral-900`}>
+          <DialogHeader><DialogTitle className="text-neutral-900">{record.id} — Medical Record</DialogTitle></DialogHeader>
+          <div className="space-y-2 text-sm text-neutral-700">
             <p><strong>Visit Date:</strong> {record.visitDate}</p>
             <p><strong>Doctor:</strong> {record.doctor}</p>
             <p><strong>Diagnosis:</strong> {record.diagnosis}</p>

@@ -206,11 +206,11 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               {popoverTitle && (
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
                   {popoverTitle}
                 </p>
               )}
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-800">
                 {str}
               </p>
               <button

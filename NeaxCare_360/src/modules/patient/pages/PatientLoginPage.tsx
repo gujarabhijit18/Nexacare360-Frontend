@@ -33,7 +33,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 type LoginMode = 'otp' | 'password';
 
 const inputClass =
-  'flex h-12 w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-colors';
+  'flex h-12 w-full rounded-xl border border-neutral-200 bg-neutral-50/80 pl-11 pr-4 text-sm text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-colors';
 
 const FEATURES = [
   {
@@ -166,7 +166,7 @@ export function PatientLoginPage() {
   };
 
   return (
-    <ResponsiveLayout className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#f4f7fb] text-slate-900" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#f4f7fb] text-neutral-900" fullWidth padding="none" noOverflow>
       {/* Left panel — 50% Branding */}
       <section className="relative flex flex-col min-h-[640px] lg:min-h-screen bg-[#f8fbff] overflow-hidden">
         <DotGrid />
@@ -177,20 +177,20 @@ export function PatientLoginPage() {
             <NexaCareLogo />
             <div>
               <p className="font-bold text-[1.55rem] tracking-tight leading-none text-blue-600">NexaCare</p>
-              <p className="text-sm text-slate-500 mt-1.5">Compassionate Care, Always There</p>
+              <p className="text-sm text-neutral-500 mt-1.5">Compassionate Care, Always There</p>
             </div>
           </div>
 
           <div className="relative flex-1 flex flex-col">
             <div className="relative z-20 max-w-[360px]">
-              <h1 className="text-[1.85rem] sm:text-[2.35rem] lg:text-[2.55rem] font-bold leading-[1.15] tracking-tight text-slate-800 relative">
+              <h1 className="text-[1.85rem] sm:text-[2.35rem] lg:text-[2.55rem] font-bold leading-[1.15] tracking-tight text-neutral-800 relative">
                 Your Health, <br className="hidden sm:block" />
                 <span className="text-blue-600">Our Priority</span>
                 <svg className="absolute right-0 top-12 sm:right-16 sm:top-12 h-9 w-9 text-blue-400 rotate-12 opacity-80 hidden sm:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
                 </svg>
               </h1>
-              <p className="mt-3.5 text-slate-500 text-sm sm:text-[15px] leading-relaxed">
+              <p className="mt-3.5 text-neutral-500 text-sm sm:text-[15px] leading-relaxed">
                 Access multi-hospital health records, book appointments, view prescriptions and manage family profiles — all in one secure portal.
               </p>
 
@@ -201,8 +201,8 @@ export function PatientLoginPage() {
                       <Icon size={20} className={iconColor} />
                     </div>
                     <div className="pt-0.5 min-w-0">
-                      <p className="font-bold text-sm text-slate-800">{label}</p>
-                      <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5 leading-relaxed">{description}</p>
+                      <p className="font-bold text-sm text-neutral-800">{label}</p>
+                      <p className="text-xs sm:text-[13px] text-neutral-500 mt-0.5 leading-relaxed">{description}</p>
                     </div>
                   </div>
                 ))}
@@ -226,8 +226,8 @@ export function PatientLoginPage() {
                   <ShieldCheck size={20} className="text-blue-600" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-slate-800 leading-snug">Multi-Hospital & Patient Isolation</p>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                  <p className="text-sm font-bold text-neutral-800 leading-snug">Multi-Hospital & Patient Isolation</p>
+                  <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
                     Strict data security — view records for your selected hospital and patient context only.
                   </p>
                 </div>
@@ -236,14 +236,14 @@ export function PatientLoginPage() {
           </div>
         </div>
 
-        <div className="relative z-10 px-6 sm:px-8 lg:px-10 xl:px-12 py-4 bg-[#eef2f7]/95 border-t border-slate-200/60">
+        <div className="relative z-10 px-6 sm:px-8 lg:px-10 xl:px-12 py-4 bg-[#eef2f7]/95 border-t border-neutral-200/60">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
-            <span className="text-slate-600">Support Desk:</span>
+            <span className="text-neutral-600">Support Desk:</span>
             <a href="tel:+911234567890" className="inline-flex items-center gap-1.5 text-blue-600 font-medium hover:underline">
               <Phone size={14} /> +91 12345 67890
             </a>
-            <span className="text-slate-300">|</span>
-            <a href="mailto:support@nexacare.com" className="inline-flex items-center gap-1.5 text-slate-600 font-medium hover:text-blue-600 transition-colors">
+            <span className="text-neutral-300">|</span>
+            <a href="mailto:support@nexacare.com" className="inline-flex items-center gap-1.5 text-neutral-600 font-medium hover:text-blue-600 transition-colors">
               <Mail size={14} /> support@nexacare.com
             </a>
           </div>
@@ -251,13 +251,13 @@ export function PatientLoginPage() {
       </section>
 
       {/* Right panel — Auth & Multi-Hospital Flow */}
-      <section className="flex flex-col min-h-[640px] lg:min-h-screen bg-[#f4f7fb] lg:bg-[#f7f9fc] lg:border-l lg:border-slate-200 overflow-y-auto">
+      <section className="flex flex-col min-h-[640px] lg:min-h-screen bg-[#f4f7fb] lg:bg-[#f7f9fc] lg:border-l lg:border-neutral-200 overflow-y-auto">
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-10 pt-6 min-w-0 flex-wrap">
           <Button
             asChild
             variant="outline"
             size="sm"
-            className="border-slate-200 bg-white text-slate-700 hover:bg-slate-50 rounded-xl"
+            className="border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 rounded-xl"
           >
             <Link to="/patients">
               <ArrowLeft size={16} /> Back to Site
@@ -272,13 +272,13 @@ export function PatientLoginPage() {
         <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-8 lg:px-10 py-8">
           <div className="w-full max-w-[440px]">
             {/* Login Card */}
-            <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
+            <div className="rounded-3xl border border-neutral-200/80 bg-white p-6 sm:p-8 shadow-[0_10px_40px_rgba(15,23,42,0.08)]">
               <div className="mb-6">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-xs font-semibold mb-2">
                   <Sparkles size={14} /> Patient Portal Authentication
                 </div>
-                <h2 className="text-2xl font-extrabold text-slate-900">Patient Login</h2>
-                <p className="text-xs text-slate-500 mt-1">
+                <h2 className="text-2xl font-extrabold text-neutral-900">Patient Login</h2>
+                <p className="text-xs text-neutral-500 mt-1">
                   Enter registered mobile number to receive OTP and select your hospital/patient profile
                 </p>
               </div>
@@ -294,11 +294,11 @@ export function PatientLoginPage() {
                     className="space-y-4"
                   >
                     <div>
-                      <label className="text-xs font-semibold text-slate-700 mb-1.5 block">
+                      <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">
                         Mobile Number
                       </label>
                       <div className="relative">
-                        <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
                         <input
                           type="tel"
                           value={phoneInput}
@@ -342,11 +342,11 @@ export function PatientLoginPage() {
                     </div>
 
                     <div>
-                      <label className="text-xs font-semibold text-slate-700 mb-1.5 block">
+                      <label className="text-xs font-semibold text-neutral-700 mb-1.5 block">
                         Enter 6-Digit OTP
                       </label>
                       <div className="relative">
-                        <KeyRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <KeyRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
                         <input
                           type="text"
                           value={otpInput}
@@ -369,9 +369,9 @@ export function PatientLoginPage() {
                 )}
               </AnimatePresence>
               
-              <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-center gap-2.5 text-xs font-medium text-slate-400">
-                <Lock size={12} className="text-slate-300" />
-                <span>Secure</span> <span className="text-slate-300">•</span> <span>Private</span> <span className="text-slate-300">•</span> <span>Trusted</span>
+              <div className="mt-6 pt-5 border-t border-neutral-100 flex items-center justify-center gap-2.5 text-xs font-medium text-neutral-400">
+                <Lock size={12} className="text-neutral-300" />
+                <span>Secure</span> <span className="text-neutral-300">•</span> <span>Private</span> <span className="text-neutral-300">•</span> <span>Trusted</span>
               </div>
             </div>
 
@@ -380,26 +380,26 @@ export function PatientLoginPage() {
                 <div className="h-10 w-10 rounded-full bg-blue-50 flex items-center justify-center mb-3">
                   <ShieldCheck size={18} className="text-blue-600" />
                 </div>
-                <h4 className="text-[11px] font-bold text-slate-800">Secure & Private</h4>
-                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed px-1">Your data is encrypted and 100% secure</p>
+                <h4 className="text-[11px] font-bold text-neutral-800">Secure & Private</h4>
+                <p className="text-[10px] text-neutral-500 mt-1 leading-relaxed px-1">Your data is encrypted and 100% secure</p>
               </div>
               <div className="text-center flex flex-col items-center">
                 <div className="h-10 w-10 rounded-full bg-emerald-50 flex items-center justify-center mb-3">
                   <CheckCircle2 size={18} className="text-emerald-600" />
                 </div>
-                <h4 className="text-[11px] font-bold text-slate-800">Trusted by Millions</h4>
-                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed px-1">Used by 1M+ patients across hospitals</p>
+                <h4 className="text-[11px] font-bold text-neutral-800">Trusted by Millions</h4>
+                <p className="text-[10px] text-neutral-500 mt-1 leading-relaxed px-1">Used by 1M+ patients across hospitals</p>
               </div>
               <div className="text-center flex flex-col items-center">
                 <div className="h-10 w-10 rounded-full bg-purple-50 flex items-center justify-center mb-3">
                   <Building2 size={18} className="text-purple-600" />
                 </div>
-                <h4 className="text-[11px] font-bold text-slate-800">Multi-Hospital Access</h4>
-                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed px-1">Access your records across multiple hospitals</p>
+                <h4 className="text-[11px] font-bold text-neutral-800">Multi-Hospital Access</h4>
+                <p className="text-[10px] text-neutral-500 mt-1 leading-relaxed px-1">Access your records across multiple hospitals</p>
               </div>
             </div>
 
-            <p className="text-center text-[11px] text-slate-500 font-medium mt-12">
+            <p className="text-center text-[11px] text-neutral-500 font-medium mt-12">
               © {new Date().getFullYear()} NexaCare Enterprise Health Systems. All rights reserved.
             </p>
           </div>

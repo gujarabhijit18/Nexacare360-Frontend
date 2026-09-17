@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import type { PageId } from '@/context/AppContext';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
+import { LanguageDropdown } from '@/components/layout/LanguageDropdown';
 
 interface NavbarProps {
   onVoiceOpen?: () => void;
@@ -121,7 +122,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
       className={`h-16 w-full min-w-0 sticky top-0 flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 z-20 border-b transition-colors select-none ${
         isDark
           ? 'bg-[#030712]/90 border-white/10 backdrop-blur-xl shadow-lg'
-          : 'bg-white/90 border-slate-200/80 backdrop-blur-xl shadow-xs'
+          : 'bg-white/90 border-neutral-200/80 backdrop-blur-xl shadow-xs'
       }`}
     >
       {/* Left System Badge / Greeting */}
@@ -132,7 +133,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
           </Button>
         )}
         {onOpenMenu && (
-          <span className="font-bold text-[13px] sm:text-sm text-slate-800 dark:text-cyan-400 md:hidden truncate">NexaCare AI 360</span>
+          <span className="font-bold text-[13px] sm:text-sm text-neutral-800 dark:text-cyan-400 md:hidden truncate">NexaCare AI 360</span>
         )}
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-indigo-100 dark:border-white/10 bg-indigo-50/50 dark:bg-white/5 text-indigo-700 dark:text-indigo-300 text-xs font-bold shadow-xs">
           <Activity size={15} className="text-indigo-600 dark:text-indigo-400 animate-pulse" />
@@ -148,7 +149,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
             className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono font-bold transition-all ${
               isDark
                 ? 'border-white/10 bg-white/5 text-indigo-300'
-                : 'border-slate-200/80 bg-slate-50 text-slate-700 shadow-xs'
+                : 'border-neutral-200/80 bg-neutral-50 text-neutral-700 shadow-xs'
             }`}
           >
             <Clock size={14} className="text-indigo-600 dark:text-indigo-400" />
@@ -161,6 +162,8 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
           <AIQuickAction actions={quickActions} onAction={(id) => go(id as PageId)} />
         </div>
 
+        <LanguageDropdown isDark={isDark} />
+
         {/* Dark/Light Mode Switcher */}
         <Button
           variant="ghost"
@@ -170,7 +173,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
           className={`h-9 w-9 rounded-xl border transition-all cursor-pointer ${
             isDark
               ? 'border-white/10 bg-white/5 text-amber-400 hover:bg-white/10'
-              : 'border-slate-200/80 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              : 'border-neutral-200/80 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
           }`}
         >
           {isDark ? <Sun size={16} /> : <Moon size={16} />}
@@ -185,13 +188,13 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
             aria-label="Notifications"
             className={`h-9 w-9 rounded-xl border relative transition-all cursor-pointer ${
               isDark
-                ? 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
-                : 'border-slate-200/80 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10'
+                : 'border-neutral-200/80 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
             }`}
           >
             <Bell size={16} />
             {unread.length > 0 && (
-              <span className="absolute -top-1 -right-1 h-4 w-4 bg-rose-500 rounded-full text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-slate-900 shadow-xs">
+              <span className="absolute -top-1 -right-1 h-4 w-4 bg-rose-500 rounded-full text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-neutral-900 shadow-xs">
                 {unread.length}
               </span>
             )}
@@ -202,11 +205,11 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
               <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
               <div
                 className={`absolute right-0 mt-2 w-80 md:w-96 p-4 z-50 rounded-2xl border shadow-xl ${
-                  isDark ? 'bg-[#0b0f19] border-white/10' : 'bg-white border-slate-200 shadow-indigo-500/5'
+                  isDark ? 'bg-[#0b0f19] border-white/10' : 'bg-white border-neutral-200 shadow-indigo-500/5'
                 }`}
               >
                 <div className="flex justify-between items-center mb-3">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-900 dark:text-white">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-neutral-900 dark:text-white">
                     System Alerts & Notifications
                   </h4>
                   {unread.length > 0 && (
@@ -243,7 +246,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
               className={`flex items-center gap-2.5 p-1.5 pl-2 rounded-xl border transition-all cursor-pointer ${
                 isDark
                   ? 'border-white/10 bg-white/5 hover:bg-white/10'
-                  : 'border-slate-200/80 bg-slate-50/80 hover:bg-slate-100/80'
+                  : 'border-neutral-200/80 bg-neutral-50/80 hover:bg-neutral-100/80'
               }`}
             >
               <div className="relative shrink-0">
@@ -258,7 +261,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
                     <User size={16} />
                   </div>
                 )}
-                <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+                <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-neutral-900" />
               </div>
               <div className="hidden sm:flex flex-col text-left">
                 <span
@@ -267,7 +270,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
                 >
                   {displayName || 'User'}
                 </span>
-                <span className="text-[9.5px] font-semibold text-slate-400 uppercase tracking-wider">
+                <span className="text-[9.5px] font-semibold text-neutral-400 uppercase tracking-wider">
                   {ROLE_LABELS[userRole] || userRole}
                 </span>
               </div>

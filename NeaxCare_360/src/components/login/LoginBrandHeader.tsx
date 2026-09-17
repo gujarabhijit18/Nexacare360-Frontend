@@ -16,8 +16,8 @@ export function LoginBrandHeader({ compact = false }: LoginBrandHeaderProps) {
       </div>
       {!compact && (
         <div>
-          <p className="text-base font-bold tracking-wide text-slate-900 uppercase">NexaCare AI 360</p>
-          <p className="text-[10px] font-medium tracking-[0.2em] text-slate-500 uppercase mt-0.5">
+          <p className="text-base font-bold tracking-wide text-neutral-900 uppercase">NexaCare AI 360</p>
+          <p className="text-[10px] font-medium tracking-[0.2em] text-neutral-500 uppercase mt-0.5">
             Intelligent Healthcare Management
           </p>
         </div>

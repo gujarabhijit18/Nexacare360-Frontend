@@ -24,18 +24,18 @@ export function AnalyticsDateFilter({
   return (
     <div
       className={cn(
-        'flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center',
+        'flex flex-col gap-3 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center',
         className
       )}
     >
-      <div className="flex w-[200px] items-center gap-2 text-slate-700 shrink-0">
+      <div className="flex w-[200px] items-center gap-2 text-neutral-700 shrink-0">
         <CalendarRange className="h-4 w-4 text-indigo-600" />
         <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
       </div>
       <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
         <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="space-y-1.5">
-            <span className="text-[11px] font-medium text-slate-400">Start Date</span>
+            <span className="text-[11px] font-medium text-neutral-400">Start Date</span>
             <Input
               type="date"
               value={value.start_date ?? ''}
@@ -45,7 +45,7 @@ export function AnalyticsDateFilter({
             />
           </label>
           <label className="space-y-1.5">
-            <span className="text-[11px] font-medium text-slate-400">End Date</span>
+            <span className="text-[11px] font-medium text-neutral-400">End Date</span>
             <Input
               type="date"
               value={value.end_date ?? ''}

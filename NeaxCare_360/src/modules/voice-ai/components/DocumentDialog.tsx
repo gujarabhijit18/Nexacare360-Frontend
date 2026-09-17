@@ -78,9 +78,9 @@ export function DocumentDialog({ open, initial, loading, onClose, onSave }: Docu
         if (!next && !loading) onClose();
       }}
     >
-      <DialogContent className="max-w-[min(42rem,calc(100vw-1.5rem))] bg-white text-slate-900 border-slate-200">
+      <DialogContent className="max-w-[min(42rem,calc(100vw-1.5rem))] bg-white text-neutral-900 border-neutral-200">
         <DialogHeader>
-          <DialogTitle className="text-slate-900">{initial ? 'Edit Document' : 'Add Document'}</DialogTitle>
+          <DialogTitle className="text-neutral-900">{initial ? 'Edit Document' : 'Add Document'}</DialogTitle>
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
@@ -164,10 +164,10 @@ export function DocumentDialog({ open, initial, loading, onClose, onSave }: Docu
               {errors.language && <p className="text-xs text-red-500 mt-1">{errors.language}</p>}
             </div>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 bg-slate-50">
+          <div className="flex items-center justify-between rounded-xl border border-neutral-200 px-3 py-2 bg-neutral-50">
             <div>
-              <span className="text-sm font-semibold text-slate-900 block">Active Status</span>
-              <span className="text-xs text-slate-500">Enable document grounding for Voice AI answers</span>
+              <span className="text-sm font-semibold text-neutral-900 block">Active Status</span>
+              <span className="text-xs text-neutral-500">Enable document grounding for Voice AI answers</span>
             </div>
             <button
               type="button"
@@ -175,7 +175,7 @@ export function DocumentDialog({ open, initial, loading, onClose, onSave }: Docu
               disabled={loading}
               aria-checked={form.active}
               onClick={() => setForm((f) => ({ ...f, active: !f.active }))}
-              className={`relative h-7 w-12 rounded-full transition-colors ${form.active ? 'bg-emerald-500' : 'bg-slate-300'}`}
+              className={`relative h-7 w-12 rounded-full transition-colors ${form.active ? 'bg-emerald-500' : 'bg-neutral-300'}`}
             >
               <span
                 className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
@@ -190,7 +190,7 @@ export function DocumentDialog({ open, initial, loading, onClose, onSave }: Docu
               variant="outline"
               disabled={loading}
               onClick={onClose}
-              className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              className="border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
             >
               Cancel
             </Button>

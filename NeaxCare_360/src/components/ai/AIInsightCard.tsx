@@ -28,9 +28,9 @@ export function AIInsightCard({ title, description, confidence, trend = 'stable'
         </div>
         <Badge variant="ai">{confidence}% AI</Badge>
       </div>
-      <h4 className="font-bold text-slate-900 dark:text-white mt-4">{displayTitle}</h4>
-      <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{displayDescription}</p>
-      <div className="flex items-center gap-2 mt-4 text-xs text-slate-500">
+      <h4 className="font-bold text-neutral-900 dark:text-white mt-4">{displayTitle}</h4>
+      <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">{displayDescription}</p>
+      <div className="flex items-center gap-2 mt-4 text-xs text-neutral-500">
         <TrendIcon
           size={14}
           className={
@@ -38,14 +38,14 @@ export function AIInsightCard({ title, description, confidence, trend = 'stable'
               ? 'text-emerald-600 dark:text-emerald-400'
               : trend === 'down'
                 ? 'text-rose-600 dark:text-rose-400'
-                : 'text-slate-400'
+                : 'text-neutral-400'
           }
         />
         <span>
           {trend === 'up' ? 'Trending up' : trend === 'down' ? 'Attention needed' : 'Stable'}
         </span>
       </div>
-      <div className="mt-3 h-1.5 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+      <div className="mt-3 h-1.5 rounded-full bg-neutral-100 dark:bg-white/10 overflow-hidden">
         <div
           className="h-full bg-[#5B2D6E] dark:bg-gradient-to-r dark:from-purple-500 dark:to-cyan-500 rounded-full"
           style={{ width: `${confidence}%` }}

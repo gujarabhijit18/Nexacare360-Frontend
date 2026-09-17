@@ -46,14 +46,14 @@ export function CallbackTicketDetails({
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
         side="right"
-        className="bg-white text-slate-900 border-slate-200"
+        className="bg-white text-neutral-900 border-neutral-200"
       >
         {ticket && (
           <>
             <SheetHeader>
               <div>
                 <SheetTitle>Ticket #{ticket.id}</SheetTitle>
-                <SheetDescription className="text-slate-500 mt-1">
+                <SheetDescription className="text-neutral-500 mt-1">
                   Follow-up required for hospital Voice AI caller.
                 </SheetDescription>
               </div>
@@ -61,40 +61,40 @@ export function CallbackTicketDetails({
             </SheetHeader>
 
             <SheetBody className="space-y-4">
-              <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="rounded-xl border border-neutral-200 p-4 space-y-3">
                 <div>
-                  <p className="text-xs text-slate-500">Patient</p>
+                  <p className="text-xs text-neutral-500">Patient</p>
                   <p className="font-semibold">{ticket.patientName}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Patient ID</p>
+                  <p className="text-xs text-neutral-500">Patient ID</p>
                   <p className="font-semibold">{ticket.patientId}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Phone</p>
+                  <p className="text-xs text-neutral-500">Phone</p>
                   <p className="font-semibold">{ticket.phone}</p>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="rounded-xl border border-neutral-200 p-4 space-y-3">
                 <div>
-                  <p className="text-xs text-slate-500">Reason</p>
+                  <p className="text-xs text-neutral-500">Reason</p>
                   <p className="text-sm leading-relaxed mt-1">{ticket.reason}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Language</p>
+                  <p className="text-xs text-neutral-500">Language</p>
                   <p className="font-semibold">{ticket.language}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Created</p>
+                  <p className="text-xs text-neutral-500">Created</p>
                   <p className="font-semibold">{formatDateTime(ticket.createdAt)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500">Assigned To</p>
+                  <p className="text-xs text-neutral-500">Assigned To</p>
                   <p className="font-semibold">{ticket.assignedTo}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 mb-1">Status</p>
+                  <p className="text-xs text-neutral-500 mb-1">Status</p>
                   <Badge className={cn(statusClass[ticket.status])}>{ticket.status}</Badge>
                 </div>
               </div>
@@ -105,7 +105,7 @@ export function CallbackTicketDetails({
                   variant="outline"
                   disabled={ticket.status === 'In Progress'}
                   onClick={() => onStatusChange(ticket.id, 'In Progress')}
-                  className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  className="border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
                 >
                   Mark In Progress
                 </Button>

@@ -1,7 +1,7 @@
 import type { VisitStatus } from '../types';
 
 const STATUS_CLASSES: Record<VisitStatus, string> = {
-  Scheduled: 'bg-slate-500/10 border-slate-500/20 text-slate-300',
+  Scheduled: 'bg-neutral-500/10 border-neutral-500/20 text-neutral-300',
   Arrived: 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400',
   'Checked In': 'bg-blue-500/10 border-blue-500/20 text-blue-400',
   'In Consultation': 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400',

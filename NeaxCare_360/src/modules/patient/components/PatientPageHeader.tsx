@@ -14,7 +14,7 @@ export function PatientPageHeader({
       <div className="min-w-0">
         <h1 className={patientPageHeading}>{title}</h1>
         {subtitle && (
-          <p className="text-slate-500 text-sm mt-1 break-words [overflow-wrap:anywhere]">{subtitle}</p>
+          <p className="text-neutral-500 text-sm mt-1 break-words [overflow-wrap:anywhere]">{subtitle}</p>
         )}
       </div>
       {action && <div className={patientActionRow}>{action}</div>}

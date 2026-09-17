@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Loader2, RefreshCw, Search } from 'lucide-react';
 import {
   Sheet,
@@ -26,6 +28,19 @@ type ConsultationType = 'In-Person' | 'Video' | 'Phone';
 
 const CONSULTATION_TYPES: ConsultationType[] = ['In-Person', 'Video', 'Phone'];
 type Gender = 'Male' | 'Female' | 'Other';
+const GENDERS: Gender[] = ['Male', 'Female', 'Other'];
+
+function consultationTypeKey(type: ConsultationType): 'inPerson' | 'video' | 'phone' {
+  if (type === 'In-Person') return 'inPerson';
+  if (type === 'Video') return 'video';
+  return 'phone';
+}
+
+function genderKey(gender: Gender): 'male' | 'female' | 'other' {
+  if (gender === 'Male') return 'male';
+  if (gender === 'Female') return 'female';
+  return 'other';
+}
 
 interface BookAppointmentModalProps {
   open: boolean;
@@ -170,7 +185,11 @@ function filterDoctorsForDepartment(
     .filter((doc) => doc && !doc.is_deleted && doc.availability_status !== 'on_leave')
     .map((doc) => enrichDoctorWithDepartment(doc, departments))
     .filter((doc) => doctorBelongsToDepartment(doc, department))
-    .sort((a, b) => getDoctorDisplayName(a).localeCompare(getDoctorDisplayName(b)));
+    .sort((a, b) => {
+      const na = `${a.first_name || ''} ${a.last_name || ''}`.trim() || String(a.name || '');
+      const nb = `${b.first_name || ''} ${b.last_name || ''}`.trim() || String(b.name || '');
+      return na.localeCompare(nb);
+    });
 }
 
 function resolveDoctorDepartmentId(
@@ -202,7 +221,7 @@ function splitPatientName(fullName: string): { first_name: string; last_name: st
   return { first_name: parts[0], last_name: parts.slice(1).join(' ') };
 }
 
-function mapBookingError(err: unknown): string {
+function mapBookingError(err: unknown, t: TFunction): string {
   const msg = String(
     (err as { message?: string })?.message ||
     (err as { detail?: string })?.detail ||
@@ -210,33 +229,33 @@ function mapBookingError(err: unknown): string {
   ).toLowerCase();
 
   if (msg.includes('already booked') || msg.includes('duplicate'))
-    return 'This time slot has already been booked. Please select another slot.';
+    return t('bookAppointment.errors.slotBooked');
   if (msg.includes('not available') || msg.includes('unavailable'))
-    return 'The selected doctor is not available.';
+    return t('bookAppointment.errors.doctorUnavailable');
   if (msg.includes('invalid date'))
-    return 'Please select a valid appointment date.';
+    return t('bookAppointment.errors.invalidDate');
   if ((err as Error)?.name === 'TypeError' || !navigator.onLine)
-    return 'Unable to book appointment. Please try again.';
-  return 'Something went wrong. Please try again later.';
+    return t('bookAppointment.errors.network');
+  return t('bookAppointment.errors.generic');
 }
 
-function getDoctorDisplayName(d: any): string {
+function getDoctorDisplayName(d: any, t: TFunction): string {
   if (d.first_name || d.last_name) {
     return `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
   }
   const name = String(d.name || '').trim();
-  if (!name) return 'Unknown Doctor';
+  if (!name) return t('bookAppointment.unknownDoctor');
   return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
 }
 
-function formatDoctorLabel(d: any): string {
-  const name = getDoctorDisplayName(d);
+function formatDoctorLabel(d: any, t: TFunction): string {
+  const name = getDoctorDisplayName(d, t);
   const spec = d.specialization || d.specialty || '';
   return spec ? `${name} (${spec})` : name;
 }
 
-function formatPatientLabel(p: any): string {
-  const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || 'Unnamed Patient';
+function formatPatientLabel(p: any, t: TFunction): string {
+  const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || t('bookAppointment.unnamedPatient');
   return p.phone ? `${name} (${p.phone})` : name;
 }
 
@@ -248,27 +267,19 @@ function deriveAgeFromDob(dob?: string): number | '' {
   return age >= 0 && age <= 120 ? age : '';
 }
 
-function getMobileError(mobile: string): string | undefined {
-  if (!mobile.trim()) return 'Mobile number is required.';
-  if (!/^\d{10}$/.test(mobile)) return 'Mobile number must be exactly 10 digits.';
-  if (!/^[6-9]/.test(mobile)) return 'Number must start with 6, 7, 8, or 9.';
+function getMobileError(mobile: string, t: TFunction): string | undefined {
+  if (!mobile.trim()) return t('bookAppointment.validation.mobileRequired');
+  if (!/^\d{10}$/.test(mobile)) return t('bookAppointment.validation.mobileTenDigits');
+  if (!/^[6-9]/.test(mobile)) return t('bookAppointment.validation.mobileStartDigit');
   return undefined;
 }
 
-function getPatientNameError(name: string): string | undefined {
-  if (!name.trim()) return 'Patient name is required.';
-  if (name.startsWith(' ')) return 'Patient name cannot start with space.';
-  if (!/^[A-Za-z ]+$/.test(name)) return 'Patient name can contain alphabets only.';
+function getPatientNameError(name: string, t: TFunction): string | undefined {
+  if (!name.trim()) return t('bookAppointment.validation.patientNameRequired');
+  if (name.startsWith(' ')) return t('bookAppointment.validation.patientNameNoLeadingSpace');
+  if (!/^[A-Za-z ]+$/.test(name)) return t('bookAppointment.validation.patientNameAlphaOnly');
   return undefined;
 }
-
-const SLOT_MESSAGES: Record<Exclude<SlotStatus, 'idle' | 'available'>, string> = {
-  no_slots:
-    'No appointment slots are available for the selected doctor on this date. Please choose another date or another doctor.',
-  on_leave: 'Selected doctor is unavailable on this date because of leave.',
-  fully_booked: 'All appointment slots for this date have already been booked.',
-  not_available: 'The selected doctor is not available on this date. Please choose another date or doctor.',
-};
 
 const initialForm = () => ({
   patientName: '',
@@ -289,6 +300,7 @@ const initialForm = () => ({
 type FormValues = ReturnType<typeof initialForm>;
 
 function runValidation(
+  t: TFunction,
   values: FormValues,
   todayStr: string,
   slotStatus: SlotStatus,
@@ -296,26 +308,26 @@ function runValidation(
 ): Record<string, string> {
   const errors: Record<string, string> = {};
 
-  const patientNameErr = getPatientNameError(values.patientName);
+  const patientNameErr = getPatientNameError(values.patientName, t);
   if (patientNameErr) errors.patientName = patientNameErr;
 
-  const mobileErr = getMobileError(values.mobile);
+  const mobileErr = getMobileError(values.mobile, t);
   if (mobileErr) errors.mobile = mobileErr;
 
-  if (!values.gender) errors.gender = 'Gender is required.';
+  if (!values.gender) errors.gender = t('bookAppointment.validation.genderRequired');
   if (values.age === '' || values.age < 0 || values.age > 120)
-    errors.age = 'Age must be between 0 and 120.';
+    errors.age = t('bookAppointment.validation.ageRange');
   if (values.symptoms.trim().length < 5)
-    errors.symptoms = 'Symptoms must be at least 5 characters.';
-  if (!values.departmentId) errors.department = 'Department is required.';
-  if (!values.doctorId) errors.doctor = 'Doctor is required.';
-  if (!values.date) errors.date = 'Appointment date is required.';
-  else if (values.date < todayStr) errors.date = 'Please select a valid appointment date.';
+    errors.symptoms = t('bookAppointment.validation.symptomsMinLength');
+  if (!values.departmentId) errors.department = t('bookAppointment.validation.departmentRequired');
+  if (!values.doctorId) errors.doctor = t('bookAppointment.validation.doctorRequired');
+  if (!values.date) errors.date = t('bookAppointment.validation.dateRequired');
+  else if (values.date < todayStr) errors.date = t('bookAppointment.validation.dateInvalid');
 
   if (values.doctorId && values.date) {
-    if (loadingSlots) errors.slot = 'Loading slots...';
-    else if (slotStatus !== 'available') errors.slot = 'No valid time slot available.';
-    else if (!values.slot) errors.slot = 'Time slot is required.';
+    if (loadingSlots) errors.slot = t('bookAppointment.validation.slotLoading');
+    else if (slotStatus !== 'available') errors.slot = t('bookAppointment.validation.slotInvalid');
+    else if (!values.slot) errors.slot = t('bookAppointment.validation.slotRequired');
   }
 
   return errors;
@@ -332,7 +344,18 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   onBooked,
   onError,
 }) => {
+  const { t } = useTranslation();
   const isDoctorRole = currentUser?.role === 'doctor';
+
+  const slotMessages = useMemo(
+    (): Record<Exclude<SlotStatus, 'idle' | 'available'>, string> => ({
+      no_slots: t('bookAppointment.slotStatus.no_slots'),
+      on_leave: t('bookAppointment.slotStatus.on_leave'),
+      fully_booked: t('bookAppointment.slotStatus.fully_booked'),
+      not_available: t('bookAppointment.slotStatus.not_available'),
+    }),
+    [t]
+  );
 
   const [form, setForm] = useState(initialForm);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -637,7 +660,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     (field: string) =>
       shouldShowError(field) && formErrors[field]
         ? 'border-rose-400 focus:border-rose-500'
-        : 'border-slate-200 focus:border-indigo-500',
+        : 'border-neutral-200 focus:border-indigo-500',
     [shouldShowError, formErrors]
   );
 
@@ -662,8 +685,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
   const validate = useCallback(
     (values: FormValues = form): Record<string, string> =>
-      runValidation(values, todayStr, slotStatus, loadingSlots),
-    [form, slotStatus, todayStr, loadingSlots]
+      runValidation(t, values, todayStr, slotStatus, loadingSlots),
+    [t, form, slotStatus, todayStr, loadingSlots]
   );
 
   useEffect(() => {
@@ -898,7 +921,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
             diagnosis: form.symptoms.trim() || '',
           });
           if (!createRes?.data?.id) {
-            throw new Error(createRes?.message || 'Failed to create patient.');
+            throw new Error(createRes?.message || t('bookAppointment.errors.createPatientFailed'));
           }
           patientId = createRes.data.id;
         }
@@ -923,7 +946,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       } as any);
 
       if (!createApptRes?.success) {
-        throw new Error(createApptRes?.message || 'Failed to book appointment.');
+        throw new Error(createApptRes?.message || t('bookAppointment.errors.bookFailed'));
       }
 
       const appointmentId = createApptRes?.data?.id;
@@ -944,7 +967,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       resetForm();
       onBooked(newId, createApptRes.data);
     } catch (err: unknown) {
-      onError(mapBookingError(err));
+      onError(mapBookingError(err, t));
     } finally {
       setIsBooking(false);
     }
@@ -971,7 +994,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     <Sheet open={open} onOpenChange={(open) => { if (!open) handleClose(); }}>
       <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col">
         <SheetHeader>
-          <SheetTitle>Book Appointment</SheetTitle>
+          <SheetTitle>{t('bookAppointment.title')}</SheetTitle>
           <SheetCloseButton />
         </SheetHeader>
         <SheetBody className="flex flex-col gap-0">
@@ -980,23 +1003,23 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
             {/* Patient Information */}
             <div className="space-y-3">
               <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
-                Patient Information
+                {t('bookAppointment.sections.patientInfo')}
               </span>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Patient Name <span className="text-red-500">*</span>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">
+                    {t('bookAppointment.labels.patientName')} <span className="text-red-500">{t('common.required')}</span>
                   </label>
                   {selectedPatientId && (
                     <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      ✓ Registered Patient
+                      {t('bookAppointment.registeredPatient')}
                     </span>
                   )}
                 </div>
                 <div ref={patientSearchRef} className="relative">
                   <div className="relative">
-                    <Search size={12} className="absolute left-3 top-3 text-slate-400" />
+                    <Search size={12} className="absolute left-3 top-3 text-neutral-400" />
                     <input
                       type="text"
                       value={patientSearch}
@@ -1047,20 +1070,20 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                         }
                       }}
                       onBlur={() => handleFieldBlur('patientName')}
-                      placeholder="Search registered patient or type new patient name..."
-                      className={`w-full pl-8 pr-3 py-2 border rounded-xl text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('patientName')}`}
+                      placeholder={t('bookAppointment.placeholders.patientSearch')}
+                      className={`w-full pl-8 pr-3 py-2 border rounded-xl text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('patientName')}`}
                     />
                   </div>
 
                   {showPatientDropdown && (
                     <div
                       ref={patientDropdownListRef}
-                      className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto"
+                      className="absolute z-50 mt-1 w-full bg-white border border-neutral-200 rounded-xl shadow-lg max-h-52 overflow-y-auto"
                     >
                       {loadingPatients ? (
-                        <div className="p-3 text-xs text-slate-500 flex items-center gap-2">
+                        <div className="p-3 text-xs text-neutral-500 flex items-center gap-2">
                           <Loader2 size={14} className="animate-spin text-indigo-500" />
-                          Loading registered patients...
+                          {t('bookAppointment.loadingPatients')}
                         </div>
                       ) : (
                         <>
@@ -1077,12 +1100,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                                   onClick={() => selectPatient(p)}
                                   className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors flex items-center justify-between ${isHighlighted || isSelected
                                     ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                                    : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                    : 'text-neutral-700 hover:bg-indigo-50 hover:text-indigo-700'
                                     }`}
                                 >
-                                  <span>{formatPatientLabel(p)}</span>
+                                  <span>{formatPatientLabel(p, t)}</span>
                                   {p.gender && (
-                                    <span className="text-[10px] text-slate-400 capitalize">
+                                    <span className="text-[10px] text-neutral-400 capitalize">
                                       {p.gender}
                                     </span>
                                   )}
@@ -1090,8 +1113,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                               );
                             })
                           ) : (
-                            <div className="p-3 text-xs text-slate-500 text-center">
-                              No matching registered patient found.
+                            <div className="p-3 text-xs text-neutral-500 text-center">
+                              {t('bookAppointment.noMatchingPatient')}
                             </div>
                           )}
 
@@ -1101,9 +1124,9 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                               setSelectedPatientId(null);
                               setShowPatientDropdown(false);
                             }}
-                            className="w-full text-left px-3 py-2.5 text-xs font-bold text-indigo-600 bg-indigo-50/50 hover:bg-indigo-50 border-t border-slate-100 flex items-center justify-center gap-1"
+                            className="w-full text-left px-3 py-2.5 text-xs font-bold text-indigo-600 bg-indigo-50/50 hover:bg-indigo-50 border-t border-neutral-100 flex items-center justify-center gap-1"
                           >
-                            + Book as New Patient (Register)
+                            {t('bookAppointment.bookAsNewPatient')}
                           </button>
                         </>
                       )}
@@ -1117,8 +1140,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Mobile Number <span className="text-red-500">*</span>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">
+                    {t('bookAppointment.labels.mobileNumber')} <span className="text-red-500">{t('common.required')}</span>
                   </label>
                   <input
                     type="tel"
@@ -1131,8 +1154,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       setField('mobile', digits);
                     }}
                     onBlur={() => handleFieldBlur('mobile')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 font-mono disabled:opacity-50 ${fieldBorder('mobile')}`}
-                    placeholder="10-digit number"
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 font-mono disabled:opacity-50 ${fieldBorder('mobile')}`}
+                    placeholder={t('bookAppointment.placeholders.mobile')}
                   />
                   {shouldShowError('mobile') && formErrors.mobile && (
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.mobile}</p>
@@ -1140,7 +1163,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Age <span className="text-red-500">*</span></label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('bookAppointment.labels.age')} <span className="text-red-500">{t('common.required')}</span></label>
                   <input
                     type="number"
                     min={0}
@@ -1151,8 +1174,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       setField('age', e.target.value === '' ? '' : Number(e.target.value))
                     }
                     onBlur={() => handleFieldBlur('age')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('age')}`}
-                    placeholder="0–120"
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('age')}`}
+                    placeholder={t('bookAppointment.placeholders.age')}
                   />
                   {shouldShowError('age') && formErrors.age && (
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.age}</p>
@@ -1161,14 +1184,14 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Gender <span className="text-red-500">*</span></label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('bookAppointment.labels.gender')} <span className="text-red-500">{t('common.required')}</span></label>
                 <div className="flex gap-3">
-                  {(['Male', 'Female', 'Other'] as Gender[]).map((g) => (
+                  {GENDERS.map((g) => (
                     <label
                       key={g}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${form.gender === g
                         ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300'
+                        : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-indigo-300'
                         } ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
                     >
                       <input
@@ -1183,7 +1206,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                         }}
                         className="sr-only"
                       />
-                      {g}
+                      {t(`bookAppointment.gender.${genderKey(g)}`)}
                     </label>
                   ))}
                 </div>
@@ -1196,11 +1219,11 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
             {/* Medical Information */}
             <div className="space-y-3">
               <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
-                Medical Information
+                {t('bookAppointment.sections.medicalInfo')}
               </span>
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">
-                  Symptoms <span className="text-red-500">*</span>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">
+                  {t('bookAppointment.labels.symptoms')} <span className="text-red-500">{t('common.required')}</span>
                 </label>
                 <textarea
                   rows={3}
@@ -1208,8 +1231,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   disabled={disabled}
                   onChange={(e) => setField('symptoms', e.target.value)}
                   onBlur={() => handleFieldBlur('symptoms')}
-                  placeholder="Describe patient's symptoms..."
-                  className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-slate-50 text-slate-900 resize-none disabled:opacity-50 ${fieldBorder('symptoms')}`}
+                  placeholder={t('bookAppointment.placeholders.symptoms')}
+                  className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-neutral-50 text-neutral-900 resize-none disabled:opacity-50 ${fieldBorder('symptoms')}`}
                 />
                 {shouldShowError('symptoms') && formErrors.symptoms && (
                   <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.symptoms}</p>
@@ -1220,12 +1243,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
             {/* Doctor Selection */}
             <div className="space-y-3">
               <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
-                Doctor Selection
+                {t('bookAppointment.sections.doctorSelection')}
               </span>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">
-                  Department <span className="text-red-500">*</span>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">
+                  {t('bookAppointment.labels.department')} <span className="text-red-500">{t('common.required')}</span>
                 </label>
                 {isDoctorRole ? (
                   <input
@@ -1238,7 +1261,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       selectedDoctor?.department ||
                       '—'
                     }
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs bg-neutral-100 text-neutral-600 cursor-not-allowed"
                   />
                 ) : (
                   <select
@@ -1246,9 +1269,9 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     disabled={disabled}
                     onChange={(e) => handleDepartmentChange(e.target.value)}
                     onBlur={() => handleFieldBlur('department')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('department')}`}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('department')}`}
                   >
-                    <option value="">Select a department</option>
+                    <option value="">{t('bookAppointment.selectDepartment')}</option>
                     {departments.map((d) => (
                       <option key={d.department_id} value={String(d.department_id)}>
                         {d.department_name}
@@ -1263,10 +1286,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Doctor <span className="text-red-500">*</span></label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('bookAppointment.labels.doctor')} <span className="text-red-500">{t('common.required')}</span></label>
                   {form.departmentId && !loadingDepartmentDoctors && activeDoctors.length > 0 && (
-                    <span className="text-[9px] font-medium text-slate-400 whitespace-nowrap">
-                      {activeDoctors.length} doctor{activeDoctors.length !== 1 ? 's' : ''} available
+                    <span className="text-[9px] font-medium text-neutral-400 whitespace-nowrap">
+                      {activeDoctors.length === 1
+                        ? t('bookAppointment.doctorsAvailable', { count: activeDoctors.length })
+                        : t('bookAppointment.doctorsAvailablePlural', { count: activeDoctors.length })}
                     </span>
                   )}
                 </div>
@@ -1275,21 +1300,21 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     type="text"
                     readOnly
                     disabled
-                    value={selectedDoctor ? formatDoctorLabel(selectedDoctor) : currentUser?.name || ''}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
+                    value={selectedDoctor ? formatDoctorLabel(selectedDoctor, t) : currentUser?.name || ''}
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs bg-neutral-100 text-neutral-600 cursor-not-allowed"
                   />
                 ) : !form.departmentId ? (
-                  <p className="text-[10px] text-slate-400 italic py-2">
-                    Select a department to view doctors.
+                  <p className="text-[10px] text-neutral-400 italic py-2">
+                    {t('bookAppointment.selectDepartmentForDoctors')}
                   </p>
                 ) : loadingDepartmentDoctors ? (
-                  <div className="flex items-center gap-2 py-2 text-xs text-slate-500">
+                  <div className="flex items-center gap-2 py-2 text-xs text-neutral-500">
                     <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                    Loading doctors for this department...
+                    {t('bookAppointment.loadingDoctors')}
                   </div>
                 ) : activeDoctors.length === 0 ? (
                   <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 text-xs font-medium">
-                    No doctors available for this department. Please choose another department.
+                    {t('bookAppointment.noDoctorsInDepartment')}
                   </div>
                 ) : (
                   <select
@@ -1297,12 +1322,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     disabled={disabled}
                     onChange={(e) => handleDoctorChange(e.target.value)}
                     onBlur={() => handleFieldBlur('doctor')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('doctor')}`}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('doctor')}`}
                   >
-                    <option value="">Select a doctor</option>
+                    <option value="">{t('bookAppointment.selectDoctor')}</option>
                     {activeDoctors.map((d) => (
                       <option key={d.id} value={String(d.id)}>
-                        {formatDoctorLabel(d)}
+                        {formatDoctorLabel(d, t)}
                       </option>
                     ))}
                   </select>
@@ -1316,12 +1341,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
             {/* Appointment Date & Time Slot */}
             <div className="space-y-3">
               <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
-                Scheduling
+                {t('bookAppointment.sections.scheduling')}
               </span>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">
-                  Appointment Date <span className="text-red-500">*</span>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">
+                  {t('bookAppointment.labels.appointmentDate')} <span className="text-red-500">{t('common.required')}</span>
                 </label>
                 <input
                   type="date"
@@ -1340,7 +1365,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     handleDateChange(val);
                   }}
                   onBlur={() => handleFieldBlur('date')}
-                  className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('date')}`}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('date')}`}
                 />
                 {shouldShowError('date') && formErrors.date && (
                   <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.date}</p>
@@ -1348,18 +1373,18 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
               </div>
 
               <div className="space-y-2">
-                <label className="text-[9px] uppercase font-bold text-slate-400">
-                  Time Slot <span className="text-red-500">*</span>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">
+                  {t('bookAppointment.labels.timeSlot')} <span className="text-red-500">{t('common.required')}</span>
                 </label>
 
                 {!form.doctorId || !form.date ? (
-                  <p className="text-[10px] text-slate-400 italic">
-                    Select a doctor and date to view available slots.
+                  <p className="text-[10px] text-neutral-400 italic">
+                    {t('bookAppointment.selectDoctorDateForSlots')}
                   </p>
                 ) : loadingSlots ? (
                   <div className="flex items-center gap-2 py-3">
                     <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                    <span className="text-xs text-slate-500">Loading available slots...</span>
+                    <span className="text-xs text-neutral-500">{t('bookAppointment.loadingSlots')}</span>
                   </div>
                 ) : slotStatus === 'available' ? (
                   <div className="flex flex-wrap gap-2">
@@ -1371,7 +1396,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                         onClick={() => selectSlot(slot)}
                         className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all disabled:opacity-50 ${form.slot === slot
                           ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300'
+                          : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-indigo-300'
                           }`}
                       >
                         {slot}
@@ -1380,7 +1405,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   </div>
                 ) : slotStatus !== 'idle' ? (
                   <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
-                    {SLOT_MESSAGES[slotStatus]}
+                    {slotMessages[slotStatus]}
                   </p>
                 ) : null}
 
@@ -1392,13 +1417,13 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
             {/* Optional Fields */}
             <div className="space-y-3">
-              <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider block">
-                Optional
+              <span className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider block">
+                {t('bookAppointment.sections.optional')}
               </span>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Appointment Type
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">
+                    {t('bookAppointment.labels.appointmentType')}
                   </label>
                   <select
                     value={form.type}
@@ -1406,16 +1431,16 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     onChange={(e) =>
                       setField('type', e.target.value as Appointment['type'])
                     }
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 disabled:opacity-50"
                   >
-                    <option value="OPD">OPD</option>
-                    <option value="IPD">IPD</option>
-                    <option value="EMERGENCY">Emergency</option>
+                    <option value="OPD">{t('bookAppointment.appointmentType.opd')}</option>
+                    <option value="IPD">{t('bookAppointment.appointmentType.ipd')}</option>
+                    <option value="EMERGENCY">{t('bookAppointment.appointmentType.emergency')}</option>
                   </select>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Consultation Type
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">
+                    {t('bookAppointment.labels.consultationType')}
                   </label>
                   <select
                     value={form.consultationType}
@@ -1423,27 +1448,27 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     onChange={(e) =>
                       setField('consultationType', e.target.value as ConsultationType)
                     }
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 disabled:opacity-50"
                   >
                     {CONSULTATION_TYPES.map((option) => (
                       <option key={option} value={option}>
-                        {option}
+                        {t(`bookAppointment.consultationType.${consultationTypeKey(option)}`)}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">
-                  Patient Notes
+                <label className="text-[9px] uppercase font-bold text-neutral-400">
+                  {t('bookAppointment.labels.patientNotes')}
                 </label>
                 <textarea
                   rows={2}
                   value={form.patientNotes}
                   disabled={disabled}
                   onChange={(e) => setField('patientNotes', e.target.value)}
-                  placeholder="Additional notes (optional)"
-                  className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 resize-none disabled:opacity-50"
+                  placeholder={t('bookAppointment.placeholders.patientNotes')}
+                  className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 resize-none disabled:opacity-50"
                 />
               </div>
             </div>
@@ -1458,19 +1483,19 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 {isBooking ? (
                   <>
                     <RefreshCw size={14} className="animate-spin" />
-                    Booking Appointment...
+                    {t('bookAppointment.actions.booking')}
                   </>
                 ) : (
-                  'Book Appointment'
+                  t('bookAppointment.actions.book')
                 )}
               </button>
               <button
                 type="button"
                 onClick={handleClose}
                 disabled={disabled}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer disabled:opacity-50"
               >
-                Cancel
+                {t('bookAppointment.actions.cancel')}
               </button>
             </div>
           </form>

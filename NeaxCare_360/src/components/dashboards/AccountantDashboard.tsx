@@ -328,7 +328,7 @@ export function AccountantDashboard() {
   const renderKpiValue = (value: React.ReactNode) => {
     if (loading) {
       return (
-        <span className="inline-block h-7 w-24 bg-slate-200/60 dark:bg-slate-700/50 animate-pulse rounded" />
+        <span className="inline-block h-7 w-24 bg-neutral-200/60 dark:bg-neutral-700/50 animate-pulse rounded" />
       );
     }
     return value;
@@ -344,22 +344,22 @@ export function AccountantDashboard() {
       {/* ═══════════ Header ═══════════ */}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+          <h1 className="text-2xl font-bold text-neutral-900 dark:text-white tracking-tight">
             Finance Dashboard
           </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
             Overview of billing, revenue, expenses and insurance claims
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-700 dark:text-slate-200 shadow-sm select-none">
-            <Calendar size={16} className="text-slate-500 dark:text-slate-400" />
+          <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-sm font-semibold text-neutral-700 dark:text-neutral-200 shadow-sm select-none">
+            <Calendar size={16} className="text-neutral-500 dark:text-neutral-400" />
             {currentMonthYear}
-            <ChevronDown size={14} className="text-slate-400" />
+            <ChevronDown size={14} className="text-neutral-400" />
           </span>
           <button
             type="button"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-800 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/70 transition-colors shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-sm font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-700/70 transition-colors shadow-sm cursor-pointer"
           >
             <Download size={16} />
             Export
@@ -377,14 +377,14 @@ export function AccountantDashboard() {
               <FileText size={22} className="text-blue-600 dark:text-blue-400" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide">Total Billed</p>
-              <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tracking-wide">Total Billed</p>
+              <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
                 {renderKpiValue(formatValue('total_billed', d?.total_billed))}
               </h3>
             </div>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 font-medium">
-            <span className="font-bold text-slate-700 dark:text-slate-300">{d?.total_bills ?? 0}</span> Total Bills
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-3 font-medium">
+            <span className="font-bold text-neutral-700 dark:text-neutral-300">{d?.total_bills ?? 0}</span> Total Bills
           </p>
         </GlassCard>
 
@@ -395,14 +395,14 @@ export function AccountantDashboard() {
               <Coins size={22} className="text-emerald-600 dark:text-emerald-400" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide">Total Revenue</p>
-              <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tracking-wide">Total Revenue</p>
+              <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
                 {renderKpiValue(formatValue('total_revenue', d?.total_revenue))}
               </h3>
             </div>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 font-medium">
-            <span className="font-bold text-slate-700 dark:text-slate-300">{d?.total_payments ?? 0}</span> Payments Received
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-3 font-medium">
+            <span className="font-bold text-neutral-700 dark:text-neutral-300">{d?.total_payments ?? 0}</span> Payments Received
           </p>
         </GlassCard>
 
@@ -413,15 +413,15 @@ export function AccountantDashboard() {
               <Clock size={22} className="text-amber-600 dark:text-amber-400" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide">Pending Amount</p>
-              <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tracking-wide">Pending Amount</p>
+              <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
                 {renderKpiValue(formatValue('pending_amount', d?.pending_amount))}
               </h3>
             </div>
           </div>
           <p className="text-xs mt-3 font-medium">
             <span className="text-blue-600 dark:text-blue-400 font-bold">{d?.pending_bills ?? 0} Pending Bills</span>
-            <span className="mx-1.5 text-slate-300 dark:text-slate-600">|</span>
+            <span className="mx-1.5 text-neutral-300 dark:text-neutral-600">|</span>
             <span className="text-red-500 dark:text-red-400 font-bold">{d?.overdue_bills ?? 0} Overdue Bills</span>
           </p>
         </GlassCard>
@@ -433,13 +433,13 @@ export function AccountantDashboard() {
               <Wallet size={22} className="text-indigo-600 dark:text-indigo-400" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide">Today&apos;s Collection</p>
-              <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tracking-wide">Today&apos;s Collection</p>
+              <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
                 {renderKpiValue(formatValue('today_collection', d?.today_collection))}
               </h3>
             </div>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-3 font-medium">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-3 font-medium">
             Collected Today
           </p>
         </GlassCard>
@@ -451,15 +451,15 @@ export function AccountantDashboard() {
         {/* Billing Status — Donut */}
         <GlassCard className="!p-5 h-full" hover={false}>
           <div className="flex items-center justify-between mb-4">
-            <h4 className="font-bold text-sm text-slate-900 dark:text-white">Billing Status</h4>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">
+            <h4 className="font-bold text-sm text-neutral-900 dark:text-white">Billing Status</h4>
+            <span className="text-xs text-neutral-500 dark:text-neutral-400 font-semibold">
               Total Bills : {d?.total_bills ?? 0}
             </span>
           </div>
 
           {loading ? (
             <div className="flex items-center justify-center h-40">
-              <Loader2 className="animate-spin h-6 w-6 text-slate-400" />
+              <Loader2 className="animate-spin h-6 w-6 text-neutral-400" />
             </div>
           ) : (
             <div className="flex items-center gap-5">
@@ -467,10 +467,10 @@ export function AccountantDashboard() {
               <div className="relative shrink-0" style={{ width: 160, height: 160 }}>
                 <PieAnalyticsChart data={billingPieData} variant="light" donut showLegend={false} />
                 <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-xl font-bold text-slate-900 dark:text-white">
+                  <span className="text-xl font-bold text-neutral-900 dark:text-white">
                     {d?.total_bills ?? 0}
                   </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Bills</span>
+                  <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">Bills</span>
                 </div>
               </div>
 
@@ -483,9 +483,9 @@ export function AccountantDashboard() {
                         className="w-3 h-3 rounded-full shrink-0"
                         style={{ backgroundColor: item.color }}
                       />
-                      <span className="text-sm text-slate-600 dark:text-slate-300">{item.name}</span>
+                      <span className="text-sm text-neutral-600 dark:text-neutral-300">{item.name}</span>
                     </div>
-                    <span className="font-bold text-sm text-slate-900 dark:text-white">{item.value}</span>
+                    <span className="font-bold text-sm text-neutral-900 dark:text-white">{item.value}</span>
                   </div>
                 ))}
               </div>
@@ -517,21 +517,21 @@ export function AccountantDashboard() {
             <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10">
               <TrendingUp size={20} className="text-emerald-600 dark:text-emerald-400" />
             </div>
-            <h4 className="font-bold text-base text-slate-900 dark:text-white">AI Revenue Forecast</h4>
+            <h4 className="font-bold text-base text-neutral-900 dark:text-white">AI Revenue Forecast</h4>
           </div>
 
           {loading ? (
             <div className="flex-1 space-y-3">
-              <span className="block h-4 w-40 bg-slate-200/60 dark:bg-slate-700/50 animate-pulse rounded" />
-              <span className="block h-9 w-48 bg-slate-200/60 dark:bg-slate-700/50 animate-pulse rounded" />
-              <span className="block h-4 w-32 bg-slate-200/60 dark:bg-slate-700/50 animate-pulse rounded" />
+              <span className="block h-4 w-40 bg-neutral-200/60 dark:bg-neutral-700/50 animate-pulse rounded" />
+              <span className="block h-9 w-48 bg-neutral-200/60 dark:bg-neutral-700/50 animate-pulse rounded" />
+              <span className="block h-4 w-32 bg-neutral-200/60 dark:bg-neutral-700/50 animate-pulse rounded" />
             </div>
           ) : forecastSummary ? (
             <div className="flex-1 flex flex-col space-y-3">
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-neutral-500 dark:text-neutral-400">
                 {forecastSummary.monthName} projected revenue
               </p>
-              <h3 className="text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              <h3 className="text-3xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
                 {formatCurrency(forecastSummary.projected, true)}
               </h3>
               {Number(forecastSummary.growth) !== 0 && (
@@ -545,8 +545,8 @@ export function AccountantDashboard() {
                   {forecastSummary.isUp ? '+' : ''}{forecastSummary.growth}% growth
                 </p>
               )}
-              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl px-4 py-3 mt-auto">
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <div className="bg-neutral-50 dark:bg-neutral-800/50 rounded-xl px-4 py-3 mt-auto">
+                <p className="text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
                   {forecastSummary.monthName} projected at {forecastSummary.projectedShort}
                   {Number(forecastSummary.growth) !== 0 && ` (+${forecastSummary.growth}%)`}
                 </p>
@@ -554,7 +554,7 @@ export function AccountantDashboard() {
             </div>
           ) : (
             <div className="flex-1 flex items-center justify-center">
-              <p className="text-sm text-slate-400 dark:text-slate-500 italic">
+              <p className="text-sm text-neutral-400 dark:text-neutral-500 italic">
                 {insights[0]?.description || 'No forecast data available'}
               </p>
             </div>
@@ -590,7 +590,7 @@ export function AccountantDashboard() {
 
       {/* ═══════════ Financial Summary ═══════════ */}
       <section>
-        <h3 className="font-bold text-lg text-slate-900 dark:text-white mb-3 tracking-tight">
+        <h3 className="font-bold text-lg text-neutral-900 dark:text-white mb-3 tracking-tight">
           Financial Summary
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
@@ -602,8 +602,8 @@ export function AccountantDashboard() {
                 <BarChart3 size={22} className="text-blue-600 dark:text-blue-400" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Monthly Revenue</p>
-                <h4 className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Monthly Revenue</p>
+                <h4 className="text-xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
                   {renderKpiValue(formatCurrency(d?.monthly_revenue ?? 0))}
                 </h4>
               </div>
@@ -617,8 +617,8 @@ export function AccountantDashboard() {
                 <Calendar size={22} className="text-emerald-600 dark:text-emerald-400" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Yearly Revenue</p>
-                <h4 className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Yearly Revenue</p>
+                <h4 className="text-xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
                   {renderKpiValue(formatCurrency(d?.yearly_revenue ?? 0))}
                 </h4>
               </div>
@@ -632,8 +632,8 @@ export function AccountantDashboard() {
                 <RotateCcw size={22} className="text-rose-600 dark:text-rose-400" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Refunds</p>
-                <h4 className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Total Refunds</p>
+                <h4 className="text-xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
                   {renderKpiValue(formatCurrency(d?.total_refunds ?? 0))}
                 </h4>
               </div>
@@ -647,8 +647,8 @@ export function AccountantDashboard() {
                 <CreditCard size={22} className="text-indigo-600 dark:text-indigo-400" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Payments</p>
-                <h4 className="text-xl font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Total Payments</p>
+                <h4 className="text-xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
                   {renderKpiValue(String(d?.total_payments ?? 0))}
                 </h4>
               </div>

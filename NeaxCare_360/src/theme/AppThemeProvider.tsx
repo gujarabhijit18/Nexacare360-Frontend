@@ -79,10 +79,10 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         background-color: ${AppTheme.components.button.primary.hover} !important;
       }
       /* Utility colors */
-      .text-slate-400, .text-slate-500 {
+      .text-neutral-400, .text-neutral-500 {
         color: ${AppTheme.colors.text.secondary} !important;
       }
-      .bg-[#0b0f19], .bg-slate-900 {
+      .bg-[#0b0f19], .bg-neutral-900 {
         background-color: ${AppTheme.colors.background.page} !important;
       }
     `;

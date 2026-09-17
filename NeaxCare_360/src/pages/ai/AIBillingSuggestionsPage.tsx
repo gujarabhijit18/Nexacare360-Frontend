@@ -28,14 +28,14 @@ export function AIBillingSuggestionsPage() {
       kpis={billingKpis}
       main={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">AI Billing Suggestions</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">AI Billing Suggestions</h3>
             <div className="space-y-3">
               {billingSuggestions.map((s) => (
-                <div key={s.id} className="p-4 rounded-xl border border-slate-100 bg-slate-50 flex justify-between items-start gap-4">
+                <div key={s.id} className="p-4 rounded-xl border border-neutral-100 bg-neutral-50 flex justify-between items-start gap-4">
                   <div>
-                    <p className="font-bold text-sm text-slate-900">{s.patient}</p>
-                    <p className="text-xs text-slate-600 mt-1">{s.suggestion}</p>
+                    <p className="font-bold text-sm text-neutral-900">{s.patient}</p>
+                    <p className="text-xs text-neutral-600 mt-1">{s.suggestion}</p>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-black text-indigo-600">${s.amount.toLocaleString()}</p>
@@ -57,11 +57,11 @@ export function AIBillingSuggestionsPage() {
               yTickFormatter={(v) => `$${v / 1000}k`}
             />
           </ChartCardShell>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Pending Payments</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm overflow-x-auto">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">Pending Payments</h3>
             <table className="w-full min-w-[720px] table-auto text-sm">
               <thead>
-                <tr className="text-left text-xs uppercase text-slate-500 border-b">
+                <tr className="text-left text-xs uppercase text-neutral-500 border-b">
                   <th className="pb-2">Patient</th>
                   <th className="pb-2">Amount</th>
                   <th className="pb-2">Due</th>
@@ -70,10 +70,10 @@ export function AIBillingSuggestionsPage() {
               </thead>
               <tbody>
                 {pendingPayments.map((p) => (
-                  <tr key={p.id} className="border-b border-slate-100">
+                  <tr key={p.id} className="border-b border-neutral-100">
                     <td className="py-3 font-medium">{p.patient}</td>
                     <td className="py-3">${p.amount}</td>
-                    <td className="py-3 text-slate-500">{p.dueDate}</td>
+                    <td className="py-3 text-neutral-500">{p.dueDate}</td>
                     <td className="py-3">
                       <span className={`px-2 py-0.5 rounded text-xs font-bold ${p.status === 'Overdue' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>
                         {p.status}

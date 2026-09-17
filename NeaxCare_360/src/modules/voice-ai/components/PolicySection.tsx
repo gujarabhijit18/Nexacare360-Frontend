@@ -80,8 +80,8 @@ export function PolicySection({
     <section className="space-y-4">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-bold text-slate-900">Policies</h3>
-          <p className="text-sm text-slate-500">
+          <h3 className="text-lg font-bold text-neutral-900">Policies</h3>
+          <p className="text-sm text-neutral-500">
             Manage voice AI policies for your hospital
           </p>
         </div>
@@ -118,18 +118,18 @@ export function PolicySection({
 
       <div className="flex flex-col md:flex-row gap-2">
         <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search policies..."
-            className={`pl-9 pr-9 bg-slate-50 ${lightInputClassName}`}
+            className={`pl-9 pr-9 bg-neutral-50 ${lightInputClassName}`}
             aria-label="Search policies"
           />
           {search && (
             <button
               type="button"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400"
               aria-label="Clear search"
               onClick={() => setSearch('')}
             >
@@ -171,9 +171,9 @@ export function PolicySection({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
-          <h4 className="font-semibold text-slate-900">No policies found</h4>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
+        <div className="rounded-2xl border border-dashed border-neutral-300 p-10 text-center space-y-2">
+          <h4 className="font-semibold text-neutral-900">No policies found</h4>
+          <p className="text-sm text-neutral-500 max-w-md mx-auto">
             Create your first voice AI policy to get started.
           </p>
           <Button
@@ -195,13 +195,13 @@ export function PolicySection({
             return (
               <article
                 key={policy.id}
-                className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3"
+                className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h4 className="font-bold text-slate-900 text-base">{policy.title}</h4>
+                    <h4 className="font-bold text-neutral-900 text-base">{policy.title}</h4>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Badge variant="secondary" className="bg-slate-200/70 text-slate-700 font-medium">
+                      <Badge variant="secondary" className="bg-neutral-200/70 text-neutral-700 font-medium">
                         {policy.category}
                       </Badge>
                       <Badge variant="secondary" className="bg-indigo-50 text-indigo-700 font-medium border border-indigo-100">
@@ -211,7 +211,7 @@ export function PolicySection({
                         className={
                           policy.active
                             ? 'bg-emerald-100 text-emerald-800 font-semibold'
-                            : 'bg-slate-200 text-slate-600 font-semibold'
+                            : 'bg-neutral-200 text-neutral-600 font-semibold'
                         }
                       >
                         {policy.active ? 'Active' : 'Inactive'}
@@ -240,8 +240,8 @@ export function PolicySection({
                   </DropdownMenu>
                 </div>
 
-                <p className="text-sm text-slate-600 line-clamp-2 leading-relaxed">{policy.body}</p>
-                <p className="text-xs text-slate-400">Created: {formatDate(policy.updatedAt)}</p>
+                <p className="text-sm text-neutral-600 line-clamp-2 leading-relaxed">{policy.body}</p>
+                <p className="text-xs text-neutral-400">Created: {formatDate(policy.updatedAt)}</p>
 
                 <button
                   type="button"
@@ -262,7 +262,7 @@ export function PolicySection({
                       transition={{ duration: 0.2 }}
                       className="overflow-hidden"
                     >
-                      <p className="mt-2 text-sm text-slate-700 leading-relaxed border-t border-slate-200 pt-3">
+                      <p className="mt-2 text-sm text-neutral-700 leading-relaxed border-t border-neutral-200 pt-3">
                         {policy.body}
                       </p>
                     </motion.div>

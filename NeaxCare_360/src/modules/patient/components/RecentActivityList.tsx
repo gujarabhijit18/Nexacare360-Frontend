@@ -14,7 +14,7 @@ const iconMap = {
 export function RecentActivityList({ items }: { items: ActivityItem[] }) {
   return (
     <div className={`${patientCard} p-5`}>
-      <h3 className="text-sm font-bold text-slate-900 mb-4">Recent Activity</h3>
+      <h3 className="text-sm font-bold text-neutral-900 mb-4">Recent Activity</h3>
       <ul className="space-y-4">
         {items.map((item) => {
           const Icon = iconMap[item.type];
@@ -24,9 +24,9 @@ export function RecentActivityList({ items }: { items: ActivityItem[] }) {
                 <Icon size={16} className="text-indigo-600" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-slate-900">{item.title}</p>
-                <p className="text-xs text-slate-500 mt-0.5"><ExpandableText text={item.description} maxLength={50} /></p>
-                <p className="text-[10px] text-slate-400 mt-1">
+                <p className="text-sm font-semibold text-neutral-900">{item.title}</p>
+                <p className="text-xs text-neutral-500 mt-0.5"><ExpandableText text={item.description} maxLength={50} /></p>
+                <p className="text-[10px] text-neutral-400 mt-1">
                   {new Date(item.timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                 </p>
               </div>

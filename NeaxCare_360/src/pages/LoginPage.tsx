@@ -27,7 +27,7 @@ const LOGIN = {
   focusRing: 'focus:ring-[#5B2D6E]/25 focus:border-[#5B2D6E]',
 };
 
-const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none ${LOGIN.focusRing}`;
+const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-neutral-200 bg-white text-sm text-neutral-900 placeholder:text-neutral-400 outline-none ${LOGIN.focusRing}`;
 
 type AuthView = 'signin' | 'forgot' | 'register';
 
@@ -959,7 +959,7 @@ export function LoginPage() {
   };
 
   return (
-    <ResponsiveLayout className="min-h-screen flex flex-col xl:flex-row bg-slate-50/70 relative overflow-hidden" fullWidth padding="none">
+    <ResponsiveLayout className="min-h-screen flex flex-col xl:flex-row bg-neutral-50/70 relative overflow-hidden" fullWidth padding="none">
       {/* Decorative soft purple glow shapes & dot matrix matching tablet background design */}
       <div className="absolute top-10 -left-16 w-80 h-80 rounded-full bg-purple-200/40 blur-3xl pointer-events-none" aria-hidden />
       <div className="absolute bottom-0 -right-16 w-96 h-96 rounded-full bg-purple-300/30 blur-3xl pointer-events-none" aria-hidden />
@@ -982,27 +982,27 @@ export function LoginPage() {
             <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-[#5B2D6E] text-white flex items-center justify-center shadow-lg shadow-[#5B2D6E]/30 mb-3">
               <Activity className="h-7 w-7 sm:h-8 sm:w-8 text-white" />
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-wide uppercase">
+            <h2 className="text-xl sm:text-2xl font-black text-neutral-900 tracking-wide uppercase">
               NEXACARE <span className="text-[#5B2D6E]">AI 360</span>
             </h2>
-            <p className="text-[10px] sm:text-xs font-bold tracking-[0.22em] text-slate-400 uppercase mt-1">
+            <p className="text-[10px] sm:text-xs font-bold tracking-[0.22em] text-neutral-400 uppercase mt-1">
               INTELLIGENT HEALTHCARE MANAGEMENT
             </p>
           </div>
 
           {/* Main White Card Box matching screenshot */}
-          <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-xl shadow-purple-950/5 w-full">
+          <div className="bg-white border border-neutral-100 rounded-3xl p-6 sm:p-8 shadow-xl shadow-purple-950/5 w-full">
             {authView === 'signin' && (
               <>
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 text-center">Sign In</h1>
-                <p className="mt-2 text-xs sm:text-sm text-slate-500 text-center font-medium leading-relaxed">
+                <h1 className="text-2xl sm:text-3xl font-black text-neutral-900 text-center">Sign In</h1>
+                <p className="mt-2 text-xs sm:text-sm text-neutral-500 text-center font-medium leading-relaxed">
                   Welcome to <strong className="text-[#5B2D6E] font-bold">NexaCare AI 360</strong>.
                   <br />
                   Choose your preferred login method to access your dashboard.
                 </p>
 
                 {/* Login Method Tabs */}
-                <div className="mt-6 flex flex-wrap p-1 bg-slate-100/90 border border-slate-200/60 rounded-2xl gap-1">
+                <div className="mt-6 flex flex-wrap p-1 bg-neutral-100/90 border border-neutral-200/60 rounded-2xl gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -1014,7 +1014,7 @@ export function LoginPage() {
                     className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'email-password'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800'
+                        : 'text-neutral-500 hover:text-neutral-800'
                     }`}
                   >
                     <Lock className="h-3.5 w-3.5 shrink-0" />
@@ -1031,7 +1031,7 @@ export function LoginPage() {
                     className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'email-otp'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800'
+                        : 'text-neutral-500 hover:text-neutral-800'
                     }`}
                   >
                     <Mail className="h-3.5 w-3.5 shrink-0" />
@@ -1048,7 +1048,7 @@ export function LoginPage() {
                     className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'phone-otp'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
-                        : 'text-slate-500 hover:text-slate-800'
+                        : 'text-neutral-500 hover:text-neutral-800'
                     }`}
                   >
                     <Smartphone className="h-3.5 w-3.5 shrink-0" />
@@ -1059,26 +1059,26 @@ export function LoginPage() {
                 <form onSubmit={handleLogin} className="mt-5 space-y-4">
                   {loginMethod !== 'phone-otp' ? (
                     <div>
-                      <label htmlFor="email" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                      <label htmlFor="email" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         Email
                       </label>
                       <div className="relative">
                         <input
                           id="email"
                           type="email"
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 bg-neutral-50/50 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="hospitaladmin@example.com"
                           required
                           autoComplete="email"
                         />
-                        <Mail className="absolute right-3.5 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                        <Mail className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 pointer-events-none" />
                       </div>
                     </div>
                   ) : (
                     <div>
-                      <label htmlFor="phone" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                      <label htmlFor="phone" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         Mobile Number
                       </label>
                       <div className="relative">
@@ -1087,14 +1087,14 @@ export function LoginPage() {
                           type="tel"
                           inputMode="numeric"
                           maxLength={10}
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 bg-neutral-50/50 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
                           value={phone}
                           onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                           placeholder="Enter 10-digit mobile number"
                           required
                           autoComplete="tel"
                         />
-                        <Phone className="absolute right-3.5 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                        <Phone className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 pointer-events-none" />
                       </div>
                     </div>
                   )}
@@ -1102,7 +1102,7 @@ export function LoginPage() {
                   {loginMethod === 'email-password' && (
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label htmlFor="password" className="text-xs font-bold text-slate-700">
+                        <label htmlFor="password" className="text-xs font-bold text-neutral-700">
                           Password
                         </label>
                       </div>
@@ -1110,7 +1110,7 @@ export function LoginPage() {
                         <input
                           id="password"
                           type={showPassword ? 'text' : 'password'}
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 bg-neutral-50/50 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="••••••••"
@@ -1120,7 +1120,7 @@ export function LoginPage() {
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3.5 top-3 text-slate-400 hover:text-[#5B2D6E] cursor-pointer"
+                          className="absolute right-3.5 top-3 text-neutral-400 hover:text-[#5B2D6E] cursor-pointer"
                           aria-label={showPassword ? 'Hide password' : 'Show password'}
                         >
                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -1132,7 +1132,7 @@ export function LoginPage() {
                   {loginMethod !== 'email-password' && otpSent && (
                     <div>
                       <div className="flex items-center justify-between mb-2">
-                        <label className="text-xs font-bold text-slate-700">
+                        <label className="text-xs font-bold text-neutral-700">
                           OTP Code
                         </label>
                         <button
@@ -1155,10 +1155,10 @@ export function LoginPage() {
                             type="text"
                             inputMode="numeric"
                             maxLength={1}
-                            className={`w-full h-12 text-center rounded-xl border text-lg font-black text-slate-900 outline-none transition-all ${
+                            className={`w-full h-12 text-center rounded-xl border text-lg font-black text-neutral-900 outline-none transition-all ${
                               otpArray[index]
                                 ? 'border-[#5B2D6E] bg-white shadow-sm ring-2 ring-[#5B2D6E]/15'
-                                : 'border-slate-200 bg-white focus:border-[#5B2D6E] focus:ring-2 focus:ring-[#5B2D6E]/20'
+                                : 'border-neutral-200 bg-white focus:border-[#5B2D6E] focus:ring-2 focus:ring-[#5B2D6E]/20'
                             }`}
                             value={otpArray[index] || ''}
                             onChange={(e) => handleOtpBoxChange(e.target.value, index)}
@@ -1171,20 +1171,20 @@ export function LoginPage() {
                         ))}
                       </div>
 
-                      <p className="mt-1.5 text-[11px] text-slate-500 font-medium">
-                        Enter the 6-digit OTP sent to your <strong className="text-slate-700">{loginMethod === 'email-otp' ? 'email' : 'mobile number'}</strong>.
+                      <p className="mt-1.5 text-[11px] text-neutral-500 font-medium">
+                        Enter the 6-digit OTP sent to your <strong className="text-neutral-700">{loginMethod === 'email-otp' ? 'email' : 'mobile number'}</strong>.
                       </p>
                     </div>
                   )}
 
                   {loginMethod === 'email-password' && (
                     <div className="flex items-center justify-between text-xs pt-1">
-                      <label className="flex items-center gap-2 text-slate-600 cursor-pointer font-medium">
+                      <label className="flex items-center gap-2 text-neutral-600 cursor-pointer font-medium">
                         <input
                           type="checkbox"
                           checked={rememberMe}
                           onChange={(e) => setRememberMe(e.target.checked)}
-                          className="rounded border-slate-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
+                          className="rounded border-neutral-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
                         />
                         Keep me signed in
                       </label>
@@ -1215,7 +1215,7 @@ export function LoginPage() {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] text-white text-sm font-bold shadow-md shadow-[#5B2D6E]/20 hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:bg-slate-400"
+                    className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] text-white text-sm font-bold shadow-md shadow-[#5B2D6E]/20 hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:bg-neutral-400"
                   >
                     <span>
                       {loading
@@ -1230,7 +1230,7 @@ export function LoginPage() {
                   </button>
                 </form>
 
-                <p className="mt-6 text-center text-xs sm:text-sm text-slate-500 font-medium">
+                <p className="mt-6 text-center text-xs sm:text-sm text-neutral-500 font-medium">
                   Don&apos;t have an account?{' '}
                   <span className="text-[#5B2D6E] font-bold cursor-pointer hover:underline">
                     Contact Admin
@@ -1241,8 +1241,8 @@ export function LoginPage() {
 
             {authView === 'forgot' && (
               <>
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 text-center">Reset Password</h1>
-                <p className="mt-2 text-xs sm:text-sm text-slate-500 text-center font-medium leading-relaxed">
+                <h1 className="text-2xl sm:text-3xl font-black text-neutral-900 text-center">Reset Password</h1>
+                <p className="mt-2 text-xs sm:text-sm text-neutral-500 text-center font-medium leading-relaxed">
                   {forgotStep === 1
                     ? 'Enter your email and we will send you an OTP to reset your password.'
                     : 'Enter the OTP and your new password below.'}
@@ -1251,21 +1251,21 @@ export function LoginPage() {
                 {forgotStep === 1 ? (
                   <form onSubmit={handleForgotSendOtp} className="mt-6 space-y-4">
                     <div>
-                      <label htmlFor="forgot-email" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                      <label htmlFor="forgot-email" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         Email
                       </label>
                       <div className="relative">
                         <input
                           id="forgot-email"
                           type="email"
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 bg-neutral-50/50 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="you@example.com"
                           required
                           autoComplete="email"
                         />
-                        <Mail className="absolute right-3.5 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                        <Mail className="absolute right-3.5 top-3 h-5 w-5 text-neutral-400 pointer-events-none" />
                       </div>
                     </div>
 
@@ -1303,13 +1303,13 @@ export function LoginPage() {
                 ) : (
                   <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
                     <div>
-                      <label htmlFor="forgot-email-readonly" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                      <label htmlFor="forgot-email-readonly" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         Email
                       </label>
                       <input
                         id="forgot-email-readonly"
                         type="email"
-                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-700 outline-none"
+                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-neutral-200 bg-neutral-100 text-sm text-neutral-700 outline-none"
                         value={email}
                         readOnly
                       />
@@ -1317,7 +1317,7 @@ export function LoginPage() {
 
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
-                        <label htmlFor="forgot-otp" className="text-xs font-bold text-slate-700">
+                        <label htmlFor="forgot-otp" className="text-xs font-bold text-neutral-700">
                           OTP
                         </label>
                         <button
@@ -1334,7 +1334,7 @@ export function LoginPage() {
                         type="text"
                         inputMode="numeric"
                         maxLength={6}
-                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
+                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-neutral-200 bg-neutral-50/50 text-sm text-neutral-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
                         value={forgotOtp}
                         onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="Enter 6-digit OTP"
@@ -1344,14 +1344,14 @@ export function LoginPage() {
                     </div>
 
                     <div>
-                      <label htmlFor="new-password" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                      <label htmlFor="new-password" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         New Password
                       </label>
                       <div className="relative">
                         <input
                           id="new-password"
                           type={showNewPassword ? 'text' : 'password'}
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 bg-neutral-50/50 text-sm text-neutral-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
                           placeholder="••••••••"
@@ -1361,7 +1361,7 @@ export function LoginPage() {
                         <button
                           type="button"
                           onClick={() => setShowNewPassword(!showNewPassword)}
-                          className="absolute right-3.5 top-3 text-slate-400 hover:text-[#5B2D6E] cursor-pointer"
+                          className="absolute right-3.5 top-3 text-neutral-400 hover:text-[#5B2D6E] cursor-pointer"
                           aria-label={showNewPassword ? 'Hide password' : 'Show password'}
                         >
                           {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -1370,14 +1370,14 @@ export function LoginPage() {
                     </div>
 
                     <div>
-                      <label htmlFor="confirm-password" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                      <label htmlFor="confirm-password" className="text-xs font-bold text-neutral-700 mb-1.5 block">
                         Confirm Password
                       </label>
                       <div className="relative">
                         <input
                           id="confirm-password"
                           type={showConfirmPassword ? 'text' : 'password'}
-                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-neutral-200 bg-neutral-50/50 text-sm text-neutral-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="••••••••"
@@ -1387,7 +1387,7 @@ export function LoginPage() {
                         <button
                           type="button"
                           onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                          className="absolute right-3.5 top-3 text-slate-400 hover:text-[#5B2D6E] cursor-pointer"
+                          className="absolute right-3.5 top-3 text-neutral-400 hover:text-[#5B2D6E] cursor-pointer"
                           aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                         >
                           {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -1424,7 +1424,7 @@ export function LoginPage() {
                         setForgotStep(1);
                         clearMessages();
                       }}
-                      className="w-full text-xs text-slate-500 hover:text-slate-700 cursor-pointer text-center"
+                      className="w-full text-xs text-neutral-500 hover:text-neutral-700 cursor-pointer text-center"
                     >
                       Change email
                     </button>
@@ -1443,7 +1443,7 @@ export function LoginPage() {
           </div>
 
           {/* Page Footer matching screenshot */}
-          <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-400 mt-6 sm:mt-8">
+          <div className="flex items-center justify-center gap-2 text-xs font-semibold text-neutral-400 mt-6 sm:mt-8">
             <Shield className="h-4 w-4 text-[#5B2D6E]" />
             <span>© NexaCare AI 360 All rights reserved.</span>
           </div>

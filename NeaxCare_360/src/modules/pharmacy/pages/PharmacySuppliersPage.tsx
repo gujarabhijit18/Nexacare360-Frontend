@@ -785,7 +785,7 @@ export function PharmacySuppliersPage() {
                     onClick={() => setViewType(tab.id as 'list' | 'grid')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
                         ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                        : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                       }`}
                   >
                     <Icon size={14} />
@@ -798,7 +798,7 @@ export function PharmacySuppliersPage() {
               type="button"
               onClick={loadAllData}
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 text-xs font-bold text-slate-200 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 text-xs font-bold text-neutral-200 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               Sync
@@ -865,24 +865,24 @@ export function PharmacySuppliersPage() {
       )}
 
       {/* Bulk Actions Card (Matching provided screenshot design and pharmacy supplier endpoints) */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-        <h3 className="text-sm font-bold text-slate-900">Bulk Actions</h3>
+      <div className="bg-white rounded-2xl border border-neutral-200 p-4 shadow-xs space-y-3">
+        <h3 className="text-sm font-bold text-neutral-900">Bulk Actions</h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {/* 1. Download Template Card */}
           <button
             type="button"
             onClick={handleDownloadSupplierTemplate}
             disabled={downloadingSupplierTemplate}
-            className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+            className="flex items-center gap-3 p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
           >
             <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
               {downloadingSupplierTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
             </div>
             <div>
-              <h4 className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+              <h4 className="text-xs font-bold text-neutral-900 group-hover:text-emerald-700 transition-colors">
                 Download Template
               </h4>
-              <p className="text-[11px] text-slate-500 font-medium">Get the bulk upload template</p>
+              <p className="text-[11px] text-neutral-500 font-medium">Get the bulk upload template</p>
             </div>
           </button>
 
@@ -917,7 +917,7 @@ export function PharmacySuppliersPage() {
               type="button"
               onClick={() => setShowExportSupplierDropdown((prev) => !prev)}
               disabled={exportingSuppliers}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all cursor-pointer text-left group"
+              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
             >
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
@@ -925,12 +925,12 @@ export function PharmacySuppliersPage() {
                 </div>
                 <div>
                   <div className="flex items-center gap-1">
-                    <h4 className="text-xs font-bold text-slate-900 group-hover:text-indigo-700 transition-colors">
+                    <h4 className="text-xs font-bold text-neutral-900 group-hover:text-indigo-700 transition-colors">
                       Export Suppliers
                     </h4>
-                    <ChevronDown size={14} className="text-slate-400" />
+                    <ChevronDown size={14} className="text-neutral-400" />
                   </div>
-                  <p className="text-[11px] text-slate-500 font-medium">Export supplier list</p>
+                  <p className="text-[11px] text-neutral-500 font-medium">Export supplier list</p>
                 </div>
               </div>
             </button>
@@ -941,11 +941,11 @@ export function PharmacySuppliersPage() {
                   className="fixed inset-0 z-30"
                   onClick={() => setShowExportSupplierDropdown(false)}
                 />
-                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-slate-800">
+                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-neutral-800">
                   <button
                     type="button"
                     onClick={() => handleExportSuppliers('excel')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                   >
                     <span>Export as Excel (.xlsx)</span>
                     <FileSpreadsheet size={14} className="text-emerald-600" />
@@ -953,7 +953,7 @@ export function PharmacySuppliersPage() {
                   <button
                     type="button"
                     onClick={() => handleExportSuppliers('csv')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                   >
                     <span>Export as CSV (.csv)</span>
                     <FileSpreadsheet size={14} className="text-blue-600" />
@@ -961,7 +961,7 @@ export function PharmacySuppliersPage() {
                   <button
                     type="button"
                     onClick={() => handleExportSuppliers('pdf')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-100 font-bold text-slate-700 flex items-center justify-between cursor-pointer"
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
                   >
                     <span>Export / Print PDF (.pdf)</span>
                     <Receipt size={14} className="text-rose-600" />
@@ -980,7 +980,7 @@ export function PharmacySuppliersPage() {
       />
 
       {loading && (
-        <div className="inline-flex items-center gap-2 text-xs text-slate-400">
+        <div className="inline-flex items-center gap-2 text-xs text-neutral-400">
           <Loader2 size={13} className="animate-spin" />
           Fetching suppliers
         </div>
@@ -1075,7 +1075,7 @@ export function PharmacySuppliersPage() {
                 ['address', 'Address'],
                 ['gstNumber', 'GST Number'],
               ].map(([key, label]) => (
-                <label key={key} className="text-[10px] text-slate-400 font-bold uppercase">
+                <label key={key} className="text-[10px] text-neutral-400 font-bold uppercase">
                   {label}
                   <input
                     value={String(form[key as keyof Supplier] ?? '')}
@@ -1094,13 +1094,13 @@ export function PharmacySuppliersPage() {
                       }
                       setForm((prev) => ({ ...prev, [key]: val }));
                     }}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-neutral-200"
                   />
                 </label>
               ))}
             </div>
             <div className="flex justify-end gap-2 mt-4">
-              <button type="button" onClick={() => setOpen(false)} className="px-3 py-1.5 rounded-lg border border-white/10 text-xs text-slate-300">
+              <button type="button" onClick={() => setOpen(false)} className="px-3 py-1.5 rounded-lg border border-white/10 text-xs text-neutral-300">
                 Cancel
               </button>
               <button
@@ -1126,7 +1126,7 @@ export function PharmacySuppliersPage() {
               <button
                 type="button"
                 onClick={() => setViewingSupplier(null)}
-                className="text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+                className="text-neutral-400 hover:text-neutral-200 transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -1154,18 +1154,18 @@ export function PharmacySuppliersPage() {
 
       {showBulkSupplierModal && (
         <>
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40" onClick={() => setShowBulkSupplierModal(false)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[90%] lg:w-[1050px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+          <div className="fixed inset-0 bg-neutral-900/40 backdrop-blur-xs z-40" onClick={() => setShowBulkSupplierModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[96%] sm:w-[90%] lg:w-[1050px] z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between mb-4 border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
                   <Layers size={20} />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900">
+                  <h3 className="text-base font-extrabold uppercase tracking-wider text-neutral-900">
                     Bulk Add Suppliers
                   </h3>
-                  <p className="text-xs text-slate-500 font-medium">
+                  <p className="text-xs text-neutral-500 font-medium">
                     Add multiple supplier partners and distributors simultaneously
                   </p>
                 </div>
@@ -1182,7 +1182,7 @@ export function PharmacySuppliersPage() {
                 <button
                   type="button"
                   onClick={() => setShowBulkSupplierModal(false)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer ml-1"
+                  className="p-1.5 rounded-lg hover:bg-neutral-100 text-neutral-400 hover:text-neutral-600 cursor-pointer ml-1"
                 >
                   <X size={18} />
                 </button>
@@ -1201,9 +1201,9 @@ export function PharmacySuppliersPage() {
               </div>
             )}
 
-            <div className="overflow-x-auto border border-slate-200 bg-slate-50/50 rounded-xl mb-4">
-              <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-800">
-                <thead className="bg-slate-100 text-[11px] uppercase font-bold text-slate-600 border-b border-slate-200">
+            <div className="overflow-x-auto border border-neutral-200 bg-neutral-50/50 rounded-xl mb-4">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-800">
+                <thead className="bg-neutral-100 text-[11px] uppercase font-bold text-neutral-600 border-b border-neutral-200">
                   <tr>
                     <th className="py-2.5 px-3 w-10 text-center">#</th>
                     <th className="py-2.5 px-3">Supplier Name *</th>
@@ -1215,10 +1215,10 @@ export function PharmacySuppliersPage() {
                     <th className="py-2.5 px-3 w-12 text-center">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 bg-white">
+                <tbody className="divide-y divide-neutral-200 bg-white">
                   {bulkSupplierRows.map((row, idx) => (
-                    <tr key={row.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px]">
+                    <tr key={row.id} className="hover:bg-neutral-50/80 transition-colors">
+                      <td className="py-2.5 px-3 text-center text-neutral-400 font-mono text-[11px]">
                         {idx + 1}
                       </td>
                       <td className="py-2.5 px-2">
@@ -1227,7 +1227,7 @@ export function PharmacySuppliersPage() {
                           placeholder="e.g. Abbott Healthcare"
                           value={row.name}
                           onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'name', e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium placeholder:text-slate-400"
+                          className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium placeholder:text-neutral-400"
                         />
                       </td>
                       <td className="py-2.5 px-2">
@@ -1236,7 +1236,7 @@ export function PharmacySuppliersPage() {
                           placeholder="e.g. Akash Patel"
                           value={row.contactPerson}
                           onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'contactPerson', e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-slate-400"
+                          className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-neutral-400"
                         />
                       </td>
                       <td className="py-2.5 px-2">
@@ -1245,7 +1245,7 @@ export function PharmacySuppliersPage() {
                           placeholder="10-digit phone"
                           value={row.contact}
                           onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'contact', e.target.value.replace(/\D/g, '').slice(0, 10))}
-                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono placeholder:text-slate-400"
+                          className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono placeholder:text-neutral-400"
                         />
                       </td>
                       <td className="py-2.5 px-2">
@@ -1254,7 +1254,7 @@ export function PharmacySuppliersPage() {
                           placeholder="email@domain.com"
                           value={row.email}
                           onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'email', e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-slate-400"
+                          className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-neutral-400"
                         />
                       </td>
                       <td className="py-2.5 px-2">
@@ -1263,7 +1263,7 @@ export function PharmacySuppliersPage() {
                           placeholder="City / Address"
                           value={row.address}
                           onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'address', e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-slate-400"
+                          className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder:text-neutral-400"
                         />
                       </td>
                       <td className="py-2.5 px-2">
@@ -1272,14 +1272,14 @@ export function PharmacySuppliersPage() {
                           placeholder="15-digit GST"
                           value={row.gstNumber}
                           onChange={(e) => handleUpdateBulkSupplierRow(row.id, 'gstNumber', e.target.value.toUpperCase().slice(0, 15))}
-                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono uppercase placeholder:text-slate-400"
+                          className="w-full rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono uppercase placeholder:text-neutral-400"
                         />
                       </td>
                       <td className="py-2.5 px-2 text-center">
                         <button
                           type="button"
                           onClick={() => handleRemoveBulkSupplierRow(row.id)}
-                          className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          className="p-1 rounded text-neutral-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                           title="Remove row"
                         >
                           <Trash2 size={14} />
@@ -1291,15 +1291,15 @@ export function PharmacySuppliersPage() {
               </table>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-100">
-              <div className="text-xs text-slate-500 font-medium">
-                Showing <span className="font-bold text-slate-900">{bulkSupplierRows.length}</span> supplier rows in batch grid
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-neutral-100">
+              <div className="text-xs text-neutral-500 font-medium">
+                Showing <span className="font-bold text-neutral-900">{bulkSupplierRows.length}</span> supplier rows in batch grid
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowBulkSupplierModal(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
+                  className="px-4 py-2 rounded-xl border border-neutral-200 text-xs font-bold text-neutral-700 hover:bg-neutral-50 cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>

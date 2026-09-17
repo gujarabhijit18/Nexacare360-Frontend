@@ -39,8 +39,8 @@ export function AIRevenueForecastPage() {
           </ChartCardShell>
           <div className="flex flex-wrap gap-3">
             {growthIndicators.map((g) => (
-              <div key={g.label} className="px-4 py-2 rounded-xl border border-slate-200 bg-white">
-                <p className="text-[10px] uppercase font-bold text-slate-500">{g.label}</p>
+              <div key={g.label} className="px-4 py-2 rounded-xl border border-neutral-200 bg-white">
+                <p className="text-[10px] uppercase font-bold text-neutral-500">{g.label}</p>
                 <p className={`text-lg font-black ${g.positive ? 'text-emerald-600' : 'text-rose-600'}`}>{g.value}</p>
               </div>
             ))}
@@ -49,8 +49,8 @@ export function AIRevenueForecastPage() {
       }
       sidebar={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Expense Breakdown</h3>
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+            <h3 className="text-sm font-extrabold uppercase tracking-wider text-neutral-900 mb-4">Expense Breakdown</h3>
             <ul className="space-y-2">
               {expenseBreakdown.map((e) => (
                 <li key={e.category} className="flex justify-between text-sm">

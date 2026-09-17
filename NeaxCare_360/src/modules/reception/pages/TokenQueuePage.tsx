@@ -3,7 +3,8 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle, Calendar, CheckCircle2, Clock, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
+import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
+import { StatCard } from '@/components/cards/StatCard';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
@@ -1061,7 +1062,7 @@ export function TokenQueuePage() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">
+      <div className="rounded-2xl border border-neutral-200/80 bg-white p-4 space-y-4 shadow-sm">
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
           <SearchFilterBar
             searchValue={search}
@@ -1125,17 +1126,17 @@ export function TokenQueuePage() {
               {
                 key: 'srNo',
                 header: 'Sr. No.',
-                className: 'w-14 min-w-[55px] whitespace-nowrap text-slate-500 font-bold',
-                render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
+                className: 'w-14 min-w-[55px] whitespace-nowrap text-neutral-500 font-bold',
+                render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700">{rowIndex}</span>,
               },
-              { key: 'token', header: 'Token No', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
-              { key: 'appt', header: 'Appt ID', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
+              { key: 'token', header: 'Token No', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="font-bold text-neutral-900">{row.tokenNumber}</span> },
+              { key: 'appt', header: 'Appt ID', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="text-neutral-700 font-medium">{row.appointmentId}</span> },
               {
                 key: 'patient',
                 header: 'Patient Name',
                 className: 'min-w-[210px] whitespace-nowrap',
                 render: (row: QueueToken) => (
-                  <span className="text-slate-900 font-bold">{row.patientName}</span>
+                  <span className="text-neutral-900 font-bold">{row.patientName}</span>
                 ),
               },
               {
@@ -1182,9 +1183,9 @@ export function TokenQueuePage() {
                   }
                   const t = (row.appointmentTime || '09:30 AM').toLowerCase();
                   return (
-                    <div className="flex flex-col items-start leading-snug text-slate-500 font-medium text-xs">
+                    <div className="flex flex-col items-start leading-snug text-neutral-500 font-medium text-xs">
                       <span>{formattedDate}</span>
-                      <span className="text-[11px] text-slate-400">{t}</span>
+                      <span className="text-[11px] text-neutral-400">{t}</span>
                     </div>
                   );
                 },
@@ -1260,21 +1261,21 @@ export function TokenQueuePage() {
       {selectedCancelledToken && (
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setSelectedCancelledToken(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between pb-3 border-b border-neutral-100 mb-4">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200">
                   <AlertCircle size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Cancellation Details</h3>
-                  <p className="text-[11px] text-slate-500">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
+                  <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Cancellation Details</h3>
+                  <p className="text-[11px] text-neutral-500">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedCancelledToken(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+                className="p-1 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 cursor-pointer transition-colors"
               >
                 <XCircle size={18} />
               </button>
@@ -1282,14 +1283,14 @@ export function TokenQueuePage() {
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Patient Name</label>
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-800">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Patient Name</label>
+                <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 font-semibold text-neutral-800">
                   {selectedCancelledToken.patientName}
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Status</label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Status</label>
                 <div>
                   <TokenStatusBadge status={selectedCancelledToken.status} />
                 </div>
@@ -1297,7 +1298,7 @@ export function TokenQueuePage() {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Cancellation Reason</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">Cancellation Reason</label>
                   {loadingReason && (
                     <span className="flex items-center gap-1 text-[10px] text-rose-500 font-semibold">
                       <Loader2 size={10} className="animate-spin" /> Fetching live API...
@@ -1310,11 +1311,11 @@ export function TokenQueuePage() {
               </div>
             </div>
 
-            <div className="flex justify-end pt-4 mt-4 border-t border-slate-100">
+            <div className="flex justify-end pt-4 mt-4 border-t border-neutral-100">
               <button
                 type="button"
                 onClick={() => setSelectedCancelledToken(null)}
-                className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 border border-slate-300 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-xs"
+                className="px-5 py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200 text-neutral-700 hover:text-neutral-900 border border-neutral-300 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-xs"
               >
                 Close
               </button>
@@ -1326,15 +1327,15 @@ export function TokenQueuePage() {
       {cancellingToken && (
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCancellingToken(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl text-slate-800">
-            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">Cancel Token</h3>
-            <p className="text-xs text-slate-500 mb-4">
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800">
+            <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider mb-2">Cancel Token</h3>
+            <p className="text-xs text-neutral-500 mb-4">
               Provide reason for cancelling token <strong className="text-rose-600">{cancellingToken.tokenNumber}</strong> ({cancellingToken.patientName}):
             </p>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-600 flex items-center mb-1">
+                <label className="text-[10px] uppercase font-bold text-neutral-600 flex items-center mb-1">
                   Reason for Cancellation <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">*</span>
                 </label>
                 <textarea
@@ -1346,7 +1347,7 @@ export function TokenQueuePage() {
                     setCancelReasonInput(e.target.value);
                     setError(null);
                   }}
-                  className="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs text-slate-800 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
+                  className="w-full bg-white border border-neutral-300 rounded-xl p-3 text-xs text-neutral-800 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500"
                 />
               </div>
 
@@ -1354,7 +1355,7 @@ export function TokenQueuePage() {
                 <button
                   type="button"
                   onClick={() => setCancellingToken(null)}
-                  className="flex-1 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-700 hover:text-slate-900 cursor-pointer transition-all active:scale-95"
+                  className="flex-1 rounded-xl border border-neutral-300 bg-neutral-100 hover:bg-neutral-200 px-3 py-2 text-xs font-bold uppercase tracking-wider text-neutral-700 hover:text-neutral-900 cursor-pointer transition-all active:scale-95"
                 >
                   Close
                 </button>
@@ -1375,21 +1376,21 @@ export function TokenQueuePage() {
       {callModalOpen && (
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCallModalOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
+          <div className="fixed inset-0 m-auto h-fit w-[min(500px,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto z-50 rounded-2xl border border-neutral-200 bg-white p-6 shadow-2xl text-neutral-800">
+            <div className="flex items-center justify-between pb-3.5 border-b border-neutral-100 mb-4">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-sky-50 text-sky-600 border border-sky-200">
                   <PhoneCall size={20} className="stroke-[2.5]" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-slate-900 tracking-tight uppercase">Call Patient</h3>
-                  <p className="text-xs text-slate-500">Select patient and announce consultation call</p>
+                  <h3 className="text-base font-extrabold text-neutral-900 tracking-tight uppercase">Call Patient</h3>
+                  <p className="text-xs text-neutral-500">Select patient and announce consultation call</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setCallModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+                className="p-1.5 rounded-xl text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 cursor-pointer transition-colors"
               >
                 <XCircle size={18} />
               </button>
@@ -1397,7 +1398,7 @@ export function TokenQueuePage() {
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 block mb-1.5">
                   Select Patient <span className="text-sky-500">*</span>
                 </label>
                 <SearchableSelect
@@ -1418,7 +1419,7 @@ export function TokenQueuePage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-600 block">
+                    <label className="text-[10px] font-semibold text-neutral-600 block">
                       Patient Name <span className="text-rose-500 font-bold">* (Required)</span>
                     </label>
                     <input
@@ -1426,13 +1427,13 @@ export function TokenQueuePage() {
                       required
                       value={callPatientName}
                       onChange={(e) => setCallPatientName(e.target.value)}
-                      className="w-full mt-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 font-bold focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
+                      className="w-full mt-1 bg-white border border-neutral-300 rounded-lg px-3 py-2 text-xs text-neutral-900 font-bold focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
                       placeholder="Patient Full Name"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-600 block">
+                    <label className="text-[10px] font-semibold text-neutral-600 block">
                       Phone Number <span className="text-rose-500 font-bold">* (Required)</span>
                     </label>
                     <input
@@ -1440,20 +1441,20 @@ export function TokenQueuePage() {
                       required
                       value={callPatientPhone}
                       onChange={(e) => setCallPatientPhone(e.target.value)}
-                      className="w-full mt-1 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-emerald-600 font-mono font-bold focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
+                      className="w-full mt-1 bg-white border border-neutral-300 rounded-lg px-3 py-2 text-xs text-emerald-600 font-mono font-bold focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
                       placeholder="+917866554433"
                     />
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-600 block">Token Number</label>
+                    <label className="text-[10px] font-semibold text-neutral-600 block">Token Number</label>
                     <div className="mt-1 px-3 py-2 rounded-lg bg-sky-50 border border-sky-200 font-mono font-extrabold text-sky-700 text-xs">
                       {callTokenNumber || 'A-01'}
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-slate-600 block">Assigned Doctor</label>
+                    <label className="text-[10px] font-semibold text-neutral-600 block">Assigned Doctor</label>
                     <div className="mt-1 px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 font-extrabold text-indigo-700 text-xs truncate">
                       {callDoctorName || 'Dr. Sarah Vance'}
                     </div>
@@ -1461,11 +1462,11 @@ export function TokenQueuePage() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-200">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-neutral-200">
                 <button
                   type="button"
                   onClick={() => setCallModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all active:scale-95 shadow-xs"
+                  className="px-4 py-2.5 rounded-xl border border-neutral-300 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 hover:text-neutral-900 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all active:scale-95 shadow-xs"
                 >
                   Close
                 </button>

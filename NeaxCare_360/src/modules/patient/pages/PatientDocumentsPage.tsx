@@ -122,13 +122,13 @@ export function PatientDocumentsPage() {
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative w-full lg:max-w-sm">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by document name, ID, or uploader..."
               aria-label="Search documents"
-              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-neutral-200 bg-white py-2.5 pl-9 pr-3 text-sm text-neutral-900 shadow-sm placeholder:text-neutral-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -158,14 +158,14 @@ export function PatientDocumentsPage() {
         />
       ) : (
         <div className={`${patientCard} overflow-hidden`}>
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 bg-neutral-50/80 px-4 py-3">
             <div className="flex items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
                 <FolderOpen size={16} />
               </div>
               <div>
-                <p className="text-sm font-semibold text-slate-900">My Files</p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-sm font-semibold text-neutral-900">My Files</p>
+                <p className="text-[11px] text-neutral-500">
                   Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} document{filtered.length === 1 ? '' : 's'}
                 </p>
               </div>
@@ -175,24 +175,24 @@ export function PatientDocumentsPage() {
           <div className={patientTableWrap}>
             <table className="w-full min-w-[920px] text-left">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50">
-                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Sr No</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Document ID</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Name</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Category</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Date</th>
-                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">Size</th>
-                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">Actions</th>
+                <tr className="border-b border-neutral-200 bg-neutral-50">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Sr No</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Document ID</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Name</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Category</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Date</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-neutral-500">Size</th>
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-neutral-500">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedData.map((doc, index) => (
-                  <tr key={doc.id} className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80">
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                  <tr key={doc.id} className="border-b border-neutral-100 last:border-0 transition-colors hover:bg-neutral-50/80">
+                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-neutral-600">
                       {(safePage - 1) * pageSize + index + 1}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">{doc.id}</td>
-                    <td className="max-w-[260px] px-4 py-3 text-sm font-semibold text-slate-900">
+                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-neutral-500">{doc.id}</td>
+                    <td className="max-w-[260px] px-4 py-3 text-sm font-semibold text-neutral-900">
                       <span className="inline-flex items-center gap-1.5">
                         <FileText size={12} className="text-indigo-500 shrink-0" />
                         <span className="line-clamp-2" title={doc.name}>{doc.name}</span>
@@ -203,19 +203,19 @@ export function PatientDocumentsPage() {
                         {doc.category}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                        <Calendar size={12} className="text-slate-400" />
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-700">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-900">
+                        <Calendar size={12} className="text-neutral-400" />
                         {formatDate(doc.date)}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">{doc.size}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-neutral-600">{doc.size}</td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-2 text-xs" onClick={() => setViewDoc(doc)}>
+                        <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => setViewDoc(doc)}>
                           <Eye size={12} /> View
                         </Button>
-                        <Button variant="outline" size="sm" className="h-8 border-slate-200 bg-white px-2 text-xs" onClick={() => showToast('Document downloaded (demo)')}>
+                        <Button variant="outline" size="sm" className="h-8 border-neutral-200 bg-white px-2 text-xs" onClick={() => showToast('Document downloaded (demo)')}>
                           <Download size={12} /> Download
                         </Button>
                       </div>
@@ -237,9 +237,9 @@ export function PatientDocumentsPage() {
       )}
 
       <Dialog open={!!viewDoc} onOpenChange={(open) => !open && setViewDoc(null)}>
-        <DialogContent className={`${patientDialogContent} max-w-lg border-slate-200 bg-white text-slate-900`}>
+        <DialogContent className={`${patientDialogContent} max-w-lg border-neutral-200 bg-white text-neutral-900`}>
           <DialogHeader>
-            <DialogTitle className="text-slate-900">{viewDoc?.name}</DialogTitle>
+            <DialogTitle className="text-neutral-900">{viewDoc?.name}</DialogTitle>
           </DialogHeader>
           {viewDoc && (
             <div className="space-y-4">
@@ -252,14 +252,14 @@ export function PatientDocumentsPage() {
                   ['Uploaded By', viewDoc.uploadedBy],
                   ['Patient', `${patient.fullName} (${patient.uhid})`],
                 ].map(([k, v]) => (
-                  <div key={k} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{k}</p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">{v}</p>
+                  <div key={k} className="rounded-xl border border-neutral-100 bg-neutral-50 p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-neutral-400">{k}</p>
+                    <p className="mt-1 text-sm font-semibold text-neutral-900">{v}</p>
                   </div>
                 ))}
               </div>
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-                <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => { showToast('Document downloaded (demo)'); setViewDoc(null); }}>
+              <div className="flex justify-end gap-2 border-t border-neutral-100 pt-3">
+                <Button variant="outline" size="sm" className="border-neutral-200 bg-white" onClick={() => { showToast('Document downloaded (demo)'); setViewDoc(null); }}>
                   <Download size={12} /> Download
                 </Button>
                 <Button size="sm" onClick={() => setViewDoc(null)}>Close</Button>

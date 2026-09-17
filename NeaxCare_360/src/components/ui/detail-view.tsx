@@ -19,9 +19,9 @@ function formatDisplayValue(value: React.ReactNode): React.ReactNode {
 }
 
 const valueVariantClasses: Record<Exclude<DetailViewFieldVariant, 'badge'>, string> = {
-  default: 'text-sm font-semibold text-slate-900 break-words block',
+  default: 'text-sm font-semibold text-neutral-900 break-words block',
   highlight: 'text-sm font-mono font-semibold text-indigo-600 break-words block',
-  mono: 'text-sm font-mono text-slate-800 break-words block',
+  mono: 'text-sm font-mono text-neutral-800 break-words block',
 }
 
 export function DetailViewField({
@@ -36,7 +36,7 @@ export function DetailViewField({
 
   return (
     <div className={cn('min-w-0', fullWidth && 'col-span-2', className)}>
-      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+      <span className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
         {label}
       </span>
       {variant === 'badge' ? (
@@ -66,7 +66,7 @@ export function DetailViewGrid({ children, className }: DetailViewGridProps) {
   return (
     <div
       className={cn(
-        'grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-150',
+        'grid grid-cols-2 gap-4 bg-neutral-50 p-4 rounded-xl border border-neutral-150',
         className
       )}
     >
@@ -87,7 +87,7 @@ export function DetailViewCloseButton({ onClick, className }: DetailViewCloseBut
         type="button"
         onClick={onClick}
         className={cn(
-          'px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-all cursor-pointer',
+          'px-4 py-2 rounded-xl border border-neutral-200 text-neutral-600 font-bold hover:bg-neutral-50 transition-all cursor-pointer',
           className
         )}
       >
@@ -111,7 +111,7 @@ export function DetailViewBody({
   className,
 }: DetailViewBodyProps) {
   return (
-    <div className={cn('space-y-4 text-xs text-slate-700', className)}>
+    <div className={cn('space-y-4 text-xs text-neutral-700', className)}>
       {children}
       {showClose && onClose && <DetailViewCloseButton onClick={onClose} />}
     </div>

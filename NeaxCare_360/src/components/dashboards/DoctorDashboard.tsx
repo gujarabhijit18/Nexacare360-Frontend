@@ -115,7 +115,7 @@ export function DoctorDashboard() {
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-center">
         <h1 className="text-2xl md:text-3xl font-bold text-white">Doctor Workspace</h1>
-        {loading && <Loader2 className="animate-spin text-slate-400 h-5 w-5" />}
+        {loading && <Loader2 className="animate-spin text-neutral-400 h-5 w-5" />}
       </div>
 
       <BentoGrid>
@@ -173,7 +173,7 @@ export function DoctorDashboard() {
           <GlassCard>
             <div className="mb-4">
               <h4 className="font-bold text-sm text-white">Appointments & Workspace Details</h4>
-              <p className="text-xs text-slate-400 mt-1">Showing full API response data fields in UI</p>
+              <p className="text-xs text-neutral-400 mt-1">Showing full API response data fields in UI</p>
             </div>
 
             {loading ? (
@@ -183,11 +183,11 @@ export function DoctorDashboard() {
                 ))}
               </div>
             ) : appointmentsList.length === 0 ? (
-              <p className="text-sm text-slate-400 py-8 text-center">No appointments scheduled for today.</p>
+              <p className="text-sm text-neutral-400 py-8 text-center">No appointments scheduled for today.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-300">
-                  <thead className="text-[10px] text-slate-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
+                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
+                  <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                     <tr>
                       <th className="px-4 py-3">Token</th>
                       <th className="px-4 py-3">Patient</th>
@@ -208,11 +208,11 @@ export function DoctorDashboard() {
                         </td>
                         <td className="px-4 py-3">
                           <div>{a.appointment_date}</div>
-                          <div className="text-[10px] text-slate-500 font-mono mt-0.5">{a.appointment_time}</div>
+                          <div className="text-[10px] text-neutral-500 font-mono mt-0.5">{a.appointment_time}</div>
                         </td>
                         <td className="px-4 py-3">
                           <div>{a.appointment_type}</div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">{a.consultation_type}</div>
+                          <div className="text-[10px] text-neutral-500 mt-0.5">{a.consultation_type}</div>
                         </td>
                         <td className="px-4 py-3">
                           <span
@@ -250,7 +250,7 @@ export function DoctorDashboard() {
                   <FlaskConical className="h-4 w-4 text-amber-400" />
                   Pending Lab Reports Details & List
                 </h4>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-neutral-400 mt-1">
                   Recent pending lab test reports awaiting lab processing and results
                 </p>
               </div>
@@ -263,19 +263,19 @@ export function DoctorDashboard() {
 
             <div className="grid grid-cols-3 gap-4 mb-6 p-4 rounded-xl bg-white/[0.02] border border-white/5">
               <div className="text-center">
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Pending Reports</p>
+                <p className="text-[10px] text-neutral-400 font-bold uppercase">Pending Reports</p>
                 <p className="text-xl font-bold text-amber-400 mt-1">
                   {dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
                 </p>
               </div>
               <div className="text-center border-x border-white/5">
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Urgent / High Priority</p>
+                <p className="text-[10px] text-neutral-400 font-bold uppercase">Urgent / High Priority</p>
                 <p className="text-xl font-bold text-rose-400 mt-1">
                   {pendingLabReportsList.filter((r) => ['urgent', 'high', 'stat', 'critical'].includes(r.priority?.toLowerCase())).length}
                 </p>
               </div>
               <div className="text-center">
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Sample Collected</p>
+                <p className="text-[10px] text-neutral-400 font-bold uppercase">Sample Collected</p>
                 <p className="text-xl font-bold text-cyan-400 mt-1">
                   {pendingLabReportsList.filter((r) => r.status?.toLowerCase() === 'sample_collected').length}
                 </p>
@@ -289,11 +289,11 @@ export function DoctorDashboard() {
                 ))}
               </div>
             ) : pendingLabReportsList.length === 0 ? (
-              <p className="text-sm text-slate-400 py-8 text-center">No pending lab reports at this time.</p>
+              <p className="text-sm text-neutral-400 py-8 text-center">No pending lab reports at this time.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-300">
-                  <thead className="text-[10px] text-slate-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
+                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
+                  <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                     <tr>
                       <th className="px-4 py-3">Report ID</th>
                       <th className="px-4 py-3">Patient</th>
@@ -313,13 +313,13 @@ export function DoctorDashboard() {
                         </td>
                         <td className="px-4 py-3 font-medium text-white">
                           {getPatientName(item.patient_id, item.patient_name)}
-                          <div className="text-[10px] text-slate-500 font-mono">ID: {item.patient_id}</div>
+                          <div className="text-[10px] text-neutral-500 font-mono">ID: {item.patient_id}</div>
                         </td>
-                        <td className="px-4 py-3 font-medium text-slate-200">
+                        <td className="px-4 py-3 font-medium text-neutral-200">
                           {getLabTestName(item.lab_test_id, item.lab_test_name || item.lab_test?.test_name)}
-                          <div className="text-[10px] text-slate-500 font-mono">Test ID: {item.lab_test_id}</div>
+                          <div className="text-[10px] text-neutral-500 font-mono">Test ID: {item.lab_test_id}</div>
                         </td>
-                        <td className="px-4 py-3 font-mono text-slate-400">
+                        <td className="px-4 py-3 font-mono text-neutral-400">
                           {item.appointment_id ? `#${item.appointment_id}` : '—'}
                         </td>
                         <td className="px-4 py-3">
@@ -346,7 +346,7 @@ export function DoctorDashboard() {
                             {item.status ? item.status.replace(/_/g, ' ') : 'Pending'}
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-mono text-slate-400">
+                        <td className="px-4 py-3 font-mono text-neutral-400">
                           {item.created_at ? item.created_at.replace('T', ' ').slice(0, 19) : '—'}
                         </td>
                         <td className="px-4 py-3 text-right">
@@ -369,24 +369,24 @@ export function DoctorDashboard() {
           <GlassCard>
             <div className="mb-4">
               <h4 className="font-bold text-sm text-white">Today's Prescriptions Summary & List</h4>
-              <p className="text-xs text-slate-400 mt-1">Recent prescriptions generated on {new Date().toLocaleDateString()}</p>
+              <p className="text-xs text-neutral-400 mt-1">Recent prescriptions generated on {new Date().toLocaleDateString()}</p>
             </div>
 
             <div className="grid grid-cols-3 gap-4 mb-6 p-4 rounded-xl bg-white/[0.02] border border-white/5">
               <div className="text-center">
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Total Prescriptions</p>
+                <p className="text-[10px] text-neutral-400 font-bold uppercase">Total Prescriptions</p>
                 <p className="text-xl font-bold text-white mt-1">
                   {dashboardData?.prescription_summary?.total_prescriptions ?? 0}
                 </p>
               </div>
               <div className="text-center border-x border-white/5">
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Pending</p>
+                <p className="text-[10px] text-neutral-400 font-bold uppercase">Pending</p>
                 <p className="text-xl font-bold text-amber-400 mt-1">
                   {dashboardData?.prescription_summary?.pending_prescriptions ?? 0}
                 </p>
               </div>
               <div className="text-center">
-                <p className="text-[10px] text-slate-400 font-bold uppercase">Dispensed</p>
+                <p className="text-[10px] text-neutral-400 font-bold uppercase">Dispensed</p>
                 <p className="text-xl font-bold text-emerald-400 mt-1">
                   {dashboardData?.prescription_summary?.dispensed_prescriptions ?? 0}
                 </p>
@@ -400,11 +400,11 @@ export function DoctorDashboard() {
                 ))}
               </div>
             ) : !dashboardData?.prescription_summary?.recent_prescriptions || dashboardData.prescription_summary.recent_prescriptions.length === 0 ? (
-              <p className="text-sm text-slate-400 py-8 text-center">No prescriptions generated for today.</p>
+              <p className="text-sm text-neutral-400 py-8 text-center">No prescriptions generated for today.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] table-auto text-left text-xs text-slate-300">
-                  <thead className="text-[10px] text-slate-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
+                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
+                  <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
                     <tr>
                       <th className="px-4 py-3">RX Number</th>
                       <th className="px-4 py-3">Patient</th>
@@ -426,7 +426,7 @@ export function DoctorDashboard() {
                           <div className="font-mono">{p.created_at ? p.created_at.split('T')[0] : '—'}</div>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="max-w-[200px] truncate text-slate-300 italic" title={p.instructions || ''}>
+                          <div className="max-w-[200px] truncate text-neutral-300 italic" title={p.instructions || ''}>
                             {p.instructions ? `"${p.instructions}"` : '—'}
                           </div>
                         </td>
@@ -461,14 +461,14 @@ export function DoctorDashboard() {
             {/* Header */}
             <div className="flex justify-between items-start pb-4 border-b border-white/5">
               <div>
-                <p className="text-xs text-slate-400 font-mono">No: {selectedAppointment.appointment_number}</p>
+                <p className="text-xs text-neutral-400 font-mono">No: {selectedAppointment.appointment_number}</p>
                 <h3 className="text-lg font-bold text-white mt-1">
                   Appointment Details
                 </h3>
               </div>
               <button
                 onClick={() => setSelectedAppointment(null)}
-                className="p-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-slate-400 hover:text-white transition-all"
+                className="p-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-neutral-400 hover:text-white transition-all"
               >
                 <X size={18} />
               </button>
@@ -479,7 +479,7 @@ export function DoctorDashboard() {
               {/* Primary Info Row */}
               <div className="flex flex-wrap justify-between items-center gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/5">
                 <div>
-                  <p className="text-xs text-slate-400">Patient Name</p>
+                  <p className="text-xs text-neutral-400">Patient Name</p>
                   <p className="text-xl font-bold text-white mt-1">
                     {getPatientName(selectedAppointment.patient_id, selectedAppointment.patient_name)}
                   </p>
@@ -503,7 +503,7 @@ export function DoctorDashboard() {
                   <span
                     className={`text-xs px-2 py-1 rounded border ${selectedAppointment.reminder_sent
                         ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                        : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                        : 'bg-neutral-500/10 text-neutral-400 border-neutral-500/20'
                       }`}
                   >
                     Reminder: {selectedAppointment.reminder_sent ? 'Sent' : 'Not Sent'}
@@ -514,27 +514,27 @@ export function DoctorDashboard() {
               {/* Grid info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                 <div className="space-y-1">
-                  <p className="text-xs text-slate-400 font-medium">Doctor / Dept</p>
-                  <p className="text-slate-200">{getDoctorName(selectedAppointment.doctor_id)}</p>
-                  <p className="text-slate-400 text-xs">{getDepartmentName(selectedAppointment.department_id)}</p>
+                  <p className="text-xs text-neutral-400 font-medium">Doctor / Dept</p>
+                  <p className="text-neutral-200">{getDoctorName(selectedAppointment.doctor_id)}</p>
+                  <p className="text-neutral-400 text-xs">{getDepartmentName(selectedAppointment.department_id)}</p>
                 </div>
 
                 <div className="space-y-1">
-                  <p className="text-xs text-slate-400 font-medium">Date & Time</p>
-                  <p className="text-slate-200">{selectedAppointment.appointment_date}</p>
-                  <p className="text-slate-400 text-xs font-mono">{selectedAppointment.appointment_time}</p>
+                  <p className="text-xs text-neutral-400 font-medium">Date & Time</p>
+                  <p className="text-neutral-200">{selectedAppointment.appointment_date}</p>
+                  <p className="text-neutral-400 text-xs font-mono">{selectedAppointment.appointment_time}</p>
                 </div>
 
                 <div className="space-y-1">
-                  <p className="text-xs text-slate-400 font-medium">Type / Consultation</p>
-                  <p className="text-slate-200">{selectedAppointment.appointment_type}</p>
-                  <p className="text-slate-400 text-xs">{selectedAppointment.consultation_type}</p>
+                  <p className="text-xs text-neutral-400 font-medium">Type / Consultation</p>
+                  <p className="text-neutral-200">{selectedAppointment.appointment_type}</p>
+                  <p className="text-neutral-400 text-xs">{selectedAppointment.consultation_type}</p>
                 </div>
 
                 <div className="space-y-1">
-                  <p className="text-xs text-slate-400 font-medium">Timestamps</p>
-                  <p className="text-slate-300 text-xs font-mono">Created: {selectedAppointment.created_at}</p>
-                  <p className="text-slate-400 text-xs font-mono">Updated: {selectedAppointment.updated_at}</p>
+                  <p className="text-xs text-neutral-400 font-medium">Timestamps</p>
+                  <p className="text-neutral-300 text-xs font-mono">Created: {selectedAppointment.created_at}</p>
+                  <p className="text-neutral-400 text-xs font-mono">Updated: {selectedAppointment.updated_at}</p>
                 </div>
               </div>
 
@@ -543,14 +543,14 @@ export function DoctorDashboard() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-white/5 text-sm">
                   {selectedAppointment.symptoms && (
                     <div className="bg-white/[0.01] p-4 rounded-xl border border-white/5">
-                      <p className="text-xs text-slate-400 font-medium mb-1.5">Symptoms</p>
-                      <p className="text-slate-300 italic">"{selectedAppointment.symptoms}"</p>
+                      <p className="text-xs text-neutral-400 font-medium mb-1.5">Symptoms</p>
+                      <p className="text-neutral-300 italic">"{selectedAppointment.symptoms}"</p>
                     </div>
                   )}
                   {selectedAppointment.notes && (
                     <div className="bg-white/[0.01] p-4 rounded-xl border border-white/5">
-                      <p className="text-xs text-slate-400 font-medium mb-1.5">Notes / AI Insights</p>
-                      <p className="text-slate-300 whitespace-pre-line">{selectedAppointment.notes}</p>
+                      <p className="text-xs text-neutral-400 font-medium mb-1.5">Notes / AI Insights</p>
+                      <p className="text-neutral-300 whitespace-pre-line">{selectedAppointment.notes}</p>
                     </div>
                   )}
                 </div>
@@ -585,7 +585,7 @@ export function DoctorDashboard() {
               </div>
               <button
                 onClick={() => setSelectedPendingReport(null)}
-                className="p-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-slate-400 hover:text-white transition-all"
+                className="p-1.5 rounded-lg bg-white/5 border border-white/10 hover:bg-white/10 text-neutral-400 hover:text-white transition-all"
               >
                 <X size={18} />
               </button>
@@ -596,11 +596,11 @@ export function DoctorDashboard() {
               {/* Primary Info Row */}
               <div className="flex flex-wrap justify-between items-center gap-4 p-4 rounded-xl bg-white/[0.02] border border-white/5">
                 <div>
-                  <p className="text-xs text-slate-400">Patient</p>
+                  <p className="text-xs text-neutral-400">Patient</p>
                   <p className="text-lg font-bold text-white mt-1">
                     {getPatientName(selectedPendingReport.patient_id, selectedPendingReport.patient_name)}
                   </p>
-                  <p className="text-xs text-slate-500 font-mono">Patient ID: {selectedPendingReport.patient_id}</p>
+                  <p className="text-xs text-neutral-500 font-mono">Patient ID: {selectedPendingReport.patient_id}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -627,32 +627,32 @@ export function DoctorDashboard() {
               {/* Detailed Fields Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                 <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
-                  <p className="text-xs text-slate-400 font-medium">Lab Test</p>
-                  <p className="text-slate-100 font-semibold">
+                  <p className="text-xs text-neutral-400 font-medium">Lab Test</p>
+                  <p className="text-neutral-100 font-semibold">
                     {getLabTestName(selectedPendingReport.lab_test_id, selectedPendingReport.lab_test_name || selectedPendingReport.lab_test?.test_name)}
                   </p>
-                  <p className="text-xs text-slate-500 font-mono">Lab Test ID: {selectedPendingReport.lab_test_id}</p>
+                  <p className="text-xs text-neutral-500 font-mono">Lab Test ID: {selectedPendingReport.lab_test_id}</p>
                 </div>
 
                 <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
-                  <p className="text-xs text-slate-400 font-medium">Appointment Reference</p>
-                  <p className="text-slate-100 font-mono font-semibold">
+                  <p className="text-xs text-neutral-400 font-medium">Appointment Reference</p>
+                  <p className="text-neutral-100 font-mono font-semibold">
                     {selectedPendingReport.appointment_id ? `Appointment #${selectedPendingReport.appointment_id}` : 'None'}
                   </p>
-                  <p className="text-xs text-slate-500 font-mono">Appointment ID: {selectedPendingReport.appointment_id ?? 'N/A'}</p>
+                  <p className="text-xs text-neutral-500 font-mono">Appointment ID: {selectedPendingReport.appointment_id ?? 'N/A'}</p>
                 </div>
 
                 <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
-                  <p className="text-xs text-slate-400 font-medium">Created Timestamp</p>
-                  <p className="text-slate-300 text-xs font-mono">
+                  <p className="text-xs text-neutral-400 font-medium">Created Timestamp</p>
+                  <p className="text-neutral-300 text-xs font-mono">
                     {selectedPendingReport.created_at ? selectedPendingReport.created_at.replace('T', ' ') : '—'}
                   </p>
                 </div>
 
                 {selectedPendingReport.updated_at && (
                   <div className="bg-white/[0.01] p-3.5 rounded-xl border border-white/5 space-y-1">
-                    <p className="text-xs text-slate-400 font-medium">Updated Timestamp</p>
-                    <p className="text-slate-300 text-xs font-mono">
+                    <p className="text-xs text-neutral-400 font-medium">Updated Timestamp</p>
+                    <p className="text-neutral-300 text-xs font-mono">
                       {selectedPendingReport.updated_at.replace('T', ' ')}
                     </p>
                   </div>

@@ -16,8 +16,8 @@ export function ChartEmptyState({
       className={cn(
         'flex flex-col items-center justify-center h-full min-h-[160px] rounded-xl border border-dashed',
         variant === 'light'
-          ? 'border-slate-200 bg-slate-50/50 text-slate-400'
-          : 'border-white/10 bg-white/[0.02] text-slate-500'
+          ? 'border-neutral-200 bg-neutral-50/50 text-neutral-400'
+          : 'border-white/10 bg-white/[0.02] text-neutral-500'
       )}
     >
       <BarChart3 size={28} className="mb-2 opacity-50" />

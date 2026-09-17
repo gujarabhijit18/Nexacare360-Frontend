@@ -12,9 +12,9 @@ const defaultElement: Record<TypographyVariant, TypographyElement> = {
 };
 
 const variantStyles: Record<TypographyVariant, string> = {
-  title: 'text-title font-bold font-heading text-slate-900 dark:text-white',
-  subtitle: 'text-subtitle font-medium text-slate-500 dark:text-slate-400',
-  info: 'text-info text-slate-500 dark:text-slate-400',
+  title: 'text-title font-bold font-heading text-neutral-900 dark:text-white',
+  subtitle: 'text-subtitle font-medium text-neutral-500 dark:text-neutral-400',
+  info: 'text-info text-neutral-500 dark:text-neutral-400',
 };
 
 export interface TypographyProps extends React.HTMLAttributes<HTMLElement> {

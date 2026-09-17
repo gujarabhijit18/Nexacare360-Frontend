@@ -181,7 +181,7 @@ const INVENTORY_CATEGORY_FILTERS = [
 const LIST_PAGE_SIZE = 20;
 
 const SEARCH_INPUT_CLASS =
-  'h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-800 shadow-xs outline-none transition-all placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10';
+  'h-10 w-full rounded-lg border border-neutral-200 bg-white pl-10 pr-3 text-sm text-neutral-800 shadow-xs outline-none transition-all placeholder:text-neutral-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10';
 
 function getListSerialNumber(index: number, currentPage: number, pageSize = LIST_PAGE_SIZE): number {
   return (currentPage - 1) * pageSize + index + 1;
@@ -258,17 +258,17 @@ function StatusToggle({
       className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
     >
       <span
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${active ? 'bg-emerald-600' : 'bg-slate-300'
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${active ? 'bg-emerald-600' : 'bg-neutral-300'
           }`}
         aria-hidden
       >
         <span
-          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white border border-slate-200 shadow-sm transition-transform ${active ? 'translate-x-4' : 'translate-x-0'
+          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white border border-neutral-200 shadow-sm transition-transform ${active ? 'translate-x-4' : 'translate-x-0'
             }`}
         />
       </span>
       <span
-        className={`text-[10px] font-bold uppercase tracking-wide ${active ? 'text-emerald-600' : 'text-slate-500'
+        className={`text-[10px] font-bold uppercase tracking-wide ${active ? 'text-emerald-600' : 'text-neutral-500'
           }`}
       >
         {active ? 'Active' : 'Inactive'}
@@ -2187,7 +2187,7 @@ export const InventoryPage: React.FC = () => {
   }, []);
 
   const warehouseFieldClass = (field: WarehouseFormField, extra = '') =>
-    `w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${extra} ${warehouseFormErrors[field] ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`;
+    `w-full bg-white border rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none ${extra} ${warehouseFormErrors[field] ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-indigo-500'}`;
 
   const openAddWarehouse = () => {
     setWarehouseModalMode('add');
@@ -2266,7 +2266,7 @@ export const InventoryPage: React.FC = () => {
   }, []);
 
   const itemFieldClass = (field: ItemFormField, extra = '') =>
-    `w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${extra} ${itemFormErrors[field] ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`;
+    `w-full bg-white border rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none ${extra} ${itemFormErrors[field] ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-indigo-500'}`;
 
   // Open Add Vendor form
   const openAddVendor = () => {
@@ -2545,7 +2545,7 @@ export const InventoryPage: React.FC = () => {
   const lowStockCount = stockSummary?.low_stock_count ?? reorderAlerts.length;
 
   return (
-    <ResponsiveLayout className="w-full min-w-0 space-y-3 sm:space-y-4 text-left relative min-h-screen bg-slate-50/50 text-slate-800 p-3 sm:p-4 md:p-6" fullWidth padding="none">
+    <ResponsiveLayout className="w-full min-w-0 space-y-3 sm:space-y-4 text-left relative min-h-screen bg-neutral-50/50 text-neutral-800 p-3 sm:p-4 md:p-6" fullWidth padding="none">
 
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
@@ -2577,27 +2577,27 @@ export const InventoryPage: React.FC = () => {
       {/* Main KPI / Summary Row - Rendered above section tabs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-10 gap-2 min-w-0">
         {/* 1. Total Items */}
-        <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Items: ${stockSummary?.total_items ?? 0}`}>
+        <div className="p-2.5 rounded-xl border border-neutral-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Items: ${stockSummary?.total_items ?? 0}`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-slate-400 leading-snug break-words min-w-0 flex-1" title="Total Items">Total Items</span>
+            <span className="text-[9px] font-bold uppercase text-neutral-400 leading-snug break-words min-w-0 flex-1" title="Total Items">Total Items</span>
             <div className="p-1 rounded-md bg-indigo-50 text-indigo-600 shrink-0">
               <Package size={12} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-slate-900 leading-tight block tabular-nums" title={`${stockSummary?.total_items ?? 0}`}>
+          <span className="text-sm sm:text-base font-black text-neutral-900 leading-tight block tabular-nums" title={`${stockSummary?.total_items ?? 0}`}>
             {stockSummary?.total_items ?? 0}
           </span>
         </div>
 
         {/* 2. Total Quantity */}
-        <div className="p-2.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Quantity: ${stockSummary?.total_quantity ?? 0}`}>
+        <div className="p-2.5 rounded-xl border border-neutral-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Quantity: ${stockSummary?.total_quantity ?? 0}`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-slate-400 leading-snug break-words min-w-0 flex-1" title="Total Quantity">Total Quantity</span>
+            <span className="text-[9px] font-bold uppercase text-neutral-400 leading-snug break-words min-w-0 flex-1" title="Total Quantity">Total Quantity</span>
             <div className="p-1 rounded-md bg-blue-50 text-blue-600 shrink-0">
               <Activity size={12} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-slate-900 leading-tight block tabular-nums" title={`${stockSummary?.total_quantity ?? 0}`}>
+          <span className="text-sm sm:text-base font-black text-neutral-900 leading-tight block tabular-nums" title={`${stockSummary?.total_quantity ?? 0}`}>
             {stockSummary?.total_quantity ?? 0}
           </span>
         </div>
@@ -2681,14 +2681,14 @@ export const InventoryPage: React.FC = () => {
         </div>
 
         {/* 9. Inactive Warehouse */}
-        <div className="p-2.5 rounded-xl border border-slate-300 bg-slate-100/60 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Inactive Warehouse: ${stockSummary?.inactive_warehouse_units ?? 0}`}>
+        <div className="p-2.5 rounded-xl border border-neutral-300 bg-neutral-100/60 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Inactive Warehouse: ${stockSummary?.inactive_warehouse_units ?? 0}`}>
           <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-slate-600 leading-snug break-words min-w-0 flex-1" title="Inactive Warehouse">Inactive Warehouse</span>
-            <div className="p-1 rounded-md bg-slate-200/80 text-slate-500 shrink-0">
+            <span className="text-[9px] font-bold uppercase text-neutral-600 leading-snug break-words min-w-0 flex-1" title="Inactive Warehouse">Inactive Warehouse</span>
+            <div className="p-1 rounded-md bg-neutral-200/80 text-neutral-500 shrink-0">
               <Building size={12} />
             </div>
           </div>
-          <span className="text-sm sm:text-base font-black text-slate-700 leading-tight block tabular-nums" title={`${stockSummary?.inactive_warehouse_units ?? 0}`}>
+          <span className="text-sm sm:text-base font-black text-neutral-700 leading-tight block tabular-nums" title={`${stockSummary?.inactive_warehouse_units ?? 0}`}>
             {stockSummary?.inactive_warehouse_units ?? 0}
           </span>
         </div>
@@ -2708,7 +2708,7 @@ export const InventoryPage: React.FC = () => {
       </div>
 
       {/* Navigation tabs */}
-      <div className="flex border-b border-slate-200 pb-0.5 gap-1.5 overflow-x-auto min-w-0 scrollbar-thin">
+      <div className="flex border-b border-neutral-200 pb-0.5 gap-1.5 overflow-x-auto min-w-0 scrollbar-thin">
         {[
           { id: 'items', label: 'Inventory Stock', icon: Package },
           { id: 'warehouses', label: `Warehouses (${(dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? lookupWarehouses.length) || 18})`, icon: Building },
@@ -2724,7 +2724,7 @@ export const InventoryPage: React.FC = () => {
               className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0
                 ${isActive
                   ? 'bg-indigo-50 text-indigo-600 border border-indigo-200/50'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
+                  : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100'}`}
             >
               <Icon size={14} />
               {tab.label}
@@ -2739,12 +2739,12 @@ export const InventoryPage: React.FC = () => {
           <div className="space-y-3 min-w-0">
 
             {/* Search and category filters */}
-            <div className="rounded-xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-2.5 sm:p-3 shadow-sm min-w-0 space-y-2.5">
+            <div className="rounded-xl border border-neutral-200 bg-gradient-to-br from-white via-neutral-50 to-white p-2.5 sm:p-3 shadow-sm min-w-0 space-y-2.5">
               {/* Row 1: Search + action buttons */}
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                   {/* Search Field */}
                   <div className="relative flex-1 min-w-0 w-full sm:min-w-[180px] sm:max-w-md group">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 transition-colors group-focus-within:text-indigo-500" />
                     <input
                       type="text"
                       placeholder="Search item name..."
@@ -2772,7 +2772,7 @@ export const InventoryPage: React.FC = () => {
                     onClick={handleDownloadBulkTemplate}
                     disabled={isDownloadingTemplate}
                     title="Download Bulk Upload Template"
-                    className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 text-xs font-bold text-slate-700 shadow-xs hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 transition-all disabled:opacity-50 cursor-pointer"
+                    className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 sm:px-3 text-xs font-bold text-neutral-700 shadow-xs hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-700 transition-all disabled:opacity-50 cursor-pointer"
                   >
                     {isDownloadingTemplate ? (
                       <Loader2 size={14} className="animate-spin text-emerald-600 shrink-0" />
@@ -2789,7 +2789,7 @@ export const InventoryPage: React.FC = () => {
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isUploadingBulk}
                     title="Upload Items Bulk"
-                    className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 text-xs font-bold text-slate-700 shadow-xs hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all disabled:opacity-50 cursor-pointer"
+                    className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-2.5 sm:px-3 text-xs font-bold text-neutral-700 shadow-xs hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 transition-all disabled:opacity-50 cursor-pointer"
                   >
                     {isUploadingBulk ? (
                       <Loader2 size={15} className="animate-spin text-indigo-600" />
@@ -2802,13 +2802,13 @@ export const InventoryPage: React.FC = () => {
 
                   {/* Button 3: Export Inventory Items */}
                   <div className="relative shrink-0" ref={exportDropdownRef}>
-                    <div className="inline-flex rounded-lg border border-slate-200 bg-white shadow-xs hover:border-blue-300 transition-all">
+                    <div className="inline-flex rounded-lg border border-neutral-200 bg-white shadow-xs hover:border-blue-300 transition-all">
                       <button
                         type="button"
                         onClick={() => handleExportInventory('excel')}
                         disabled={isExporting}
                         title="Export Inventory Items (Excel)"
-                        className="flex h-10 items-center justify-center gap-1.5 px-2.5 sm:px-3 text-xs font-bold text-slate-700 hover:bg-blue-50/50 hover:text-blue-700 transition-all disabled:opacity-50 cursor-pointer rounded-l-lg"
+                        className="flex h-10 items-center justify-center gap-1.5 px-2.5 sm:px-3 text-xs font-bold text-neutral-700 hover:bg-blue-50/50 hover:text-blue-700 transition-all disabled:opacity-50 cursor-pointer rounded-l-lg"
                       >
                         {isExporting ? (
                           <Loader2 size={14} className="animate-spin text-blue-600" />
@@ -2823,18 +2823,18 @@ export const InventoryPage: React.FC = () => {
                         onClick={() => setExportDropdownOpen((prev) => !prev)}
                         disabled={isExporting}
                         title="More export options"
-                        className="flex h-10 items-center px-2 text-slate-400 hover:text-slate-700 border-l border-slate-200 hover:bg-slate-50 transition-all disabled:opacity-50 cursor-pointer rounded-r-lg"
+                        className="flex h-10 items-center px-2 text-neutral-400 hover:text-neutral-700 border-l border-neutral-200 hover:bg-neutral-50 transition-all disabled:opacity-50 cursor-pointer rounded-r-lg"
                       >
                         <ChevronDown size={14} className={`transition-transform duration-200 ${exportDropdownOpen ? 'rotate-180' : ''}`} />
                       </button>
                     </div>
 
                     {exportDropdownOpen && (
-                      <div className="absolute left-0 mt-1.5 z-50 w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                      <div className="absolute left-0 mt-1.5 z-50 w-44 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-lg">
                         <button
                           type="button"
                           onClick={() => handleExportInventory('excel')}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 transition-colors text-left cursor-pointer"
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-blue-50 hover:text-blue-700 transition-colors text-left cursor-pointer"
                         >
                           <FileSpreadsheet size={14} className="text-emerald-600" />
                           <span>Export Excel (.xlsx)</span>
@@ -2842,7 +2842,7 @@ export const InventoryPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleExportInventory('pdf')}
-                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 transition-colors text-left cursor-pointer"
+                          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-rose-50 hover:text-rose-700 transition-colors text-left cursor-pointer"
                         >
                           <Download size={14} className="text-rose-600" />
                           <span>Export PDF (.pdf)</span>
@@ -2858,9 +2858,9 @@ export const InventoryPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setWarehouseDropdownOpen((o) => !o)}
-                      className="flex h-9 w-full items-center gap-2 rounded-lg border border-slate-200 bg-white pl-3 pr-2 text-xs font-semibold text-slate-700 shadow-xs outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 cursor-pointer hover:border-slate-300"
+                      className="flex h-9 w-full items-center gap-2 rounded-lg border border-neutral-200 bg-white pl-3 pr-2 text-xs font-semibold text-neutral-700 shadow-xs outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 cursor-pointer hover:border-neutral-300"
                     >
-                      <Building size={14} className="shrink-0 text-slate-400" />
+                      <Building size={14} className="shrink-0 text-neutral-400" />
                       <span className="flex-1 truncate text-left">
                         {warehouseFilter === 'All'
                           ? 'All Warehouses'
@@ -2868,12 +2868,12 @@ export const InventoryPage: React.FC = () => {
                       </span>
                       <ChevronDown
                         size={16}
-                        className={`shrink-0 text-slate-400 transition-transform duration-200 ${warehouseDropdownOpen ? 'rotate-180' : ''}`}
+                        className={`shrink-0 text-neutral-400 transition-transform duration-200 ${warehouseDropdownOpen ? 'rotate-180' : ''}`}
                       />
                     </button>
 
                     {warehouseDropdownOpen && (
-                      <div className="absolute left-0 right-0 z-50 mt-1.5 rounded-xl border border-slate-200 bg-white shadow-lg" style={{ overflow: 'hidden' }}>
+                      <div className="absolute left-0 right-0 z-50 mt-1.5 rounded-xl border border-neutral-200 bg-white shadow-lg" style={{ overflow: 'hidden' }}>
                         <ul className="py-1 text-sm" style={{ maxHeight: '220px', overflowY: 'auto' }}>
                           {[{ id: 'All', name: 'All Warehouses' }, ...lookupWarehouses].map((w) => {
                             const isSelected = String(warehouseFilter) === String(w.id);
@@ -2889,9 +2889,9 @@ export const InventoryPage: React.FC = () => {
                                   className={`flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors cursor-pointer
                                     ${isSelected
                                       ? 'bg-indigo-50 font-semibold text-indigo-700'
-                                      : 'text-slate-700 hover:bg-slate-50'}`}
+                                      : 'text-neutral-700 hover:bg-neutral-50'}`}
                                 >
-                                  <Building size={13} className={isSelected ? 'text-indigo-500' : 'text-slate-400'} />
+                                  <Building size={13} className={isSelected ? 'text-indigo-500' : 'text-neutral-400'} />
                                   <span className="truncate">{w.name}</span>
                                   {isSelected && <Check size={13} className="ml-auto shrink-0 text-indigo-600" />}
                                 </button>
@@ -2903,7 +2903,7 @@ export const InventoryPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="flex flex-1 gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-1 min-w-0 scrollbar-thin">
+                  <div className="flex flex-1 gap-1 overflow-x-auto rounded-lg border border-neutral-200 bg-neutral-50 p-1 min-w-0 scrollbar-thin">
                     {INVENTORY_CATEGORY_FILTERS.map((tab) => {
                       const isActive = catFilter === tab;
                       return (
@@ -2916,7 +2916,7 @@ export const InventoryPage: React.FC = () => {
                           className={`rounded-md px-2.5 py-1.5 text-[10px] sm:text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer shrink-0
                             ${isActive
                               ? 'bg-indigo-600 text-white shadow-sm'
-                              : 'text-slate-600 hover:bg-white hover:text-slate-900'}`}
+                              : 'text-neutral-600 hover:bg-white hover:text-neutral-900'}`}
                         >
                           {tab}
                         </button>
@@ -2927,11 +2927,11 @@ export const InventoryPage: React.FC = () => {
             </div>
 
             {/* Catalog Grid/Table */}
-            <div className="p-2.5 sm:p-4 rounded-xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+            <div className="p-2.5 sm:p-4 rounded-xl border bg-white border-neutral-200 shadow-sm min-w-0 overflow-hidden">
               <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                <table className="w-full min-w-[900px] text-left text-xs text-slate-600">
+                <table className="w-full min-w-[900px] text-left text-xs text-neutral-600">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold select-none">
+                    <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold select-none">
                       <th className="py-2.5 px-2.5 w-12 text-center">Sr No</th>
                       <th onClick={() => handleSort('sku')} className="py-2.5 px-2.5 w-28 cursor-pointer hover:text-indigo-600">
                         SKU / Code {sortBy === 'sku' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
@@ -2956,10 +2956,10 @@ export const InventoryPage: React.FC = () => {
                       <th className="py-2.5 px-2.5 w-28 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-neutral-100">
                     {items.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="text-center py-8 text-slate-400 font-semibold">
+                        <td colSpan={10} className="text-center py-8 text-neutral-400 font-semibold">
                           {debouncedSearch.trim()
                             ? 'No items matched your search.'
                             : 'No matching records found. Register a batch or change filters.'}
@@ -2967,23 +2967,23 @@ export const InventoryPage: React.FC = () => {
                       </tr>
                     ) : (
                       items.map((item, idx) => (
-                        <tr key={item.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-2.5 px-2.5 text-center font-mono text-slate-500">
+                        <tr key={item.id} className="hover:bg-neutral-50 transition-colors">
+                          <td className="py-2.5 px-2.5 text-center font-mono text-neutral-500">
                             {getListSerialNumber(idx, page)}
                           </td>
-                          <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-slate-600">
+                          <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-neutral-600">
                             {item.sku || `ITEM-${item.id}`}
                           </td>
-                          <td className="py-2.5 px-2.5 font-bold text-slate-800">
+                          <td className="py-2.5 px-2.5 font-bold text-neutral-800">
                             <ExpandableText text={item.name} maxLength={28} />
                           </td>
-                          <td className="py-2.5 px-2.5 text-slate-600">
+                          <td className="py-2.5 px-2.5 text-neutral-600">
                             <ExpandableText text={item.category} maxLength={22} />
                           </td>
                           <td className="py-2.5 px-2.5 font-mono font-semibold text-indigo-600">{item.quantity} {item.unit}</td>
-                          <td className="py-2.5 px-2.5 font-mono text-slate-600">{item.minRequired}</td>
-                          <td className="py-2.5 px-2.5 font-mono text-slate-600">${item.pricePerUnit.toFixed(2)}</td>
-                          <td className="py-2.5 px-2.5 text-slate-600">
+                          <td className="py-2.5 px-2.5 font-mono text-neutral-600">{item.minRequired}</td>
+                          <td className="py-2.5 px-2.5 font-mono text-neutral-600">${item.pricePerUnit.toFixed(2)}</td>
+                          <td className="py-2.5 px-2.5 text-neutral-600">
                             <ExpandableText text={item.supplier} maxLength={22} />
                           </td>
                           <td className="py-2.5 px-2.5">
@@ -3002,7 +3002,7 @@ export const InventoryPage: React.FC = () => {
                               />
                               <button
                                 onClick={() => openEditItem(item)}
-                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
+                                className="p-1.5 rounded-lg border border-neutral-200 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-800 transition-all cursor-pointer"
                                 title="Edit Item Details"
                               >
                                 <Edit size={12} />
@@ -3030,7 +3030,7 @@ export const InventoryPage: React.FC = () => {
                   totalItems={total}
                   pageSize={20}
                   onPageChange={setPage}
-                  className="pt-4 mt-4 border-t border-slate-100"
+                  className="pt-4 mt-4 border-t border-neutral-100"
                 />
               )}
             </div>
@@ -3042,13 +3042,13 @@ export const InventoryPage: React.FC = () => {
           <div className="space-y-4 min-w-0">
 
             {/* Header section */}
-            <div className="border-b border-slate-200 pb-2">
-              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-slate-800 break-words">Warehousing & Storage Units</h4>
+            <div className="border-b border-neutral-200 pb-2">
+              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-800 break-words">Warehousing & Storage Units</h4>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
+            <div className="rounded-2xl border border-neutral-200 bg-gradient-to-br from-white via-neutral-50 to-white p-3.5 shadow-sm">
               <div className="relative w-full xl:max-w-xs group">
-                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
                   placeholder="Search warehouse name, code, location..."
@@ -3063,11 +3063,11 @@ export const InventoryPage: React.FC = () => {
             </div>
 
             {/* Warehouse Table list */}
-            <div className="p-3 sm:p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+            <div className="p-3 sm:p-6 rounded-2xl border bg-white border-neutral-200 shadow-sm min-w-0 overflow-hidden">
               <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                <table className="w-full min-w-[640px] text-left text-xs text-slate-600">
+                <table className="w-full min-w-[640px] text-left text-xs text-neutral-600">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                    <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold">
                       <th className="py-3 px-4 w-14 text-center">Sr No</th>
                       <th className="py-3 px-4">Warehouse Name</th>
                       <th className="py-3 px-4">Location</th>
@@ -3076,10 +3076,10 @@ export const InventoryPage: React.FC = () => {
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-neutral-100">
                     {warehouses.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="text-center py-8 text-slate-400 font-semibold">
+                        <td colSpan={6} className="text-center py-8 text-neutral-400 font-semibold">
                           {whSearch.trim()
                             ? 'No warehouses matched your search.'
                             : 'No warehouse storage units registered.'}
@@ -3087,20 +3087,20 @@ export const InventoryPage: React.FC = () => {
                       </tr>
                     ) : (
                       warehouses.map((wh, idx) => (
-                        <tr key={wh.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                        <tr key={wh.id} className="hover:bg-neutral-50 transition-colors">
+                          <td className="py-3.5 px-4 text-center font-mono text-neutral-500">
                             {getListSerialNumber(idx, whPage)}
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-slate-800">
+                          <td className="py-3.5 px-4 font-bold text-neutral-800">
                             <div>
                               <ExpandableText text={wh.name} maxLength={28} />
-                              <span className="text-[9px] text-slate-400 block font-mono">ID: {wh.id}</span>
+                              <span className="text-[9px] text-neutral-400 block font-mono">ID: {wh.id}</span>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600">
+                          <td className="py-3.5 px-4 text-neutral-600">
                             <ExpandableText text={wh.location || 'N/A'} maxLength={32} />
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
+                          <td className="py-3.5 px-4 font-mono font-semibold text-neutral-800">
                             {(wh.capacity ?? 1000).toLocaleString('en-IN')} slots
                           </td>
                           <td className="py-3.5 px-4 text-center">
@@ -3121,7 +3121,7 @@ export const InventoryPage: React.FC = () => {
                               />
                               <button
                                 onClick={() => openEditWarehouse(wh.id!)}
-                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
+                                className="p-1.5 rounded-lg border border-neutral-200 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-800 transition-all cursor-pointer"
                                 title="Edit Warehouse"
                               >
                                 <Edit size={12} />
@@ -3149,7 +3149,7 @@ export const InventoryPage: React.FC = () => {
                   totalItems={whTotal}
                   pageSize={20}
                   onPageChange={setWhPage}
-                  className="pt-4 mt-4 border-t border-slate-100"
+                  className="pt-4 mt-4 border-t border-neutral-100"
                 />
               )}
             </div>
@@ -3161,13 +3161,13 @@ export const InventoryPage: React.FC = () => {
           <div className="space-y-4 min-w-0">
 
             {/* Header section */}
-            <div className="border-b border-slate-200 pb-2">
-              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-slate-800 break-words">Supply Chain & Vendors Registry</h4>
+            <div className="border-b border-neutral-200 pb-2">
+              <h4 className="font-bold text-xs sm:text-sm uppercase tracking-wider text-neutral-800 break-words">Supply Chain & Vendors Registry</h4>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
+            <div className="rounded-2xl border border-neutral-200 bg-gradient-to-br from-white via-neutral-50 to-white p-3.5 shadow-sm">
               <div className="relative w-full xl:max-w-xs group">
-                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
                   placeholder="Search vendor name, person name, email, or phone..."
@@ -3182,11 +3182,11 @@ export const InventoryPage: React.FC = () => {
             </div>
 
             {/* Vendor Table list */}
-            <div className="p-3 sm:p-5 rounded-2xl border bg-white border-slate-200 shadow-sm overflow-hidden min-w-0">
+            <div className="p-3 sm:p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm overflow-hidden min-w-0">
               <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                <table className="w-full min-w-[960px] text-left text-xs text-slate-600">
+                <table className="w-full min-w-[960px] text-left text-xs text-neutral-600">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold whitespace-nowrap">
+                    <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold whitespace-nowrap">
                       <th className="py-2.5 px-2 w-10 text-center">Sr No</th>
                       <th className="py-2.5 px-2.5">Vendor Partner</th>
                       <th className="py-2.5 px-2.5">Type & Service</th>
@@ -3201,10 +3201,10 @@ export const InventoryPage: React.FC = () => {
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-neutral-100">
                     {vendors.length === 0 ? (
                       <tr>
-                        <td colSpan={hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete') ? 10 : 9} className="text-center py-8 text-slate-400 font-semibold">
+                        <td colSpan={hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete') ? 10 : 9} className="text-center py-8 text-neutral-400 font-semibold">
                           {vendSearch.trim()
                             ? 'No vendors matched your search.'
                             : 'No supply partners registered.'}
@@ -3212,11 +3212,11 @@ export const InventoryPage: React.FC = () => {
                       </tr>
                     ) : (
                       vendors.map((vendor, idx) => (
-                        <tr key={vendor.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-2.5 px-2 text-center font-mono text-slate-500 text-[11px]">
+                        <tr key={vendor.id} className="hover:bg-neutral-50 transition-colors">
+                          <td className="py-2.5 px-2 text-center font-mono text-neutral-500 text-[11px]">
                             {getListSerialNumber(idx, vendPage, 10)}
                           </td>
-                          <td className="py-2.5 px-2.5 font-bold text-slate-800">
+                          <td className="py-2.5 px-2.5 font-bold text-neutral-800">
                             <ExpandableText text={vendor.name} maxLength={18} />
                           </td>
                           <td className="py-2.5 px-2.5">
@@ -3225,38 +3225,38 @@ export const InventoryPage: React.FC = () => {
                                 ${vendor.vendor_type === 'inventory' ? 'bg-blue-50 border-blue-100 text-blue-600' : 'bg-amber-50 border-amber-100 text-amber-600'}`}>
                                 {vendor.vendor_type}
                               </span>
-                              <div className="text-[10px] text-slate-500 font-medium">
+                              <div className="text-[10px] text-neutral-500 font-medium">
                                 <ExpandableText text={vendor.service_type || 'N/A'} maxLength={16} />
                               </div>
                             </div>
                           </td>
-                          <td className="py-2.5 px-2.5 text-slate-600 font-semibold">
+                          <td className="py-2.5 px-2.5 text-neutral-600 font-semibold">
                             <ExpandableText text={vendor.contact_person || 'N/A'} maxLength={16} />
                           </td>
                           <td className="py-2.5 px-2.5">
-                            <div className="space-y-0.5 text-slate-500 font-mono text-[10px]">
+                            <div className="space-y-0.5 text-neutral-500 font-mono text-[10px]">
                               {vendor.email && (
                                 <div className="flex items-center gap-1 text-indigo-600">
-                                  <Mail size={10} className="text-slate-400 shrink-0" />
+                                  <Mail size={10} className="text-neutral-400 shrink-0" />
                                   <ExpandableText text={vendor.email} maxLength={16} />
                                 </div>
                               )}
                               {vendor.phone && (
-                                <div className="flex items-center gap-1 text-slate-600 break-all">
-                                  <Phone size={10} className="text-slate-400 shrink-0" />
+                                <div className="flex items-center gap-1 text-neutral-600 break-all">
+                                  <Phone size={10} className="text-neutral-400 shrink-0" />
                                   {vendor.phone}
                                 </div>
                               )}
                             </div>
                           </td>
-                          <td className="py-2.5 px-2.5 font-mono text-[10px] text-slate-500 whitespace-nowrap">{vendor.gst_number || 'N/A'}</td>
-                          <td className="py-2.5 px-2.5 text-slate-500 max-w-[150px]" title={vendor.address}>
+                          <td className="py-2.5 px-2.5 font-mono text-[10px] text-neutral-500 whitespace-nowrap">{vendor.gst_number || 'N/A'}</td>
+                          <td className="py-2.5 px-2.5 text-neutral-500 max-w-[150px]" title={vendor.address}>
                             <ExpandableText text={vendor.address || 'N/A'} maxLength={18} />
                           </td>
-                          <td className="py-2.5 px-2.5 text-[10px] text-slate-500 space-y-0.5 font-mono whitespace-nowrap">
+                          <td className="py-2.5 px-2.5 text-[10px] text-neutral-500 space-y-0.5 font-mono whitespace-nowrap">
                             <div>Registered: {vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}</div>
                             {vendor.updated_at && (
-                              <div className="text-slate-400">Updated: {new Date(vendor.updated_at).toLocaleDateString()}</div>
+                              <div className="text-neutral-400">Updated: {new Date(vendor.updated_at).toLocaleDateString()}</div>
                             )}
                           </td>
                           <td className="py-2.5 px-2 text-center">
@@ -3281,7 +3281,7 @@ export const InventoryPage: React.FC = () => {
                                 {hasVendorPermission('update') && (
                                   <button
                                     onClick={() => openEditVendor(vendor.id!)}
-                                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
+                                    className="p-1.5 rounded-lg border border-neutral-200 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-800 transition-all cursor-pointer"
                                     title="Edit Vendor Details"
                                   >
                                     <Edit size={12} />
@@ -3313,7 +3313,7 @@ export const InventoryPage: React.FC = () => {
                   totalItems={vendTotal}
                   pageSize={10}
                   onPageChange={setVendPage}
-                  className="pt-4 mt-4 border-t border-slate-100"
+                  className="pt-4 mt-4 border-t border-neutral-100"
                 />
               )}
             </div>
@@ -3324,9 +3324,9 @@ export const InventoryPage: React.FC = () => {
         {activeTab === 'reports' && (
           <div className="space-y-4 min-w-0">
 
-            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3 sm:p-3.5 shadow-sm min-w-0">
+            <div className="rounded-2xl border border-neutral-200 bg-gradient-to-br from-white via-neutral-50 to-white p-3 sm:p-3.5 shadow-sm min-w-0">
               <div className="relative w-full min-w-0 xl:max-w-xs group">
-                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
                   placeholder="Search item name, SKU, transaction..."
@@ -3341,7 +3341,7 @@ export const InventoryPage: React.FC = () => {
             </div>
 
             {/* Reports Nested Sub-tabs navigation */}
-            <div className="flex flex-wrap border-b border-slate-200 pb-1 mb-4 gap-2 min-w-0">
+            <div className="flex flex-wrap border-b border-neutral-200 pb-1 mb-4 gap-2 min-w-0">
               {[
                 { id: 'transactions', label: 'Stock Ledger Transactions' },
                 { id: 'alerts', label: 'Reorder Safety Alerts' },
@@ -3352,8 +3352,8 @@ export const InventoryPage: React.FC = () => {
                   onClick={() => setReportsSubTab(sub.id as any)}
                   className={`px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0
                     ${reportsSubTab === sub.id
-                      ? 'bg-slate-800 text-white shadow-sm'
-                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
+                      ? 'bg-neutral-800 text-white shadow-sm'
+                      : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100'}`}
                 >
                   {sub.label}
                 </button>
@@ -3374,7 +3374,7 @@ export const InventoryPage: React.FC = () => {
                         setTxFilterItem(e.target.value);
                         setTxPage(1);
                       }}
-                      className="flex-1 min-w-0 sm:flex-none px-3 py-2 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 focus:border-indigo-500 cursor-pointer"
+                      className="flex-1 min-w-0 sm:flex-none px-3 py-2 bg-white border border-neutral-200 outline-none rounded-xl text-xs text-neutral-600 focus:border-indigo-500 cursor-pointer"
                     >
                       <option value="All">All Inventory Items</option>
                       {lookupItems.map(i => (
@@ -3389,7 +3389,7 @@ export const InventoryPage: React.FC = () => {
                         setTxFilterType(e.target.value);
                         setTxPage(1);
                       }}
-                      className="flex-1 min-w-0 sm:flex-none px-3 py-2 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 focus:border-indigo-500 cursor-pointer"
+                      className="flex-1 min-w-0 sm:flex-none px-3 py-2 bg-white border border-neutral-200 outline-none rounded-xl text-xs text-neutral-600 focus:border-indigo-500 cursor-pointer"
                     >
                       <option value="All">All Types</option>
                       <option value="INWARD">INWARD</option>
@@ -3401,11 +3401,11 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 {/* Transactions Table */}
-                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-neutral-200 shadow-sm min-w-0 overflow-hidden">
                   <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                    <table className="w-full min-w-[800px] text-left text-xs text-slate-600">
+                    <table className="w-full min-w-[800px] text-left text-xs text-neutral-600">
                       <thead>
-                        <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                        <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold">
                           <th className="py-3 px-4 w-14 text-center">Sr No</th>
                           <th className="py-3 px-4">TX Code</th>
                           <th className="py-3 px-4">Item Target</th>
@@ -3417,10 +3417,10 @@ export const InventoryPage: React.FC = () => {
                           <th className="py-3 px-4 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-neutral-100">
                         {transactions.length === 0 ? (
                           <tr>
-                            <td colSpan={9} className="text-center py-8 text-slate-400 font-semibold">
+                            <td colSpan={9} className="text-center py-8 text-neutral-400 font-semibold">
                               {reportsSearch.trim()
                                 ? 'No transactions matched your search.'
                                 : 'No stock transactions matched selected filters.'}
@@ -3428,17 +3428,17 @@ export const InventoryPage: React.FC = () => {
                           </tr>
                         ) : (
                           transactions.map((tx, idx) => (
-                            <tr key={tx.id} className="hover:bg-slate-50 transition-colors">
-                              <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                            <tr key={tx.id} className="hover:bg-neutral-50 transition-colors">
+                              <td className="py-3.5 px-4 text-center font-mono text-neutral-500">
                                 {getListSerialNumber(idx, txPage)}
                               </td>
-                              <td className="py-3.5 px-4 font-mono font-bold text-slate-800">
+                              <td className="py-3.5 px-4 font-mono font-bold text-neutral-800">
                                 {tx.transaction_number || `TX-${tx.id}`}
                               </td>
-                              <td className="py-3.5 px-4 font-semibold text-slate-700">
+                              <td className="py-3.5 px-4 font-semibold text-neutral-700">
                                 <ExpandableText text={tx.item_name || getItemNameFromLookup(tx.item_id)} maxLength={28} />
                               </td>
-                              <td className="py-3.5 px-4 text-slate-600">
+                              <td className="py-3.5 px-4 text-neutral-600">
                                 <ExpandableText text={tx.warehouse_name || getWarehouseName(tx.warehouse_id)} maxLength={22} />
                                 {tx.transaction_type === 'TRANSFER' && tx.target_warehouse_id && (
                                   <span className="text-[10px] text-indigo-500 block font-semibold mt-0.5">
@@ -3455,13 +3455,13 @@ export const InventoryPage: React.FC = () => {
                                   {tx.transaction_type}
                                 </span>
                               </td>
-                              <td className="py-3.5 px-4 font-mono font-bold text-slate-800">
+                              <td className="py-3.5 px-4 font-mono font-bold text-neutral-800">
                                 {tx.quantity}
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-slate-600">
+                              <td className="py-3.5 px-4 font-mono text-neutral-600">
                                 ₹{Number(tx.unit_cost ?? 0).toFixed(2)}
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-[10px] text-slate-500">
+                              <td className="py-3.5 px-4 font-mono text-[10px] text-neutral-500">
                                 {tx.reference_type || 'N/A'} {tx.reference_id ? `(#${tx.reference_id})` : ''}
                               </td>
                               <td className="py-3.5 px-4 text-right">
@@ -3473,7 +3473,7 @@ export const InventoryPage: React.FC = () => {
                                   />
                                   <button
                                     onClick={() => openEditTransaction(tx.id!)}
-                                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
+                                    className="p-1.5 rounded-lg border border-neutral-200 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-800 transition-all cursor-pointer"
                                     title="Edit Transaction"
                                   >
                                     <Edit size={12} />
@@ -3501,7 +3501,7 @@ export const InventoryPage: React.FC = () => {
                       totalItems={txTotal}
                       pageSize={20}
                       onPageChange={setTxPage}
-                      className="pt-4 mt-4 border-t border-slate-100"
+                      className="pt-4 mt-4 border-t border-neutral-100"
                     />
                   )}
                 </div>
@@ -3513,18 +3513,18 @@ export const InventoryPage: React.FC = () => {
             {reportsSubTab === 'alerts' && (
               <div className="space-y-4">
 
-                <div className="border-b border-slate-200 pb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
-                  <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700 break-words">Safety Threshold alerts</h5>
-                  <span className="text-[10px] text-slate-500 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-amber-700 shrink-0 self-start sm:self-center">
+                <div className="border-b border-neutral-200 pb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                  <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-700 break-words">Safety Threshold alerts</h5>
+                  <span className="text-[10px] text-neutral-500 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-amber-700 shrink-0 self-start sm:self-center">
                     {filteredReorderAlerts.length} Warnings Active
                   </span>
                 </div>
 
-                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-neutral-200 shadow-sm min-w-0 overflow-hidden">
                   <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                    <table className="w-full min-w-[640px] text-left text-xs text-slate-600">
+                    <table className="w-full min-w-[640px] text-left text-xs text-neutral-600">
                       <thead>
-                        <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                        <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold">
                           <th className="py-3 px-4 w-14 text-center">Sr No</th>
                           <th className="py-3 px-4">Item Name</th>
                           <th className="py-3 px-4">SKU Code</th>
@@ -3534,10 +3534,10 @@ export const InventoryPage: React.FC = () => {
                           <th className="py-3 px-4 text-right">Created Date</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-neutral-100">
                         {filteredReorderAlerts.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="text-center py-8 text-slate-400 font-semibold">
+                            <td colSpan={7} className="text-center py-8 text-neutral-400 font-semibold">
                               {reportsSearch.trim()
                                 ? 'No reorder alerts matched your search.'
                                 : 'All products have safe inventory quantities. No safety alerts triggered.'}
@@ -3545,20 +3545,20 @@ export const InventoryPage: React.FC = () => {
                           </tr>
                         ) : (
                           filteredReorderAlerts.map((alert, idx) => (
-                            <tr key={alert.id || idx} className="hover:bg-slate-50 transition-colors">
-                              <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                            <tr key={alert.id || idx} className="hover:bg-neutral-50 transition-colors">
+                              <td className="py-3.5 px-4 text-center font-mono text-neutral-500">
                                 {idx + 1}
                               </td>
-                              <td className="py-3.5 px-4 font-bold text-slate-800">
+                              <td className="py-3.5 px-4 font-bold text-neutral-800">
                                 <ExpandableText text={alert.item_name || getItemNameFromLookup(alert.item_id)} maxLength={28} />
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-slate-600">
+                              <td className="py-3.5 px-4 font-mono text-neutral-600">
                                 {alert.sku || 'N/A'}
                               </td>
                               <td className="py-3.5 px-4 font-mono font-semibold text-rose-600">
                                 {alert.current_quantity ?? alert.quantity ?? 0}
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-slate-600">
+                              <td className="py-3.5 px-4 font-mono text-neutral-600">
                                 {alert.reorder_level ?? 10}
                               </td>
                               <td className="py-3.5 px-4">
@@ -3567,7 +3567,7 @@ export const InventoryPage: React.FC = () => {
                                   {alert.status || 'Low Stock'}
                                 </span>
                               </td>
-                              <td className="py-3.5 px-4 text-right text-slate-400 font-mono text-[10px]">
+                              <td className="py-3.5 px-4 text-right text-neutral-400 font-mono text-[10px]">
                                 {alert.created_at ? new Date(alert.created_at).toLocaleDateString() : 'N/A'}
                               </td>
                             </tr>
@@ -3585,20 +3585,20 @@ export const InventoryPage: React.FC = () => {
             {reportsSubTab === 'consumption' && (
               <div className="space-y-4">
 
-                <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-3 border-b border-slate-200 pb-3 min-w-0">
+                <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center justify-between gap-3 border-b border-neutral-200 pb-3 min-w-0">
                   <div className="min-w-0 flex-1">
-                    <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700 break-words">Consumption Statistics</h5>
-                    <p className="text-[10px] text-slate-500 mt-0.5 break-words">
+                    <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-700 break-words">Consumption Statistics</h5>
+                    <p className="text-[10px] text-neutral-500 mt-0.5 break-words">
                       Track item usage and total value by selected period.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                    <span className="text-xs text-slate-500 font-bold shrink-0">Period</span>
+                    <span className="text-xs text-neutral-500 font-bold shrink-0">Period</span>
                     <select
                       value={consumptionPeriod}
                       onChange={(e) => setConsumptionPeriod(e.target.value as any)}
-                      className="flex-1 sm:flex-none px-3.5 py-1.5 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 font-bold focus:border-indigo-500 cursor-pointer min-w-0"
+                      className="flex-1 sm:flex-none px-3.5 py-1.5 bg-white border border-neutral-200 outline-none rounded-xl text-xs text-neutral-600 font-bold focus:border-indigo-500 cursor-pointer min-w-0"
                     >
                       <option value="daily">Daily</option>
                       <option value="weekly">Weekly</option>
@@ -3608,11 +3608,11 @@ export const InventoryPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-w-0 overflow-hidden">
+                <div className="p-3 sm:p-6 rounded-2xl border bg-white border-neutral-200 shadow-sm min-w-0 overflow-hidden">
                   <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                    <table className="w-full min-w-[720px] text-left text-xs text-slate-600">
+                    <table className="w-full min-w-[720px] text-left text-xs text-neutral-600">
                       <thead>
-                        <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                        <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold">
                           <th className="py-3 px-4 w-14 text-center">Sr No</th>
                           <th className="py-3 px-4">Period</th>
                           <th className="py-3 px-4">Item ID</th>
@@ -3622,10 +3622,10 @@ export const InventoryPage: React.FC = () => {
                           <th className="py-3 px-4 text-right">Total Value (₹)</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-neutral-100">
                         {filteredConsumptionReport.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="text-center py-8 text-slate-400 font-semibold">
+                            <td colSpan={7} className="text-center py-8 text-neutral-400 font-semibold">
                               {reportsSearch.trim()
                                 ? 'No consumption records matched your search.'
                                 : 'No consumption reports registered for this period.'}
@@ -3633,26 +3633,26 @@ export const InventoryPage: React.FC = () => {
                           </tr>
                         ) : (
                           filteredConsumptionReport.map((rep, idx) => (
-                            <tr key={`${rep.item_id ?? 'item'}-${idx}`} className="hover:bg-slate-50 transition-colors">
-                              <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                            <tr key={`${rep.item_id ?? 'item'}-${idx}`} className="hover:bg-neutral-50 transition-colors">
+                              <td className="py-3.5 px-4 text-center font-mono text-neutral-500">
                                 {idx + 1}
                               </td>
-                              <td className="py-3.5 px-4 font-semibold text-slate-800 capitalize">
+                              <td className="py-3.5 px-4 font-semibold text-neutral-800 capitalize">
                                 {rep.period || consumptionPeriod}
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-slate-600">
+                              <td className="py-3.5 px-4 font-mono text-neutral-600">
                                 {rep.item_id ?? '—'}
                               </td>
-                              <td className="py-3.5 px-4 font-bold text-slate-700">
+                              <td className="py-3.5 px-4 font-bold text-neutral-700">
                                 <ExpandableText text={rep.item_name || getItemNameFromLookup(rep.item_id)} maxLength={28} />
                               </td>
-                              <td className="py-3.5 px-4 font-mono text-slate-500">
+                              <td className="py-3.5 px-4 font-mono text-neutral-500">
                                 {rep.sku || 'N/A'}
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono font-bold text-indigo-600">
                                 {formatConsumptionQuantity(rep.total_consumed)}
                               </td>
-                              <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-800">
+                              <td className="py-3.5 px-4 text-right font-mono font-bold text-neutral-800">
                                 {formatConsumptionCurrency(rep.total_value)}
                               </td>
                             </tr>
@@ -3745,7 +3745,7 @@ export const InventoryPage: React.FC = () => {
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Item Name <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
@@ -3780,10 +3780,10 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">
-                      SKU Code {itemModalMode === 'add' ? <span className="text-red-500">*</span> : <span className="text-slate-400 font-normal">(Read-only)</span>}
+                    <label className="text-[9px] uppercase font-bold text-neutral-500">
+                      SKU Code {itemModalMode === 'add' ? <span className="text-red-500">*</span> : <span className="text-neutral-400 font-normal">(Read-only)</span>}
                     </label>
-                    <span className={`text-[9px] font-mono ${itemSku.length === 15 ? 'text-emerald-600 font-bold' : itemSku.length > 0 ? 'text-slate-500 font-medium' : 'text-slate-400'}`}>
+                    <span className={`text-[9px] font-mono ${itemSku.length === 15 ? 'text-emerald-600 font-bold' : itemSku.length > 0 ? 'text-neutral-500 font-medium' : 'text-neutral-400'}`}>
                       {itemSku.length}/15
                     </span>
                   </div>
@@ -3805,7 +3805,7 @@ export const InventoryPage: React.FC = () => {
                         setItemFieldError('itemSku', getItemSkuError(itemSku));
                       }
                     }}
-                    className={`${itemFieldClass('itemSku')} font-mono ${itemModalMode === 'edit' ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''}`}
+                    className={`${itemFieldClass('itemSku')} font-mono ${itemModalMode === 'edit' ? 'bg-neutral-100 text-neutral-500 cursor-not-allowed' : ''}`}
                   />
                   {itemFormErrors.itemSku && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemSku}</p>
@@ -3813,7 +3813,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Barcode <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -3837,7 +3837,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Category <span className="text-red-500">*</span>
                   </label>
                   <select
@@ -3864,7 +3864,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     In Stock Quantity <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -3887,7 +3887,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Min Target (Reorder Level) <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -3910,7 +3910,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Measurement Unit <span className="text-red-500">*</span>
                   </label>
                   <select
@@ -3938,7 +3938,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Unit Cost (₹) <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -3962,18 +3962,18 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Expiry Date (Optional)</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">Expiry Date (Optional)</label>
                   <input
                     type="text"
                     placeholder="YYYY-MM-DD"
                     value={itemExpiryDate}
                     onChange={(e) => setItemExpiryDate(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Warehouse Depot <span className="text-red-500">*</span>
                   </label>
                   <select
@@ -3999,7 +3999,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Supplier Vendor <span className="text-red-500">*</span>
                   </label>
                   <select
@@ -4025,7 +4025,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Department <span className="text-red-500">*</span>
                   </label>
                   <select
@@ -4053,14 +4053,14 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Status <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={itemIsActive ? 'true' : 'false'}
                     onChange={(e) => setItemIsActive(e.target.value === 'true')}
                     required
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
                   >
                     <option value="true">Active</option>
                     <option value="false">Inactive</option>
@@ -4068,7 +4068,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Description <span className="text-red-500">*</span>
                   </label>
                   <textarea
@@ -4094,7 +4094,7 @@ export const InventoryPage: React.FC = () => {
                   type="button"
                   onClick={() => setShowItemModal(false)}
                   disabled={loading}
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 transition-all font-bold text-xs text-neutral-700 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -4139,14 +4139,14 @@ export const InventoryPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleTxSubmit} className="space-y-4 text-xs">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
+                <label className="text-[9px] uppercase font-bold text-neutral-500">
                   Select Item <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={txItemId}
                   onChange={(e) => setTxItemId(e.target.value)}
                   required
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">Select Target Item</option>
                   {lookupItems.map(i => (
@@ -4157,14 +4157,14 @@ export const InventoryPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Source Warehouse <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
                     required
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="">Select Source Depot</option>
                     {lookupWarehouses.map(w => (
@@ -4174,13 +4174,13 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Transaction Type <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
                   >
                     <option value="INWARD">INWARD</option>
                     <option value="OUTWARD">OUTWARD</option>
@@ -4190,7 +4190,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Quantity <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -4199,12 +4199,12 @@ export const InventoryPage: React.FC = () => {
                     min={1}
                     value={txQty}
                     onChange={(e) => setTxQty(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Unit Cost (₹) <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -4214,16 +4214,16 @@ export const InventoryPage: React.FC = () => {
                     min={0}
                     value={txUnitCost}
                     onChange={(e) => setTxUnitCost(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Reference Type</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">Reference Type</label>
                   <select
                     value={txRefType}
                     onChange={(e) => setTxRefType(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
                   >
                     <option value="Opening Stock">Opening Stock</option>
                     <option value="Purchase Order">Purchase Order</option>
@@ -4235,27 +4235,27 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Reference ID</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">Reference ID</label>
                   <input
                     type="number"
                     placeholder="e.g. 1001"
                     value={txRefId}
                     onChange={(e) => setTxRefId(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
               </div>
 
               {txType === 'TRANSFER' && (
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Target Warehouse <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={txTargetWarehouseId}
                     onChange={(e) => setTxTargetWarehouseId(e.target.value)}
                     required
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="">Select Target Depot</option>
                     {lookupWarehouses.map(w => (
@@ -4267,8 +4267,8 @@ export const InventoryPage: React.FC = () => {
 
               <div className="space-y-1">
                 <div className="flex justify-between items-center">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
-                  <span className="text-[9px] text-slate-400 font-medium">(Letters, numbers & spaces only)</span>
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">Audit Notes</label>
+                  <span className="text-[9px] text-neutral-400 font-medium">(Letters, numbers & spaces only)</span>
                 </div>
                 <textarea
                   rows={2}
@@ -4278,7 +4278,7 @@ export const InventoryPage: React.FC = () => {
                     const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s]/g, '');
                     setTxNotes(sanitized);
                   }}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 />
               </div>
 
@@ -4287,7 +4287,7 @@ export const InventoryPage: React.FC = () => {
                   type="button"
                   onClick={() => setShowTxModal(false)}
                   disabled={loading}
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 transition-all font-bold text-xs text-neutral-700 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -4348,7 +4348,7 @@ export const InventoryPage: React.FC = () => {
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (
-              <p className="text-xs text-slate-500">No transaction details available.</p>
+              <p className="text-xs text-neutral-500">No transaction details available.</p>
             )}
           </SheetBody>
         </SheetContent>
@@ -4374,7 +4374,7 @@ export const InventoryPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleWarehouseSubmit} className="space-y-4 text-xs" noValidate>
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
+                <label className="text-[9px] uppercase font-bold text-neutral-500">
                   Warehouse Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -4398,7 +4398,7 @@ export const InventoryPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Warehouse Code <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -4422,7 +4422,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Max Capacity Slots <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -4449,7 +4449,7 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
+                <label className="text-[9px] uppercase font-bold text-neutral-500">
                   Physical Location <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -4472,14 +4472,14 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
+                <label className="text-[9px] uppercase font-bold text-neutral-500">
                   Status <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={warehouseIsActive ? 'true' : 'false'}
                   onChange={(e) => setWarehouseIsActive(e.target.value === 'true')}
                   required
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
                 >
                   <option value="true">Active</option>
                   <option value="false">Inactive</option>
@@ -4494,7 +4494,7 @@ export const InventoryPage: React.FC = () => {
                     setWarehouseFormErrors({});
                   }}
                   disabled={loading}
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 transition-all font-bold text-xs text-neutral-700 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -4544,7 +4544,7 @@ export const InventoryPage: React.FC = () => {
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (
-              <p className="text-xs text-slate-500">No warehouse details available.</p>
+              <p className="text-xs text-neutral-500">No warehouse details available.</p>
             )}
           </SheetBody>
         </SheetContent>
@@ -4584,7 +4584,7 @@ export const InventoryPage: React.FC = () => {
                 </DetailViewGrid>
               </DetailViewBody>
             ) : (
-              <p className="text-xs text-slate-500">No vendor details available.</p>
+              <p className="text-xs text-neutral-500">No vendor details available.</p>
             )}
           </SheetBody>
         </SheetContent>
@@ -4603,7 +4603,7 @@ export const InventoryPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleVendorSubmit} className="space-y-4 text-xs" noValidate>
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
+                <label className="text-[9px] uppercase font-bold text-neutral-500">
                   Vendor Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -4619,7 +4619,7 @@ export const InventoryPage: React.FC = () => {
                     }
                   }}
                   onBlur={() => setVendorFieldError('vendorName', getVendorNameError(vendorName))}
-                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${vendorFormErrors.vendorName ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
+                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none ${vendorFormErrors.vendorName ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-indigo-500'}`}
                 />
                 {vendorFormErrors.vendorName && (
                   <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorName}</p>
@@ -4628,13 +4628,13 @@ export const InventoryPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Vendor Type <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={vendorType}
                     onChange={(e: any) => setVendorType(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="inventory">Inventory</option>
                     <option value="expense">Expense</option>
@@ -4643,13 +4643,13 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Service Type <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={vendorServiceType}
                     onChange={(e) => setVendorServiceType(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="">Select Service Type</option>
                     {VENDOR_SERVICE_TYPES.map((type) => (
@@ -4663,7 +4663,7 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
+                <label className="text-[9px] uppercase font-bold text-neutral-500">
                   Person Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -4678,7 +4678,7 @@ export const InventoryPage: React.FC = () => {
                     }
                   }}
                   onBlur={() => setVendorFieldError('vendorContact', getVendorContactError(vendorContact))}
-                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${vendorFormErrors.vendorContact ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
+                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none ${vendorFormErrors.vendorContact ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-indigo-500'}`}
                 />
                 {vendorFormErrors.vendorContact && (
                   <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorContact}</p>
@@ -4687,7 +4687,7 @@ export const InventoryPage: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Email Address <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -4705,7 +4705,7 @@ export const InventoryPage: React.FC = () => {
                       setVendorEmail(trimmed);
                       setVendorFieldError('vendorEmail', getVendorEmailError(trimmed));
                     }}
-                    className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none font-mono ${vendorFormErrors.vendorEmail ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
+                    className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none font-mono ${vendorFormErrors.vendorEmail ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-indigo-500'}`}
                   />
                   {vendorFormErrors.vendorEmail && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorEmail}</p>
@@ -4713,7 +4713,7 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                  <label className="text-[9px] uppercase font-bold text-neutral-500">
                     Phone Number <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -4735,7 +4735,7 @@ export const InventoryPage: React.FC = () => {
                       }
                     }}
                     onBlur={() => setVendorFieldError('vendorPhone', getVendorPhoneError(vendorPhone))}
-                    className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none font-mono ${vendorFormErrors.vendorPhone ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
+                    className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none font-mono ${vendorFormErrors.vendorPhone ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-indigo-500'}`}
                   />
                   {vendorFormErrors.vendorPhone && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorPhone}</p>
@@ -4744,18 +4744,18 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Address</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-500">Address</label>
                 <textarea
                   placeholder="Vendor address"
                   value={existingVendorAddress}
                   onChange={(e) => setExistingVendorAddress(e.target.value)}
                   rows={2}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 resize-none"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 resize-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
+                <label className="text-[9px] uppercase font-bold text-neutral-500">
                   GST Number <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -4771,7 +4771,7 @@ export const InventoryPage: React.FC = () => {
                     }
                   }}
                   onBlur={() => setVendorFieldError('vendorGst', getVendorGstError(vendorGst))}
-                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none font-mono ${vendorFormErrors.vendorGst ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
+                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none font-mono ${vendorFormErrors.vendorGst ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-indigo-500'}`}
                 />
                 {vendorFormErrors.vendorGst && (
                   <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorGst}</p>
@@ -4779,14 +4779,14 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
+                <label className="text-[9px] uppercase font-bold text-neutral-500">
                   Status <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={vendorIsActive ? 'true' : 'false'}
                   onChange={(e) => setVendorIsActive(e.target.value === 'true')}
                   required
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-bold"
                 >
                   <option value="true">Active</option>
                   <option value="false">Inactive</option>
@@ -4798,7 +4798,7 @@ export const InventoryPage: React.FC = () => {
                   type="button"
                   onClick={() => setShowVendorModal(false)}
                   disabled={loading}
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 transition-all font-bold text-xs text-neutral-700 cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -4818,11 +4818,11 @@ export const InventoryPage: React.FC = () => {
       {/* --- DELETE CONFIRMATION POPUP MODAL --- */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-neutral-900/60 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto"
           onClick={() => !isDeletingTarget && setDeleteTarget(null)}
         >
           <div
-            className="bg-white rounded-3xl p-4 sm:p-7 shadow-2xl max-w-md w-full border border-slate-100 animate-in zoom-in-95 duration-200 my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto"
+            className="bg-white rounded-3xl p-4 sm:p-7 shadow-2xl max-w-md w-full border border-neutral-100 animate-in zoom-in-95 duration-200 my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
@@ -4830,21 +4830,21 @@ export const InventoryPage: React.FC = () => {
                 <Trash2 size={24} className="stroke-[2.5]" />
               </div>
               <div className="flex-1 min-w-0">
-                <h3 className="text-base font-black text-slate-900 leading-snug">
+                <h3 className="text-base font-black text-neutral-900 leading-snug">
                   Delete {deleteTarget.type === 'item' ? 'Inventory SKU' : deleteTarget.type === 'transaction' ? 'Transaction Record' : deleteTarget.type === 'warehouse' ? 'Warehouse Unit' : 'Authorized Vendor'}?
                 </h3>
-                <p className="text-xs font-semibold text-slate-500 mt-1.5 leading-relaxed break-words">
-                  Are you sure you want to delete <span className="font-bold text-slate-800">{deleteTarget.name ? `"${deleteTarget.name}"` : 'this item'}</span>? This record will be permanently removed or soft-deleted from the system.
+                <p className="text-xs font-semibold text-neutral-500 mt-1.5 leading-relaxed break-words">
+                  Are you sure you want to delete <span className="font-bold text-neutral-800">{deleteTarget.name ? `"${deleteTarget.name}"` : 'this item'}</span>? This record will be permanently removed or soft-deleted from the system.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 mt-6 pt-4 border-t border-neutral-100">
               <button
                 type="button"
                 disabled={isDeletingTarget}
                 onClick={() => setDeleteTarget(null)}
-                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 text-neutral-700 hover:bg-neutral-50 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>

@@ -25,11 +25,11 @@ export function AIClaimVerificationPage() {
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {claimCards.map((c) => (
-              <div key={c.id} className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div key={c.id} className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm">
                 <div className="flex justify-between items-start">
                   <div>
                     <p className="font-bold text-sm">{c.patient}</p>
-                    <p className="text-xs text-slate-500">{c.provider} · {c.id}</p>
+                    <p className="text-xs text-neutral-500">{c.provider} · {c.id}</p>
                   </div>
                   <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${c.risk === 'high' ? 'bg-rose-100 text-rose-800' : c.risk === 'medium' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
                     {c.risk} risk
@@ -61,9 +61,9 @@ export function AIClaimVerificationPage() {
         <>
           <div className="grid grid-cols-2 gap-2">
             {Object.entries(approvalStats).map(([k, v]) => (
-              <div key={k} className="p-3 rounded-xl border border-slate-200 bg-white text-center">
-                <p className="text-lg font-black text-slate-900">{typeof v === 'number' && k !== 'avgDays' ? v : v}</p>
-                <p className="text-[9px] uppercase font-bold text-slate-500">{k}</p>
+              <div key={k} className="p-3 rounded-xl border border-neutral-200 bg-white text-center">
+                <p className="text-lg font-black text-neutral-900">{typeof v === 'number' && k !== 'avgDays' ? v : v}</p>
+                <p className="text-[9px] uppercase font-bold text-neutral-500">{k}</p>
               </div>
             ))}
           </div>

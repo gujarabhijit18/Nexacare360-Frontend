@@ -14,7 +14,7 @@ const REGISTER = {
   focusRing: 'focus:ring-[#5B2D6E]/25 focus:border-[#5B2D6E]',
 };
 
-const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none ${REGISTER.focusRing}`;
+const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-neutral-200 bg-white text-sm text-neutral-900 placeholder:text-neutral-400 outline-none ${REGISTER.focusRing}`;
 
 const ROLE_DETAILS: Record<string, { desc: string; icon: React.ReactNode }> = {
   Patient: { desc: 'Access your health records and book appointments', icon: <User className="h-5 w-5" /> },
@@ -213,15 +213,15 @@ export function RegisterPage() {
             <LoginBrandHeader />
           </div>
 
-          <h1 className="text-3xl font-bold text-slate-900">Create Account</h1>
-          <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-            Join <strong className="text-slate-700 font-semibold">NexaCare AI 360</strong>. Please fill out the form to register your account.
+          <h1 className="text-3xl font-bold text-neutral-900">Create Account</h1>
+          <p className="mt-2 text-sm text-neutral-500 leading-relaxed">
+            Join <strong className="text-neutral-700 font-semibold">NexaCare AI 360</strong>. Please fill out the form to register your account.
           </p>
 
           <form onSubmit={handleRegister} className="mt-6 space-y-5">
             {/* Visual Role Selector Grid */}
             <div>
-              <label className="text-sm font-medium text-slate-700 mb-2 block">
+              <label className="text-sm font-medium text-neutral-700 mb-2 block">
                 Select Your Role
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -238,14 +238,14 @@ export function RegisterPage() {
                       onClick={() => setRoleName(rName)}
                       className={`flex flex-col items-center justify-center p-3.5 rounded-xl border text-center transition-all cursor-pointer ${isSelected
                         ? 'border-[#5B2D6E] bg-purple-50/50 text-[#5B2D6E] shadow-sm shadow-purple-100 ring-1 ring-[#5B2D6E]'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
+                        : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-300 hover:bg-neutral-50/50'
                         }`}
                     >
-                      <div className={`p-2 rounded-lg mb-2 transition-colors ${isSelected ? 'bg-purple-100/50 text-[#5B2D6E]' : 'bg-slate-50 text-slate-400'}`}>
+                      <div className={`p-2 rounded-lg mb-2 transition-colors ${isSelected ? 'bg-purple-100/50 text-[#5B2D6E]' : 'bg-neutral-50 text-neutral-400'}`}>
                         {details.icon}
                       </div>
                       <span className="text-sm font-semibold">{rName}</span>
-                      <span className="text-[10px] text-slate-400 mt-1 line-clamp-1 max-w-[130px] hidden sm:block">
+                      <span className="text-[10px] text-neutral-400 mt-1 line-clamp-1 max-w-[130px] hidden sm:block">
                         {details.desc}
                       </span>
                     </button>
@@ -257,7 +257,7 @@ export function RegisterPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Full Name */}
               <div>
-                <label htmlFor="fullname" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                <label htmlFor="fullname" className="text-sm font-medium text-neutral-700 mb-1.5 block">
                   Full Name
                 </label>
                 <div className="relative">
@@ -270,13 +270,13 @@ export function RegisterPage() {
                     placeholder="John Doe"
                     required
                   />
-                  <User className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                  <User className="absolute right-3 top-3 h-5 w-5 text-neutral-400 pointer-events-none" />
                 </div>
               </div>
 
               {/* Email */}
               <div>
-                <label htmlFor="email" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                <label htmlFor="email" className="text-sm font-medium text-neutral-700 mb-1.5 block">
                   Email
                 </label>
                 <div className="relative">
@@ -289,13 +289,13 @@ export function RegisterPage() {
                     placeholder="john@example.com"
                     required
                   />
-                  <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                  <Mail className="absolute right-3 top-3 h-5 w-5 text-neutral-400 pointer-events-none" />
                 </div>
               </div>
 
               {/* Phone */}
               <div>
-                <label htmlFor="phone" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                <label htmlFor="phone" className="text-sm font-medium text-neutral-700 mb-1.5 block">
                   Phone Number
                 </label>
                 <div className="relative">
@@ -308,13 +308,13 @@ export function RegisterPage() {
                     placeholder="e.g. 8856021156"
                     required
                   />
-                  <Phone className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                  <Phone className="absolute right-3 top-3 h-5 w-5 text-neutral-400 pointer-events-none" />
                 </div>
               </div>
 
               {/* Date of Birth */}
               <div>
-                <label htmlFor="dob" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                <label htmlFor="dob" className="text-sm font-medium text-neutral-700 mb-1.5 block">
                   Date of Birth
                 </label>
                 <div className="relative">
@@ -326,13 +326,13 @@ export function RegisterPage() {
                     onChange={(e) => setDob(e.target.value)}
                     required
                   />
-                  <Calendar className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                  <Calendar className="absolute right-3 top-3 h-5 w-5 text-neutral-400 pointer-events-none" />
                 </div>
               </div>
 
               {/* Gender */}
               <div>
-                <label htmlFor="gender" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                <label htmlFor="gender" className="text-sm font-medium text-neutral-700 mb-1.5 block">
                   Gender
                 </label>
                 <div className="relative">
@@ -347,13 +347,13 @@ export function RegisterPage() {
                     <option value="Female">Female</option>
                     <option value="Other">Other</option>
                   </select>
-                  <ChevronDown className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                  <ChevronDown className="absolute right-3 top-3 h-5 w-5 text-neutral-400 pointer-events-none" />
                 </div>
               </div>
 
               {/* Password */}
               <div>
-                <label htmlFor="password" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                <label htmlFor="password" className="text-sm font-medium text-neutral-700 mb-1.5 block">
                   Password
                 </label>
                 <div className="relative">
@@ -369,7 +369,7 @@ export function RegisterPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
+                    className="absolute right-3 top-3 text-neutral-400 hover:text-[#5B2D6E]"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
@@ -393,7 +393,7 @@ export function RegisterPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 transition-all disabled:opacity-60 disabled:bg-slate-400 cursor-pointer"
+              className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 transition-all disabled:opacity-60 disabled:bg-neutral-400 cursor-pointer"
             >
               {loading ? 'Registering…' : 'Register Account'}
             </button>
@@ -407,7 +407,7 @@ export function RegisterPage() {
             </button>
           </form>
 
-          <p className="text-center text-xs text-slate-400 mt-8">© NexaCare AI 360</p>
+          <p className="text-center text-xs text-neutral-400 mt-8">© NexaCare AI 360</p>
         </div>
       </section>
     </ResponsiveLayout>

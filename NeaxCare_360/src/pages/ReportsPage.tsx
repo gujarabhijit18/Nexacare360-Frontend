@@ -141,35 +141,35 @@ const SectionHeader = ({ title }: SectionHeaderProps) => {
     icon: Activity,
     badge: title,
     description: 'Section analytics and reporting data',
-    badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200',
-    iconBg: 'bg-slate-700 text-white',
+    badgeStyle: 'bg-neutral-100 text-neutral-700 border-neutral-200',
+    iconBg: 'bg-neutral-700 text-white',
   };
   const Icon = config.icon;
 
   return (
     <div className="mt-6 mb-6 space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-slate-50 via-indigo-50/20 to-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-neutral-50 via-indigo-50/20 to-white p-4 rounded-xl border border-neutral-200/80 shadow-xs">
         <div className="flex items-center gap-3.5">
           <div className={`p-2.5 rounded-lg shadow-xs ${config.iconBg}`}>
             <Icon size={20} className="stroke-[2.2]" />
           </div>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+              <h2 className="text-xl font-bold text-neutral-900 tracking-tight">
                 {title}
               </h2>
               <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${config.badgeStyle}`}>
                 Section
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-neutral-500 mt-0.5">
               {config.description}
             </p>
           </div>
         </div>
       </div>
       <div className="relative pt-1">
-        <hr className="border-t-2 border-slate-200/90" />
+        <hr className="border-t-2 border-neutral-200/90" />
       </div>
     </div>
   );
@@ -375,31 +375,31 @@ export const ReportsPage = () => {
       />
 
       {/* Top Action & Export Bar */}
-      <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+      <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-neutral-200 shadow-sm">
         <Button 
           variant="outline" 
-          className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+          className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 shadow-sm"
           onClick={() => handleOpenExportDialog('pdf')}
         >
           <FileText size={16} className="mr-2 text-indigo-600" /> Export PDF
         </Button>
         <Button 
           variant="outline" 
-          className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+          className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 shadow-sm"
           onClick={() => handleOpenExportDialog('excel')}
         >
           <FileSpreadsheet size={16} className="mr-2 text-emerald-600" /> Export Excel
         </Button>
         <Button 
           variant="outline" 
-          className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+          className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 shadow-sm"
           onClick={() => handleOpenExportDialog('list')}
         >
           <List size={16} className="mr-2 text-amber-600" /> List Export
         </Button>
         <Button 
           variant="outline" 
-          className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+          className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 shadow-sm"
           onClick={() => handleOpenExportDialog('download')}
         >
           <Download size={16} className="mr-2 text-cyan-600" /> Download Export
@@ -407,7 +407,7 @@ export const ReportsPage = () => {
       </div>
 
       {/* Horizontal Tab Navigation Bar */}
-      <div className="bg-white p-2 rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+      <div className="bg-white p-2 rounded-2xl border border-neutral-200 shadow-sm overflow-x-auto">
         <div className="flex items-center gap-1.5 min-w-max">
           {REPORT_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -419,10 +419,10 @@ export const ReportsPage = () => {
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
                   isActive
                     ? 'bg-indigo-600 text-white font-bold shadow-md shadow-indigo-500/20 scale-[1.02]'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium'
+                    : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100/80 font-medium'
                 }`}
               >
-                <Icon size={15} className={isActive ? 'text-white' : 'text-slate-500'} />
+                <Icon size={15} className={isActive ? 'text-white' : 'text-neutral-500'} />
                 <span>{tab.label}</span>
               </button>
             );

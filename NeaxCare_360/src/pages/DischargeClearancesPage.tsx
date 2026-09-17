@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useTranslation } from 'react-i18next';
 import {
   LogOut,
   Pill,
@@ -44,6 +45,7 @@ import {
 } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -201,7 +203,7 @@ const buildBedLineFromContext = (
 };
 
 const DISCHARGE_TABLE_CELL = 'px-3 py-3 align-top whitespace-nowrap';
-const DISCHARGE_TEXT_CELL = 'text-xs font-semibold text-slate-900';
+const DISCHARGE_TEXT_CELL = 'text-xs font-semibold text-neutral-900';
 const FINAL_BILL_SR_CELL = 'px-2 py-3 align-top text-center w-10 min-w-[2.5rem]';
 const FINAL_BILL_PATIENT_CELL = 'px-2 py-3 align-top whitespace-nowrap';
 const FINAL_BILL_GROSS_CELL = 'px-2 py-3 align-top text-right whitespace-nowrap';
@@ -400,28 +402,29 @@ const FinalBillDetailView = ({
   bill: FinalBill;
   patientLabel?: string;
 }) => {
+  const { t } = useTranslation();
   const discount = bill.discount_amount ?? bill.discount ?? 0;
   const chargeLines: { label: string; amount: number }[] = [];
   const pushCharge = (label: string, value: number | undefined) => {
     if (value != null && value !== 0) chargeLines.push({ label, amount: value });
   };
-  pushCharge('Bed charges', bill.bed_charges);
-  pushCharge('Doctor charges', bill.doctor_charges);
-  pushCharge('Procedure charges', bill.procedure_charges);
-  pushCharge('Radiology charges', bill.radiology_charges);
-  pushCharge('Pharmacy charges', bill.pharmacy_charges);
-  pushCharge('Lab charges', bill.lab_charges);
-  pushCharge('Prior OPD charges', bill.prior_opd_charges);
+  pushCharge(t('dischargeClearancesPage.finalBill.charges.bed', 'Bed charges'), bill.bed_charges);
+  pushCharge(t('dischargeClearancesPage.finalBill.charges.doctor', 'Doctor charges'), bill.doctor_charges);
+  pushCharge(t('dischargeClearancesPage.finalBill.charges.procedure', 'Procedure charges'), bill.procedure_charges);
+  pushCharge(t('dischargeClearancesPage.finalBill.charges.radiology', 'Radiology charges'), bill.radiology_charges);
+  pushCharge(t('dischargeClearancesPage.finalBill.charges.pharmacy', 'Pharmacy charges'), bill.pharmacy_charges);
+  pushCharge(t('dischargeClearancesPage.finalBill.charges.lab', 'Lab charges'), bill.lab_charges);
+  pushCharge(t('dischargeClearancesPage.finalBill.charges.priorOpd', 'Prior OPD charges'), bill.prior_opd_charges);
 
   return (
     <div className="space-y-4 text-sm">
       <div className="grid grid-cols-2 gap-x-4 gap-y-2">
         <div>
-          <p className="text-gray-500 text-xs">Bill number</p>
-          <p className="font-mono font-semibold text-gray-900">{bill.bill_number}</p>
+          <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.billNumber', 'Bill number')}</p>
+          <p className="font-mono font-semibold text-neutral-900">{bill.bill_number}</p>
         </div>
         <div>
-          <p className="text-gray-500 text-xs">Status</p>
+          <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.status', 'Status')}</p>
           <span
             className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${finalBillStatusClass(bill.status)}`}
           >
@@ -430,40 +433,40 @@ const FinalBillDetailView = ({
         </div>
         {patientLabel && (
           <div className="col-span-2">
-            <p className="text-gray-500 text-xs">Patient</p>
-            <p className="font-medium text-gray-900">{patientLabel}</p>
+            <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.patient', 'Patient')}</p>
+            <p className="font-medium text-neutral-900">{patientLabel}</p>
           </div>
         )}
         <div>
-          <p className="text-gray-500 text-xs">Created</p>
-          <p className="text-gray-900">{formatDateTime(bill.created_at)}</p>
+          <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.created', 'Created')}</p>
+          <p className="text-neutral-900">{formatDateTime(bill.created_at)}</p>
         </div>
         {bill.payment_status && (
           <div>
-            <p className="text-gray-500 text-xs">Payment status</p>
-            <p className="text-gray-900">{formatBillStatusLabel(bill.payment_status)}</p>
+            <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.paymentStatus', 'Payment status')}</p>
+            <p className="text-neutral-900">{formatBillStatusLabel(bill.payment_status)}</p>
           </div>
         )}
       </div>
 
       {(chargeLines.length > 0 || (bill.items && bill.items.length > 0)) && (
-        <div className="border border-slate-200 rounded-lg overflow-hidden">
-          <div className="bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 uppercase tracking-wide">
-            Charge breakdown
+        <div className="border border-neutral-200 rounded-lg overflow-hidden">
+          <div className="bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-600 uppercase tracking-wide">
+            {t('dischargeClearancesPage.finalBill.chargeBreakdown', 'Charge breakdown')}
           </div>
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-neutral-100">
             {chargeLines.map((line) => (
               <li key={line.label} className="flex justify-between px-3 py-2">
-                <span className="text-gray-600">{line.label}</span>
-                <span className="font-medium tabular-nums text-gray-900">
+                <span className="text-neutral-600">{line.label}</span>
+                <span className="font-medium tabular-nums text-neutral-900">
                   {formatCurrency(line.amount)}
                 </span>
               </li>
             ))}
             {bill.items?.map((item, i) => (
               <li key={`item-${i}`} className="flex justify-between px-3 py-2">
-                <span className="text-gray-600">{item.description || 'Item'}</span>
-                <span className="font-medium tabular-nums text-gray-900">
+                <span className="text-neutral-600">{item.description || t('dischargeClearancesPage.finalBill.item', 'Item')}</span>
+                <span className="font-medium tabular-nums text-neutral-900">
                   {formatCurrency(item.amount)}
                 </span>
               </li>
@@ -472,40 +475,40 @@ const FinalBillDetailView = ({
         </div>
       )}
 
-      <div className="bg-slate-50 rounded-lg p-3 space-y-2 border border-slate-100">
+      <div className="bg-neutral-50 rounded-lg p-3 space-y-2 border border-neutral-100">
         <div className="flex justify-between">
-          <span className="text-gray-600">Gross total</span>
+          <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.grossTotal', 'Gross total')}</span>
           <span className="font-medium tabular-nums">{formatCurrency(bill.gross_total)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-gray-600">Discount</span>
+          <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.discount', 'Discount')}</span>
           <span className="font-medium tabular-nums">{formatCurrency(discount)}</span>
         </div>
         {bill.discount_reason && (
-          <p className="text-xs text-gray-500">Reason: {bill.discount_reason}</p>
+          <p className="text-xs text-neutral-500">{t('dischargeClearancesPage.finalBill.reason', 'Reason:')} {bill.discount_reason}</p>
         )}
         {(bill.tax_amount != null || bill.tax != null) && (
           <div className="flex justify-between">
-            <span className="text-gray-600">
-              Tax{bill.tax_rate != null ? ` (${bill.tax_rate}%)` : ''}
+            <span className="text-neutral-600">
+              {t('dischargeClearancesPage.finalBill.tax', 'Tax')}{bill.tax_rate != null ? ` (${bill.tax_rate}%)` : ''}
             </span>
             <span className="font-medium tabular-nums">
               {formatCurrency(bill.tax_amount ?? bill.tax ?? 0)}
             </span>
           </div>
         )}
-        <div className="flex justify-between border-t border-slate-200 pt-2">
-          <span className="font-semibold text-gray-900">Net total</span>
-          <span className="font-bold tabular-nums text-gray-900">
+        <div className="flex justify-between border-t border-neutral-200 pt-2">
+          <span className="font-semibold text-neutral-900">{t('dischargeClearancesPage.finalBill.netTotal', 'Net total')}</span>
+          <span className="font-bold tabular-nums text-neutral-900">
             {formatCurrency(bill.net_total)}
           </span>
         </div>
         <div className="flex justify-between">
-          <span className="text-gray-600">Advance adjusted</span>
+          <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.advanceAdjusted', 'Advance adjusted')}</span>
           <span className="font-medium tabular-nums">{formatCurrency(bill.advance_adjusted)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-gray-600">Balance</span>
+          <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.balance', 'Balance')}</span>
           <span
             className={`font-bold tabular-nums ${bill.balance_amount > 0 ? 'text-amber-700' : 'text-emerald-700'}`}
           >
@@ -514,7 +517,7 @@ const FinalBillDetailView = ({
         </div>
         {(bill.refund_amount ?? 0) > 0 && (
           <div className="flex justify-between">
-            <span className="text-gray-600">Refund</span>
+            <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.refund', 'Refund')}</span>
             <span className="font-medium tabular-nums">{formatCurrency(bill.refund_amount)}</span>
           </div>
         )}
@@ -534,7 +537,7 @@ const finalBillStatusClass = (status: string | null | undefined): string => {
   if (key.includes('cancel') || key.includes('fail') || key.includes('void')) {
     return 'bg-red-50 text-red-700 border-red-200';
   }
-  return 'bg-slate-50 text-slate-700 border-slate-200';
+  return 'bg-neutral-50 text-neutral-700 border-neutral-200';
 };
 
 // Status badge component
@@ -545,6 +548,7 @@ const StatusBadge = ({
   status: boolean | string;
   value?: string;
 }) => {
+  const { t } = useTranslation();
   const isCompleted = status === true || status === 'completed' || status === 'cleared';
   const isPending = status === false || status === 'pending';
   const isFailed = status === 'failed' || status === 'blocked';
@@ -558,39 +562,18 @@ const StatusBadge = ({
             ? 'bg-amber-100 text-amber-800'
             : isFailed
               ? 'bg-red-100 text-red-800'
-              : 'bg-gray-100 text-gray-800'
+              : 'bg-neutral-100 text-neutral-800'
       }`}
     >
       {isCompleted && <CheckCircle className="w-4 h-4" />}
       {isPending && <Clock className="w-4 h-4" />}
       {isFailed && <XCircle className="w-4 h-4" />}
-      {value || (isCompleted ? 'Cleared' : isPending ? 'Pending' : 'Not Started')}
+      {value || (isCompleted ? t('dischargeClearancesPage.statusBadge.cleared', 'Cleared') : isPending ? t('dischargeClearancesPage.statusBadge.pending', 'Pending') : t('dischargeClearancesPage.statusBadge.notStarted', 'Not Started'))}
     </span>
   );
 };
 
-// Statistics card component
-const StatCard = ({
-  label,
-  value,
-  icon: Icon,
-  color,
-}: {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-  color: string;
-}) => (
-  <div className="bg-white rounded-lg border border-gray-200 p-4 shadow-sm">
-    <div className="flex items-center justify-between">
-      <div>
-        <p className="text-sm text-gray-600 font-medium">{label}</p>
-        <p className="text-2xl font-bold text-gray-900 mt-1">{value}</p>
-      </div>
-      <div className={`${color} p-3 rounded-lg`}>{Icon}</div>
-    </div>
-  </div>
-);
+
 
 // Clearance workflow stepper with progress bar
 const ClearanceWorkflow = ({
@@ -606,10 +589,11 @@ const ClearanceWorkflow = ({
   billingSubStep?: BillingSubStep;
   footerAction?: React.ReactNode;
 }) => {
+  const { t } = useTranslation();
   const billingDescription =
     billingSubStep === 'generate_bill'
-      ? 'Generate final bill, then verify billing'
-      : 'Verify billing details';
+      ? t('dischargeClearancesPage.workflow.billingDescGenerate', 'Generate final bill, then verify billing')
+      : t('dischargeClearancesPage.workflow.billingDescVerify', 'Verify billing details');
 
   const steps: Array<{
     id: WorkflowStepId;
@@ -621,15 +605,15 @@ const ClearanceWorkflow = ({
   }> = [
     {
       id: 'pharmacy',
-      title: 'Pharmacy Clearance',
+      title: t('dischargeClearancesPage.workflow.pharmacyClearance', 'Pharmacy Clearance'),
       icon: Pill,
       cleared: clearance.pharmacy_cleared,
       timestamp: clearance.pharmacy_cleared_at,
-      description: 'Verify returned/unbilled medications',
+      description: t('dischargeClearancesPage.workflow.pharmacyDesc', 'Verify returned/unbilled medications'),
     },
     {
       id: 'billing',
-      title: 'Billing Clearance',
+      title: t('dischargeClearancesPage.workflow.billingClearance', 'Billing Clearance'),
       icon: Receipt,
       cleared: clearance.billing_cleared,
       timestamp: clearance.billing_cleared_at,
@@ -637,27 +621,27 @@ const ClearanceWorkflow = ({
     },
     {
       id: 'payment',
-      title: 'Payment Clearance',
+      title: t('dischargeClearancesPage.workflow.paymentClearance', 'Payment Clearance'),
       icon: CreditCard,
       cleared: clearance.payment_cleared,
       timestamp: clearance.payment_cleared_at,
-      description: 'Record payment details',
+      description: t('dischargeClearancesPage.workflow.paymentDesc', 'Record payment details'),
     },
     {
       id: 'doctor',
-      title: 'Doctor Approval',
+      title: t('dischargeClearancesPage.workflow.doctorApproval', 'Doctor Approval'),
       icon: UserCheck,
       cleared: clearance.doctor_approved,
       timestamp: clearance.doctor_approved_at,
-      description: 'Doctor final sign-off',
+      description: t('dischargeClearancesPage.workflow.doctorDesc', 'Doctor final sign-off'),
     },
     {
       id: 'gate',
-      title: 'Gate Pass Ready',
+      title: t('dischargeClearancesPage.workflow.gatePassReady', 'Gate Pass Ready'),
       icon: BadgeCheck,
       cleared: clearance.doctor_approved,
       timestamp: clearance.doctor_approved_at,
-      description: 'Download gate pass after doctor approval',
+      description: t('dischargeClearancesPage.workflow.gatePassDesc', 'Download gate pass after doctor approval'),
     },
   ];
 
@@ -667,15 +651,15 @@ const ClearanceWorkflow = ({
     nextAction === 'download_gate_pass' || nextAction === 'complete';
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 p-6">
+    <div className="bg-white rounded-lg border border-neutral-200 p-6">
       <div className="mb-6">
         <div className="flex items-center justify-between mb-2">
-          <h3 className="font-semibold text-gray-900">Discharge Progress</h3>
-          <span className="text-sm font-medium text-gray-600">
-            {completedSteps}/{steps.length} completed
+          <h3 className="font-semibold text-neutral-900">{t('dischargeClearancesPage.workflow.dischargeProgress', 'Discharge Progress')}</h3>
+          <span className="text-sm font-medium text-neutral-600">
+            {completedSteps}/{steps.length} {t('dischargeClearancesPage.workflow.completed', 'completed')}
           </span>
         </div>
-        <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+        <div className="w-full h-2 bg-neutral-200 rounded-full overflow-hidden">
           <motion.div
             className="h-full bg-blue-600"
             initial={{ width: 0 }}
@@ -695,14 +679,14 @@ const ClearanceWorkflow = ({
                 className={`flex items-start gap-4 p-3 rounded-lg transition-colors ${
                   isCurrent
                     ? 'bg-blue-50/80 ring-1 ring-blue-100'
-                    : 'hover:bg-gray-50'
+                    : 'hover:bg-neutral-50'
                 }`}
               >
                 <div
                   className={`flex items-center justify-center w-10 h-10 rounded-full flex-shrink-0 transition-all ${
                     step.cleared
                       ? 'bg-green-100 text-green-700'
-                      : 'bg-gray-100 text-gray-400'
+                      : 'bg-neutral-100 text-neutral-400'
                   }`}
                 >
                   {step.cleared ? (
@@ -714,15 +698,15 @@ const ClearanceWorkflow = ({
                 <div className="flex-1 min-w-0">
                   <p
                     className={`font-medium ${
-                      step.cleared ? 'text-gray-900' : 'text-gray-600'
+                      step.cleared ? 'text-neutral-900' : 'text-neutral-600'
                     }`}
                   >
                     {step.title}
                   </p>
-                  <p className="text-sm text-gray-500">{step.description}</p>
+                  <p className="text-sm text-neutral-500">{step.description}</p>
                   {step.cleared && step.timestamp && (
                     <p className="text-xs text-green-600 mt-1">
-                      ✓ Completed {formatDateTime(step.timestamp)}
+                      ✓ {t('dischargeClearancesPage.workflow.completedLabel', 'Completed')} {formatDateTime(step.timestamp)}
                     </p>
                   )}
                 </div>
@@ -731,7 +715,7 @@ const ClearanceWorkflow = ({
                 <div className="ml-5 h-4 border-l-2 border-green-300 my-1" />
               )}
               {idx < steps.length - 1 && !step.cleared && (
-                <div className="ml-5 h-4 border-l-2 border-gray-200 my-1" />
+                <div className="ml-5 h-4 border-l-2 border-neutral-200 my-1" />
               )}
             </div>
           );
@@ -750,18 +734,18 @@ const ClearanceWorkflow = ({
             <Info className="w-5 h-5 text-blue-700 flex-shrink-0 mt-0.5" />
           )}
           <div className={`text-sm ${flowReady ? 'text-green-800' : 'text-blue-800'}`}>
-            <p className="font-medium mb-1">Status:</p>
+            <p className="font-medium mb-1">{t('dischargeClearancesPage.workflow.statusLabel', 'Status:')}</p>
             <p>
               {nextAction
                 ? flowReady
                   ? `✓ ${nextActionStatusHint(nextAction)}`
                   : `⚠ ${nextActionStatusHint(nextAction)}`
-                : '⚠ Complete all clearances before final approval.'}
+                : `⚠ ${t('dischargeClearancesPage.workflow.statusFallback', 'Complete all clearances before final approval.')}`}
             </p>
           </div>
         </div>
       </div>
-      {footerAction ? <div className="mt-4 pt-2 border-t border-slate-100">{footerAction}</div> : null}
+      {footerAction ? <div className="mt-4 pt-2 border-t border-neutral-100">{footerAction}</div> : null}
     </div>
   );
 };
@@ -789,7 +773,8 @@ const DischargeWorkflowFooter = ({
   onDownloadGatePass: () => void;
   onPrintGatePass: () => void;
 }) => {
-  const label = nextActionLabel(nextAction);
+  const { t } = useTranslation();
+  const label = t(`dischargeClearancesPage.nextAction.${nextAction}`, nextActionLabel(nextAction));
 
   if (nextAction === 'complete') {
     return null;
@@ -888,6 +873,7 @@ const DischargeWorkflowFooter = ({
 // Main Page
 const DischargeClearancesPage: React.FC = () => {
   const toast = useToast();
+  const { t } = useTranslation();
 
   // State
   const [activeDischarges, setActiveDischarges] = useState<ActiveDischarge[]>([]);
@@ -992,7 +978,7 @@ const DischargeClearancesPage: React.FC = () => {
 
   const handleViewFinalBillFromList = async (bill: FinalBillListItem) => {
     if (!isValidNumericId(bill.discharge_id)) {
-      toast.toast.error('This bill is not linked to a valid discharge');
+      toast.toast.error(t('dischargeClearancesPage.toasts.billNotLinked', 'This bill is not linked to a valid discharge'));
       return;
     }
     const patientLabel =
@@ -1353,7 +1339,7 @@ const DischargeClearancesPage: React.FC = () => {
   const loadDischargeDetail = useCallback(
     async (dischargeId: number, hints?: { patientName?: string }) => {
       if (!isValidNumericId(dischargeId)) {
-        toast.toast.error('Invalid discharge record');
+        toast.toast.error(t('dischargeClearancesPage.toasts.invalidDischarge', 'Invalid discharge record'));
         return;
       }
       setSelectedDischargeId(dischargeId);
@@ -1415,7 +1401,7 @@ const DischargeClearancesPage: React.FC = () => {
   const handleViewDischargeFromBill = useCallback(
     async (bill: FinalBillListItem) => {
       if (!isValidNumericId(bill.discharge_id)) {
-        toast.toast.error('This bill is not linked to a valid discharge');
+        toast.toast.error(t('dischargeClearancesPage.toasts.billNotLinked', 'This bill is not linked to a valid discharge'));
         return;
       }
       setViewDischargeLoadingId(bill.discharge_id);
@@ -1590,7 +1576,7 @@ const DischargeClearancesPage: React.FC = () => {
       });
       // if still no IPD available and patient has active discharge, inform
       if (pool.length === 0 && allApItems.some((a: any) => activeAptSetForSelect.has(String(a.id ?? a.appointment_id)))) {
-        toast.toast.error('Discharge already initiated for this patient’s appointment - cannot initiate again.');
+        toast.toast.error(t('dischargeClearancesPage.toasts.dischargeAlreadyInitiated', 'Discharge already initiated for this patient’s appointment - cannot initiate again.'));
         setSelectedAppointmentDisplay('');
         setInitiateForm((prev) => ({ ...prev, patient_id: pid, appointment_id: 0, bed_id: bedId ? bedId : prev.bed_id }));
         return;
@@ -1605,7 +1591,7 @@ const DischargeClearancesPage: React.FC = () => {
           if (num && !num.startsWith('APT')) appointmentDisplay = num.startsWith('apt') || num.includes('-') ? num : `APT-${num}`;
         }
       } else {
-        toast.toast.error('No IPD appointment found for this admitted patient. Please ensure patient has an IPD admission.');
+        toast.toast.error(t('dischargeClearancesPage.toasts.noIpdAppointment', 'No IPD appointment found for this admitted patient. Please ensure patient has an IPD admission.'));
       }
     } catch {}
     if (appointmentDisplay) setSelectedAppointmentDisplay(appointmentDisplay);
@@ -1641,7 +1627,7 @@ const DischargeClearancesPage: React.FC = () => {
     setRefreshing(true);
     await Promise.all([fetchActiveDischarges(), fetchFinalBills(), fetchInitiateMeta()]);
     setRefreshing(false);
-    toast.toast.success('Data refreshed successfully');
+    toast.toast.success(t('dischargeClearancesPage.toasts.dataRefreshed', 'Data refreshed successfully'));
   };
 
   // Initiate discharge
@@ -1656,14 +1642,14 @@ const DischargeClearancesPage: React.FC = () => {
     if (!initiateForm.follow_up_date) errors.follow_up_date = 'Follow-up date is required';
     if (Object.keys(errors).length > 0) {
       setInitiateFormErrors(errors);
-      toast.toast.error('Please fill all mandatory fields');
+      toast.toast.error(t('dischargeClearancesPage.toasts.fillMandatoryFields', 'Please fill all mandatory fields'));
       return;
     }
     setInitiateFormErrors({});
     setPendingAction('initiate');
     try {
       const response = await initiateDischargeApi(initiateForm);
-      toast.toast.success('Discharge initiated successfully');
+      toast.toast.success(t('dischargeClearancesPage.toasts.dischargeInitiated', 'Discharge initiated successfully'));
       const bedIdToRelease = initiateForm.bed_id || (response.data as any)?.bed_id;
       const notesToRelease = initiateForm.discharge_notes?.trim() || initiateForm.treatment_summary?.trim() || 'Patient discharged - bed released on initiate';
       setInitiateDischargeDlgOpen(false);
@@ -1723,7 +1709,7 @@ const DischargeClearancesPage: React.FC = () => {
     setPendingAction('pharmacy');
     try {
       const response = await clearPharmacyApi(selectedDischargeId, { notes: pharmacyNotes });
-      toast.toast.success('Pharmacy clearance completed');
+      toast.toast.success(t('dischargeClearancesPage.toasts.pharmacyCleared', 'Pharmacy clearance completed'));
       setClearPharmacyDlgOpen(false);
       setPharmacyNotes('');
       await refreshWorkflowFromApis(selectedDischargeId, response);
@@ -1748,7 +1734,7 @@ const DischargeClearancesPage: React.FC = () => {
         notes: billForm.notes,
       };
       await generateFinalBillApi(selectedDischargeId, payload);
-      toast.toast.success('Final bill generated successfully');
+      toast.toast.success(t('dischargeClearancesPage.toasts.billGenerated', 'Final bill generated successfully'));
       setGenerateBillDlgOpen(false);
       setBillForm({
         discount_amount: 0,
@@ -1773,7 +1759,7 @@ const DischargeClearancesPage: React.FC = () => {
     setPendingAction('billing');
     try {
       const response = await clearBillingApi(selectedDischargeId, { notes: billingNotes });
-      toast.toast.success('Billing clearance completed');
+      toast.toast.success(t('dischargeClearancesPage.toasts.billingCleared', 'Billing clearance completed'));
       setClearBillingDlgOpen(false);
       setBillingNotes('');
       await refreshWorkflowFromApis(selectedDischargeId, response);
@@ -1788,7 +1774,7 @@ const DischargeClearancesPage: React.FC = () => {
   const handleClearPayment = async () => {
     if (!selectedDischargeId) return;
     if (paymentMethod !== 'cash' && !transactionRef) {
-      toast.toast.error('Transaction reference is required for non-cash payments');
+      toast.toast.error(t('dischargeClearancesPage.toasts.transactionRefRequired', 'Transaction reference is required for non-cash payments'));
       return;
     }
     setPendingAction('payment');
@@ -1798,7 +1784,7 @@ const DischargeClearancesPage: React.FC = () => {
         transaction_ref: transactionRef,
         notes: paymentNotes,
       });
-      toast.toast.success('Payment clearance completed');
+      toast.toast.success(t('dischargeClearancesPage.toasts.paymentCleared', 'Payment clearance completed'));
       setClearPaymentDlgOpen(false);
       setPaymentMethod('cash');
       setTransactionRef('');
@@ -1815,13 +1801,13 @@ const DischargeClearancesPage: React.FC = () => {
   const handleApproveDischarge = async () => {
     if (!selectedDischargeId) return;
     if (!clearance?.pharmacy_cleared || !clearance?.billing_cleared || !clearance?.payment_cleared) {
-      toast.toast.error('All clearances must be completed before approval');
+      toast.toast.error(t('dischargeClearancesPage.toasts.allClearancesRequired', 'All clearances must be completed before approval'));
       return;
     }
     setPendingAction('approve');
     try {
       const response = await approveDischargeiApi(selectedDischargeId);
-      toast.toast.success('Discharge approved successfully');
+      toast.toast.success(t('dischargeClearancesPage.toasts.dischargeApproved', 'Discharge approved successfully'));
       setApproveDlgOpen(false);
       await refreshWorkflowFromApis(selectedDischargeId, response);
     } catch (error) {
@@ -1949,11 +1935,11 @@ const DischargeClearancesPage: React.FC = () => {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      toast.toast.success('Gate pass downloaded');
+      toast.toast.success(t('dischargeClearancesPage.toasts.gatePassDownloaded', 'Gate pass downloaded'));
     } catch (error) {
       if (gatePass) {
         handlePrintGatePass();
-        toast.toast.info('PDF download unavailable — opened print view instead');
+        toast.toast.info(t('dischargeClearancesPage.toasts.gatePassDownloadUnavailable', 'PDF download unavailable — opened print view instead'));
       } else {
         showApiError(error, 'Failed to download gate pass');
       }
@@ -2038,30 +2024,30 @@ const DischargeClearancesPage: React.FC = () => {
   }, [activeDischarges, searchQuery, statusFilter]);
 
   return (
-    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-slate-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
           <PageHeader
-            title="Discharge & Clearances"
-            subtitle="Manage inpatient discharge, clearances, billing and final gate approval."
+            title={t('dischargeClearancesPage.page.title', 'Discharge & Clearances')}
+            subtitle={t('dischargeClearancesPage.page.subtitle', 'Manage inpatient discharge, clearances, billing and final gate approval.')}
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
           <button
             onClick={handleRefresh}
             disabled={refreshing}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 border border-transparent hover:border-slate-200 bg-white shadow-xs"
+            className="p-2 hover:bg-neutral-100 rounded-lg transition-colors disabled:opacity-50 border border-transparent hover:border-neutral-200 bg-white shadow-xs"
           >
-            <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin text-blue-600' : 'text-slate-500'}`} />
+            <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin text-blue-600' : 'text-neutral-500'}`} />
           </button>
           <div className="relative min-w-0 w-full sm:w-auto">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input
               type="text"
-              placeholder="Search..."
+              placeholder={t('dischargeClearancesPage.page.searchPlaceholder', 'Search...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full sm:w-auto min-w-0 pl-9 pr-4 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-xs"
+              className="w-full sm:w-auto min-w-0 pl-9 pr-4 py-2 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-xs"
             />
           </div>
           <button
@@ -2072,7 +2058,7 @@ const DischargeClearancesPage: React.FC = () => {
             className="flex items-center justify-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl hover:bg-blue-700 transition-colors font-medium shadow-sm shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Initiate Discharge</span>
+            <span>{t('dischargeClearancesPage.page.initiateDischarge', 'Initiate Discharge')}</span>
           </button>
         </div>
       </div>
@@ -2081,39 +2067,39 @@ const DischargeClearancesPage: React.FC = () => {
         {/* Statistics */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
             <StatCard
-              label="Active Discharges"
+              title={t('dischargeClearancesPage.stats.activeDischarges', 'Active Discharges')}
               value={stats.active}
-              icon={<LogOut className="w-6 h-6" />}
-              color="bg-blue-100 text-blue-600"
+              icon={LogOut}
+              color="blue"
             />
             <StatCard
-              label="Pharmacy Pending"
+              title={t('dischargeClearancesPage.stats.pharmacyPending', 'Pharmacy Pending')}
               value={stats.pharmacyPending}
-              icon={<Pill className="w-6 h-6" />}
-              color="bg-amber-100 text-amber-600"
+              icon={Pill}
+              color="amber"
             />
             <StatCard
-              label="Billing Pending"
+              title={t('dischargeClearancesPage.stats.billingPending', 'Billing Pending')}
               value={stats.billingPending}
-              icon={<Receipt className="w-6 h-6" />}
-              color="bg-orange-100 text-orange-600"
+              icon={Receipt}
+              color="amber"
             />
             <StatCard
-              label="Payment Pending"
+              title={t('dischargeClearancesPage.stats.paymentPending', 'Payment Pending')}
               value={stats.paymentPending}
-              icon={<CreditCard className="w-6 h-6" />}
-              color="bg-red-100 text-red-600"
+              icon={CreditCard}
+              color="rose"
             />
             <StatCard
-              label="Ready for Discharge"
+              title={t('dischargeClearancesPage.stats.readyForDischarge', 'Ready for Discharge')}
               value={stats.ready}
-              icon={<CheckCircle className="w-6 h-6" />}
-              color="bg-green-100 text-green-600"
+              icon={CheckCircle}
+              color="emerald"
             />
           </div>
 
         {/* Tab buttons */}
-        <div className="flex gap-2 mb-6 border-b border-gray-200">
+        <div className="flex gap-2 mb-6 border-b border-neutral-200">
           {(['active', 'bills'] as const).map((tab) => (
             <button
               key={tab}
@@ -2121,10 +2107,10 @@ const DischargeClearancesPage: React.FC = () => {
               className={`px-4 py-3 font-medium text-sm border-b-2 transition-colors ${
                 selectedTab === tab
                   ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-gray-600 hover:text-gray-900'
+                  : 'border-transparent text-neutral-600 hover:text-neutral-900'
               }`}
             >
-              {tab === 'active' ? 'Active Discharges' : 'Final Bills'}
+              {tab === 'active' ? t('dischargeClearancesPage.tabs.activeDischarges', 'Active Discharges') : t('dischargeClearancesPage.tabs.finalBills', 'Final Bills')}
             </button>
           ))}
         </div>
@@ -2137,28 +2123,28 @@ const DischargeClearancesPage: React.FC = () => {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-4 py-2 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
-                <option value="all">All Status</option>
-                <option value="pharmacy_pending">Pharmacy Pending</option>
-                <option value="billing_pending">Billing Pending</option>
-                <option value="payment_pending">Payment Pending</option>
-                <option value="doctor_pending">Doctor Approval Pending</option>
-                <option value="ready">Ready for Discharge</option>
+                <option value="all">{t('dischargeClearancesPage.filters.allStatus', 'All Status')}</option>
+                <option value="pharmacy_pending">{t('dischargeClearancesPage.filters.pharmacyPending', 'Pharmacy Pending')}</option>
+                <option value="billing_pending">{t('dischargeClearancesPage.filters.billingPending', 'Billing Pending')}</option>
+                <option value="payment_pending">{t('dischargeClearancesPage.filters.paymentPending', 'Payment Pending')}</option>
+                <option value="doctor_pending">{t('dischargeClearancesPage.filters.doctorApprovalPending', 'Doctor Approval Pending')}</option>
+                <option value="ready">{t('dischargeClearancesPage.filters.readyForDischarge', 'Ready for Discharge')}</option>
               </select>
             </div>
 
             {loading ? (
               <div className="text-center py-12">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-                <p className="text-gray-600">Loading discharges...</p>
+                <p className="text-neutral-600">{t('dischargeClearancesPage.loading.discharges', 'Loading discharges...')}</p>
               </div>
             ) : filteredDischarges.length === 0 ? (
-              <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-                <LogOut className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                <p className="text-gray-600 font-medium">No Active Discharges</p>
-                <p className="text-gray-500 text-sm mt-1">
-                  Patients currently undergoing discharge processing will appear here.
+              <div className="bg-white rounded-lg border border-neutral-200 p-12 text-center">
+                <LogOut className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
+                <p className="text-neutral-600 font-medium">{t('dischargeClearancesPage.empty.noDischarges', 'No Active Discharges')}</p>
+                <p className="text-neutral-500 text-sm mt-1">
+                  {t('dischargeClearancesPage.empty.noDischargesDesc', 'Patients currently undergoing discharge processing will appear here.')}
                 </p>
                 <button
                   onClick={() => {
@@ -2167,11 +2153,11 @@ const DischargeClearancesPage: React.FC = () => {
                   }}
                   className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                 >
-                  Initiate Discharge
+                  {t('dischargeClearancesPage.page.initiateDischarge', 'Initiate Discharge')}
                 </button>
               </div>
             ) : (
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+              <div className="bg-white rounded-xl border border-neutral-200 overflow-hidden shadow-sm">
                 <div className="overflow-x-auto min-w-0 table-scroll-safe">
                   <table className="w-full min-w-[1000px] table-auto">
                     <colgroup>
@@ -2184,19 +2170,19 @@ const DischargeClearancesPage: React.FC = () => {
                       <col className="w-[14%]" />
                       <col className="w-[15%]" />
                     </colgroup>
-                    <thead className="bg-slate-50 border-b border-slate-200">
+                    <thead className="bg-neutral-50 border-b border-neutral-200">
                       <tr>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>SR.No</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Discharge</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Patient Name</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Bed</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Admission</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Condition</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Clearances</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Actions</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.srNo', 'SR.No')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.discharge', 'Discharge')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.patientName', 'Patient Name')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.bed', 'Bed')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.admission', 'Admission')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.condition', 'Condition')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.clearances', 'Clearances')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.actions', 'Actions')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-neutral-100">
                       {filteredDischarges.map((d, idx) => {
                         const clearedCount = [d.pharmacy_cleared, d.billing_cleared, d.payment_cleared, d.doctor_approved].filter(Boolean).length;
                         const conditionLower = String(d.condition_on_discharge || '').toLowerCase();
@@ -2205,8 +2191,8 @@ const DischargeClearancesPage: React.FC = () => {
                         const bedLine = resolveDischargeBedLine(d as ActiveDischarge & Record<string, unknown>);
                         const conditionLabel = formatConditionLabel(d.condition_on_discharge);
                         return (
-                          <tr key={d.id} className="hover:bg-slate-50/70 transition-colors group">
-                            <td className={`${DISCHARGE_TABLE_CELL} text-xs font-bold text-slate-500`}>{idx + 1}</td>
+                          <tr key={d.id} className="hover:bg-neutral-50/70 transition-colors group">
+                            <td className={`${DISCHARGE_TABLE_CELL} text-xs font-bold text-neutral-500`}>{idx + 1}</td>
                             <td className={DISCHARGE_TABLE_CELL}>
                               <ExpandableText
                                 text={d.discharge_number}
@@ -2215,7 +2201,7 @@ const DischargeClearancesPage: React.FC = () => {
                                 popoverTitle="Discharge number"
                               />
                               <div className="flex items-center gap-1 mt-1 flex-wrap">
-                                <span className="text-[11px] text-slate-400">{formatDate(d.created_at || d.discharge_date)}</span>
+                                <span className="text-[11px] text-neutral-400">{formatDate(d.created_at || d.discharge_date)}</span>
                                 {d.gate_pass_number && <span className="inline-flex items-center gap-1 bg-green-50 text-green-700 border border-green-200 px-1.5 py-0.5 rounded text-[10px] font-bold"><BadgeCheck className="w-3 h-3" />{d.gate_pass_number}</span>}
                               </div>
                             </td>
@@ -2231,34 +2217,34 @@ const DischargeClearancesPage: React.FC = () => {
                               <ExpandableText
                                 text={bedLine}
                                 maxLength={28}
-                                className="text-xs font-medium text-slate-900"
+                                className="text-xs font-medium text-neutral-900"
                                 popoverTitle="Bed details"
                               />
                             </td>
                             <td className={DISCHARGE_TABLE_CELL}>
-                              <div className="text-xs text-slate-700">{formatDate(d.admission_date)}</div>
-                              <div className="text-[11px] text-slate-400">→ {formatDate(d.discharge_date)}</div>
+                              <div className="text-xs text-neutral-700">{formatDate(d.admission_date)}</div>
+                              <div className="text-[11px] text-neutral-400">→ {formatDate(d.discharge_date)}</div>
                             </td>
                             <td className={DISCHARGE_TABLE_CELL}>
                               <div className="flex flex-col gap-1 min-w-[128px]">
                                 <span className={`inline-flex w-fit px-2 py-0.5 rounded-full text-[10px] font-semibold border ${conditionColor}`}>
                                   {conditionLabel}
                                 </span>
-                                <div className="text-[11px] text-slate-600 leading-snug">
-                                  <span className="text-slate-500">Follow up:</span>{' '}
-                                  <span className="font-medium text-slate-800">{d.follow_up_date ? formatDate(d.follow_up_date) : 'Not scheduled'}</span>
+                                <div className="text-[11px] text-neutral-600 leading-snug">
+                                  <span className="text-neutral-500">{t('dischargeClearancesPage.table.followUp', 'Follow up:')}</span>{' '}
+                                  <span className="font-medium text-neutral-800">{d.follow_up_date ? formatDate(d.follow_up_date) : t('dischargeClearancesPage.table.notScheduled', 'Not scheduled')}</span>
                                 </div>
                               </div>
                             </td>
                             <td className={DISCHARGE_TABLE_CELL}>
                               <div className="flex flex-col items-center gap-1">
                                 <div className="flex items-center gap-1">
-                                  <span title={d.pharmacy_cleared ? 'Pharmacy Cleared' : 'Pharmacy Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.pharmacy_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-200'}`}><Pill className="w-3 h-3" /></span>
-                                  <span title={d.billing_cleared ? 'Billing Cleared' : 'Billing Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.billing_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-200'}`}><Receipt className="w-3 h-3" /></span>
-                                  <span title={d.payment_cleared ? 'Payment Cleared' : 'Payment Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.payment_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-200'}`}><CreditCard className="w-3 h-3" /></span>
-                                  <span title={d.doctor_approved ? 'Doctor Approved' : 'Doctor Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.doctor_approved ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-slate-400 border-slate-200'}`}><UserCheck className="w-3 h-3" /></span>
+                                  <span title={d.pharmacy_cleared ? 'Pharmacy Cleared' : 'Pharmacy Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.pharmacy_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-neutral-400 border-neutral-200'}`}><Pill className="w-3 h-3" /></span>
+                                  <span title={d.billing_cleared ? 'Billing Cleared' : 'Billing Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.billing_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-neutral-400 border-neutral-200'}`}><Receipt className="w-3 h-3" /></span>
+                                  <span title={d.payment_cleared ? 'Payment Cleared' : 'Payment Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.payment_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-neutral-400 border-neutral-200'}`}><CreditCard className="w-3 h-3" /></span>
+                                  <span title={d.doctor_approved ? 'Doctor Approved' : 'Doctor Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.doctor_approved ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-neutral-400 border-neutral-200'}`}><UserCheck className="w-3 h-3" /></span>
                                 </div>
-                                <span className="text-[11px] font-bold text-slate-500">{clearedCount}/4</span>
+                                <span className="text-[11px] font-bold text-neutral-500">{clearedCount}/4</span>
                               </div>
                             </td>
                             <td className={DISCHARGE_TABLE_CELL}>
@@ -2271,7 +2257,7 @@ const DischargeClearancesPage: React.FC = () => {
                                   }}
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-xs font-semibold shadow-sm"
                                 >
-                                  <Eye className="w-3.5 h-3.5" /> View
+                                  <Eye className="w-3.5 h-3.5" /> {t('dischargeClearancesPage.table.view', 'View')}
                                 </button>
                               </div>
                             </td>
@@ -2291,15 +2277,15 @@ const DischargeClearancesPage: React.FC = () => {
           <div>
             <div className="mb-6 flex flex-wrap items-end gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1">
-                  Patient
+                <label className="block text-[11px] font-semibold text-neutral-500 uppercase tracking-wide mb-1">
+                  {t('dischargeClearancesPage.finalBills.patientLabel', 'Patient')}
                 </label>
                 <select
                   value={finalBillQuery.patient_id}
                   onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, patient_id: e.target.value }))}
-                  className="min-w-[220px] max-w-[280px] px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  className="min-w-[220px] max-w-[280px] px-3 py-2 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
                 >
-                  <option value="">All Patients</option>
+                  <option value="">{t('dischargeClearancesPage.finalBills.allPatients', 'All Patients')}</option>
                   {finalBillPatientOptions.map((patient) => (
                     <option key={patient.id} value={patient.id}>
                       {patient.name}
@@ -2308,19 +2294,19 @@ const DischargeClearancesPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-1">
-                  Status
+                <label className="block text-[11px] font-semibold text-neutral-500 uppercase tracking-wide mb-1">
+                  {t('dischargeClearancesPage.finalBills.statusLabel', 'Status')}
                 </label>
                 <select
                   value={finalBillQuery.status}
                   onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, status: e.target.value }))}
-                  className="w-44 px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-44 px-3 py-2 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
-                  <option value="all">All Status</option>
-                  <option value="pending">Pending</option>
-                  <option value="paid">Paid</option>
-                  <option value="partial">Partial</option>
-                  <option value="cancelled">Cancelled</option>
+                  <option value="all">{t('dischargeClearancesPage.finalBills.allStatus', 'All Status')}</option>
+                  <option value="pending">{t('dischargeClearancesPage.finalBills.statusPending', 'Pending')}</option>
+                  <option value="paid">{t('dischargeClearancesPage.finalBills.statusPaid', 'Paid')}</option>
+                  <option value="partial">{t('dischargeClearancesPage.finalBills.statusPartial', 'Partial')}</option>
+                  <option value="cancelled">{t('dischargeClearancesPage.finalBills.statusCancelled', 'Cancelled')}</option>
                 </select>
               </div>
               <button
@@ -2328,7 +2314,7 @@ const DischargeClearancesPage: React.FC = () => {
                 onClick={() => fetchFinalBills()}
                 className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-semibold"
               >
-                Apply Filters
+                {t('dischargeClearancesPage.finalBills.applyFilters', 'Apply Filters')}
               </button>
               <button
                 type="button"
@@ -2344,25 +2330,25 @@ const DischargeClearancesPage: React.FC = () => {
                     showApiError(error, 'Failed to load final bills');
                   }
                 }}
-                className="px-4 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 transition-colors font-medium"
+                className="px-4 py-2 border border-neutral-200 rounded-lg text-sm hover:bg-neutral-50 transition-colors font-medium"
               >
-                Clear
+                {t('dischargeClearancesPage.finalBills.clear', 'Clear')}
               </button>
             </div>
 
             {loading ? (
               <div className="text-center py-12">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-                <p className="text-gray-600">Loading final bills...</p>
+                <p className="text-neutral-600">{t('dischargeClearancesPage.loading.finalBills', 'Loading final bills...')}</p>
               </div>
             ) : finalBills.length === 0 ? (
-              <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-                <Receipt className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                <p className="text-gray-600 font-medium">No Final Bills Found</p>
-                <p className="text-gray-500 text-sm mt-1">Try adjusting filters or generate a final bill from an active discharge.</p>
+              <div className="bg-white rounded-lg border border-neutral-200 p-12 text-center">
+                <Receipt className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
+                <p className="text-neutral-600 font-medium">{t('dischargeClearancesPage.empty.noFinalBills', 'No Final Bills Found')}</p>
+                <p className="text-neutral-500 text-sm mt-1">{t('dischargeClearancesPage.empty.noFinalBillsDesc', 'Try adjusting filters or generate a final bill from an active discharge.')}</p>
               </div>
             ) : (
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+              <div className="bg-white rounded-xl border border-neutral-200 overflow-hidden shadow-sm">
                 <div className="overflow-x-auto min-w-0 table-scroll-safe">
                   <table className="w-full min-w-[1080px] table-auto">
                     <colgroup>
@@ -2378,22 +2364,22 @@ const DischargeClearancesPage: React.FC = () => {
                       <col style={{ width: '10%' }} />
                       <col style={{ width: '14%' }} />
                     </colgroup>
-                    <thead className="bg-slate-50 border-b border-slate-200">
+                    <thead className="bg-neutral-50 border-b border-neutral-200">
                       <tr>
-                        <th className={`${FINAL_BILL_SR_CELL} text-[10px] font-bold text-slate-500 uppercase tracking-wider`}>#</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Bill</th>
-                        <th className={`${FINAL_BILL_PATIENT_CELL} text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Patient</th>
-                        <th className={`${FINAL_BILL_GROSS_CELL} text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Gross</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Discount</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Net</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Advance</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Balance</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Refund</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Status</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider`}>Action</th>
+                        <th className={`${FINAL_BILL_SR_CELL} text-[10px] font-bold text-neutral-500 uppercase tracking-wider`}>#</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.bill', 'Bill')}</th>
+                        <th className={`${FINAL_BILL_PATIENT_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.patient', 'Patient')}</th>
+                        <th className={`${FINAL_BILL_GROSS_CELL} text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.gross', 'Gross')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.discount', 'Discount')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.net', 'Net')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.advance', 'Advance')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.balance', 'Balance')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.refund', 'Refund')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.status', 'Status')}</th>
+                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.action', 'Action')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-neutral-100">
                       {finalBills.map((bill, idx) => {
                         const patientLabel =
                           cleanDisplayValue(bill.patient_name) ||
@@ -2402,8 +2388,8 @@ const DischargeClearancesPage: React.FC = () => {
                         const balance = bill.balance_amount ?? bill.balance ?? 0;
                         const discount = bill.discount_amount ?? bill.discount ?? 0;
                         return (
-                          <tr key={`${bill.id}-${bill.bill_number}-${idx}`} className="hover:bg-slate-50/70 transition-colors">
-                            <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-slate-500 tabular-nums`}>{idx + 1}</td>
+                          <tr key={`${bill.id}-${bill.bill_number}-${idx}`} className="hover:bg-neutral-50/70 transition-colors">
+                            <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-neutral-500 tabular-nums`}>{idx + 1}</td>
                             <td className={DISCHARGE_TABLE_CELL}>
                               <ExpandableText
                                 text={bill.bill_number || '—'}
@@ -2411,7 +2397,7 @@ const DischargeClearancesPage: React.FC = () => {
                                 className={`font-mono font-bold ${DISCHARGE_TEXT_CELL}`}
                                 popoverTitle="Bill number"
                               />
-                              <div className="text-[11px] text-slate-400 mt-0.5">{formatDate(bill.created_at)}</div>
+                              <div className="text-[11px] text-neutral-400 mt-0.5">{formatDate(bill.created_at)}</div>
                             </td>
                             <td className={FINAL_BILL_PATIENT_CELL}>
                               <ExpandableText
@@ -2421,22 +2407,22 @@ const DischargeClearancesPage: React.FC = () => {
                                 popoverTitle="Patient"
                               />
                             </td>
-                            <td className={`${FINAL_BILL_GROSS_CELL} text-xs font-medium text-slate-900 tabular-nums`}>
+                            <td className={`${FINAL_BILL_GROSS_CELL} text-xs font-medium text-neutral-900 tabular-nums`}>
                               {formatCurrency(bill.gross_total)}
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-slate-700 tabular-nums`}>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-neutral-700 tabular-nums`}>
                               {formatCurrency(discount)}
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-semibold text-slate-900 tabular-nums`}>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-semibold text-neutral-900 tabular-nums`}>
                               {formatCurrency(bill.net_total)}
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-slate-700 tabular-nums`}>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-neutral-700 tabular-nums`}>
                               {formatCurrency(bill.advance_adjusted)}
                             </td>
                             <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-semibold tabular-nums ${balance > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
                               {formatCurrency(balance)}
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-slate-700 tabular-nums`}>
+                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-neutral-700 tabular-nums`}>
                               {formatCurrency(bill.refund_amount ?? 0)}
                             </td>
                             <td className={`${DISCHARGE_TABLE_CELL} text-center`}>
@@ -2457,20 +2443,20 @@ const DischargeClearancesPage: React.FC = () => {
                                   ) : (
                                     <Receipt className="w-3 h-3 shrink-0" />
                                   )}
-                                  View Bill
+                                  {t('dischargeClearancesPage.finalBillsTable.viewBill', 'View Bill')}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleViewDischargeFromBill(bill)}
                                   disabled={viewDischargeLoadingId === bill.discharge_id}
-                                  className="inline-flex items-center justify-center gap-1 w-full max-w-[118px] px-2.5 py-1.5 border border-slate-300 bg-white text-slate-800 rounded-lg hover:bg-slate-50 transition-colors text-[11px] font-semibold disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 w-full max-w-[118px] px-2.5 py-1.5 border border-neutral-300 bg-white text-neutral-800 rounded-lg hover:bg-neutral-50 transition-colors text-[11px] font-semibold disabled:opacity-50"
                                 >
                                   {viewDischargeLoadingId === bill.discharge_id ? (
                                     <Loader2 className="w-3 h-3 animate-spin shrink-0" />
                                   ) : (
                                     <LogOut className="w-3 h-3 shrink-0" />
                                   )}
-                                  View Discharge
+                                  {t('dischargeClearancesPage.finalBillsTable.viewDischarge', 'View Discharge')}
                                 </button>
                               </div>
                             </td>
@@ -2497,102 +2483,102 @@ const DischargeClearancesPage: React.FC = () => {
             </div>
           ) : discharge && clearance ? (
             <>
-              <SheetHeader className="bg-slate-50/70 border-b border-slate-200">
+              <SheetHeader className="bg-neutral-50/70 border-b border-neutral-200">
                 <div className="min-w-0 flex-1">
-                  <SheetTitle className="text-lg font-black text-slate-900 truncate">{discharge.discharge_number}</SheetTitle>
+                  <SheetTitle className="text-lg font-black text-neutral-900 truncate">{discharge.discharge_number}</SheetTitle>
                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-800 truncate max-w-[260px]">{resolveDischargePatientName(discharge as any)}</span>
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-800 truncate max-w-[260px]">{resolveDischargePatientName(discharge as any)}</span>
                     <StatusBadge status={discharge.discharge_status} />
                   </div>
-                  <p className="text-xs text-slate-500 mt-1 truncate">{resolveDischargeBedLine(discharge as any)} • {formatConditionLabel(discharge.condition_on_discharge)} {discharge.follow_up_date ? `• FU: ${formatDate(discharge.follow_up_date)}` : ''}</p>
+                  <p className="text-xs text-neutral-500 mt-1 truncate">{resolveDischargeBedLine(discharge as any)} • {formatConditionLabel(discharge.condition_on_discharge)} {discharge.follow_up_date ? `• FU: ${formatDate(discharge.follow_up_date)}` : ''}</p>
                 </div>
                 <SheetCloseButton />
               </SheetHeader>
 
               <div className="space-y-6 py-6">
                 {/* Patient Information */}
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <h3 className="font-bold text-slate-900 mb-3 flex items-center gap-2">
+                <div className="bg-white rounded-xl border border-neutral-200 p-4">
+                  <h3 className="font-bold text-neutral-900 mb-3 flex items-center gap-2">
                     <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><CheckCheck className="w-4 h-4" /></span>
-                    Patient & Admission
+                    {t('dischargeClearancesPage.drawer.patientAdmissionTitle', 'Patient & Admission')}
                   </h3>
                   <div className="space-y-3 text-sm">
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Patient:</span>
-                      <span className="font-semibold text-slate-900 text-right truncate max-w-[65%]">{resolveDischargePatientName(discharge as any) || '—'}</span>
+                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.patientLabel', 'Patient:')}</span>
+                      <span className="font-semibold text-neutral-900 text-right truncate max-w-[65%]">{resolveDischargePatientName(discharge as any) || '—'}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Appointment:</span>
+                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.appointmentLabel', 'Appointment:')}</span>
                       <span className="font-mono font-semibold text-blue-700 text-right">{`APT-${discharge.appointment_id}`}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Doctor:</span>
-                      <span className="font-medium text-slate-900 text-right truncate max-w-[65%]">{resolveDischargeDoctorName(discharge as any)}</span>
+                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.doctorLabel', 'Doctor:')}</span>
+                      <span className="font-medium text-neutral-900 text-right truncate max-w-[65%]">{resolveDischargeDoctorName(discharge as any)}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Bed:</span>
-                      <span className="font-medium text-slate-900 text-right truncate max-w-[65%] text-xs">{resolveDischargeBedLine(discharge as any) || '—'}</span>
+                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.bedLabel', 'Bed:')}</span>
+                      <span className="font-medium text-neutral-900 text-right truncate max-w-[65%] text-xs">{resolveDischargeBedLine(discharge as any) || '—'}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Admission:</span>
-                      <span className="font-medium text-slate-900">{formatDate(discharge.admission_date)}</span>
+                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.admissionLabel', 'Admission:')}</span>
+                      <span className="font-medium text-neutral-900">{formatDate(discharge.admission_date)}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Discharge:</span>
-                      <span className="font-medium text-slate-900">{formatDate(discharge.discharge_date)}</span>
+                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.dischargeLabel', 'Discharge:')}</span>
+                      <span className="font-medium text-neutral-900">{formatDate(discharge.discharge_date)}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Follow-up:</span>
-                      <span className="font-medium text-slate-900">{discharge.follow_up_date ? formatDate(discharge.follow_up_date) : '—'}</span>
+                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.followUpLabel', 'Follow-up:')}</span>
+                      <span className="font-medium text-neutral-900">{discharge.follow_up_date ? formatDate(discharge.follow_up_date) : '—'}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Clinical Information */}
-                <div className="bg-gray-50 rounded-lg p-4">
-                  <h3 className="font-semibold text-gray-900 mb-3">
-                    Clinical Information
+                <div className="bg-neutral-50 rounded-lg p-4">
+                  <h3 className="font-semibold text-neutral-900 mb-3">
+                    {t('dischargeClearancesPage.drawer.clinicalInfoTitle', 'Clinical Information')}
                   </h3>
                   <div className="space-y-3 text-sm">
                     <div>
-                      <p className="text-gray-600 mb-1">Diagnosis at Admission</p>
-                      <p className="text-gray-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.diagnosisAdmission', 'Diagnosis at Admission')}</p>
+                      <p className="text-neutral-900 bg-white p-2 rounded">
                         {discharge.diagnosis_at_admission}
                       </p>
                     </div>
                     <div>
-                      <p className="text-gray-600 mb-1">Diagnosis at Discharge</p>
-                      <p className="text-gray-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.diagnosisDischarge', 'Diagnosis at Discharge')}</p>
+                      <p className="text-neutral-900 bg-white p-2 rounded">
                         {discharge.diagnosis_at_discharge}
                       </p>
                     </div>
                     <div>
-                      <p className="text-gray-600 mb-1">Treatment Summary</p>
-                      <p className="text-gray-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.treatmentSummary', 'Treatment Summary')}</p>
+                      <p className="text-neutral-900 bg-white p-2 rounded">
                         {discharge.treatment_summary}
                       </p>
                     </div>
                     <div>
-                      <p className="text-gray-600 mb-1">Condition on Discharge</p>
-                      <p className="text-gray-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.conditionDischarge', 'Condition on Discharge')}</p>
+                      <p className="text-neutral-900 bg-white p-2 rounded">
                         {discharge.condition_on_discharge}
                       </p>
                     </div>
                     <div>
-                      <p className="text-gray-600 mb-1">Post Medications</p>
-                      <p className="text-gray-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.postMedications', 'Post Medications')}</p>
+                      <p className="text-neutral-900 bg-white p-2 rounded">
                         {discharge.post_medications}
                       </p>
                     </div>
                     <div>
-                      <p className="text-gray-600 mb-1">Home Care Instructions</p>
-                      <p className="text-gray-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.homeCareInstructions', 'Home Care Instructions')}</p>
+                      <p className="text-neutral-900 bg-white p-2 rounded">
                         {discharge.home_care_instructions}
                       </p>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-600">Follow-up Date:</span>
-                      <span className="font-medium text-gray-900">
+                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.followUpDateLabel', 'Follow-up Date:')}</span>
+                      <span className="font-medium text-neutral-900">
                         {formatDate(discharge.follow_up_date)}
                       </span>
                     </div>
@@ -2600,40 +2586,40 @@ const DischargeClearancesPage: React.FC = () => {
                 </div>
 
                 {/* Discharge Overview from GET /discharge/{id} */}
-                <div className="bg-slate-50 rounded-lg p-4 border border-slate-100">
-                  <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                    <BadgeCheck className="w-4 h-4 text-blue-600" /> Discharge Overview
+                <div className="bg-neutral-50 rounded-lg p-4 border border-neutral-100">
+                  <h3 className="font-semibold text-neutral-900 mb-3 flex items-center gap-2">
+                    <BadgeCheck className="w-4 h-4 text-blue-600" /> {t('dischargeClearancesPage.drawer.dischargeOverviewTitle', 'Discharge Overview')}
                   </h3>
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between gap-2">
-                      <span className="text-gray-600">Discharge No:</span>
-                      <span className="font-mono font-medium text-gray-900 truncate">{discharge.discharge_number}</span>
+                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.dischargeNoLabel', 'Discharge No:')}</span>
+                      <span className="font-mono font-medium text-neutral-900 truncate">{discharge.discharge_number}</span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-gray-600">Status:</span>
+                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.statusLabel', 'Status:')}</span>
                       <StatusBadge status={discharge.discharge_status} />
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-600">Gate Pass:</span>
-                      <span className="font-mono font-medium text-gray-900">{discharge.gate_pass_number || '—'}</span>
+                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.gatePassLabel', 'Gate Pass:')}</span>
+                      <span className="font-mono font-medium text-neutral-900">{discharge.gate_pass_number || '—'}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-600">Created:</span>
-                      <span className="font-medium text-gray-900">{formatDateTime(discharge.created_at)}</span>
+                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.createdLabel', 'Created:')}</span>
+                      <span className="font-medium text-neutral-900">{formatDateTime(discharge.created_at)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-600">Updated:</span>
-                      <span className="font-medium text-gray-900">{formatDateTime(discharge.updated_at)}</span>
+                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.updatedLabel', 'Updated:')}</span>
+                      <span className="font-medium text-neutral-900">{formatDateTime(discharge.updated_at)}</span>
                     </div>
                     <div>
-                      <p className="text-gray-600 mb-1">Discharge Notes</p>
-                      <p className="text-gray-900 bg-white p-2 rounded border border-slate-100 min-h-[36px]">{discharge.discharge_notes || '—'}</p>
+                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.dischargeNotesTitle', 'Discharge Notes')}</p>
+                      <p className="text-neutral-900 bg-white p-2 rounded border border-neutral-100 min-h-[36px]">{discharge.discharge_notes || '—'}</p>
                     </div>
                     {(discharge.pharmacy_notes || discharge.billing_notes || discharge.payment_notes) && (
                       <div className="pt-2 space-y-1">
-                        {discharge.pharmacy_notes && <div className="text-xs"><span className="font-semibold text-gray-700">Pharmacy:</span> <span className="text-gray-600">{discharge.pharmacy_notes}</span></div>}
-                        {discharge.billing_notes && <div className="text-xs"><span className="font-semibold text-gray-700">Billing:</span> <span className="text-gray-600">{discharge.billing_notes}</span></div>}
-                        {discharge.payment_notes && <div className="text-xs"><span className="font-semibold text-gray-700">Payment:</span> <span className="text-gray-600">{discharge.payment_notes}</span></div>}
+                        {discharge.pharmacy_notes && <div className="text-xs"><span className="font-semibold text-neutral-700">Pharmacy:</span> <span className="text-neutral-600">{discharge.pharmacy_notes}</span></div>}
+                        {discharge.billing_notes && <div className="text-xs"><span className="font-semibold text-neutral-700">Billing:</span> <span className="text-neutral-600">{discharge.billing_notes}</span></div>}
+                        {discharge.payment_notes && <div className="text-xs"><span className="font-semibold text-neutral-700">Payment:</span> <span className="text-neutral-600">{discharge.payment_notes}</span></div>}
                       </div>
                     )}
                   </div>
@@ -2665,46 +2651,46 @@ const DischargeClearancesPage: React.FC = () => {
 
                 {/* Final Bill */}
                 {finalBill && (
-                  <div className="bg-gray-50 rounded-lg p-4">
-                    <h3 className="font-semibold text-gray-900 mb-3">
-                      Final Bill
+                  <div className="bg-neutral-50 rounded-lg p-4">
+                    <h3 className="font-semibold text-neutral-900 mb-3">
+                      {t('dischargeClearancesPage.drawer.finalBillTitle', 'Final Bill')}
                     </h3>
                     {dischargeNextAction === 'generate_final_bill' && (
                       <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded px-2 py-1.5 mb-3">
-                        Required before billing clearance.
+                        {t('dischargeClearancesPage.drawer.requiredBeforeBilling', 'Required before billing clearance.')}
                       </p>
                     )}
                     <div className="space-y-2 text-sm">
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Bill Number:</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.billNumberLabel', 'Bill Number:')}</span>
+                        <span className="font-medium text-neutral-900">
                           {finalBill.bill_number}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Gross Total:</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.grossTotalLabel', 'Gross Total:')}</span>
+                        <span className="font-medium text-neutral-900">
                           {formatCurrency(finalBill.gross_total)}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Discount:</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.discountLabel', 'Discount:')}</span>
+                        <span className="font-medium text-neutral-900">
                           {formatCurrency(
                             finalBill.discount_amount ?? finalBill.discount
                           )}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Net Total:</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.netTotalLabel', 'Net Total:')}</span>
+                        <span className="font-medium text-neutral-900">
                           {formatCurrency(finalBill.net_total)}
                         </span>
                       </div>
-                      <div className="border-t border-gray-300 pt-2">
+                      <div className="border-t border-neutral-300 pt-2">
                         <div className="flex justify-between">
-                          <span className="text-gray-600">Balance Amount:</span>
-                          <span className="font-bold text-gray-900">
+                          <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.balanceAmountLabel', 'Balance Amount:')}</span>
+                          <span className="font-bold text-neutral-900">
                             {formatCurrency(finalBill.balance_amount)}
                           </span>
                         </div>
@@ -2718,35 +2704,35 @@ const DischargeClearancesPage: React.FC = () => {
                   <div className="border-2 border-green-500 rounded-lg p-4 bg-green-50">
                     <div className="flex items-center gap-2 mb-3">
                       <CheckCircle className="w-5 h-5 text-green-600" />
-                      <h3 className="font-semibold text-gray-900">Gate Pass</h3>
+                      <h3 className="font-semibold text-neutral-900">{t('dischargeClearancesPage.drawer.gatePassTitle', 'Gate Pass')}</h3>
                     </div>
                     <div className="space-y-2 text-sm bg-white p-3 rounded">
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Gate Pass #:</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.gatePassNoLabel', 'Gate Pass #:')}</span>
+                        <span className="font-medium text-neutral-900">
                           {gatePass.gate_pass_number}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Patient:</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.patientCardLabel', 'Patient:')}</span>
+                        <span className="font-medium text-neutral-900">
                           {gatePass.patient_name}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Ward:</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.wardLabel', 'Ward:')}</span>
+                        <span className="font-medium text-neutral-900">
                           {gatePass.ward_name}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Bed:</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.bedCardLabel', 'Bed:')}</span>
+                        <span className="font-medium text-neutral-900">
                           {gatePass.bed_number}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-gray-600">Payment Status:</span>
+                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.paymentStatusLabel', 'Payment Status:')}</span>
                         <span className="font-medium text-green-600">
                           {gatePass.payment_status}
                         </span>
@@ -2769,20 +2755,20 @@ const DischargeClearancesPage: React.FC = () => {
         <SheetContent className="w-full sm:max-w-lg lg:max-w-xl flex flex-col p-0">
           <SheetHeader>
             <div>
-              <SheetTitle>Initiate Discharge</SheetTitle>
-              <SheetDescription>Create a new discharge record for a patient</SheetDescription>
+              <SheetTitle>{t('dischargeClearancesPage.dialogs.initiateTitle', 'Initiate Discharge')}</SheetTitle>
+              <SheetDescription>{t('dischargeClearancesPage.dialogs.initiateDesc', 'Create a new discharge record for a patient')}</SheetDescription>
             </div>
             <SheetCloseButton />
           </SheetHeader>
 
           <SheetBody className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Patient Name <span className="text-red-500">*</span>
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.patientName', 'Patient Name')} <span className="text-red-500">*</span>
               </label>
               <div className="relative">
                 <div className="relative">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none" />
                   <input
                     type="text"
                     value={patientSearch}
@@ -2800,35 +2786,35 @@ const DischargeClearancesPage: React.FC = () => {
                     }}
                     onFocus={() => { setShowPatientDropdown(true); if (initiatePatients.length === 0) fetchInitiateMeta(); }}
                     onBlur={() => setTimeout(() => setShowPatientDropdown(false), 200)}
-                    placeholder="Search by name, code, phone..."
-                    className={`w-full pl-9 pr-8 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.patient_id ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                    placeholder={t('dischargeClearancesPage.dialogs.searchPatient', 'Search by name, code, phone...')}
+                    className={`w-full pl-9 pr-8 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.patient_id ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
                   />
                   {selectedPatientName && patientSearch === selectedPatientName && (
-                    <button type="button" onClick={() => { setPatientSearch(''); setSelectedPatientName(''); setSelectedAppointmentDisplay(''); setSelectedBedDetail(null); setInitiateForm((p) => ({ ...p, patient_id: 0, appointment_id: 0, bed_id: 0 })); setShowPatientDropdown(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600">
+                    <button type="button" onClick={() => { setPatientSearch(''); setSelectedPatientName(''); setSelectedAppointmentDisplay(''); setSelectedBedDetail(null); setInitiateForm((p) => ({ ...p, patient_id: 0, appointment_id: 0, bed_id: 0 })); setShowPatientDropdown(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-600">
                       <XCircle className="w-4 h-4" />
                     </button>
                   )}
                 </div>
                 {showPatientDropdown && (
-                  <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-xl max-h-72 overflow-y-auto">
-                    <div className="sticky top-0 bg-slate-50 px-3 py-1.5 border-b border-slate-200 flex items-center justify-between">
-                      <span className="text-[11px] font-bold tracking-wider text-slate-600 uppercase">Admitted Patients ({admittedPatients.length})</span>
-                      <span className="text-[11px] text-slate-400">{filteredInitiatePatients.length} shown</span>
+                  <div className="absolute z-20 mt-1 w-full bg-white border border-neutral-200 rounded-lg shadow-xl max-h-72 overflow-y-auto">
+                    <div className="sticky top-0 bg-neutral-50 px-3 py-1.5 border-b border-neutral-200 flex items-center justify-between">
+                      <span className="text-[11px] font-bold tracking-wider text-neutral-600 uppercase">{t('dischargeClearancesPage.dialogs.admittedPatients', 'Admitted Patients ({{count}})', { count: admittedPatients.length })}</span>
+                      <span className="text-[11px] text-neutral-400">{filteredInitiatePatients.length} {t('dischargeClearancesPage.dialogs.shown', 'shown')}</span>
                     </div>
                     {filteredInitiatePatients.length === 0 ? (
                       <div className="px-3 py-8 text-center">
-                        <p className="text-sm font-medium text-gray-600">No admitted patients found</p>
-                        <p className="text-xs text-gray-400 mt-1">Only patients currently admitted (occupying a bed) are listed.</p>
-                        <p className="text-xs text-gray-400">{initiatePatients.length === 0 ? 'Loading patients...' : bedFloors.length === 0 ? 'Loading beds...' : 'Assign patient to bed first.'}</p>
+                        <p className="text-sm font-medium text-neutral-600">{t('dischargeClearancesPage.dialogs.noAdmittedPatients', 'No admitted patients found')}</p>
+                        <p className="text-xs text-neutral-400 mt-1">{t('dischargeClearancesPage.dialogs.admittedHint1', 'Only patients currently admitted (occupying a bed) are listed.')}</p>
+                        <p className="text-xs text-neutral-400">{initiatePatients.length === 0 ? t('dischargeClearancesPage.loading.patients', 'Loading patients...') : bedFloors.length === 0 ? t('dischargeClearancesPage.loading.beds', 'Loading beds...') : t('dischargeClearancesPage.dialogs.admittedHint2', 'Assign patient to bed first.')}</p>
                       </div>
                     ) : (
                       filteredInitiatePatients.slice(0, 30).map((p: any) => {
                         const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.patient_code || `Patient #${p.id}`;
                         const selected = initiateForm.patient_id === Number(p.id);
                         return (
-                          <button key={p.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => handleInitiatePatientSelect(p)} className={`w-full text-left px-3 py-2.5 hover:bg-blue-50 flex items-center justify-between gap-2 border-b border-gray-50 last:border-0 ${selected ? 'bg-blue-50/70' : ''}`}>
+                          <button key={p.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => handleInitiatePatientSelect(p)} className={`w-full text-left px-3 py-2.5 hover:bg-blue-50 flex items-center justify-between gap-2 border-b border-neutral-50 last:border-0 ${selected ? 'bg-blue-50/70' : ''}`}>
                             <div className="min-w-0 flex-1">
-                              <div className="text-sm font-medium text-gray-900 truncate">{name}</div>
+                              <div className="text-sm font-medium text-neutral-900 truncate">{name}</div>
                             </div>
                             {selected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
                           </button>
@@ -2843,37 +2829,37 @@ const DischargeClearancesPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Appointment <span className="text-red-500">*</span> <span className="text-[11px] text-gray-400 font-normal">(auto-filled)</span>
+                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                  {t('dischargeClearancesPage.dialogs.appointment', 'Appointment')} <span className="text-red-500">*</span> <span className="text-[11px] text-neutral-400 font-normal">{t('dischargeClearancesPage.dialogs.autoFilled', '(auto-filled)')}</span>
                 </label>
-                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex items-center ${initiateFormErrors.appointment_id ? 'border-red-500 bg-red-50/30' : selectedAppointmentDisplay ? 'border-blue-200 bg-blue-50/40 text-blue-900' : 'border-gray-300 bg-gray-50 text-gray-400'}`}>
-                  <span className={`truncate font-mono font-semibold ${selectedAppointmentDisplay ? 'text-blue-900' : ''}`}>{selectedAppointmentDisplay || '— Select patient first'}</span>
+                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex items-center ${initiateFormErrors.appointment_id ? 'border-red-500 bg-red-50/30' : selectedAppointmentDisplay ? 'border-blue-200 bg-blue-50/40 text-blue-900' : 'border-neutral-300 bg-neutral-50 text-neutral-400'}`}>
+                  <span className={`truncate font-mono font-semibold ${selectedAppointmentDisplay ? 'text-blue-900' : ''}`}>{selectedAppointmentDisplay || t('dischargeClearancesPage.dialogs.selectPatientFirst', '— Select patient first')}</span>
                 </div>
                 {initiateFormErrors.appointment_id && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.appointment_id}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Bed Details <span className="text-red-500">*</span> <span className="text-[11px] text-gray-400 font-normal">(auto-filled)</span>
+                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                  {t('dischargeClearancesPage.dialogs.bedDetails', 'Bed Details')} <span className="text-red-500">*</span> <span className="text-[11px] text-neutral-400 font-normal">{t('dischargeClearancesPage.dialogs.autoFilled', '(auto-filled)')}</span>
                 </label>
-                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex flex-col justify-center ${initiateFormErrors.bed_id ? 'border-red-500 bg-red-50/30' : selectedBedDetail ? 'border-emerald-200 bg-emerald-50/40' : 'border-gray-300 bg-gray-50 text-gray-400'}`}>
+                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex flex-col justify-center ${initiateFormErrors.bed_id ? 'border-red-500 bg-red-50/30' : selectedBedDetail ? 'border-emerald-200 bg-emerald-50/40' : 'border-neutral-300 bg-neutral-50 text-neutral-400'}`}>
                   {selectedBedDetail ? (
                     <div className="space-y-0.5">
                       <div className="font-bold text-emerald-900 truncate text-xs">{selectedBedDetail.floor}</div>
-                      <div className="font-medium text-gray-800 truncate text-xs">{selectedBedDetail.room}</div>
+                      <div className="font-medium text-neutral-800 truncate text-xs">{selectedBedDetail.room}</div>
                       <div className="font-mono font-semibold text-blue-700 truncate text-xs">{selectedBedDetail.bed} • ID: {initiateForm.bed_id}</div>
                     </div>
                   ) : (
-                    <span className="text-sm text-gray-400">— Select patient to auto-fill</span>
+                    <span className="text-sm text-neutral-400">{t('dischargeClearancesPage.dialogs.selectPatientAutoFill', '— Select patient to auto-fill')}</span>
                   )}
                 </div>
                 {initiateFormErrors.bed_id && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.bed_id}</p>}
-                {!selectedBedDetail && initiateForm.bed_id > 0 && <p className="text-xs text-gray-500 mt-1">Bed ID: {initiateForm.bed_id}</p>}
+                {!selectedBedDetail && initiateForm.bed_id > 0 && <p className="text-xs text-neutral-500 mt-1">Bed ID: {initiateForm.bed_id}</p>}
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Diagnosis at Discharge <span className="text-red-500">*</span>
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.diagnosisAtDischarge', 'Diagnosis at Discharge')} <span className="text-red-500">*</span>
               </label>
               <textarea
                 value={initiateForm.diagnosis_at_discharge}
@@ -2882,15 +2868,15 @@ const DischargeClearancesPage: React.FC = () => {
                   if (initiateFormErrors.diagnosis_at_discharge) setInitiateFormErrors((p) => { const n = { ...p }; delete n.diagnosis_at_discharge; return n; });
                 }}
                 rows={2}
-                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.diagnosis_at_discharge ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
-                placeholder="Enter diagnosis at discharge"
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.diagnosis_at_discharge ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
+                placeholder={t('dischargeClearancesPage.dialogs.enterDiagnosis', 'Enter diagnosis at discharge')}
               />
               {initiateFormErrors.diagnosis_at_discharge && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.diagnosis_at_discharge}</p>}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Treatment Summary <span className="text-red-500">*</span>
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.treatmentSummary', 'Treatment Summary')} <span className="text-red-500">*</span>
               </label>
               <textarea
                 value={initiateForm.treatment_summary}
@@ -2899,16 +2885,16 @@ const DischargeClearancesPage: React.FC = () => {
                   if (initiateFormErrors.treatment_summary) setInitiateFormErrors((p) => { const n = { ...p }; delete n.treatment_summary; return n; });
                 }}
                 rows={2}
-                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.treatment_summary ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
-                placeholder="Brief treatment summary"
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.treatment_summary ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
+                placeholder={t('dischargeClearancesPage.dialogs.briefSummary', 'Brief treatment summary')}
               />
               {initiateFormErrors.treatment_summary && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.treatment_summary}</p>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Condition on Discharge <span className="text-red-500">*</span>
+                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                  {t('dischargeClearancesPage.dialogs.conditionOnDischarge', 'Condition on Discharge')} <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={initiateForm.condition_on_discharge}
@@ -2916,19 +2902,19 @@ const DischargeClearancesPage: React.FC = () => {
                     setInitiateForm({ ...initiateForm, condition_on_discharge: e.target.value as any });
                     if (initiateFormErrors.condition_on_discharge) setInitiateFormErrors((p) => { const n = { ...p }; delete n.condition_on_discharge; return n; });
                   }}
-                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.condition_on_discharge ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.condition_on_discharge ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
                 >
-                  <option value="Stable">Stable</option>
-                  <option value="Improved">Improved</option>
-                  <option value="Recovered">Recovered</option>
-                  <option value="Critical">Critical</option>
-                  <option value="Referred">Referred</option>
+                  <option value="Stable">{t('dischargeClearancesPage.conditions.stable', 'Stable')}</option>
+                  <option value="Improved">{t('dischargeClearancesPage.conditions.improved', 'Improved')}</option>
+                  <option value="Recovered">{t('dischargeClearancesPage.conditions.recovered', 'Recovered')}</option>
+                  <option value="Critical">{t('dischargeClearancesPage.conditions.critical', 'Critical')}</option>
+                  <option value="Referred">{t('dischargeClearancesPage.conditions.referred', 'Referred')}</option>
                 </select>
                 {initiateFormErrors.condition_on_discharge && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.condition_on_discharge}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Follow-up Date <span className="text-red-500">*</span>
+                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                  {t('dischargeClearancesPage.dialogs.followUpDate', 'Follow-up Date')} <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="date"
@@ -2937,48 +2923,48 @@ const DischargeClearancesPage: React.FC = () => {
                     setInitiateForm({ ...initiateForm, follow_up_date: e.target.value });
                     if (initiateFormErrors.follow_up_date) setInitiateFormErrors((p) => { const n = { ...p }; delete n.follow_up_date; return n; });
                   }}
-                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.follow_up_date ? 'border-red-500 focus:ring-red-500' : 'border-gray-300'}`}
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.follow_up_date ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
                 />
                 {initiateFormErrors.follow_up_date && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.follow_up_date}</p>}
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Post Medications
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.postMedications', 'Post Medications')}
               </label>
               <textarea
                 value={initiateForm.post_medications}
                 onChange={(e) => setInitiateForm({ ...initiateForm, post_medications: e.target.value })}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                placeholder="List post-discharge medications"
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                placeholder={t('dischargeClearancesPage.dialogs.listPostMedications', 'List post-discharge medications')}
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Home Care Instructions
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.homeCareInstructions', 'Home Care Instructions')}
               </label>
               <textarea
                 value={initiateForm.home_care_instructions}
                 onChange={(e) => setInitiateForm({ ...initiateForm, home_care_instructions: e.target.value })}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                placeholder="Instructions for home care"
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                placeholder={t('dischargeClearancesPage.dialogs.instructionsHomeCare', 'Instructions for home care')}
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Discharge Notes
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.dischargeNotes', 'Discharge Notes')}
               </label>
               <textarea
                 value={initiateForm.discharge_notes}
                 onChange={(e) => setInitiateForm({ ...initiateForm, discharge_notes: e.target.value })}
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-                placeholder="Additional discharge notes"
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                placeholder={t('dischargeClearancesPage.dialogs.additionalNotes', 'Additional discharge notes')}
               />
             </div>
           </SheetBody>
@@ -2989,9 +2975,9 @@ const DischargeClearancesPage: React.FC = () => {
                 setInitiateFormErrors({});
                 setShowPatientDropdown(false);
               }}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium text-sm w-full sm:w-auto"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium text-sm w-full sm:w-auto"
             >
-              Cancel
+              {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
             <button
               onClick={handleInitiateDischarge}
@@ -2999,7 +2985,7 @@ const DischargeClearancesPage: React.FC = () => {
               className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 flex items-center justify-center gap-2 text-sm w-full sm:w-auto"
             >
               {pendingAction === 'initiate' && <Loader2 className="w-4 h-4 animate-spin" />}
-              Initiate Discharge
+              {t('dischargeClearancesPage.dialogs.initiateSubmit', 'Initiate Discharge')}
             </button>
           </SheetFooter>
         </SheetContent>
@@ -3009,23 +2995,23 @@ const DischargeClearancesPage: React.FC = () => {
       <Dialog open={clearPharmacyDlgOpen} onOpenChange={setClearPharmacyDlgOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Confirm Pharmacy Clearance</DialogTitle>
+            <DialogTitle>{t('dischargeClearancesPage.dialogs.confirmPharmacyClearance', 'Confirm Pharmacy Clearance')}</DialogTitle>
             <DialogDescription>
-              Pharmacist verifies returned/unbilled medications
+              {t('dischargeClearancesPage.dialogs.pharmacyVerifyDesc', 'Pharmacist verifies returned/unbilled medications')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Notes
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.notesLabel', 'Notes')}
               </label>
               <textarea
                 value={pharmacyNotes}
                 onChange={(e) => setPharmacyNotes(e.target.value)}
                 rows={4}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Add clearance notes..."
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder={t('dischargeClearancesPage.dialogs.addClearanceNotes', 'Add clearance notes...')}
               />
             </div>
           </div>
@@ -3033,9 +3019,9 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setClearPharmacyDlgOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
             >
-              Cancel
+              {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
             <button
               onClick={handleClearPharmacy}
@@ -3045,7 +3031,7 @@ const DischargeClearancesPage: React.FC = () => {
               {pendingAction === 'pharmacy' && (
                 <Loader2 className="w-4 h-4 animate-spin" />
               )}
-              Clear Pharmacy
+              {t('dischargeClearancesPage.dialogs.clearPharmacy', 'Clear Pharmacy')}
             </button>
           </div>
         </DialogContent>
@@ -3058,16 +3044,16 @@ const DischargeClearancesPage: React.FC = () => {
       >
         <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Generate Final Bill</DialogTitle>
+            <DialogTitle>{t('dischargeClearancesPage.dialogs.generateFinalBillTitle', 'Generate Final Bill')}</DialogTitle>
             <DialogDescription>
-              Create and process the final patient bill
+              {t('dischargeClearancesPage.dialogs.generateFinalBillDesc', 'Create and process the final patient bill')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Discount Amount
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.discountAmount', 'Discount Amount')}
               </label>
               <input
                 type="number"
@@ -3078,13 +3064,13 @@ const DischargeClearancesPage: React.FC = () => {
                     discount_amount: Number(e.target.value),
                   })
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Additional Doctor Visits
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.additionalDoctorVisits', 'Additional Doctor Visits')}
               </label>
               <input
                 type="number"
@@ -3095,13 +3081,13 @@ const DischargeClearancesPage: React.FC = () => {
                     additional_doctor_visits: Number(e.target.value),
                   })
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                GST Rate (%)
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.gstRate', 'GST Rate (%)')}
               </label>
               <input
                 type="number"
@@ -3112,7 +3098,7 @@ const DischargeClearancesPage: React.FC = () => {
                     gst_rate: Number(e.target.value),
                   })
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
@@ -3127,16 +3113,16 @@ const DischargeClearancesPage: React.FC = () => {
                     include_prior_opd_balance: e.target.checked,
                   })
                 }
-                className="w-4 h-4 rounded border-gray-300"
+                className="w-4 h-4 rounded border-neutral-300"
               />
-              <label htmlFor="priorOpd" className="text-sm text-gray-700">
-                Include Prior OPD Balance
+              <label htmlFor="priorOpd" className="text-sm text-neutral-700">
+                {t('dischargeClearancesPage.dialogs.includePriorOpd', 'Include Prior OPD Balance')}
               </label>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Procedure Charges
+              <label className="block text-sm font-medium text-neutral-700 mb-2">
+                {t('dischargeClearancesPage.dialogs.procedureCharges', 'Procedure Charges')}
               </label>
               <div className="space-y-2">
                 {billForm.procedure_charges.map((charge, idx) => (
@@ -3152,8 +3138,8 @@ const DischargeClearancesPage: React.FC = () => {
                           procedure_charges: updated,
                         });
                       }}
-                      placeholder="Description"
-                      className="flex-1 px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder={t('dischargeClearancesPage.dialogs.chargeDescription', 'Description')}
+                      className="flex-1 px-2 py-1 border border-neutral-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     <input
                       type="number"
@@ -3166,8 +3152,8 @@ const DischargeClearancesPage: React.FC = () => {
                           procedure_charges: updated,
                         });
                       }}
-                      placeholder="Amount"
-                      className="w-20 px-2 py-1 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      placeholder={t('dischargeClearancesPage.dialogs.chargeAmount', 'Amount')}
+                      className="w-20 px-2 py-1 border border-neutral-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     <button
                       onClick={() => {
@@ -3181,7 +3167,7 @@ const DischargeClearancesPage: React.FC = () => {
                       }}
                       className="px-2 py-1 text-red-600 hover:bg-red-50 rounded text-sm"
                     >
-                      Remove
+                      {t('dischargeClearancesPage.dialogs.removeCharge', 'Remove')}
                     </button>
                   </div>
                 ))}
@@ -3198,13 +3184,13 @@ const DischargeClearancesPage: React.FC = () => {
                 }
                 className="mt-2 text-sm text-blue-600 hover:text-blue-700 font-medium"
               >
-                + Add Procedure Charge
+                {t('dischargeClearancesPage.dialogs.addProcedureCharge', '+ Add Procedure Charge')}
               </button>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Notes
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.notesLabel', 'Notes')}
               </label>
               <textarea
                 value={billForm.notes}
@@ -3215,7 +3201,7 @@ const DischargeClearancesPage: React.FC = () => {
                   })
                 }
                 rows={2}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           </div>
@@ -3223,9 +3209,9 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setGenerateBillDlgOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
             >
-              Cancel
+              {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
             <button
               onClick={handleGenerateBill}
@@ -3235,7 +3221,7 @@ const DischargeClearancesPage: React.FC = () => {
               {pendingAction === 'bill' && (
                 <Loader2 className="w-4 h-4 animate-spin" />
               )}
-              Generate Bill
+              {t('dischargeClearancesPage.dialogs.generateBillSubmit', 'Generate Bill')}
             </button>
           </div>
         </DialogContent>
@@ -3248,23 +3234,23 @@ const DischargeClearancesPage: React.FC = () => {
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Confirm Billing Clearance</DialogTitle>
+            <DialogTitle>{t('dischargeClearancesPage.dialogs.confirmBillingClearance', 'Confirm Billing Clearance')}</DialogTitle>
             <DialogDescription>
-              Verify billing details and confirm clearance
+              {t('dischargeClearancesPage.dialogs.billingVerifyDesc', 'Verify billing details and confirm clearance')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Billing Notes
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.billingNotes', 'Billing Notes')}
               </label>
               <textarea
                 value={billingNotes}
                 onChange={(e) => setBillingNotes(e.target.value)}
                 rows={4}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Add clearance notes..."
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder={t('dischargeClearancesPage.dialogs.addClearanceNotes', 'Add clearance notes...')}
               />
             </div>
           </div>
@@ -3272,9 +3258,9 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setClearBillingDlgOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
             >
-              Cancel
+              {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
             <button
               onClick={handleClearBilling}
@@ -3284,7 +3270,7 @@ const DischargeClearancesPage: React.FC = () => {
               {pendingAction === 'billing' && (
                 <Loader2 className="w-4 h-4 animate-spin" />
               )}
-              Clear Billing
+              {t('dischargeClearancesPage.dialogs.clearBilling', 'Clear Billing')}
             </button>
           </div>
         </DialogContent>
@@ -3297,57 +3283,57 @@ const DischargeClearancesPage: React.FC = () => {
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Confirm Payment Clearance</DialogTitle>
+            <DialogTitle>{t('dischargeClearancesPage.dialogs.confirmPaymentClearance', 'Confirm Payment Clearance')}</DialogTitle>
             <DialogDescription>
-              Record payment details and confirm clearance
+              {t('dischargeClearancesPage.dialogs.paymentVerifyDesc', 'Record payment details and confirm clearance')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Payment Method
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.paymentMethod', 'Payment Method')}
               </label>
               <select
                 value={paymentMethod}
                 onChange={(e) =>
                   setPaymentMethod(e.target.value as any)
                 }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
-                <option value="cash">Cash</option>
-                <option value="card">Card</option>
-                <option value="upi">UPI</option>
-                <option value="bank_transfer">Bank Transfer</option>
-                <option value="other">Other</option>
+                <option value="cash">{t('dischargeClearancesPage.paymentMethods.cash', 'Cash')}</option>
+                <option value="card">{t('dischargeClearancesPage.paymentMethods.card', 'Card')}</option>
+                <option value="upi">{t('dischargeClearancesPage.paymentMethods.upi', 'UPI')}</option>
+                <option value="bank_transfer">{t('dischargeClearancesPage.paymentMethods.bankTransfer', 'Bank Transfer')}</option>
+                <option value="other">{t('dischargeClearancesPage.paymentMethods.other', 'Other')}</option>
               </select>
             </div>
 
             {paymentMethod !== 'cash' && (
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Transaction Reference *
+                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                  {t('dischargeClearancesPage.dialogs.transactionRef', 'Transaction Reference *')}
                 </label>
                 <input
                   type="text"
                   value={transactionRef}
                   onChange={(e) => setTransactionRef(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="Enter transaction ID/reference"
+                  className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder={t('dischargeClearancesPage.dialogs.enterTransactionId', 'Enter transaction ID/reference')}
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Notes
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.notesLabel', 'Notes')}
               </label>
               <textarea
                 value={paymentNotes}
                 onChange={(e) => setPaymentNotes(e.target.value)}
                 rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Add payment notes..."
+                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder={t('dischargeClearancesPage.dialogs.addPaymentNotes', 'Add payment notes...')}
               />
             </div>
           </div>
@@ -3355,9 +3341,9 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setClearPaymentDlgOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
             >
-              Cancel
+              {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
             <button
               onClick={handleClearPayment}
@@ -3367,7 +3353,7 @@ const DischargeClearancesPage: React.FC = () => {
               {pendingAction === 'payment' && (
                 <Loader2 className="w-4 h-4 animate-spin" />
               )}
-              Clear Payment
+              {t('dischargeClearancesPage.dialogs.clearPayment', 'Clear Payment')}
             </button>
           </div>
         </DialogContent>
@@ -3377,9 +3363,9 @@ const DischargeClearancesPage: React.FC = () => {
       <Dialog open={approveDlgOpen} onOpenChange={setApproveDlgOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Approve Final Discharge</DialogTitle>
+            <DialogTitle>{t('dischargeClearancesPage.dialogs.approveDischargeTitle', 'Approve Final Discharge')}</DialogTitle>
             <DialogDescription>
-              All required clearances are complete. Approving this discharge will mark the patient as discharged and generate the gate pass.
+              {t('dischargeClearancesPage.dialogs.approveDischargeDesc', 'All required clearances are complete. Approving this discharge will mark the patient as discharged and generate the gate pass.')}
             </DialogDescription>
           </DialogHeader>
 
@@ -3387,7 +3373,7 @@ const DischargeClearancesPage: React.FC = () => {
             <div className="flex gap-3">
               <AlertTriangle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
               <p className="text-sm text-yellow-800">
-                Once approved, this discharge will be finalized according to the hospital workflow.
+                {t('dischargeClearancesPage.dialogs.approveDischargeWarn', 'Once approved, this discharge will be finalized according to the hospital workflow.')}
               </p>
             </div>
           </div>
@@ -3395,9 +3381,9 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setApproveDlgOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
             >
-              Cancel
+              {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
             <button
               onClick={handleApproveDischarge}
@@ -3407,7 +3393,7 @@ const DischargeClearancesPage: React.FC = () => {
               {pendingAction === 'approve' && (
                 <Loader2 className="w-4 h-4 animate-spin" />
               )}
-              Approve Discharge
+              {t('dischargeClearancesPage.dialogs.approveDischarge', 'Approve Discharge')}
             </button>
           </div>
         </DialogContent>
@@ -3426,28 +3412,28 @@ const DischargeClearancesPage: React.FC = () => {
       >
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Final Bill Details</DialogTitle>
+            <DialogTitle>{t('dischargeClearancesPage.dialogs.finalBillDetailsTitle', 'Final Bill Details')}</DialogTitle>
             <DialogDescription>
-              IPD final bill with charge breakdown for this discharge.
+              {t('dischargeClearancesPage.dialogs.finalBillDetailsDesc', 'IPD final bill with charge breakdown for this discharge.')}
             </DialogDescription>
           </DialogHeader>
           {viewBillLoading ? (
             <div className="py-12 flex flex-col items-center gap-2">
               <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-              <p className="text-sm text-gray-600">Loading bill…</p>
+              <p className="text-sm text-neutral-600">{t('dischargeClearancesPage.loading.bill', 'Loading bill…')}</p>
             </div>
           ) : viewedFinalBill ? (
             <FinalBillDetailView bill={viewedFinalBill} patientLabel={viewBillPatientLabel} />
           ) : (
-            <p className="text-sm text-gray-500 py-4">No bill data available.</p>
+            <p className="text-sm text-neutral-500 py-4">{t('dischargeClearancesPage.dialogs.noBillData', 'No bill data available.')}</p>
           )}
-          <div className="flex justify-end mt-4 pt-2 border-t border-slate-100">
+          <div className="flex justify-end mt-4 pt-2 border-t border-neutral-100">
             <button
               type="button"
               onClick={() => setViewBillDlgOpen(false)}
-              className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors font-medium text-sm"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium text-sm"
             >
-              Close
+              {t('dischargeClearancesPage.dialogs.close', 'Close')}
             </button>
           </div>
         </DialogContent>

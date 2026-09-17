@@ -54,17 +54,17 @@ export function LabTestProcessingPage() {
   const handleOpenForm = async (order: any) => {
     setSelectedOrder(order);
     setDocumentFile(null);
- 
+
     // Check if result already exists for this order (draft)
     let existingResult = testResults.find(r => r.orderId === order.id);
-    
+
     // Always fetch fresh test result details if connected to API
     if (hasApiAccessToken()) {
       try {
-        const identifier = existingResult?.dbId 
-          ? `RES-${existingResult.dbId}` 
+        const identifier = existingResult?.dbId
+          ? `RES-${existingResult.dbId}`
           : (order.dbId ? `ORD-${order.dbId}` : order.id);
-          
+
         const fetchedRes = await getTestResult(identifier);
         if (fetchedRes) {
           existingResult = fetchedRes;
@@ -256,11 +256,11 @@ export function LabTestProcessingPage() {
   };
 
   return (
-    <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-neutral-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Processing</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Analyze patient specimens, record diagnostic values, and submit for clinical sign-off.</p>
+          <p className="text-neutral-400 text-sm mt-0.5">Analyze patient specimens, record diagnostic values, and submit for clinical sign-off.</p>
         </div>
         <RefreshButton onRefresh={refreshOrders} />
       </div>
@@ -272,8 +272,8 @@ export function LabTestProcessingPage() {
             <button
               onClick={() => setActiveTab('pending')}
               className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'pending'
-                  ? 'bg-cyan-500 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-cyan-500 text-white'
+                : 'text-neutral-400 hover:text-neutral-200'
                 }`}
             >
               Pending Processing ({pendingProcessingOrders.length})
@@ -281,8 +281,8 @@ export function LabTestProcessingPage() {
             <button
               onClick={() => setActiveTab('processed')}
               className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'processed'
-                  ? 'bg-cyan-500 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-cyan-500 text-white'
+                : 'text-neutral-400 hover:text-neutral-200'
                 }`}
             >
               Processed Results ({processedOrders.length})
@@ -290,9 +290,9 @@ export function LabTestProcessingPage() {
           </div>
 
           <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
             <Input
-              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-slate-400"
+              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-neutral-400"
               placeholder="Search patient, order or test..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -363,7 +363,7 @@ export function LabTestProcessingPage() {
                       <div className="flex flex-col">
                         <span className="font-semibold text-white truncate max-w-[200px] block" title={`${res.resultValue} ${res.unit || ''}`}>{res.resultValue} {res.unit || ''}</span>
                         {res.parameterName && (
-                          <span className="text-[10px] text-slate-400">Param: {res.parameterName}</span>
+                          <span className="text-[10px] text-neutral-400">Param: {res.parameterName}</span>
                         )}
                       </div>
                     );
@@ -377,8 +377,8 @@ export function LabTestProcessingPage() {
                     if (!res) return '—';
                     return (
                       <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${res.abnormalFlag === 'Critical' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20 animate-pulse' :
-                          res.abnormalFlag === 'Abnormal' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
-                            'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                        res.abnormalFlag === 'Abnormal' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
+                          'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
                         }`}>
                         {res.abnormalFlag}
                       </span>
@@ -390,7 +390,7 @@ export function LabTestProcessingPage() {
                   label: 'Clinical Approval',
                   render: (row) => (
                     <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${row.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
-                        'bg-purple-500/10 text-purple-500 border border-purple-500/20'
+                      'bg-purple-500/10 text-purple-500 border border-purple-500/20'
                       }`}>
                       {row.status === 'Approved' ? 'Verified & Approved' : 'Awaiting Sign-off'}
                     </span>
@@ -404,7 +404,7 @@ export function LabTestProcessingPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => handleOpenForm(row)}
-                      className="text-slate-300 border-white/10 hover:bg-white/5 text-[9px] h-6 px-2.5 font-bold"
+                      className="text-neutral-300 border-white/10 hover:bg-white/5 text-[9px] h-6 px-2.5 font-bold"
                     >
                       <Eye size={10} className="mr-1" />
                       View/Edit
@@ -433,7 +433,7 @@ export function LabTestProcessingPage() {
                   <Beaker className="text-cyan-400" size={16} />
                   Record Diagnostic Results
                 </span>
-                <button onClick={() => setShowResultForm(false)} className="text-slate-400 hover:text-white">
+                <button onClick={() => setShowResultForm(false)} className="text-neutral-400 hover:text-white">
                   <X size={16} />
                 </button>
               </div>
@@ -442,19 +442,19 @@ export function LabTestProcessingPage() {
                 {/* Order Summary info card */}
                 <div className="p-3 bg-white/5 border border-white/5 rounded-xl grid grid-cols-2 gap-3">
                   <div>
-                    <span className="text-[9px] text-slate-400 block font-semibold">Patient Name</span>
+                    <span className="text-[9px] text-neutral-400 block font-semibold">Patient Name</span>
                     <span className="font-bold text-white text-xs">{selectedOrder.patientName}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-slate-400 block font-semibold">Diagnostic Test</span>
+                    <span className="text-[9px] text-neutral-400 block font-semibold">Diagnostic Test</span>
                     <span className="font-bold text-white text-xs">{selectedOrder.testType}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-slate-400 block font-semibold">Order ID</span>
+                    <span className="text-[9px] text-neutral-400 block font-semibold">Order ID</span>
                     <span className="text-white text-xs font-mono">{selectedOrder.id}</span>
                   </div>
                   <div>
-                    <span className="text-[9px] text-slate-400 block font-semibold">Priority</span>
+                    <span className="text-[9px] text-neutral-400 block font-semibold">Priority</span>
                     <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold w-fit block ${getPriorityBadgeClass(selectedOrder.priority)}`}>
                       {selectedOrder.priority}
                     </span>
@@ -463,7 +463,7 @@ export function LabTestProcessingPage() {
 
                 <div className="space-y-3">
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Parameter Name *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Parameter Name *</label>
                     <Input
                       className="h-8 text-xs bg-white/5 border-white/10 text-white"
                       placeholder="E.g., Hemoglobin, WBC, Cholesterol"
@@ -474,7 +474,7 @@ export function LabTestProcessingPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Result Value(s) *</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Result Value(s) *</label>
                     <textarea
                       className="w-full min-h-[70px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       placeholder="Enter specific result details, counts, or findings..."
@@ -486,7 +486,7 @@ export function LabTestProcessingPage() {
 
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Unit of Measurement</label>
+                      <label className="text-[9px] font-semibold text-neutral-400">Unit of Measurement</label>
                       <Input
                         className="h-8 text-xs bg-white/5 border-white/10 text-white"
                         placeholder="E.g., mg/dL, g/dL, U/L"
@@ -495,9 +495,9 @@ export function LabTestProcessingPage() {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Reference / Normal Range</label>
+                      <label className="text-[9px] font-semibold text-neutral-400">Reference / Normal Range</label>
                       <Input
-                        className="h-8 text-xs bg-white/5 border-white/10 text-slate-400 cursor-not-allowed opacity-75"
+                        className="h-8 text-xs bg-white/5 border-white/10 text-neutral-400 cursor-not-allowed opacity-75"
                         placeholder="E.g., 4.5 - 11.0"
                         value={normalRange}
                         readOnly
@@ -507,7 +507,7 @@ export function LabTestProcessingPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Abnormal Indicator</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Abnormal Indicator</label>
                     <select
                       className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white bg-[#0b0f19] focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       value={abnormalFlag}
@@ -520,7 +520,7 @@ export function LabTestProcessingPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Technical Remarks / Remarks</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Technical Remarks / Remarks</label>
                     <textarea
                       className="w-full min-h-[50px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                       placeholder="Add any internal remarks or laboratory warnings..."
@@ -531,11 +531,11 @@ export function LabTestProcessingPage() {
 
                   {/* Attachment Section */}
                   <div className="space-y-2">
-                    <label className="text-[9px] font-semibold text-slate-400">Lab Reports & Scan Attachments</label>
+                    <label className="text-[9px] font-semibold text-neutral-400">Lab Reports & Scan Attachments</label>
 
                     <div className="border border-dashed border-white/10 rounded-xl p-4 flex flex-col items-center justify-center gap-2 bg-white/5 relative">
-                      <FileUp size={20} className="text-slate-400" />
-                      <span className="text-[10px] text-slate-400 text-center">Drag files here or click to upload PDF/Image reports</span>
+                      <FileUp size={20} className="text-neutral-400" />
+                      <span className="text-[10px] text-neutral-400 text-center">Drag files here or click to upload PDF/Image reports</span>
                       <input
                         type="file"
                         accept="application/pdf,image/*"
@@ -546,10 +546,10 @@ export function LabTestProcessingPage() {
 
                     {uploadedFiles.length > 0 && (
                       <div className="space-y-1.5">
-                        <p className="text-[9px] font-semibold text-slate-500">Uploaded Attachments ({uploadedFiles.length})</p>
+                        <p className="text-[9px] font-semibold text-neutral-500">Uploaded Attachments ({uploadedFiles.length})</p>
                         {uploadedFiles.map((f, i) => (
                           <div key={i} className="flex justify-between items-center p-2 rounded-lg bg-white/5 border border-white/5">
-                            <span className="truncate max-w-[200px] text-[10px] text-slate-300 font-mono">{f.name}</span>
+                            <span className="truncate max-w-[200px] text-[10px] text-neutral-300 font-mono">{f.name}</span>
                             <button
                               onClick={() => setUploadedFiles(prev => prev.filter((_, idx) => idx !== i))}
                               className="text-rose-400 hover:text-rose-300"
@@ -565,7 +565,7 @@ export function LabTestProcessingPage() {
               </div>
 
               <div className="p-3 border-t border-white/5 bg-white/5 flex justify-between gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowResultForm(false)} disabled={isSubmitting} className="text-slate-300 border-white/10 hover:bg-white/5">
+                <Button variant="outline" size="sm" onClick={() => setShowResultForm(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
                   Close
                 </Button>
                 <div className="flex gap-2">

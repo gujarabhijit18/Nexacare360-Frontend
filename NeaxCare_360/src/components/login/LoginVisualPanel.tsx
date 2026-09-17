@@ -56,7 +56,7 @@ function PhoneMockup() {
   return (
     <div className="relative z-20 w-[248px]">
       {/* iPhone-style frame */}
-      <div className="rounded-[2.75rem] bg-slate-900 p-[10px] shadow-2xl shadow-purple-900/20 border border-slate-800">
+      <div className="rounded-[2.75rem] bg-neutral-900 p-[10px] shadow-2xl shadow-purple-900/20 border border-neutral-800">
         <div className="rounded-[2.25rem] bg-white overflow-hidden min-h-[480px] flex flex-col">
           {/* Status bar area */}
           <div className="h-7 bg-white shrink-0" />
@@ -69,10 +69,10 @@ function PhoneMockup() {
                 alt="NexaCare"
                 className="h-14 w-14 rounded-2xl mb-3"
               />
-              <p className="text-[15px] font-bold tracking-[0.12em] text-slate-900 uppercase leading-tight">
+              <p className="text-[15px] font-bold tracking-[0.12em] text-neutral-900 uppercase leading-tight">
                 NexaCare AI 360
               </p>
-              <p className="text-[9px] font-medium tracking-[0.22em] text-slate-500 uppercase mt-1.5">
+              <p className="text-[9px] font-medium tracking-[0.22em] text-neutral-500 uppercase mt-1.5">
                 Intelligent Healthcare Management
               </p>
             </div>
@@ -80,23 +80,23 @@ function PhoneMockup() {
             {/* Mini login form (static preview) */}
             <div className="space-y-3 flex-1">
               <div>
-                <p className="text-[10px] font-medium text-slate-600 mb-1">Email</p>
-                <div className="relative h-9 rounded-md border border-slate-200 bg-white flex items-center px-2">
-                  <span className="text-[9px] text-slate-400 truncate flex-1">admin@nexacare.ai</span>
-                  <Mail className="h-3.5 w-3.5 text-slate-400 shrink-0 ml-1" />
+                <p className="text-[10px] font-medium text-neutral-600 mb-1">Email</p>
+                <div className="relative h-9 rounded-md border border-neutral-200 bg-white flex items-center px-2">
+                  <span className="text-[9px] text-neutral-400 truncate flex-1">admin@nexacare.ai</span>
+                  <Mail className="h-3.5 w-3.5 text-neutral-400 shrink-0 ml-1" />
                 </div>
               </div>
               <div>
-                <p className="text-[10px] font-medium text-slate-600 mb-1">Password</p>
-                <div className="relative h-9 rounded-md border border-slate-200 bg-white flex items-center px-2">
-                  <span className="text-[9px] text-slate-600 tracking-widest flex-1">••••••••</span>
-                  <Eye className="h-3.5 w-3.5 text-slate-400 shrink-0 ml-1" />
+                <p className="text-[10px] font-medium text-neutral-600 mb-1">Password</p>
+                <div className="relative h-9 rounded-md border border-neutral-200 bg-white flex items-center px-2">
+                  <span className="text-[9px] text-neutral-600 tracking-widest flex-1">••••••••</span>
+                  <Eye className="h-3.5 w-3.5 text-neutral-400 shrink-0 ml-1" />
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-[8px] text-slate-500 pt-0.5">
+              <div className="flex items-center justify-between text-[8px] text-neutral-500 pt-0.5">
                 <span className="flex items-center gap-1">
-                  <span className="inline-block h-2.5 w-2.5 rounded border border-slate-300" />
+                  <span className="inline-block h-2.5 w-2.5 rounded border border-neutral-300" />
                   Keep me signed in
                 </span>
                 <span className="text-[#5B2D6E] font-medium">Forgot Password?</span>
@@ -107,7 +107,7 @@ function PhoneMockup() {
               </div>
             </div>
 
-            <p className="text-center text-[9px] text-slate-500 mt-4">
+            <p className="text-center text-[9px] text-neutral-500 mt-4">
               Don&apos;t have an account? Contact Admin
             </p>
           </div>
@@ -119,7 +119,7 @@ function PhoneMockup() {
 
 export function LoginVisualPanel() {
   return (
-    <section className="hidden xl:flex xl:w-1/2 relative bg-slate-100/80 items-center justify-center overflow-hidden min-h-screen border-r border-slate-200">
+    <section className="hidden xl:flex xl:w-1/2 relative bg-neutral-100/80 items-center justify-center overflow-hidden min-h-screen border-r border-neutral-200">
       <PlusPattern />
       <PurpleGlow />
 
@@ -129,7 +129,7 @@ export function LoginVisualPanel() {
           {[300, 380, 460].map((size) => (
             <div
               key={size}
-              className="absolute rounded-full border-2 border-dashed border-slate-300/90"
+              className="absolute rounded-full border-2 border-dashed border-neutral-300/90"
               style={{ width: size, height: size }}
             />
           ))}
