@@ -1960,13 +1960,17 @@ export interface LabResult {
 }
 
 export declare const enterLabResultApi: (payload: {
-  test_order_id: number;
+  sample_id?: number;
+  test_order_id?: number;
   parameter_name: string;
   result_value: string;
-  unit: string;
-  normal_range: string;
-  is_critical: boolean;
-}) => Promise<ApiResponse<LabResult>>;
+  remark?: string;
+  remarks?: string;
+  unit?: string | null;
+  normal_range?: string | null;
+  is_critical?: boolean;
+  document?: File | Blob | null;
+} | FormData) => Promise<ApiResponse<LabResult>>;
 
 export declare const listLabResultsApi: (params?: {
   page?: number;
@@ -2004,6 +2008,7 @@ export interface LabReport {
 
 export declare const createLabReportApi: (payload: {
   test_order_id: number;
+  test_result_id?: number;
   summary: string;
 }) => Promise<ApiResponse<LabReport>>;
 

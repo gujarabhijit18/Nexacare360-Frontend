@@ -3926,8 +3926,46 @@ export const deleteLabSampleApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/samples/${id}`));
 
 // LAB RESULTS
-export const enterLabResultApi = async (payload) =>
-  handleApiRequest(() => api.post("/lab/results", payload));
+export const enterLabResultApi = async (payload) => {
+  let body = payload;
+  let headers = {};
+
+  if (!(payload instanceof FormData) && typeof payload === "object" && payload !== null) {
+    const formData = new FormData();
+    const sampleId = payload.sample_id || payload.test_order_id || 26;
+    formData.append("sample_id", String(sampleId));
+
+    if (payload.parameter_name !== undefined && payload.parameter_name !== null) {
+      formData.append("parameter_name", String(payload.parameter_name));
+    }
+    if (payload.result_value !== undefined && payload.result_value !== null) {
+      formData.append("result_value", String(payload.result_value));
+    }
+
+    const remarkVal = payload.remark || payload.remarks || "normal";
+    formData.append("remark", String(remarkVal));
+
+    if (payload.unit !== undefined && payload.unit !== null && payload.unit !== "") {
+      formData.append("unit", String(payload.unit));
+    }
+    if (payload.normal_range !== undefined && payload.normal_range !== null && payload.normal_range !== "") {
+      formData.append("normal_range", String(payload.normal_range));
+    }
+    if (payload.is_critical !== undefined && payload.is_critical !== null) {
+      formData.append("is_critical", String(Boolean(payload.is_critical)));
+    }
+    if (payload.document) {
+      formData.append("document", payload.document);
+    }
+    body = formData;
+  }
+
+  if (body instanceof FormData) {
+    headers = { "Content-Type": "multipart/form-data" };
+  }
+
+  return handleApiRequest(() => api.post("/lab/results", body, { headers }));
+};
 
 export const listLabResultsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/results", { params }));

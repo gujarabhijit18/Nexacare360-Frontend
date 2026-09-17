@@ -157,7 +157,7 @@ const LABELS: Record<PageId, string> = {
   'prescription-management': 'Prescription Management',
   'medical-records': 'Medical Records',
   'lab-reports': 'Lab Reports',
-  'lab-patient-test-management': 'Patient Test Management',
+  'lab-patient-test-management': 'New Lab Test',
   'lab-test-orders': 'Test Orders',
   'lab-samples': 'Sample Collection',
   'lab-processing': 'Test Processing',

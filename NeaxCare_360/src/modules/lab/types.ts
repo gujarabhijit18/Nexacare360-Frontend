@@ -35,6 +35,7 @@ export interface Sample {
   id: string;
   dbId?: number;
   orderId: string;
+  testOrderId?: number | string;
   patientName: string;
   sampleType: 'Blood' | 'Urine' | 'Stool' | 'Saliva' | 'Sputum' | 'Tissue' | 'X-Ray' | 'MRI' | 'CT Scan' | 'Other';
   collectionDate: string;
