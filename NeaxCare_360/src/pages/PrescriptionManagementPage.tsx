@@ -42,6 +42,7 @@ import {
 } from '../api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 
 interface PrescriptionItemSummary {
@@ -166,6 +167,8 @@ export function PrescriptionManagementPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedPrescription, setSelectedPrescription] = useState<any | null>(null);
+
+  useOverlayScrollLock(showViewModal && !!selectedPrescription);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   // Form states (Legacy fallbacks for edit mode)

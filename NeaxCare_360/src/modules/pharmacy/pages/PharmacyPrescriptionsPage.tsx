@@ -8,6 +8,7 @@ import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { demoPatients } from '@/data/patients';
 import { demoDoctors } from '@/data/doctors';
@@ -19,6 +20,8 @@ export function PharmacyPrescriptionsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
+
+  useOverlayScrollLock(!!selected);
 
   const getPatientDisplayName = (row: any) => {
     if (!row) return 'Patient';

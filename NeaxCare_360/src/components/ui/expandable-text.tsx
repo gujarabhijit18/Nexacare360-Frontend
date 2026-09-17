@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/utils';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 
 interface ExpandableTextProps {
   text: string | number | null | undefined;
@@ -65,6 +66,7 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
     getPopoverSnapshot,
   );
   const isOpen = activeId === instanceId;
+  useOverlayScrollLock(isOpen);
 
   const str =
     text === null || text === undefined || text === '' ? '' : String(text);
@@ -189,10 +191,11 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
               aria-modal="true"
               aria-label={popoverTitle ?? 'Expanded text'}
               className={cn(
-                'fixed z-[9999] rounded-lg border border-[#E5E7EB] bg-white p-4 shadow-lg',
+                'fixed z-[9999] rounded-lg border border-[#E5E7EB] bg-white p-4 shadow-lg max-h-[min(70dvh,calc(100vh-2rem))] overflow-y-auto',
                 'animate-in fade-in zoom-in-95 duration-200',
                 !position && 'invisible pointer-events-none',
               )}
+              data-overlay-scrollable
               style={
                 position
                   ? {

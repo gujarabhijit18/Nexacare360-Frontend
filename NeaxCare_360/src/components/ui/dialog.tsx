@@ -2,11 +2,30 @@ import * as React from 'react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock'
 
-const Dialog = DialogPrimitive.Root
 const DialogTrigger = DialogPrimitive.Trigger
 const DialogPortal = DialogPrimitive.Portal
 const DialogClose = DialogPrimitive.Close
+
+function Dialog(props: DialogPrimitive.DialogProps) {
+  const [internalOpen, setInternalOpen] = React.useState(props.defaultOpen ?? false)
+  const isOpen = props.open !== undefined ? props.open : internalOpen
+
+  useOverlayScrollLock(isOpen)
+
+  return (
+    <DialogPrimitive.Root
+      {...props}
+      onOpenChange={(open) => {
+        if (props.open === undefined) {
+          setInternalOpen(open)
+        }
+        props.onOpenChange?.(open)
+      }}
+    />
+  )
+}
 
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
@@ -29,6 +48,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       aria-describedby={undefined}
+      data-overlay-scrollable
       className={cn(
         'fixed left-[50%] top-[50%] z-50 grid w-[min(32rem,calc(100vw-1.5rem))] max-h-[min(90dvh,calc(100vh-1.5rem))] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 glass-card p-4 sm:p-6 shadow-2xl duration-200 rounded-2xl',
         className

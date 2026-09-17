@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { StatCard } from '@/components/cards/StatCard';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import {
   Sheet,
@@ -1631,13 +1632,17 @@ export function DoctorManagementPage() {
       {/* KPI metrics row */}
       <BentoGrid>
         <BentoCell>
-          <div
-            onClick={() => setStatusFilter('All')}
-            className={`relative bg-white border rounded-2xl p-5 shadow-sm flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+          <StatCard
+            title={totalCountLabel}
+            value={totalDoctorsCount}
+            icon={UserCheck}
+            color="blue"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
               statusFilter === 'All'
-                ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30'
-                : 'border-neutral-200 hover:border-blue-300'
+                ? 'ring-2 ring-blue-500/20 bg-blue-50/30'
+                : 'hover:border-blue-300'
             }`}
+            onClick={() => setStatusFilter('All')}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -1646,29 +1651,20 @@ export function DoctorManagementPage() {
                 setStatusFilter('All');
               }
             }}
-          >
-
-            <div className={`p-3 rounded-xl transition-colors ${
-              statusFilter === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
-            }`}>
-              <UserCheck size={20} />
-            </div>
-            <div>
-              <p className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider">
-                {totalCountLabel}
-              </p>
-              <h3 className="text-xl font-bold text-neutral-900 mt-0.5">{totalDoctorsCount}</h3>
-            </div>
-          </div>
+          />
         </BentoCell>
         <BentoCell>
-          <div
-            onClick={() => setStatusFilter('available')}
-            className={`relative bg-white border rounded-2xl p-5 shadow-sm flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+          <StatCard
+            title="Available Now"
+            value={availableCount}
+            icon={CheckCircle2}
+            color="emerald"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
               statusFilter === 'available'
-                ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
-                : 'border-neutral-200 hover:border-emerald-300'
+                ? 'ring-2 ring-emerald-500/20 bg-emerald-50/30'
+                : 'hover:border-emerald-300'
             }`}
+            onClick={() => setStatusFilter('available')}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -1677,29 +1673,20 @@ export function DoctorManagementPage() {
                 setStatusFilter('available');
               }
             }}
-          >
-
-            <div className={`p-3 rounded-xl transition-colors ${
-              statusFilter === 'available' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
-            }`}>
-              <CheckCircle2 size={20} />
-            </div>
-            <div>
-              <p className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider">
-                Available Now
-              </p>
-              <h3 className="text-xl font-bold text-neutral-900 mt-0.5">{availableCount}</h3>
-            </div>
-          </div>
+          />
         </BentoCell>
         <BentoCell>
-          <div
-            onClick={() => setStatusFilter('on_leave')}
-            className={`relative bg-white border rounded-2xl p-5 shadow-sm flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+          <StatCard
+            title="On Leave"
+            value={onLeaveCount}
+            icon={Clock}
+            color="amber"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
               statusFilter === 'on_leave'
-                ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30'
-                : 'border-neutral-200 hover:border-amber-300'
+                ? 'ring-2 ring-amber-500/20 bg-amber-50/30'
+                : 'hover:border-amber-300'
             }`}
+            onClick={() => setStatusFilter('on_leave')}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -1708,20 +1695,7 @@ export function DoctorManagementPage() {
                 setStatusFilter('on_leave');
               }
             }}
-          >
-
-            <div className={`p-3 rounded-xl transition-colors ${
-              statusFilter === 'on_leave' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
-            }`}>
-              <Clock size={20} />
-            </div>
-            <div>
-              <p className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider">
-                On Leave
-              </p>
-              <h3 className="text-xl font-bold text-neutral-900 mt-0.5">{onLeaveCount}</h3>
-            </div>
-          </div>
+          />
         </BentoCell>
       </BentoGrid>
 

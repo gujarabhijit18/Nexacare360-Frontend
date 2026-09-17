@@ -12,6 +12,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 const emptySupplier: Supplier = {
   id: '',
@@ -78,6 +79,8 @@ export function PharmacySuppliersPage() {
   // Bulk Supplier management states & ref
   const bulkSupplierFileInputRef = useRef<HTMLInputElement>(null);
   const [showBulkSupplierModal, setShowBulkSupplierModal] = useState(false);
+
+  useOverlayScrollLockAny(open, !!viewingSupplier, showBulkSupplierModal);
   const [bulkSupplierSaving, setBulkSupplierSaving] = useState(false);
   const [bulkSupplierError, setBulkSupplierError] = useState<string | null>(null);
   const [downloadingSupplierTemplate, setDownloadingSupplierTemplate] = useState(false);

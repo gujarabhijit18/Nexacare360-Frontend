@@ -4,13 +4,14 @@ import { Sparkles, TrendingUp, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { StatCard, StatColor } from '@/components/cards/StatCard';
 
 export interface AIModuleKpi {
   title: string;
   value: string | number;
   trend: string;
   icon: LucideIcon;
-  color?: 'blue' | 'emerald' | 'cyan' | 'indigo' | 'purple' | 'rose' | 'amber' | 'slate';
+  color?: StatColor;
 }
 
 interface AIModulePageShellProps {
@@ -31,17 +32,6 @@ interface AIModulePageShellProps {
   mainColSpan?: string;
   sidebarColSpan?: string;
 }
-
-const colorMap: Record<string, string> = {
-  emerald: 'text-emerald-600',
-  cyan: 'text-cyan-600',
-  rose: 'text-rose-600',
-  amber: 'text-amber-600',
-  purple: 'text-purple-600',
-  indigo: 'text-indigo-600',
-  blue: 'text-blue-600',
-  slate: 'text-neutral-600',
-};
 
 export function AIModulePageShell({
   title,
@@ -138,30 +128,16 @@ export function AIModulePageShell({
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        {kpis.map((c, i) => {
-          const KpiIcon = c.icon;
-          const iconColor = colorMap[c.color || 'indigo'];
-          return (
-            <div
-              key={i}
-              className="p-4 bg-white border border-neutral-200 rounded-2xl shadow-sm transition-shadow duration-300 hover:shadow-md"
-            >
-              <div className="flex justify-between items-start">
-                <p className="text-[10px] uppercase font-bold text-neutral-500 tracking-wider truncate w-[75%]">
-                  {c.title}
-                </p>
-                <div className="p-1.5 rounded-lg bg-neutral-50 border border-neutral-100">
-                  <KpiIcon size={14} className={iconColor} />
-                </div>
-              </div>
-              <p className="text-2xl font-black text-neutral-900 mt-2 tracking-tight">{c.value}</p>
-              <div className="flex items-center gap-1 mt-1 text-[9px] text-neutral-500 font-semibold font-mono">
-                <TrendingUp size={10} className="text-emerald-600" />
-                {c.trend}
-              </div>
-            </div>
-          );
-        })}
+        {kpis.map((c, i) => (
+          <StatCard
+            key={i}
+            title={c.title}
+            value={c.value}
+            hint={c.trend}
+            icon={c.icon}
+            color={c.color || 'indigo'}
+          />
+        ))}
       </div>
 
       {empty ? (

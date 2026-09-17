@@ -21,6 +21,7 @@ import type { LabTest, LabOrder } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 
 interface OrderDetailView {
@@ -260,6 +261,12 @@ export function LabTestOrderManagementPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailedOrder, setDetailedOrder] = useState<OrderDetailView | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+
+  useOverlayScrollLockAny(
+    showCreateModal,
+    showPrintModal && !!selectedOrder,
+    showCancelModal && !!selectedOrder,
+  );
 
   const resolvePatientName = (patientId: number, fallback?: string) => {
     const pat = patients.find(p => String(p.id) === String(patientId));

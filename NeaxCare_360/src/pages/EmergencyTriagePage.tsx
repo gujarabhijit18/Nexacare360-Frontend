@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { useApp } from '@/context/AppContext';
 import {
   Flame,
@@ -322,6 +323,12 @@ export function EmergencyTriagePage() {
   const [showRegModal, setShowRegModal] = useState(false);
   const [selectedPatientForVitals, setSelectedPatientForVitals] = useState<EdPatient | null>(null);
   const [selectedPatientForSlip, setSelectedPatientForSlip] = useState<EdPatient | null>(null);
+
+  useOverlayScrollLockAny(
+    showRegModal,
+    !!selectedPatientForVitals,
+    !!selectedPatientForSlip,
+  );
 
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 

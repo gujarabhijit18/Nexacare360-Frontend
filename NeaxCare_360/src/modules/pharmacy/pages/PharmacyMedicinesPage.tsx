@@ -11,6 +11,7 @@ import type { Medicine, MedicineStatus } from '../types';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
@@ -161,6 +162,8 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   // Bulk Medicine management states & ref
   const bulkMedicineFileInputRef = useRef<HTMLInputElement>(null);
   const [showBulkMedicineModal, setShowBulkMedicineModal] = useState(false);
+
+  useOverlayScrollLockAny(!!deleteTarget, !!viewing, showBulkMedicineModal);
   const [bulkMedicineSaving, setBulkMedicineSaving] = useState(false);
   const [bulkMedicineError, setBulkMedicineError] = useState<string | null>(null);
   const [downloadingMedicineTemplate, setDownloadingMedicineTemplate] = useState(false);

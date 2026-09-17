@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 
 export interface ConfirmDeleteDialogProps {
   open: boolean;
@@ -25,6 +26,8 @@ export function ConfirmDeleteDialog({
   onCancel,
   isDeleting = false,
 }: ConfirmDeleteDialogProps) {
+  useOverlayScrollLock(open);
+
   return (
     <AnimatePresence>
       {open && (
@@ -45,7 +48,8 @@ export function ConfirmDeleteDialog({
             aria-modal="true"
             aria-labelledby="confirm-delete-title"
             aria-describedby="confirm-delete-description"
-            className="w-full max-w-sm bg-white border border-neutral-100 rounded-3xl shadow-xl p-8 text-center"
+            className="w-full max-w-sm bg-white border border-neutral-100 rounded-3xl shadow-xl p-8 text-center max-h-[min(90dvh,calc(100vh-2rem))] overflow-y-auto"
+            data-overlay-scrollable
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 mb-6 relative before:absolute before:inset-0 before:rounded-full before:bg-rose-100/50 before:scale-125">

@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import {
   Plus,
@@ -51,6 +52,7 @@ import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { StatCard } from '@/components/cards/StatCard';
 import { Pagination } from '@/components/ui/Pagination';
 import {
   listInventoryItemsApi,
@@ -144,6 +146,120 @@ interface StockSummary {
   active_warehouse_units?: number;
   inactive_warehouse_units?: number;
   total_vendors?: number;
+}
+
+function unwrapInventoryMetricsPayload(res: unknown): Record<string, unknown> {
+  let layer: unknown = res;
+  if (layer && typeof layer === 'object' && 'data' in (layer as object)) {
+    layer = (layer as { data: unknown }).data;
+  }
+  for (let depth = 0; depth < 4; depth++) {
+    if (!layer || typeof layer !== 'object' || Array.isArray(layer)) break;
+    const record = layer as Record<string, unknown>;
+    const nested =
+      record.data ??
+      record.stock_summary ??
+      record.summary ??
+      record.stats ??
+      record.metrics;
+    if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      layer = nested;
+    } else {
+      break;
+    }
+  }
+  return layer && typeof layer === 'object' && !Array.isArray(layer)
+    ? (layer as Record<string, unknown>)
+    : {};
+}
+
+function pickMetricNumber(raw: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = raw[key];
+    if (value === undefined || value === null || value === '') continue;
+    const n = Number(value);
+    if (!Number.isNaN(n)) return n;
+  }
+  return undefined;
+}
+
+function normalizeStockSummaryFromApi(res: unknown): StockSummary | null {
+  const raw = unwrapInventoryMetricsPayload(res);
+  if (!Object.keys(raw).length) return null;
+
+  const summary: StockSummary = {};
+  const assign = (field: keyof StockSummary, keys: string[]) => {
+    const n = pickMetricNumber(raw, keys);
+    if (n !== undefined) summary[field] = n;
+  };
+
+  assign('total_items', ['total_items', 'totalItems', 'items_count', 'itemsCount']);
+  assign('total_quantity', ['total_quantity', 'totalQuantity', 'total_stock_quantity', 'totalStockQuantity']);
+  assign('low_stock_count', [
+    'low_stock_count',
+    'lowStockCount',
+    'low_stock',
+    'lowStock',
+    'low_stock_alerts',
+    'lowStockAlerts',
+  ]);
+  assign('expired_count', [
+    'expired_count',
+    'expiredCount',
+    'expired_items',
+    'expiredItems',
+    'expiring_soon',
+    'expiringSoon',
+  ]);
+  assign('total_value', ['total_value', 'totalValue', 'inventory_value', 'inventoryValue', 'total_inventory_value']);
+  assign('total_registered_items', [
+    'total_registered_items',
+    'totalRegisteredItems',
+    'registered_items',
+    'registeredItems',
+  ]);
+  assign('stock_alerts', ['stock_alerts', 'stockAlerts', 'alerts_count', 'alertsCount']);
+  assign('active_warehouse_units', [
+    'active_warehouse_units',
+    'activeWarehouseUnits',
+    'warehouses_count',
+    'warehousesCount',
+    'active_warehouses',
+    'activeWarehouses',
+  ]);
+  assign('inactive_warehouse_units', [
+    'inactive_warehouse_units',
+    'inactiveWarehouseUnits',
+    'inactive_warehouses',
+    'inactiveWarehouses',
+  ]);
+  assign('total_vendors', ['total_vendors', 'totalVendors', 'vendors_count', 'vendorsCount']);
+
+  if (summary.total_items === undefined && summary.total_registered_items !== undefined) {
+    summary.total_items = summary.total_registered_items;
+  }
+  if (summary.total_registered_items === undefined && summary.total_items !== undefined) {
+    summary.total_registered_items = summary.total_items;
+  }
+
+  return Object.keys(summary).length ? summary : null;
+}
+
+const EMPTY_STOCK_SUMMARY: StockSummary = {
+  total_items: 0,
+  total_quantity: 0,
+  low_stock_count: 0,
+  expired_count: 0,
+  total_value: 0,
+  total_registered_items: 0,
+  stock_alerts: 0,
+  active_warehouse_units: 0,
+  inactive_warehouse_units: 0,
+  total_vendors: 0,
+};
+
+function stockSummaryFromApiResponse(res: unknown): StockSummary {
+  return { ...EMPTY_STOCK_SUMMARY, ...(normalizeStockSummaryFromApi(res) || {}) };
 }
 
 const VENDOR_SERVICE_TYPES = [
@@ -735,6 +851,18 @@ export const InventoryPage: React.FC = () => {
   } | null>(null);
   const [isDeletingTarget, setIsDeletingTarget] = useState(false);
 
+  useOverlayScrollLockAny(
+    showItemModal,
+    showViewItemModal,
+    showTxModal,
+    showViewTxModal,
+    showWarehouseModal,
+    showViewWarehouseModal,
+    showVendorModal,
+    showViewVendorModal,
+    !!deleteTarget,
+  );
+
   // Form Fields - Item
   const [itemName, setItemName] = useState('');
   const [itemSku, setItemSku] = useState('');
@@ -1087,11 +1215,8 @@ export const InventoryPage: React.FC = () => {
   // Load Stock Summary metrics
   const loadStockSummaryOnly = useCallback(async () => {
     try {
-      const res: any = await getStockSummaryApi();
-      const resData = res?.data ?? res;
-      if (resData && typeof resData === 'object') {
-        setStockSummary(resData);
-      }
+      const res: unknown = await getStockSummaryApi();
+      setStockSummary(stockSummaryFromApiResponse(res));
     } catch (err) {
       console.error("Failed to load stock summary:", err);
     }
@@ -1100,10 +1225,10 @@ export const InventoryPage: React.FC = () => {
   // Load Inventory Dashboard metrics (GET /inventory/dashboard)
   const loadInventoryDashboardOnly = useCallback(async () => {
     try {
-      const res: any = await getInventoryDashboardApi();
-      const resData = res?.data ?? res;
-      if (resData && typeof resData === 'object') {
-        setDashboardData(resData);
+      const res: unknown = await getInventoryDashboardApi();
+      const unwrapped = unwrapInventoryMetricsPayload(res);
+      if (Object.keys(unwrapped).length) {
+        setDashboardData(unwrapped);
       }
     } catch (err) {
       console.error("Failed to load inventory dashboard:", err);
@@ -2541,8 +2666,34 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  // Low stock alert indicator count from summary or alerts list
-  const lowStockCount = stockSummary?.low_stock_count ?? reorderAlerts.length;
+  /** KPI cards: values from GET /inventory/stock-summary `data` only (no list/dashboard fallbacks). */
+  const inventorySummaryMetrics = useMemo(() => {
+    const s = stockSummary ?? EMPTY_STOCK_SUMMARY;
+    const n = (value: number | undefined) =>
+      value !== undefined && value !== null && !Number.isNaN(Number(value)) ? Number(value) : 0;
+
+    return {
+      totalItems: n(s.total_items),
+      totalQuantity: n(s.total_quantity),
+      lowStock: n(s.low_stock_count),
+      expiredCount: n(s.expired_count),
+      totalValue: n(s.total_value),
+      registeredItems: n(s.total_registered_items),
+      stockAlerts: n(s.stock_alerts),
+      activeWarehouses: n(s.active_warehouse_units),
+      inactiveWarehouses: n(s.inactive_warehouse_units),
+      totalVendors: n(s.total_vendors),
+    };
+  }, [stockSummary]);
+
+  const formattedInventoryValue = useMemo(
+    () =>
+      inventorySummaryMetrics.totalValue.toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }),
+    [inventorySummaryMetrics.totalValue],
+  );
 
   return (
     <ResponsiveLayout className="w-full min-w-0 space-y-3 sm:space-y-4 text-left relative min-h-screen bg-neutral-50/50 text-neutral-800 p-3 sm:p-4 md:p-6" fullWidth padding="none">
@@ -2576,142 +2727,84 @@ export const InventoryPage: React.FC = () => {
 
       {/* Main KPI / Summary Row - Rendered above section tabs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-10 gap-2 min-w-0">
-        {/* 1. Total Items */}
-        <div className="p-2.5 rounded-xl border border-neutral-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Items: ${stockSummary?.total_items ?? 0}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-neutral-400 leading-snug break-words min-w-0 flex-1" title="Total Items">Total Items</span>
-            <div className="p-1 rounded-md bg-indigo-50 text-indigo-600 shrink-0">
-              <Package size={12} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-neutral-900 leading-tight block tabular-nums" title={`${stockSummary?.total_items ?? 0}`}>
-            {stockSummary?.total_items ?? 0}
-          </span>
-        </div>
-
-        {/* 2. Total Quantity */}
-        <div className="p-2.5 rounded-xl border border-neutral-200 bg-white flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Quantity: ${stockSummary?.total_quantity ?? 0}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-neutral-400 leading-snug break-words min-w-0 flex-1" title="Total Quantity">Total Quantity</span>
-            <div className="p-1 rounded-md bg-blue-50 text-blue-600 shrink-0">
-              <Activity size={12} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-neutral-900 leading-tight block tabular-nums" title={`${stockSummary?.total_quantity ?? 0}`}>
-            {stockSummary?.total_quantity ?? 0}
-          </span>
-        </div>
-
-        {/* 3. Low Stock */}
-        <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Low Stock: ${stockSummary?.low_stock_count ?? 0} SKUs`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-amber-800 leading-snug break-words min-w-0 flex-1" title="Low Stock">Low Stock</span>
-            <div className="p-1 rounded-md bg-amber-100/80 text-amber-700 shrink-0">
-              <AlertTriangle size={12} className={(stockSummary?.low_stock_count ?? 0) > 0 ? "animate-pulse" : ""} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-amber-900 leading-tight block tabular-nums" title={`${stockSummary?.low_stock_count ?? 0} SKUs`}>
-            {stockSummary?.low_stock_count ?? 0} SKUs
-          </span>
-        </div>
-
-        {/* 4. Expired Items */}
-        <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Expired Items: ${stockSummary?.expired_count ?? 0}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-rose-800 leading-snug break-words min-w-0 flex-1" title="Expired Items">Expired Items</span>
-            <div className="p-1 rounded-md bg-rose-100/80 text-rose-600 shrink-0">
-              <Calendar size={12} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-rose-900 leading-tight block tabular-nums" title={`${stockSummary?.expired_count ?? 0}`}>
-            {stockSummary?.expired_count ?? 0}
-          </span>
-        </div>
-
-        {/* 5. Inventory Value */}
-        <div className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Inventory Value: ₹${(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-emerald-800 leading-snug break-words min-w-0 flex-1" title="Inventory Value">Inventory Value</span>
-            <div className="p-1 rounded-md bg-emerald-100/80 text-emerald-700 shrink-0">
-              <IndianRupee size={12} />
-            </div>
-          </div>
-          <span className="text-xs sm:text-sm font-black text-emerald-900 leading-tight block tabular-nums break-all" title={`₹${(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
-            ₹{(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </span>
-        </div>
-
-        {/* 6. Registered Items */}
-        <div className="p-2.5 rounded-xl border border-purple-200 bg-purple-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Registered Items: ${stockSummary?.total_registered_items ?? 0}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-purple-800 leading-snug break-words min-w-0 flex-1" title="Registered Items">Registered Items</span>
-            <div className="p-1 rounded-md bg-purple-100/80 text-purple-600 shrink-0">
-              <Layers size={12} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-purple-900 leading-tight block tabular-nums" title={`${stockSummary?.total_registered_items ?? 0}`}>
-            {stockSummary?.total_registered_items ?? 0}
-          </span>
-        </div>
-
-        {/* 7. Stock Alerts */}
-        <div className="p-2.5 rounded-xl border border-orange-200 bg-orange-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Stock Alerts: ${stockSummary?.stock_alerts ?? 0}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-orange-800 leading-snug break-words min-w-0 flex-1" title="Stock Alerts">Stock Alerts</span>
-            <div className="p-1 rounded-md bg-orange-100/80 text-orange-600 shrink-0">
-              <Bell size={12} className={(stockSummary?.stock_alerts ?? 0) > 0 ? "animate-pulse" : ""} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-orange-900 leading-tight block tabular-nums" title={`${stockSummary?.stock_alerts ?? 0}`}>
-            {stockSummary?.stock_alerts ?? 0}
-          </span>
-        </div>
-
-        {/* 8. Active Warehouse */}
-        <div className="p-2.5 rounded-xl border border-teal-200 bg-teal-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Active Warehouse: ${stockSummary?.active_warehouse_units ?? 0}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-teal-800 leading-snug break-words min-w-0 flex-1" title="Active Warehouse">Active Warehouse</span>
-            <div className="p-1 rounded-md bg-teal-100/80 text-teal-600 shrink-0">
-              <Building size={12} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-teal-900 leading-tight block tabular-nums" title={`${stockSummary?.active_warehouse_units ?? 0}`}>
-            {stockSummary?.active_warehouse_units ?? 0}
-          </span>
-        </div>
-
-        {/* 9. Inactive Warehouse */}
-        <div className="p-2.5 rounded-xl border border-neutral-300 bg-neutral-100/60 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Inactive Warehouse: ${stockSummary?.inactive_warehouse_units ?? 0}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-neutral-600 leading-snug break-words min-w-0 flex-1" title="Inactive Warehouse">Inactive Warehouse</span>
-            <div className="p-1 rounded-md bg-neutral-200/80 text-neutral-500 shrink-0">
-              <Building size={12} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-neutral-700 leading-tight block tabular-nums" title={`${stockSummary?.inactive_warehouse_units ?? 0}`}>
-            {stockSummary?.inactive_warehouse_units ?? 0}
-          </span>
-        </div>
-
-        {/* 10. Total Vendors */}
-        <div className="p-2.5 rounded-xl border border-sky-200 bg-sky-50/40 flex flex-col gap-1 shadow-sm hover:shadow transition-all min-w-0" title={`Total Vendors: ${stockSummary?.total_vendors ?? 0}`}>
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
-            <span className="text-[9px] font-bold uppercase text-sky-800 leading-snug break-words min-w-0 flex-1" title="Total Vendors">Total Vendors</span>
-            <div className="p-1 rounded-md bg-sky-100/80 text-sky-600 shrink-0">
-              <Users size={12} />
-            </div>
-          </div>
-          <span className="text-sm sm:text-base font-black text-sky-900 leading-tight block tabular-nums" title={`${stockSummary?.total_vendors ?? 0}`}>
-            {stockSummary?.total_vendors ?? 0}
-          </span>
-        </div>
+        <StatCard
+          title="Total Items"
+          value={inventorySummaryMetrics.totalItems}
+          icon={Package}
+          color="indigo"
+          className="h-full"
+        />
+        <StatCard
+          title="Total Quantity"
+          value={inventorySummaryMetrics.totalQuantity.toLocaleString('en-IN')}
+          icon={Activity}
+          color="blue"
+          className="h-full"
+        />
+        <StatCard
+          title="Low Stock"
+          value={inventorySummaryMetrics.lowStock}
+          hint="Below reorder threshold"
+          icon={AlertTriangle}
+          color="amber"
+          className="h-full"
+        />
+        <StatCard
+          title="Expired Items"
+          value={inventorySummaryMetrics.expiredCount}
+          icon={Calendar}
+          color="rose"
+          className="h-full"
+        />
+        <StatCard
+          title="Inventory Value"
+          value={`₹${formattedInventoryValue}`}
+          icon={IndianRupee}
+          color="emerald"
+          className="h-full"
+        />
+        <StatCard
+          title="Registered Items"
+          value={inventorySummaryMetrics.registeredItems}
+          icon={Layers}
+          color="purple"
+          className="h-full"
+        />
+        <StatCard
+          title="Stock Alerts"
+          value={inventorySummaryMetrics.stockAlerts}
+          icon={Bell}
+          color="orange"
+          className="h-full"
+        />
+        <StatCard
+          title="Active Warehouse"
+          value={inventorySummaryMetrics.activeWarehouses}
+          icon={Building}
+          color="teal"
+          className="h-full"
+        />
+        <StatCard
+          title="Inactive Warehouse"
+          value={inventorySummaryMetrics.inactiveWarehouses}
+          icon={Building}
+          color="neutral"
+          className="h-full"
+        />
+        <StatCard
+          title="Total Vendors"
+          value={inventorySummaryMetrics.totalVendors}
+          icon={Users}
+          color="sky"
+          className="h-full"
+        />
       </div>
 
       {/* Navigation tabs */}
       <div className="flex border-b border-neutral-200 pb-0.5 gap-1.5 overflow-x-auto min-w-0 scrollbar-thin">
         {[
           { id: 'items', label: 'Inventory Stock', icon: Package },
-          { id: 'warehouses', label: `Warehouses (${(dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? lookupWarehouses.length) || 18})`, icon: Building },
+          { id: 'warehouses', label: `Warehouses (${inventorySummaryMetrics.activeWarehouses})`, icon: Building },
           { id: 'vendors', label: 'Authorized Vendors', icon: Users },
           { id: 'reports', label: 'Transactions & Alerts', icon: FileSpreadsheet }
         ].map(tab => {
@@ -4818,7 +4911,7 @@ export const InventoryPage: React.FC = () => {
       {/* --- DELETE CONFIRMATION POPUP MODAL --- */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-neutral-900/60 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-neutral-900/60 backdrop-blur-sm animate-in fade-in duration-200 overflow-hidden overscroll-contain"
           onClick={() => !isDeletingTarget && setDeleteTarget(null)}
         >
           <div

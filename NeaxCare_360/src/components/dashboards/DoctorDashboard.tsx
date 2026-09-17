@@ -7,6 +7,7 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { getDoctorDashboardApi, listPatientsApi, listDoctorsApi, listDepartmentsApi, listLabTestsApi } from '@/api/api';
 import type { DoctorDashboardData, PendingLabReportItem } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 export function DoctorDashboard() {
   const [dashboardData, setDashboardData] = useState<DoctorDashboardData | null>(null);
@@ -17,6 +18,8 @@ export function DoctorDashboard() {
   const [labTests, setLabTests] = useState<any[]>([]);
   const [selectedAppointment, setSelectedAppointment] = useState<any | null>(null);
   const [selectedPendingReport, setSelectedPendingReport] = useState<PendingLabReportItem | null>(null);
+
+  useOverlayScrollLockAny(!!selectedAppointment, !!selectedPendingReport);
 
   useEffect(() => {
     async function fetchDashboard() {

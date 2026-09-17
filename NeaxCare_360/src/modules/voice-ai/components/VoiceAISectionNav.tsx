@@ -30,7 +30,7 @@ export function VoiceAISectionNav({ activeSection, onNavigate }: VoiceAISectionN
               type="button"
               onClick={() => onNavigate(section.id)}
               className={cn(
-                'shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                'shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
                 isActive
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'bg-neutral-50 text-neutral-600 border border-neutral-200 hover:bg-neutral-100 hover:text-neutral-900'

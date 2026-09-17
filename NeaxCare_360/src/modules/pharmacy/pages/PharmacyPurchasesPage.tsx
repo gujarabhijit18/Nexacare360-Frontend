@@ -9,6 +9,7 @@ import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 interface PharmacyPurchasesPageProps {
   hideHeader?: boolean;
@@ -94,6 +95,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
   // Edit Purchase State
   const [editingPurchase, setEditingPurchase] = useState<any | null>(null);
+
+  useOverlayScrollLockAny(!!viewingPurchase, !!editingPurchase);
   const [editSupplierIndex, setEditSupplierIndex] = useState<number>(0);
   const [editNotes, setEditNotes] = useState<string>('');
   const [editMedicineId, setEditMedicineId] = useState<string>('');

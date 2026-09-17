@@ -8,6 +8,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { INVOICE_PAYMENT_STATUS_OPTIONS, type InvoiceItem, type Invoice, type InvoiceStatus } from '../types';
 import { getApiErrorMessage, getInvoiceByIdApi, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -284,6 +285,8 @@ export function PharmacyBillingPage() {
   // View Particular Invoice Details state
   const [viewingInvoice, setViewingInvoice] = useState<any | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  useOverlayScrollLockAny(!!editingInvoice, !!viewingInvoice);
 
   useEffect(() => {
     // Context handles loading data on page navigation
