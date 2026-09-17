@@ -15,6 +15,9 @@ export interface QueueToken {
   status: TokenStatus;
   createdAt: string;
   cancelReason?: string;
+  notes?: string;
+  symptoms?: string;
+  reason?: string;
 }
 
 export type VisitStatus =

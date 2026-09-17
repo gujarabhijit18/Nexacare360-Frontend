@@ -706,9 +706,11 @@ export function PharmacyDashboardPage() {
 
   const pendingPO = filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
 
-  const totalMedsCount = dashboardSummary?.total_medicines != null
-    ? Number(dashboardSummary.total_medicines)
-    : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : (medicines.length > 0 ? medicines.length : 0));
+  const totalMedsCount = medicines.length > 0
+    ? medicines.length
+    : (dashboardSummary?.total_medicines != null
+      ? Number(dashboardSummary.total_medicines)
+      : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : 0));
 
   const expiredCount = dashboardSummary?.expired_alerts != null
     ? Number(dashboardSummary.expired_alerts)
