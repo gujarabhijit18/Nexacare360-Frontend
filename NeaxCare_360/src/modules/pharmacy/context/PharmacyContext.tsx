@@ -1312,8 +1312,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         try {
           const medsList = mappedMeds.length > 0 ? mappedMeds : medicines;
           clearApiCache("/pharmacy/invoices");
-          const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 1000, limit: 1000, per_page: 1000 }), 15000);
-          let mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, medsList, patsList));
+          const rawItems = await fetchAllPaginatedItems((params: any) => listInvoicesApi(params));
+          let mappedInvoices = rawItems.map(inv => mapBackendInvoice(inv, medsList, patsList));
           mappedInvoices = applyInvoiceOverrides(mappedInvoices);
           setInvoices(mappedInvoices);
         } catch (err) {
