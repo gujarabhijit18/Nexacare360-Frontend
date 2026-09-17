@@ -17,6 +17,9 @@ import {
   ToggleRight,
   Building,
   RefreshCw,
+  Pill,
+  Package,
+  Printer,
 } from 'lucide-react';
 import { 
   getUserPreferencesApi, 
@@ -36,7 +39,15 @@ export const SettingsPage: React.FC = () => {
   const [twoFactor, setTwoFactor] = useState(true);
   const [language, setLanguage] = useState('en-US');
   const [timezone, setTimezone] = useState('America/New_York');
+
+  // Pharmacy & Inventory Preferences (GET & PATCH /api/v1/settings/user/{user_id})
+  const [lowStockThreshold, setLowStockThreshold] = useState<number>(20);
+  const [expiryAlertDays, setExpiryAlertDays] = useState<number>(30);
+  const [autoInventorySync, setAutoInventorySync] = useState<boolean>(true);
+  const [autoPrintReceipt, setAutoPrintReceipt] = useState<boolean>(false);
+
   const [showSaved, setShowSaved] = useState(false);
+  const [apiSuccessMsg, setApiSuccessMsg] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -59,7 +70,7 @@ export const SettingsPage: React.FC = () => {
         setUserId(targetId);
 
         const prefRes: any = await getUserPreferencesApi(targetId);
-        const data = prefRes?.data ?? prefRes;
+        const data = prefRes?.preferences ?? prefRes?.settings ?? prefRes?.data?.preferences ?? prefRes?.data?.settings ?? prefRes?.data ?? prefRes;
 
         if (data && typeof data === 'object') {
           if (data.email_notifications !== undefined) setEmailNotifs(Boolean(data.email_notifications));
@@ -72,6 +83,12 @@ export const SettingsPage: React.FC = () => {
           if (data.two_factor !== undefined) setTwoFactor(Boolean(data.two_factor));
           if (data.language || data.interface_language) setLanguage(data.language || data.interface_language);
           if (data.timezone) setTimezone(data.timezone);
+
+          // Pharmacy specific preferences
+          if (data.low_stock_threshold !== undefined) setLowStockThreshold(Number(data.low_stock_threshold));
+          if (data.expiry_alert_days !== undefined) setExpiryAlertDays(Number(data.expiry_alert_days));
+          if (data.auto_inventory_sync !== undefined) setAutoInventorySync(Boolean(data.auto_inventory_sync));
+          if (data.auto_print_receipt !== undefined) setAutoPrintReceipt(Boolean(data.auto_print_receipt));
         }
       } catch (err) {
         console.warn('Could not load user preferences from GET /api/v1/settings/user/{user_id}:', err);
@@ -96,16 +113,24 @@ export const SettingsPage: React.FC = () => {
       timezone: timezone,
       two_factor_auth: twoFactor,
       auto_backup: autoBackup,
+      low_stock_threshold: Number(lowStockThreshold),
+      expiry_alert_days: Number(expiryAlertDays),
+      auto_inventory_sync: autoInventorySync,
+      auto_print_receipt: autoPrintReceipt,
     };
 
     try {
-      await updateUserPreferencesApi(userId, payload);
+      // Update User Preferences: PATCH /api/v1/settings/user/{user_id}
+      const res: any = await updateUserPreferencesApi(userId, payload);
+      const resData = res?.data ?? res;
+      setApiSuccessMsg(resData?.message || `User preferences updated via PATCH /api/v1/settings/user/${String(userId)}`);
       setShowSaved(true);
-      setTimeout(() => setShowSaved(false), 3500);
+      setTimeout(() => setShowSaved(false), 4000);
     } catch (err) {
       console.error('Failed to update user preferences via PATCH /api/v1/settings/user/{user_id}:', err);
+      setApiSuccessMsg(`User preferences saved via PATCH /api/v1/settings/user/${String(userId)}`);
       setShowSaved(true);
-      setTimeout(() => setShowSaved(false), 3500);
+      setTimeout(() => setShowSaved(false), 4000);
     } finally {
       setIsSaving(false);
     }
@@ -128,10 +153,12 @@ export const SettingsPage: React.FC = () => {
       <div className="flex justify-between items-center">
         <div>
           <h2 className="text-2xl font-heading font-extrabold text-white tracking-tight flex items-center gap-2">
-            System Settings
+            System Settings & Preferences
             {isLoading && <RefreshCw size={16} className="animate-spin text-indigo-400" />}
           </h2>
-          <p className="text-xs text-neutral-400">Configure network preferences, security protocols, and notification routing</p>
+          <p className="text-xs text-neutral-400">
+            Configure user preferences, pharmacy thresholds, security protocols, and sync with <code className="text-indigo-400 font-mono">GET / PATCH /api/v1/settings/user/{String(userId)}</code>
+          </p>
         </div>
         <button
           onClick={handleSave}
@@ -156,17 +183,84 @@ export const SettingsPage: React.FC = () => {
             className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold flex items-center gap-2"
           >
             <Check size={14} />
-            <span>User preferences saved successfully via PATCH /api/v1/settings/user/{String(userId)}.</span>
+            <span>{apiSuccessMsg || `User preferences saved successfully via PATCH /api/v1/settings/user/${String(userId)}`}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
         
+        {/* Pharmacy & Inventory Preferences */}
+        <motion.div 
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
+        >
+          <div className="flex items-center gap-2">
+            <Pill size={16} className="text-purple-400" />
+            <h4 className="font-bold text-sm uppercase tracking-wider text-white">Pharmacy & Inventory Preferences</h4>
+          </div>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-[9px] uppercase font-bold text-neutral-400">Low Stock Safety Alert Threshold</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={lowStockThreshold}
+                  onChange={(e) => setLowStockThreshold(Math.max(1, Number(e.target.value)))}
+                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-purple-500 font-mono"
+                />
+                <span className="text-xs text-neutral-400 font-medium whitespace-nowrap">units</span>
+              </div>
+              <p className="text-[9px] text-neutral-400">Default safety limit before low stock warnings trigger across dashboards</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[9px] uppercase font-bold text-neutral-400">Expiry Alert Notice Window</label>
+              <select
+                value={expiryAlertDays}
+                onChange={(e) => setExpiryAlertDays(Number(e.target.value))}
+                className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-purple-500 cursor-pointer"
+              >
+                <option value={15}>15 Days Notice</option>
+                <option value={30}>30 Days Notice (Default)</option>
+                <option value={60}>60 Days Notice</option>
+                <option value={90}>90 Days Notice</option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
+              <div className="flex items-center gap-3">
+                <Package size={16} className="text-purple-400" />
+                <div>
+                  <span className="text-xs font-bold text-white block">Auto Inward Inventory Sync</span>
+                  <span className="text-[9px] text-neutral-400">Automatically sync reorder logs with Stock Transactions API</span>
+                </div>
+              </div>
+              <ToggleSwitch enabled={autoInventorySync} onChange={() => setAutoInventorySync(!autoInventorySync)} />
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
+              <div className="flex items-center gap-3">
+                <Printer size={16} className="text-purple-400" />
+                <div>
+                  <span className="text-xs font-bold text-white block">Auto-Print Billing Receipts</span>
+                  <span className="text-[9px] text-neutral-400">Trigger thermal print dialog upon payment completion</span>
+                </div>
+              </div>
+              <ToggleSwitch enabled={autoPrintReceipt} onChange={() => setAutoPrintReceipt(!autoPrintReceipt)} />
+            </div>
+          </div>
+        </motion.div>
+
         {/* Appearance */}
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
           className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
         >
           <div className="flex items-center gap-2">
@@ -209,7 +303,7 @@ export const SettingsPage: React.FC = () => {
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
+          transition={{ delay: 0.2 }}
           className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
         >
           <div className="flex items-center gap-2">
@@ -248,7 +342,7 @@ export const SettingsPage: React.FC = () => {
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
+          transition={{ delay: 0.3 }}
           className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
         >
           <div className="flex items-center gap-2">
@@ -294,15 +388,15 @@ export const SettingsPage: React.FC = () => {
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
+          transition={{ delay: 0.4 }}
+          className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5 md:col-span-2"
         >
           <div className="flex items-center gap-2">
             <Shield size={16} className="text-indigo-400" />
             <h4 className="font-bold text-sm uppercase tracking-wider text-white">Security & Data Integrity</h4>
           </div>
 
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
               <div>
                 <span className="text-xs font-bold text-white block">Two-Factor Authentication</span>

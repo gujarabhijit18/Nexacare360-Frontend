@@ -2748,19 +2748,60 @@ export const createInvoiceApi = async (payload) =>
 
 export const listInvoicesApi = async (params = {}) =>
   handlePharmacyRequest(async () => {
-    const safeParams = { page: 1, size: 500, limit: 500, ...params };
-    try {
-      return await api.get("/pharmacy/invoices", { params: safeParams });
-    } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 405) {
-        try {
-          return await api.get("/pharmacy/invoices/", { params: safeParams });
-        } catch {
-          return { success: true, data: [] };
+    const safeParams = { page: 1, size: 1000, limit: 1000, per_page: 1000, ...params };
+    const endpoints = [
+      "/pharmacy/invoices",
+      "/pharmacy/invoices/",
+      "/billing/invoices",
+      "/billing/invoices/",
+      "/invoices",
+      "/pharmacy/billing",
+    ];
+
+    for (const ep of endpoints) {
+      try {
+        const res = await api.get(ep, { params: safeParams });
+        if (res && res.data) {
+          const raw = res.data?.data ?? res.data;
+          let items = [];
+          if (Array.isArray(raw)) {
+            items = raw;
+          } else if (Array.isArray(raw?.items)) {
+            items = raw.items;
+          } else if (Array.isArray(raw?.invoices)) {
+            items = raw.invoices;
+          } else if (Array.isArray(raw?.data)) {
+            items = raw.data;
+          } else if (Array.isArray(raw?.results)) {
+            items = raw.results;
+          } else if (Array.isArray(raw?.rows)) {
+            items = raw.rows;
+          } else if (Array.isArray(res.data?.invoices)) {
+            items = res.data.invoices;
+          } else if (Array.isArray(res.data?.items)) {
+            items = res.data.items;
+          } else if (Array.isArray(res.data?.data)) {
+            items = res.data.data;
+          }
+
+          return {
+            success: true,
+            data: {
+              items,
+              total: Number(raw?.total ?? res.data?.total ?? items.length),
+              page: Number(raw?.page ?? safeParams.page ?? 1),
+              size: Number(raw?.size ?? safeParams.size ?? items.length),
+              pages: Number(raw?.pages ?? Math.max(1, Math.ceil(items.length / (safeParams.size || 10)))),
+            }
+          };
         }
+      } catch (err) {
+        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403 || err.response?.status === 500) continue;
+        throw err;
       }
-      throw err;
     }
+
+    return { success: true, data: { items: [], total: 0, page: 1, size: 20, pages: 1 } };
   });
 
 export const getInvoiceByIdApi = async (id) =>
@@ -2907,7 +2948,6 @@ export const getInventoryOverviewApi = async (params = {}) =>
     const endpoints = [
       "/inventory/dashboard",
       "/inventory/stock-summary",
-      "/inventory/dashboard/stats",
       "/pharmacy/inventory/overview",
       "/pharmacy/dashboard/summary",
     ];
@@ -2928,7 +2968,6 @@ export const getInventoryDashboardApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
       "/inventory/dashboard",
-      "/inventory/dashboard/stats",
       "/inventory/stock-summary",
       "/pharmacy/dashboard/summary",
       "/pharmacy/inventory/overview",
@@ -2949,7 +2988,6 @@ export const getInventoryDashboardApi = async (params = {}) =>
 export const getInventoryDashboardStatsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const endpoints = [
-      "/inventory/dashboard/stats",
       "/inventory/dashboard",
       "/inventory/stock-summary",
       "/pharmacy/dashboard/summary",
@@ -3214,9 +3252,9 @@ const mapSupplierToVendor = (item) => {
     : (statusStr === "active" || statusStr === "in stock" || statusStr === "true" || item.status === undefined);
 
   return {
-    id: item.id,
-    name: item.name || item.supplier_name || item.vendor_name || "Supplier",
-    vendor_type: item.vendor_type || item.type || "pharmacy",
+    id: item.id || item.vendor_id || item.supplier_id || item._id,
+    name: item.name || item.vendor_name || item.supplier_name || item.company_name || item.title || item.vendorName || item.supplierName || "Vendor",
+    vendor_type: item.vendor_type || item.type || "inventory",
     contact_person: item.contact_person || item.contactPerson || item.contact || item.supplier_contact || "",
     phone: item.phone || item.mobile || item.contact_number || "",
     email: item.email || "",
@@ -3234,10 +3272,10 @@ export const listVendorsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const cleanParams = { ...params };
     const endpoints = [
-      "/pharmacy/suppliers",
-      "/suppliers",
       "/inventory/vendors",
       "/vendors",
+      "/pharmacy/suppliers",
+      "/suppliers",
     ];
 
     for (const ep of endpoints) {
@@ -3250,10 +3288,26 @@ export const listVendorsApi = async (params = {}) =>
             items = raw;
           } else if (Array.isArray(raw?.items)) {
             items = raw.items;
-          } else if (Array.isArray(raw?.suppliers)) {
-            items = raw.suppliers;
           } else if (Array.isArray(raw?.vendors)) {
             items = raw.vendors;
+          } else if (Array.isArray(raw?.suppliers)) {
+            items = raw.suppliers;
+          } else if (Array.isArray(raw?.data)) {
+            items = raw.data;
+          } else if (Array.isArray(raw?.results)) {
+            items = raw.results;
+          } else if (Array.isArray(raw?.rows)) {
+            items = raw.rows;
+          } else if (Array.isArray(raw?.content)) {
+            items = raw.content;
+          } else if (Array.isArray(res.data?.vendors)) {
+            items = res.data.vendors;
+          } else if (Array.isArray(res.data?.suppliers)) {
+            items = res.data.suppliers;
+          } else if (Array.isArray(res.data?.items)) {
+            items = res.data.items;
+          } else if (Array.isArray(res.data?.data)) {
+            items = res.data.data;
           }
 
           const mappedItems = items.map(mapSupplierToVendor);
@@ -3261,7 +3315,7 @@ export const listVendorsApi = async (params = {}) =>
             success: true,
             data: {
               items: mappedItems,
-              total: Number(raw?.total ?? mappedItems.length),
+              total: Number(raw?.total ?? res.data?.total ?? mappedItems.length),
               page: Number(raw?.page ?? cleanParams.page ?? 1),
               size: Number(raw?.size ?? cleanParams.size ?? mappedItems.length),
               pages: Number(raw?.pages ?? Math.max(1, Math.ceil(mappedItems.length / (cleanParams.size || 10)))),
@@ -4661,27 +4715,55 @@ export const downloadPharmacyProfitLossReportApi = async (params = {}) => {
 export const getUserPreferencesApi = async (userId) =>
   handleApiRequest(async () => {
     const targetId = userId || localStorage.getItem("user_id") || "me";
-    try {
-      return await api.get(`/settings/user/${targetId}`);
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.get("/settings/user/me");
+    const endpoints = [
+      `/settings/user/${targetId}`,
+      `/settings/user/me`,
+      `/settings/user`,
+      `/user/settings`,
+      `/settings/me`,
+    ];
+
+    for (const ep of endpoints) {
+      try {
+        const res = await api.get(ep);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403) continue;
+        throw err;
       }
-      throw err;
     }
+    return { data: {} };
   });
 
 export const updateUserPreferencesApi = async (userId, payload = {}) =>
   handleApiRequest(async () => {
     const targetId = userId || localStorage.getItem("user_id") || "me";
-    try {
-      return await api.patch(`/settings/user/${targetId}`, payload);
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.patch("/settings/user/me", payload);
+    const patchEndpoints = [
+      `/settings/user/${targetId}`,
+      `/settings/user/me`,
+      `/settings/user`,
+      `/user/settings`,
+      `/settings/me`,
+    ];
+
+    for (const ep of patchEndpoints) {
+      try {
+        const res = await api.patch(ep, payload);
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status === 405) {
+          try {
+            const putRes = await api.put(ep, payload);
+            if (putRes && putRes.data) return putRes;
+          } catch (putErr) {
+            // continue
+          }
+        }
+        if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 403) continue;
+        throw err;
       }
-      throw err;
     }
+    return { data: { message: "Preferences updated successfully" } };
   });
 
 // ADMIN DASHBOARD

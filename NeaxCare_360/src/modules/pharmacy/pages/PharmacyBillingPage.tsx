@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye, CheckCircle2, Code, FileText, ChevronDown, ChevronUp, Printer, Sparkles, IndianRupee, Clock } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { StatCard } from '@/components/cards/StatCard';
 
 export interface DispenseResponseBodyUI {
   dispenseId: string;
@@ -952,6 +953,13 @@ export function PharmacyBillingPage() {
         }
       />
 
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Total Invoices" value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" />
+        <StatCard title="Total Revenue" value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" />
+        <StatCard title="Paid Invoices" value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" />
+        <StatCard title="Pending Payment" value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" />
+      </div>
+
       <div className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-5 shadow-sm">
         {/* Header Section */}
         <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
@@ -1544,9 +1552,34 @@ export function PharmacyBillingPage() {
         </div>
       </div>
 
+      <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-neutral-200 shadow-2xs">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+            <Receipt size={18} />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-neutral-900 tracking-wide flex items-center gap-2">
+              Pharmacy Invoices List
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold font-mono bg-indigo-100 text-indigo-800 border border-indigo-200">
+                {invoices.length} Invoices Fetched
+              </span>
+            </h3>
+            <p className="text-[11px] text-neutral-500">All generated pharmacy billing records fetched directly from backend API</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => loadAllData()}
+          className="px-3 py-1.5 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+        >
+          <RefreshCw size={13} />
+          Refresh List
+        </button>
+      </div>
+
       <DataTable
         rows={invoices}
-        pageSize={10}
+        pageSize={25}
         columns={[
           {
             key: 'id',

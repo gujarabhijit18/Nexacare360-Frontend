@@ -71,6 +71,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
 import type { InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { StatCard } from '@/components/cards/StatCard';
 
 export function PharmacyInventoryPage() {
   const { toast } = useToast();
@@ -85,6 +86,7 @@ export function PharmacyInventoryPage() {
     inventoryOverview,
     fetchInventoryOverview,
     lowStockAlerts,
+    lowStockCount: contextLowStockCount,
     fetchLowStockAlerts,
     expiryAlerts,
     fetchExpiryAlerts,
@@ -314,48 +316,41 @@ export function PharmacyInventoryPage() {
   const loadVendors = async () => {
     setLoadingVendors(true);
     try {
-      const res: any = await listVendorsApi({ page: 1, size: 100 });
-      const allItems: any[] = [];
-
-      if (Array.isArray(suppliers) && suppliers.length > 0) {
-        allItems.push(...suppliers);
-      }
-
-      if (res) {
-        const data = res?.data ?? res;
-        const extracted = extractVendorItems(data);
-        if (Array.isArray(extracted)) {
-          allItems.push(...extracted);
-        }
-      }
+      const res: any = await listVendorsApi({ page: 1, size: 500 });
+      const data = res?.data ?? res;
+      const extracted = extractVendorItems(data);
 
       const uniqueMap = new Map();
-      allItems.forEach((v) => {
-        const vId = v?.id ?? v?.vendor_id ?? v?.supplier_id;
-        const vName = v?.name ?? v?.vendor_name ?? v?.supplier_name;
-        if (!vName) return;
-        const key = vId !== undefined && vId !== null ? String(vId) : String(vName).toLowerCase().trim();
-        if (!uniqueMap.has(key)) {
-          uniqueMap.set(key, {
-            id: vId || key,
-            name: vName,
-            vendor_type: v?.vendor_type || 'inventory',
-            phone: v?.phone || v?.contact_person || '',
-          });
-        }
-      });
+      if (Array.isArray(extracted)) {
+        extracted.forEach((v) => {
+          const vId = v?.id ?? v?.vendor_id ?? v?.supplier_id;
+          const vName = v?.name ?? v?.vendor_name ?? v?.supplier_name;
+          if (!vName) return;
+          const key = vId !== undefined && vId !== null ? String(vId) : String(vName).toLowerCase().trim();
+          if (!uniqueMap.has(key)) {
+            uniqueMap.set(key, {
+              id: vId || key,
+              name: vName,
+              vendor_type: v?.vendor_type || v?.type || 'inventory',
+              phone: v?.phone || v?.contact_person || '',
+            });
+          }
+        });
+      }
 
       const items = Array.from(uniqueMap.values());
-
-      if (items.length > 0) {
-        setVendors(items);
-      }
+      setVendors(items);
     } catch (err) {
       console.warn('Failed to load vendors:', err);
     } finally {
       setLoadingVendors(false);
     }
   };
+
+  const inventoryVendors = useMemo(() => {
+    if (!Array.isArray(vendors)) return [];
+    return vendors;
+  }, [vendors]);
 
   const loadDepartments = async () => {
     setLoadingDepartments(true);
@@ -410,6 +405,7 @@ export function PharmacyInventoryPage() {
   };
 
   const openEditItem = (item: any) => {
+    loadVendors();
     setItemModalMode('edit');
     setSelectedItemId(item.id);
     setItemName(item.name || '');
@@ -421,8 +417,8 @@ export function PharmacyInventoryPage() {
     setItemUnitPrice(item.unit_cost ?? item.unitPrice ?? 45.50);
     setItemReorderLevel(item.reorder_level ?? item.reorderLevel ?? 50);
     setItemExpiryDate(item.expiry_date || item.expiryDate || '2027-12-31');
-    setItemWarehouseId(item.warehouse_id || warehouses[0]?.id || 1);
-    setItemVendorId(item.vendor_id || vendors[0]?.id || 1);
+    setItemWarehouseId(item.warehouse_id || warehouses[0]?.id || '');
+    setItemVendorId(item.vendor_id || vendors[0]?.id || '');
     setItemDepartmentId(item.department_id || item.departmentId || departments[0]?.id || 1);
     setItemDescription(item.description || '');
     setShowItemModal(true);
@@ -448,15 +444,15 @@ export function PharmacyInventoryPage() {
       unit_cost: Number(itemUnitPrice || 0),
       reorder_level: Number(itemReorderLevel || 10),
       expiry_date: itemExpiryDate || '2027-12-31',
-      warehouse_id: itemWarehouseId ? Number(itemWarehouseId) : (warehouses[0]?.id ? Number(warehouses[0].id) : 1),
-      vendor_id: itemVendorId ? Number(itemVendorId) : (vendors[0]?.id ? Number(vendors[0].id) : 1),
+      warehouse_id: itemWarehouseId ? Number(itemWarehouseId) : (warehouses[0]?.id ? Number(warehouses[0].id) : undefined),
+      vendor_id: itemVendorId ? Number(itemVendorId) : (vendors[0]?.id ? Number(vendors[0].id) : undefined),
       department_id: itemDepartmentId ? Number(itemDepartmentId) : (departments[0]?.id ? Number(departments[0].id) : 1),
       description: itemDescription.trim() || undefined,
     };
 
     try {
       const selVendor = vendors.find((v) => String(v.id) === String(payload.vendor_id));
-      const vName = selVendor?.name || 'Primary Pharma Supplier';
+      const vName = selVendor?.name || '-';
 
       if (itemModalMode === 'edit' && selectedItemId) {
         await updateInventoryItemApi(selectedItemId, payload);
@@ -1156,15 +1152,10 @@ export function PharmacyInventoryPage() {
           quantity: newTotalQty,
           price: unitCost > 0 ? unitCost : matchMed.price,
           status: newTotalQty <= (matchMed.reorderLevel || 10) ? (newTotalQty <= 0 ? 'Out of Stock' : 'Low Stock') : 'In Stock',
-        }).catch(() => { });
+        }, true).catch(() => { });
       }
 
       toast.success(`Restocked ${itemName} (+${addQty} units). Total stock: ${newTotalQty}`);
-
-      // Targeted background refetch without triggering redundant duplicate loadAllData calls
-      loadInventoryItems();
-      loadTransactions();
-      loadStockSummary();
     } catch (err) {
       console.error('Failed to restock item:', err);
       toast.error('Failed to restock item. Please check network connection.');
@@ -1834,7 +1825,9 @@ export function PharmacyInventoryPage() {
 
     // 2. Low Stock Count
     let lowStock = 0;
-    if (activeLowStockAlerts.length > 0) {
+    if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
+      lowStock = contextLowStockCount;
+    } else if (activeLowStockAlerts.length > 0) {
       lowStock = activeLowStockAlerts.length;
     } else if (rawSum.low_stock_count != null && Number(rawSum.low_stock_count) > 0) {
       lowStock = Number(rawSum.low_stock_count);
@@ -2317,51 +2310,15 @@ export function PharmacyInventoryPage() {
 
           {/* Overview Metric Cards (Bound directly to GET /api/v1/inventory/stock-summary API with live calculated fallbacks) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
-            <InventoryCard
-              label="In Stock"
-              count={computedMetrics.inStock}
-              color="emerald"
-            />
-            <InventoryCard
-              label="Low Stock"
-              count={computedMetrics.lowStock}
-              color="amber"
-            />
-            <InventoryCard
-              label="Out of Stock"
-              count={computedMetrics.outOfStock}
-              color="rose"
-            />
-            <InventoryCard
-              label="Expiring Soon"
-              count={computedMetrics.expiringSoon}
-              color="indigo"
-            />
-            <InventoryCard
-              label="Stock Alerts"
-              count={computedMetrics.stockAlerts}
-              color="amber"
-            />
-            <InventoryCard
-              label="Active Warehouse Units"
-              count={computedMetrics.warehouseCount}
-              color="blue"
-            />
-            <InventoryCard
-              label="Total Vendors"
-              count={computedMetrics.vendorCount}
-              color="purple"
-            />
-            <InventoryCard
-              label="Total Stock Quantity"
-              count={computedMetrics.totalQuantity.toLocaleString()}
-              color="teal"
-            />
-            <InventoryCard
-              label="Total Inventory Value"
-              count={`Rs. ${computedMetrics.totalValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-              color="indigo"
-            />
+            <StatCard title="In Stock" value={computedMetrics.inStock} icon={CheckCircle} color="emerald" />
+            <StatCard title="Low Stock" value={computedMetrics.lowStock} icon={AlertTriangle} color="amber" />
+            <StatCard title="Out of Stock" value={computedMetrics.outOfStock} icon={XCircle} color="rose" />
+            <StatCard title="Expiring Soon" value={computedMetrics.expiringSoon} icon={Clock} color="indigo" />
+            <StatCard title="Stock Alerts" value={computedMetrics.stockAlerts} icon={ShieldAlert} color="orange" />
+            <StatCard title="Active Warehouse Units" value={computedMetrics.warehouseCount} icon={Building} color="blue" />
+            <StatCard title="Total Vendors" value={computedMetrics.vendorCount} icon={Layers} color="purple" />
+            <StatCard title="Total Stock Quantity" value={computedMetrics.totalQuantity.toLocaleString()} icon={Package} color="teal" />
+            <StatCard title="Total Inventory Value" value={`Rs. ${computedMetrics.totalValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} icon={TrendingUp} color="emerald" />
           </div>
 
 
@@ -3071,7 +3028,7 @@ export function PharmacyInventoryPage() {
                           row.supplier_name;
                         const vId = row.vendor_id ?? row.supplier_id;
                         const foundVendor = vendors.find((v) => String(v.id) === String(vId));
-                        const fallbackVendor = vendors.length > 0 ? vendors[(idx ?? 0) % vendors.length]?.name : 'Medplus distributors';
+                        const fallbackVendor = vendors.length > 0 ? vendors[(idx ?? 0) % vendors.length]?.name : '-';
                         const vendorName = directVendor || foundVendor?.name || fallbackVendor;
                         return (
                           <span className="text-xs font-semibold text-neutral-700 block truncate max-w-[170px]" title={vendorName}>
@@ -3102,15 +3059,6 @@ export function PharmacyInventoryPage() {
                                 Limit: {reorder}
                               </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => openRestockModal(row)}
-                              title="Restock Item via Inward Movement"
-                              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 shrink-0 ml-1"
-                            >
-                              <Plus size={10} />
-                              Restock
-                            </button>
                           </div>
                         );
                       },
@@ -4204,16 +4152,18 @@ export function PharmacyInventoryPage() {
                           <select
                             value={row.vendor_id}
                             onChange={(e) => handleUpdateBulkRow(row.id, 'vendor_id', e.target.value)}
+                            onFocus={() => { if (vendors.length === 0) loadVendors(); }}
                             className="w-full px-2 py-1.5 rounded-lg border border-neutral-200 text-xs font-medium text-neutral-800 focus:border-indigo-500 focus:outline-none bg-white cursor-pointer"
                           >
-                            {vendors.length > 0 ? (
-                              vendors.map((v) => (
+                            <option value="">{loadingVendors ? 'Loading vendors from backend...' : 'Select Vendor...'}</option>
+                            {inventoryVendors.length > 0 ? (
+                              inventoryVendors.map((v) => (
                                 <option key={v.id} value={v.id}>
                                   {v.name}
                                 </option>
                               ))
                             ) : (
-                              <option value="1">Primary Pharma Supplier</option>
+                              <option value="" disabled>{loadingVendors ? 'Fetching vendors...' : 'No vendors available'}</option>
                             )}
                           </select>
                         </td>
@@ -4507,14 +4457,19 @@ export function PharmacyInventoryPage() {
                   <select
                     value={itemVendorId}
                     onChange={(e) => setItemVendorId(e.target.value)}
+                    onFocus={() => { if (vendors.length === 0) loadVendors(); }}
                     className="w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer font-medium"
                   >
-                    <option value="">Select Vendor...</option>
-                    {vendors.map((v: any) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
-                      </option>
-                    ))}
+                    <option value="">{loadingVendors ? 'Loading vendors from backend...' : 'Select Vendor...'}</option>
+                    {inventoryVendors.length > 0 ? (
+                      inventoryVendors.map((v: any) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="" disabled>{loadingVendors ? 'Fetching vendors...' : 'No vendors available'}</option>
+                    )}
                   </select>
                 </label>
               </div>

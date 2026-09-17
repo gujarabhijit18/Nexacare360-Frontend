@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import {
   AlertCircle,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
   Loader2,
   LogIn,
@@ -549,7 +550,7 @@ export function CheckInCheckOutPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div onClick={() => setStatusFilter('ALL')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all appointments">
-          <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={Calendar} />
+          <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={CalendarCheck} />
         </div>
         <div onClick={() => setStatusFilter('Checked In')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Checked In">
           <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived & in clinic" icon={LogIn} />

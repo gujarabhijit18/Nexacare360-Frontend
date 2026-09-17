@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
 import { usePharmacy } from '@/modules/pharmacy/context/PharmacyContext';
 import { updatePrescriptionApi, dispensePrescriptionApi } from '@/api/api';
+import { StatCard } from '@/components/cards/StatCard';
 import {
   Pill,
   Package,
@@ -373,58 +374,11 @@ export function PharmacyDispensePage() {
       )}
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Awaiting Dispense</span>
-            <div className="text-2xl font-extrabold text-amber-600 mt-1">{pendingCount}</div>
-            <span className="text-[10px] text-amber-600 font-semibold flex items-center gap-1 mt-0.5">
-              <Clock className="h-3 w-3" /> Queue Pending
-            </span>
-          </div>
-          <div className="p-3.5 bg-amber-50 text-amber-600 rounded-2xl">
-            <Clock className="h-5 w-5" />
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Reserved Stock</span>
-            <div className="text-2xl font-extrabold text-indigo-600 mt-1">{reservedCount}</div>
-            <span className="text-[10px] text-indigo-600 font-semibold flex items-center gap-1 mt-0.5">
-              <Package className="h-3 w-3" /> Held in Pharmacy
-            </span>
-          </div>
-          <div className="p-3.5 bg-indigo-50 text-indigo-600 rounded-2xl">
-            <Package className="h-5 w-5" />
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Dispensed</span>
-            <div className="text-2xl font-extrabold text-emerald-600 mt-1">{dispensedCount}</div>
-            <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
-              <CheckCircle2 className="h-3 w-3" /> Completed & Billed
-            </span>
-          </div>
-          <div className="p-3.5 bg-emerald-50 text-emerald-600 rounded-2xl">
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">Returns Processed</span>
-            <div className="text-2xl font-extrabold text-purple-600 mt-1">{returnsList.length}</div>
-            <span className="text-[10px] text-purple-600 font-semibold flex items-center gap-1 mt-0.5">
-              <RotateCcw className="h-3 w-3" /> Stock Restored
-            </span>
-          </div>
-          <div className="p-3.5 bg-purple-50 text-purple-600 rounded-2xl">
-            <RotateCcw className="h-5 w-5" />
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Awaiting Dispense" value={pendingCount} hint="Queue pending" icon={Clock} color="amber" />
+        <StatCard title="Reserved Stock" value={reservedCount} hint="Held in pharmacy" icon={Package} color="indigo" />
+        <StatCard title="Dispensed" value={dispensedCount} hint="Completed & billed" icon={CheckCircle2} color="emerald" />
+        <StatCard title="Returns Processed" value={returnsList.length} hint="Stock restored" icon={RotateCcw} color="purple" />
       </div>
 
       {activeTab === 'dispense' ? (

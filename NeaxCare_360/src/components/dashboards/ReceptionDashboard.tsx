@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-  Users, Clock, Calendar, CheckCircle,
+  Users, Clock, Calendar, CheckCircle, CheckCircle2,
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
-  ChevronLeft, ChevronRight, Search, Loader2
+  ChevronLeft, ChevronRight, Search, Loader2, CalendarDays, CalendarCheck,
+  LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { useRoleNav } from '@/hooks/useRoleNav';
-import { KpiCard } from '@/components/cards/KpiCard';
+import { StatCard } from '@/components/cards/StatCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { listDoctorsApi, searchDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
@@ -886,109 +887,118 @@ export function ReceptionDashboard() {
 
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3.5">
-        <KpiCard
+        <StatCard
           title="Total Registered Patients"
           value={`${totalRegisteredPatients}`}
-          change="Total registered"
-          icon={Users}
+          hint="Total registered"
+          icon={UserPlus}
           color="blue"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => goTo('patients')}
         />
-        <KpiCard
+        <StatCard
           title="Total Appointments"
           value={`${totalAppointments}`}
-          change="All appointments"
-          icon={Calendar}
+          hint="All appointments"
+          icon={CalendarDays}
           color="cyan"
-          onClick={() => {
-            setShowAllDates(true);
-            appointmentsOverviewRef.current?.scrollIntoView({ behavior: 'smooth' });
-          }}
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => goTo('appointments')}
         />
-        <KpiCard
+        <StatCard
           title="Today's Appointments"
           value={`${dateScheduledAppts}`}
-          change="Scheduled today"
-          icon={Calendar}
+          hint="Scheduled today"
+          icon={CalendarCheck}
           color="cyan"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => {
             setShowAllDates(false);
             appointmentsOverviewRef.current?.scrollIntoView({ behavior: 'smooth' });
           }}
         />
-        <KpiCard
+        <StatCard
           title="Checked-in Patients"
           value={`${checkedInCount}`}
-          change="Checked in"
-          icon={UserCheck}
+          hint="Checked in"
+          icon={LogIn}
           color="emerald"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-check-in`, { state: { statusFilter: 'Checked In' } })}
         />
-        <KpiCard
+        <StatCard
           title="Waiting Patients"
           value={`${waitingCount}`}
-          change="Waiting for doctor"
-          icon={Clock}
+          hint="Waiting for doctor"
+          icon={Hourglass}
           color="amber"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Waiting' } })}
         />
-        <KpiCard
+        <StatCard
           title="Completed Visits"
           value={`${completedCount}`}
-          change="Completed today"
-          icon={CheckCircle}
+          hint="Completed today"
+          icon={CheckCircle2}
           color="emerald"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Completed' } })}
         />
-        <KpiCard
+        <StatCard
           title="Cancelled Appointments"
           value={`${cancelledCount}`}
-          change="Cancelled today"
-          icon={Ban}
+          hint="Cancelled today"
+          icon={XCircle}
           color="rose"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Cancelled' } })}
         />
-        <KpiCard
+        <StatCard
           title="Rescheduled Appointments"
           value={`${rescheduledCount}`}
-          change="Rescheduled"
-          icon={RefreshCw}
+          hint="Rescheduled"
+          icon={CalendarRange}
           color="cyan"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/appointments`, { state: { statusFilter: 'Rescheduled' } })}
         />
-        <KpiCard
+        <StatCard
           title="Available Doctors"
           value={`${availableDocs}`}
-          change="Available"
+          hint="Available"
           icon={Stethoscope}
           color="cyan"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => {
             setDocFilter('available');
             doctorScheduleRef.current?.scrollIntoView({ behavior: 'smooth' });
           }}
         />
-        <KpiCard
+        <StatCard
           title="Pending Billing"
           value={`${pendingBillingCount}`}
-          change="Unpaid invoices"
-          icon={Receipt}
+          hint="Unpaid invoices"
+          icon={CreditCard}
           color="rose"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-billing`, { state: { statusFilter: 'Pending' } })}
         />
-        <KpiCard
+        <StatCard
           title="Queue Waiting"
           value={`${queueWaitingCount}`}
-          change="Tokens waiting"
-          icon={Clock}
+          hint="Tokens waiting"
+          icon={ListOrdered}
           color="amber"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Waiting' } })}
         />
-        <KpiCard
+        <StatCard
           title="Queue Completed"
           value={`${queueCompletedCount}`}
-          change="Tokens completed"
-          icon={CheckCircle}
+          hint="Tokens completed"
+          icon={CheckCircle2}
           color="emerald"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
           onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Completed' } })}
         />
       </div>
@@ -996,14 +1006,9 @@ export function ReceptionDashboard() {
       {/* Main Workspace Panels */}
       <div className="space-y-6">
         {/* Appointments Overview for Selected Date */}
-<<<<<<< HEAD
         <div ref={appointmentsOverviewRef}>
           <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
           <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col gap-1.5">
-=======
-        <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
-          <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col gap-1.5">
->>>>>>> ff0cd95c37395305a1d369a1e78144e9cd3f3e56
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
                 <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 shrink-0">
@@ -1223,14 +1228,9 @@ export function ReceptionDashboard() {
         </div>
 
         {/* Doctor Duty Schedule & Availability Card */}
-<<<<<<< HEAD
         <div ref={doctorScheduleRef}>
           <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
           <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-=======
-        <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
-          <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
->>>>>>> ff0cd95c37395305a1d369a1e78144e9cd3f3e56
             <div>
               <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 flex items-center gap-2">
                 <Stethoscope size={16} className="text-indigo-600" />

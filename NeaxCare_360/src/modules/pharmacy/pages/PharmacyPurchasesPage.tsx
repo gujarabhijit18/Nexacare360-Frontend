@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle } from 'lucide-react';
+import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle, Truck, CheckCircle2, IndianRupee, ShoppingCart } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -9,6 +9,7 @@ import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { StatCard } from '@/components/cards/StatCard';
 
 interface PharmacyPurchasesPageProps {
   hideHeader?: boolean;
@@ -435,25 +436,11 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       )}
 
       {/* Purchase Analytics Stat Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-[10px] uppercase tracking-wider font-bold text-amber-400">Pending Orders</p>
-            <p className="text-xl font-bold text-amber-200 mt-1">{pending}</p>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-[10px] uppercase tracking-wider font-bold text-emerald-400">Completed Orders</p>
-            <p className="text-xl font-bold text-emerald-200 mt-1">{completed}</p>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4 flex items-center justify-between shadow-sm">
-          <div>
-            <p className="text-[10px] uppercase tracking-wider font-bold text-indigo-400">Total Spend</p>
-            <p className="text-xl font-bold text-indigo-200 mt-1 font-mono">Rs. {totalSpend.toLocaleString()}</p>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Total Purchase Orders" value={purchases.length} hint="Total PO records" icon={ShoppingCart} color="indigo" />
+        <StatCard title="Pending Orders" value={pending} hint="Awaiting delivery" icon={Truck} color="amber" />
+        <StatCard title="Completed Orders" value={completed} hint="Stock received" icon={CheckCircle2} color="emerald" />
+        <StatCard title="Total Spend" value={`Rs. ${totalSpend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Cumulative order cost" icon={IndianRupee} color="teal" />
       </div>
 
       {/* Extended Full-Width Create Purchase Order Box */}
