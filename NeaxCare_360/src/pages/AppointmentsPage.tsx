@@ -26,7 +26,14 @@ import {
   Hospital,
   Bed,
   Flag,
-  Stethoscope
+  Stethoscope,
+  CalendarDays,
+  CalendarCheck,
+  CalendarClock,
+  Hourglass,
+  CheckCircle2,
+  Activity,
+  XCircle
 } from 'lucide-react';
 import {
   Appointment,
@@ -2377,18 +2384,18 @@ export const AppointmentsPage: React.FC = () => {
       {/* 12 Appointment Stats Cards - Clickable filters */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
         {([
-          { filter: 'all' as MetricCardFilter, label: t('appointmentManagement.metrics.totalAppts'), count: totalAppointmentsCount, icon: Calendar, color: 'indigo' as const, activeClasses: 'ring-2 ring-indigo-500/50 border-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20' },
-          { filter: 'today' as MetricCardFilter, label: t('appointmentManagement.metrics.todayAppts'), count: todayCount, icon: Clock, color: 'cyan' as const, activeClasses: 'ring-2 ring-cyan-500/50 border-cyan-500 bg-cyan-50/50 dark:bg-cyan-900/20' },
-          { filter: 'scheduled' as MetricCardFilter, label: t('status.scheduled'), count: scheduledCount, icon: Calendar, color: 'blue' as const, activeClasses: 'ring-2 ring-blue-500/50 border-blue-500 bg-blue-50/50 dark:bg-blue-900/20' },
-          { filter: 'pending' as MetricCardFilter, label: t('status.pending'), count: pendingCount, icon: AlertTriangle, color: 'purple' as const, activeClasses: 'ring-2 ring-purple-500/50 border-purple-500 bg-purple-50/50 dark:bg-purple-900/20' },
-          { filter: 'confirmed' as MetricCardFilter, label: t('status.confirmed'), count: confirmedCount, icon: Check, color: 'teal' as const, activeClasses: 'ring-2 ring-teal-500/50 border-teal-500 bg-teal-50/50 dark:bg-teal-900/20' },
-          { filter: 'waiting' as MetricCardFilter, label: t('status.waiting', 'Waiting'), count: waitingCount, icon: Clock, color: 'amber' as const, activeClasses: 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20' },
-          { filter: 'in-progress' as MetricCardFilter, label: t('status.inProgress'), count: inProgressCount, icon: RefreshCw, color: 'cyan' as const, activeClasses: 'ring-2 ring-cyan-500/50 border-cyan-500 bg-cyan-50/50 dark:bg-cyan-900/20' },
-          { filter: 'checked-in' as MetricCardFilter, label: t('status.checkedIn'), count: checkedInCount, icon: UserCheck, color: 'amber' as const, activeClasses: 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20' },
+          { filter: 'all' as MetricCardFilter, label: t('appointmentManagement.metrics.totalAppts'), count: totalAppointmentsCount, icon: CalendarDays, color: 'indigo' as const, activeClasses: 'ring-2 ring-indigo-500/50 border-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20' },
+          { filter: 'today' as MetricCardFilter, label: t('appointmentManagement.metrics.todayAppts'), count: todayCount, icon: CalendarCheck, color: 'cyan' as const, activeClasses: 'ring-2 ring-cyan-500/50 border-cyan-500 bg-cyan-50/50 dark:bg-cyan-900/20' },
+          { filter: 'scheduled' as MetricCardFilter, label: t('status.scheduled'), count: scheduledCount, icon: CalendarClock, color: 'blue' as const, activeClasses: 'ring-2 ring-blue-500/50 border-blue-500 bg-blue-50/50 dark:bg-blue-900/20' },
+          { filter: 'pending' as MetricCardFilter, label: t('status.pending'), count: pendingCount, icon: Hourglass, color: 'purple' as const, activeClasses: 'ring-2 ring-purple-500/50 border-purple-500 bg-purple-50/50 dark:bg-purple-900/20' },
+          { filter: 'confirmed' as MetricCardFilter, label: t('status.confirmed'), count: confirmedCount, icon: CheckCircle2, color: 'teal' as const, activeClasses: 'ring-2 ring-teal-500/50 border-teal-500 bg-teal-50/50 dark:bg-teal-900/20' },
+          { filter: 'waiting' as MetricCardFilter, label: t('status.waiting', 'Waiting'), count: waitingCount, icon: Hourglass, color: 'amber' as const, activeClasses: 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20' },
+          { filter: 'in-progress' as MetricCardFilter, label: t('status.inProgress'), count: inProgressCount, icon: Activity, color: 'cyan' as const, activeClasses: 'ring-2 ring-cyan-500/50 border-cyan-500 bg-cyan-50/50 dark:bg-cyan-900/20' },
+          { filter: 'checked-in' as MetricCardFilter, label: t('status.checkedIn'), count: checkedInCount, icon: LogIn, color: 'amber' as const, activeClasses: 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20' },
           { filter: 'admitted' as MetricCardFilter, label: t('status.admitted', 'Admitted'), count: admittedCount, icon: Bed, color: 'rose' as const, activeClasses: 'ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50 dark:bg-rose-900/20' },
-          { filter: 'completed' as MetricCardFilter, label: t('status.completed'), count: completedCount, icon: Check, color: 'emerald' as const, activeClasses: 'ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20' },
+          { filter: 'completed' as MetricCardFilter, label: t('status.completed'), count: completedCount, icon: CheckCircle2, color: 'emerald' as const, activeClasses: 'ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20' },
           { filter: 'checked-out' as MetricCardFilter, label: t('status.checkedOut'), count: checkedOutCount, icon: LogOut, color: 'emerald' as const, activeClasses: 'ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20' },
-          { filter: 'cancelled' as MetricCardFilter, label: t('status.cancelled'), count: cancelledCount, icon: X, color: 'rose' as const, activeClasses: 'ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50 dark:bg-rose-900/20' },
+          { filter: 'cancelled' as MetricCardFilter, label: t('status.cancelled'), count: cancelledCount, icon: XCircle, color: 'rose' as const, activeClasses: 'ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50 dark:bg-rose-900/20' },
         ]).map(({ filter, label, count, icon: Icon, color, activeClasses }) => {
           const isActive = filter === 'all' ? metricCardFilter === null && viewType === 'list' : metricCardFilter === filter;
           return (

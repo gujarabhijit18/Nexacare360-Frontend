@@ -83,16 +83,16 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
 
   const effectivePaidAmount = bill
     ? (bill.paymentStatus === 'Paid'
-      ? (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : rawTotal)
-      : (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : 0))
+        ? (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : rawTotal)
+        : (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : 0))
     : 0;
 
   const effectiveBalanceAmount = bill
     ? (bill.paymentStatus === 'Paid' || bill.paymentStatus === 'Cancelled'
-      ? 0
-      : (rawBalance !== undefined && rawBalance !== null
-        ? Math.max(0, rawBalance)
-        : Math.max(0, rawTotal - effectivePaidAmount)))
+        ? 0
+        : (rawBalance !== undefined && rawBalance !== null
+            ? Math.max(0, rawBalance)
+            : Math.max(0, rawTotal - effectivePaidAmount)))
     : 0;
 
   // Filter out tax/discount items from itemsList and normalize consultation item totals
@@ -173,12 +173,13 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                   label="Payment Status"
                   value={
                     <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${String(bill.paymentStatus).toLowerCase() === 'paid'
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                        : String(bill.paymentStatus).toLowerCase() === 'partial'
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                        String(bill.paymentStatus).toLowerCase() === 'paid'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                          : String(bill.paymentStatus).toLowerCase() === 'partial'
                           ? 'bg-amber-50 border-amber-200 text-amber-600'
                           : 'bg-rose-50 border-rose-200 text-rose-600'
-                        }`}
+                      }`}
                     >
                       {bill.paymentStatus}
                     </span>
@@ -199,22 +200,51 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
               </DetailViewGrid>
 
               {/* Bill Details Table */}
-              <div className="rounded-xl border border-neutral-200 bg-neutral-50/90 overflow-hidden shadow-2xs">
-                <div className="bg-neutral-100/90 px-4 py-2.5 border-b border-neutral-200">
-                  <span className="text-xs font-bold text-neutral-800 uppercase tracking-wider">Bill Details</span>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
+                <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
+                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bill Details</span>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Component & Amount</span>
                 </div>
-                <table className="w-full min-w-[720px] table-auto text-left text-xs border-collapse">
+                <table className="w-full text-left text-xs border-collapse table-fixed">
                   <thead>
-                    <tr className="border-b border-neutral-200 bg-white/60 text-xs text-neutral-600 uppercase tracking-wider font-bold">
-                      <th className="px-4 py-2.5">Component</th>
-                      <th className="px-4 py-2.5 text-right">Amount</th>
+                    <tr className="border-b border-slate-200 bg-white/80 text-[11px] text-slate-600 uppercase tracking-wider font-bold">
+                      <th className="w-7/12 px-4 py-2 text-left">Component</th>
+                      <th className="w-5/12 px-4 py-2 text-right">Amount</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-neutral-200/70 bg-white text-xs">
-                    <tr>
-                      <td className="px-4 py-2.5 font-medium text-neutral-800">Consultation Fee</td>
-                      <td className="px-4 py-2.5 font-mono font-semibold text-right text-neutral-900">Rs. {consultationFee.toLocaleString()}</td>
-                    </tr>
+                  <tbody className="divide-y divide-slate-200/70 bg-white text-xs">
+                    {hasItemsList ? (
+                      displayItems.map((item, idx) => {
+                        const cleanDesc = cleanItemDescription(item.description);
+                        return (
+                          <tr key={idx} className="hover:bg-slate-50/60">
+                            <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800 truncate" title={cleanDesc}>
+                              {cleanDesc} {item.quantity > 1 ? `(x${item.quantity})` : ''}
+                            </td>
+                            <td className="w-5/12 px-4 py-2.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">
+                              Rs. {Number(item.lineTotal || 0).toLocaleString()}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">Consultation Fee</td>
+                        <td className="w-5/12 px-4 py-2.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">
+                          Rs. {consultationFee.toLocaleString()}
+                        </td>
+                      </tr>
+                    )}
+
+                    {hasItemsList && consultationFee > 0 && !displayItems.some((i) => String(i.description).toLowerCase().includes('consultation')) && (
+                      <tr>
+                        <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">Consultation Fee</td>
+                        <td className="w-5/12 px-4 py-2.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">
+                          Rs. {consultationFee.toLocaleString()}
+                        </td>
+                      </tr>
+                    )}
+
                     <tr>
                       <td className="w-7/12 px-4 py-2.5 font-medium text-emerald-700">
                         Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : (discountAmount > 0 ? '' : '(0%)')}
@@ -224,16 +254,18 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                       </td>
                     </tr>
                     <tr>
-                      <td className="px-4 py-2.5 font-medium text-neutral-800">
-                        GST {gstRate > 0 ? `(${gstRate}%)` : '(0%)'}
+                      <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">
+                        GST / Tax {gstRate > 0 ? `(${gstRate}%)` : '(0%)'}
                       </td>
-                      <td className="px-4 py-2.5 font-mono font-semibold text-right text-neutral-900">
+                      <td className="w-5/12 px-4 py-2.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">
                         {gstAmount > 0 ? `+Rs. ${Math.round(gstAmount).toLocaleString()}` : 'Rs. 0'}
                       </td>
                     </tr>
-                    <tr className="bg-neutral-100/80 font-bold border-t-2 border-neutral-300">
-                      <td className="px-4 py-2.5 text-neutral-900 uppercase text-xs tracking-wider font-bold">Grand Total</td>
-                      <td className="px-4 py-2.5 font-mono text-right text-sm text-neutral-900 font-bold">Rs. {rawTotal.toLocaleString()}</td>
+                    <tr className="bg-slate-100/90 font-bold border-t-2 border-slate-300">
+                      <td className="w-7/12 px-4 py-2.5 text-slate-900 uppercase text-xs tracking-wider font-extrabold">Grand Total</td>
+                      <td className="w-5/12 px-4 py-2.5 font-mono text-right text-sm text-slate-900 font-extrabold whitespace-nowrap">
+                        Rs. {rawTotal.toLocaleString()}
+                      </td>
                     </tr>
                   </tbody>
                 </table>

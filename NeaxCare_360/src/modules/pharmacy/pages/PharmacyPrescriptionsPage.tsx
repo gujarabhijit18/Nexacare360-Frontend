@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
+import { X, CheckCircle, AlertCircle, ShoppingCart, ClipboardList, Clock } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -9,6 +9,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
+import { StatCard } from '@/components/cards/StatCard';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { demoPatients } from '@/data/patients';
 import { demoDoctors } from '@/data/doctors';
@@ -232,6 +233,13 @@ export function PharmacyPrescriptionsPage() {
         subtitle="Validate and complete prescriptions with medicine mapping"
         action={<RefreshButton onRefresh={() => loadAllData()} loading={loading} />}
       />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Total Prescriptions" value={prescriptions.length} hint="Queue and history total" icon={ClipboardList} color="indigo" />
+        <StatCard title="Approved" value={prescriptions.filter(p => p.status === 'Approved').length} hint="Ready for dispensing" icon={CheckCircle} color="emerald" />
+        <StatCard title="Pending" value={prescriptions.filter(p => p.status === 'Pending').length} hint="Awaiting verification" icon={Clock} color="amber" />
+        <StatCard title="Completed" value={prescriptions.filter(p => p.status === 'Completed').length} hint="Dispensed to patient" icon={ShoppingCart} color="blue" />
+      </div>
 
       <SearchFilterBar
         searchValue={search}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, Calendar, Check, CheckCircle2, Clock, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, Trash2, User, UserCheck, UserX, X, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CalendarClock, Check, CheckCircle2, Clock, Eye, Hourglass, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, Trash2, User, UserCheck, UserX, X, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
@@ -16,7 +16,7 @@ import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLooku
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
-const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled'];
+const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Completed', 'Cancelled'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -1190,28 +1190,28 @@ export function TokenQueuePage() {
           className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Pending' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
           title="Click to filter Pending appointments"
         >
-          <StatCard title="PENDING APPTS" value={`${stats.scheduled}`} hint="Awaiting check-in / token" icon={Calendar} />
+          <StatCard title="PENDING APPTS" value={`${stats.scheduled}`} hint="Awaiting check-in / token" icon={CalendarClock} />
         </div>
         <div
           onClick={() => setStatusFilter(statusFilter === 'Waiting' ? 'All' : 'Waiting')}
           className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Waiting' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
           title="Click to filter Waiting tokens"
         >
-          <StatCard title="WAITING" value={`${stats.waiting}`} hint="Waiting in queue" icon={Clock} />
+          <StatCard title="WAITING" value={`${stats.waiting}`} hint="Waiting in queue" icon={Hourglass} />
         </div>
         <div
           onClick={() => setStatusFilter(statusFilter === 'Cancelled' ? 'All' : 'Cancelled')}
           className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Cancelled' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
           title="Click to filter Cancelled tokens"
         >
-          <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
+          <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={XCircle} />
         </div>
         <div
           onClick={() => setStatusFilter(statusFilter === 'Completed' ? 'All' : 'Completed')}
           className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Completed' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
           title="Click to filter Completed tokens"
         >
-          <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={UserCheck} />
+          <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={CheckCircle2} />
         </div>
       </div>
 
@@ -1355,29 +1355,7 @@ export function TokenQueuePage() {
                 className: 'min-w-[260px] whitespace-nowrap',
                 render: (row) => (
                   <div className="flex items-center gap-1.5 py-1 whitespace-nowrap">
-                    <button
-                      type="button"
-                      title="View Appointment Details"
-                      onClick={() => {
-                        setViewingApptToken(row);
-                        setNotesInput(row.notes || row.symptoms || row.reason || '');
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-600 border border-sky-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs"
-                    >
-                      <Eye size={12} className="stroke-[2.5]" />
-                      View Appt
-                    </button>
-
-                    <button
-                      type="button"
-                      title="Delete Appointment"
-                      disabled={actionLoading}
-                      onClick={() => setDeletingApptToken(row)}
-                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs disabled:opacity-40"
-                    >
-                      <Trash2 size={13} className="stroke-[2.5]" />
-                    </button>
-
+                    {/* 1. Confirm / Complete Button (First) */}
                     {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
@@ -1402,16 +1380,21 @@ export function TokenQueuePage() {
                         Complete
                       </button>
                     )}
-                    {(row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled') && (
-                      <button
-                        type="button"
-                        onClick={() => handleOpenViewReason(row)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-400 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
-                      >
-                        <Eye size={12} className="stroke-[2.5]" />
-                        View Reason
-                      </button>
-                    )}
+
+                    {/* 2. View Appointment Eye Icon Button (Second) */}
+                    <button
+                      type="button"
+                      title="View Appointment Details"
+                      onClick={() => {
+                        setViewingApptToken(row);
+                        setNotesInput(row.notes || row.symptoms || row.reason || '');
+                      }}
+                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-600 border border-sky-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs"
+                    >
+                      <Eye size={13} className="stroke-[2.5]" />
+                    </button>
+
+                    {/* 3. Cancel Button (Third) */}
                     {!(row.status === 'Completed' || row.status === 'Confirmed' || row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show') && (
                       <button
                         type="button"
@@ -1426,6 +1409,29 @@ export function TokenQueuePage() {
                         <XCircle size={13} className="stroke-[2.5]" />
                       </button>
                     )}
+
+                    {(row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled') && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenViewReason(row)}
+                        title="View Cancellation Reason"
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-400 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                      >
+                        <Eye size={12} className="stroke-[2.5]" />
+                        View Reason
+                      </button>
+                    )}
+
+                    {/* 4. Delete Button (Last) */}
+                    <button
+                      type="button"
+                      title="Delete Appointment"
+                      disabled={actionLoading}
+                      onClick={() => setDeletingApptToken(row)}
+                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs disabled:opacity-40"
+                    >
+                      <Trash2 size={13} className="stroke-[2.5]" />
+                    </button>
                   </div>
                 ),
               },

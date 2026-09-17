@@ -45,17 +45,21 @@ export function KpiCard({ title, value, change, icon: Icon, color = 'blue', onCl
     >
       <div className="flex justify-between items-start gap-2.5 min-w-0">
         <div className="flex-1 min-w-0 pr-0.5 space-y-1">
-          <p className="text-[11px] leading-tight font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 break-words max-w-full">
+          <p
+            className="text-[11px] leading-tight font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 truncate whitespace-nowrap"
+            title={title}
+          >
             {title}
           </p>
           <h3 className={cn("text-xl sm:text-2xl font-extrabold tracking-tight truncate whitespace-nowrap", valueColorMap[color])}>
             {value}
           </h3>
-          {change && (
-            <span className="text-[10px] leading-tight text-neutral-500 dark:text-neutral-400 font-semibold block truncate">
-              {change}
-            </span>
-          )}
+          <span
+            className="text-[10px] leading-tight text-neutral-500 dark:text-neutral-400 font-semibold block truncate whitespace-nowrap min-h-[14px]"
+            title={change || ''}
+          >
+            {change || '\u00A0'}
+          </span>
         </div>
         <div className={cn('p-2.5 rounded-xl border shrink-0', colorMap[color])}>
           <Icon size={18} />

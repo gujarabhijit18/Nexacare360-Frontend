@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
@@ -27,7 +27,6 @@ import {
 
 import { getVisitStatusOverride } from '../data/mockVisits';
 import { toast } from '@/hooks/useToast';
-import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
@@ -247,8 +246,6 @@ export function ReceptionBillingPage() {
   }, [editingBill]);
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-
-  useOverlayScrollLockAny(generateOpen, editModalOpen, deleteModalOpen);
   const [billToDelete, setBillToDelete] = useState<ReceptionBill | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -565,28 +562,71 @@ export function ReceptionBillingPage() {
     }
   };
 
-  const safeDoctorName = (doc: any, fallbackName?: string): string => {
-    if (!doc) {
-      const fb = String(fallbackName || '').trim();
-      if (!fb || fb === 'Unknown Doctor' || fb.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(fb)) {
-        return 'Doctor';
-      }
-      return fb.toLowerCase().startsWith('dr.') ? fb : `Dr. ${fb}`;
-    }
-    const raw = String(
-      doc.name ||
-      doc.doctor_name ||
-      doc.doctorName ||
-      doc.full_name ||
-      `${doc.first_name || ''} ${doc.last_name || ''}`.trim() ||
-      fallbackName ||
+  const getAppointmentDoctorName = (appt: any, doctorsList: any[] = []): string => {
+    if (!appt) return 'Doctor';
+
+    const directName = String(
+      appt.doctorName ||
+      appt.doctor_name ||
+      appt.physician ||
+      appt.physicianName ||
+      appt.doctor?.name ||
+      appt.doctor_info?.name ||
+      `${appt.doctor?.first_name || ''} ${appt.doctor?.last_name || ''}`.trim() ||
       ''
     ).trim();
 
-    if (!raw || raw === 'Unknown Doctor' || raw.toLowerCase().startsWith('doctor #') || /^(dr\.\s*)?doctor\s*#?\d+$/i.test(raw)) {
-      return 'Doctor';
+    const isPlaceholderOrNumeric =
+      !directName ||
+      directName.toLowerCase() === 'unknown doctor' ||
+      directName.toLowerCase().startsWith('doctor #') ||
+      /^(dr\.\s*)?doctor\s*#?\d+$/i.test(directName) ||
+      /^(dr\.\s*)?\d+$/i.test(directName);
+
+    if (!isPlaceholderOrNumeric) {
+      return directName.toLowerCase().startsWith('dr.') ? directName : `Dr. ${directName}`;
     }
-    return raw.toLowerCase().startsWith('dr.') ? raw : `Dr. ${raw}`;
+
+    const apptDocId = String(
+      appt.doctorId ||
+      appt.doctor_id ||
+      appt.doctor?.id ||
+      appt.doctor_info?.id ||
+      ''
+    ).trim();
+
+    if (apptDocId && Array.isArray(doctorsList) && doctorsList.length > 0) {
+      const matched = doctorsList.find((d: any) => {
+        const dId = String(d.id || d.doctorId || d.doctor_id || '').trim();
+        return Boolean(dId && dId === apptDocId);
+      });
+
+      if (matched) {
+        const matchedName = String(
+          matched.name ||
+          matched.doctor_name ||
+          matched.doctorName ||
+          matched.full_name ||
+          `${matched.first_name || ''} ${matched.last_name || ''}`.trim() ||
+          ''
+        ).trim();
+
+        if (
+          matchedName &&
+          matchedName.toLowerCase() !== 'unknown doctor' &&
+          !matchedName.toLowerCase().startsWith('doctor #') &&
+          !/^(dr\.\s*)?doctor\s*#?\d+$/i.test(matchedName)
+        ) {
+          return matchedName.toLowerCase().startsWith('dr.') ? matchedName : `Dr. ${matchedName}`;
+        }
+      }
+    }
+
+    if (directName && directName !== 'Unknown Doctor') {
+      return directName.toLowerCase().startsWith('dr.') ? directName : `Dr. ${directName}`;
+    }
+
+    return 'Doctor';
   };
 
   const blockInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -720,6 +760,14 @@ export function ReceptionBillingPage() {
       return matchesPatient && isAppointmentCompleted(a);
     });
   }, [appointments, selectedPatientId, genPatientName]);
+
+  const selectedApptDoctorName = useMemo(() => {
+    if (!genAppointmentId) return '';
+    const appt = patientAppointments.find((a) => String(a.id) === String(genAppointmentId)) ||
+                 appointments.find((a) => String(a.id) === String(genAppointmentId));
+    if (!appt) return '';
+    return getAppointmentDoctorName(appt, doctors);
+  }, [genAppointmentId, patientAppointments, appointments, doctors]);
 
   const allActivePatients = useMemo(() => {
     const map = new Map<string, any>();
@@ -1427,8 +1475,8 @@ export function ReceptionBillingPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard title="Today's Total Bills" value={`${stats.totalBills}`} hint="Bills created today" icon={Receipt} />
-        <StatCard title="Today's Pending Payments" value={`${stats.pendingPayments}`} hint="Awaiting payment today" icon={Wallet} />
-        <StatCard title="Today's Paid Bills" value={`${stats.paidBills}`} hint="Fully paid today" icon={FileText} />
+        <StatCard title="Today's Pending Payments" value={`${stats.pendingPayments}`} hint="Awaiting payment today" icon={Clock} />
+        <StatCard title="Today's Paid Bills" value={`${stats.paidBills}`} hint="Fully paid today" icon={CheckCircle2} />
         <StatCard
           title="Today's Revenue"
           value={`Rs. ${Math.max(0, Math.abs(stats.todayRevenue || 0)).toLocaleString()}`}
@@ -1466,8 +1514,8 @@ export function ReceptionBillingPage() {
               ]}
             />
 
-            {(dateFilter === 'Custom' || startDate || endDate) && (
-              <div className="flex items-center gap-2 flex-wrap text-xs text-neutral-300 bg-black/20 px-2.5 py-1 rounded-xl border border-white/10">
+            {(dateFilter === 'Custom' || dateFilter === 'Custom range' || startDate || endDate) && (
+              <div className="flex items-center gap-2 flex-wrap text-xs text-slate-300 bg-black/20 px-2.5 py-1 rounded-xl border border-white/10">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px] uppercase font-bold text-neutral-500">From</span>
                   <input
@@ -1733,55 +1781,7 @@ export function ReceptionBillingPage() {
                     <>
                       <option value="">-- Select Completed Appointment * --</option>
                       {patientAppointments.map((a) => {
-                        let docName = String(
-                          a.doctorName ||
-                          (a as any).doctor_name ||
-                          (a as any).physician ||
-                          (a as any).physicianName ||
-                          (a as any).doctor?.name ||
-                          (a as any).doctor_info?.name ||
-                          `${(a as any).doctor?.first_name || ''} ${(a as any).doctor?.last_name || ''}`.trim() ||
-                          ''
-                        ).trim();
-
-                        const targetIdStr = String(a.doctorId || (a as any).doctor_id || (a as any).doctor?.id || '').trim();
-                        const targetIdDigits = targetIdStr.replace(/\D/g, '');
-                        const nameDigits = docName.replace(/\D/g, '');
-
-                        const matchedDoc = doctors.find((d: any) => {
-                          const dIdStr = String(d.id || d.doctorId || d.doctor_id || '').trim();
-                          const dIdDigits = dIdStr.replace(/\D/g, '');
-                          if (dIdStr && targetIdStr && dIdStr === targetIdStr) return true;
-                          if (dIdDigits && targetIdDigits && dIdDigits === targetIdDigits) return true;
-                          if (dIdDigits && nameDigits && dIdDigits === nameDigits) return true;
-                          const dName = String(d.name || d.doctor_name || d.doctorName || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '');
-                          if (dName && docName && (dName.toLowerCase().includes(docName.toLowerCase()) || docName.toLowerCase().includes(dName.toLowerCase()))) return true;
-                          return false;
-                        });
-
-                        if (matchedDoc) {
-                          docName = safeDoctorName(matchedDoc, docName);
-                        } else if (!docName || docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName) || /^(Dr\.\s*)?\d+$/.test(docName)) {
-                          if (nameDigits && doctors.length > 0) {
-                            const fallbackDoc = doctors.find((doc: any) => String(doc.id || doc.doctorId || doc.doctor_id || '').includes(nameDigits));
-                            if (fallbackDoc) docName = safeDoctorName(fallbackDoc, 'Doctor');
-                          }
-                        }
-
-                        if (docName && (docName.includes('#') || /^(Dr\.\s*)?Doctor\s*#?\d+$/i.test(docName))) {
-                          const digits = docName.replace(/\D/g, '');
-                          if (doctors.length > 0) {
-                            const found = doctors.find((doc: any) => String(doc.id || doc.doctorId || doc.doctor_id || '').includes(digits));
-                            if (found) docName = safeDoctorName(found, 'Doctor');
-                          }
-                        }
-
-                        if (!docName || docName.includes('#') || docName === 'Unknown Doctor') {
-                          docName = 'Doctor';
-                        } else if (!docName.toLowerCase().startsWith('dr.')) {
-                          docName = `Dr. ${docName}`;
-                        }
-
+                        const docName = getAppointmentDoctorName(a, doctors);
                         const statusText = a.status ? ` [${String(a.status).replace(/_/g, ' ').toUpperCase()}]` : '';
 
                         return (
@@ -1793,6 +1793,15 @@ export function ReceptionBillingPage() {
                     </>
                   )}
                 </select>
+                {Boolean(genAppointmentId) && selectedApptDoctorName && (
+                  <div className="mt-2 p-2.5 rounded-lg bg-indigo-50/90 border border-indigo-200/80 flex items-center justify-between text-xs shadow-2xs">
+                    <div className="flex items-center gap-2">
+                      <User size={14} className="text-indigo-600 shrink-0" />
+                      <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider">Consulted Doctor:</span>
+                      <span className="font-bold text-indigo-900">{selectedApptDoctorName}</span>
+                    </div>
+                  </div>
+                )}
               </div>
               <div>
                 <label className="text-[10px] uppercase font-bold text-neutral-500 flex items-center gap-1 mb-1">
@@ -1911,27 +1920,35 @@ export function ReceptionBillingPage() {
                     <div className="bg-neutral-100/90 px-3 py-1.5 border-b border-neutral-200">
                       <span className="text-[10px] font-bold text-neutral-700 uppercase tracking-wider">Bill Details</span>
                     </div>
-                    <table className="w-full min-w-[720px] table-auto text-left text-xs border-collapse">
-                      <tbody className="divide-y divide-neutral-200/60 bg-white">
+                    <table className="w-full text-left text-xs border-collapse table-fixed">
+                      <colgroup>
+                        <col className="w-7/12" />
+                        <col className="w-5/12" />
+                      </colgroup>
+                      <tbody className="divide-y divide-slate-200/60 bg-white">
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-neutral-800">Consultation Fee</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-neutral-900">Rs. {f.toLocaleString()}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">Consultation Fee</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">Rs. {f.toLocaleString()}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-neutral-800">Discount</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-neutral-900">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">
+                            Discount {dp > 0 ? `(${dp}%)` : ''}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
                         <tr>
-                          <td className="px-3 py-1.5 font-medium text-neutral-800">GST</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-neutral-900">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
+                          <td className="px-3 py-1.5 font-medium text-slate-800 truncate">
+                            GST {t > 0 ? `(${t}%)` : ''}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
                         </tr>
-                        <tr className="bg-neutral-100/80 font-bold border-t-2 border-neutral-200">
-                          <td className="px-3 py-2 text-neutral-900 uppercase text-[10px] tracking-wider">Total Payable</td>
-                          <td className="px-3 py-2 font-mono text-right text-xs text-neutral-900 font-bold">Rs. {totalPayable.toLocaleString()}</td>
+                        <tr className="bg-slate-100/80 font-bold border-t-2 border-slate-200">
+                          <td className="px-3 py-2 text-slate-900 uppercase text-[10px] tracking-wider truncate">Total Payable</td>
+                          <td className="px-3 py-2 font-mono text-right text-xs text-slate-900 font-bold whitespace-nowrap">Rs. {totalPayable.toLocaleString()}</td>
                         </tr>
-                        <tr className="bg-neutral-50 font-semibold border-t border-neutral-200">
-                          <td className="px-3 py-1.5 text-neutral-800 text-[11px]">Payment Due Date</td>
-                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-700">{genDueDate || 'Today'}</td>
+                        <tr className="bg-slate-50 font-semibold border-t border-slate-200">
+                          <td className="px-3 py-1.5 text-slate-800 text-[11px] truncate">Payment Due Date</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-700 whitespace-nowrap">{genDueDate || 'Today'}</td>
                         </tr>
                       </tbody>
                     </table>
