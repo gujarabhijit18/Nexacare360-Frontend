@@ -25,6 +25,8 @@ import {
   clearApiTokens,
   clearApiCache,
   listPharmacyMedicinesApi,
+  listInventoryItemsApi,
+  getReorderAlertsApi,
   createPharmacyMedicineApi,
   updatePharmacyMedicineApi,
   deletePharmacyMedicineApi,
@@ -68,7 +70,9 @@ interface PharmacyContextType {
   suppliers: Supplier[];
   stockMovements: InventoryMovement[];
   inventoryOverview: InventoryOverview | null;
+  inventoryItems: any[];
   lowStockAlerts: LowStockAlertItem[];
+  lowStockCount: number;
   expiryAlerts: ExpiryAlertItem[];
   patients: any[];
   doctors: any[];
@@ -83,7 +87,7 @@ interface PharmacyContextType {
   // Medicine Actions
   addMedicine: (med: Omit<Medicine, 'status'>) => Promise<void>;
   addBulkMedicines: (meds: Array<Omit<Medicine, 'status'>>) => Promise<void>;
-  updateMedicine: (med: Medicine) => Promise<void>;
+  updateMedicine: (med: Medicine, skipApiCall?: boolean) => Promise<void>;
   deleteMedicine: (id: string) => Promise<void>;
 
   // Inventory/Stock Actions
@@ -101,7 +105,7 @@ interface PharmacyContextType {
   fetchInvoiceById: (id: string | number) => Promise<Invoice | null>;
 
   // Prescription Actions
-  completePrescription: (id: string, dispensePayload?: any) => Promise<void>;
+  completePrescription: (id: string, dispensePayload?: any) => Promise<any>;
   getPrescription: (id: string | number) => Promise<any>;
 
   // Supplier Actions
@@ -985,6 +989,71 @@ const applyInvoiceOverrides = (list: Invoice[]): Invoice[] => {
   return result;
 };
 
+export function buildUnifiedLowStockAlerts(
+  medicinesList: Medicine[] = [],
+  inventoryItemsList: any[] = [],
+  apiAlertsList: any[] = []
+): LowStockAlertItem[] {
+  const uniqueMap = new Map<string, LowStockAlertItem>();
+
+  const addAlert = (raw: any) => {
+    if (!raw) return;
+    const name = String(raw.name || raw.item_name || raw.medicine_name || '').trim();
+    const itemId = Number(raw.item_id || raw.medicine_id || raw.id || 0);
+    const sku = String(raw.sku || raw.barcode || '').trim();
+
+    const key = (itemId > 0 ? `id_${itemId}` : '') || (sku ? `sku_${sku.toLowerCase()}` : '') || (name ? `name_${name.toLowerCase()}` : '');
+    if (!key) return;
+
+    if (!uniqueMap.has(key)) {
+      const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.quantity ?? 0);
+      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? 10);
+      const status = qty <= 0 ? 'Out of Stock' : 'Low Stock';
+
+      uniqueMap.set(key, {
+        id: raw.id || itemId || key,
+        item_id: itemId,
+        medicine_id: itemId,
+        name: name || 'Medicine',
+        item_name: name || 'Medicine',
+        sku: sku || `MED-${itemId > 0 ? itemId : uniqueMap.size + 1}`,
+        stock_quantity: qty,
+        current_quantity: qty,
+        reorder_level: reorder,
+        status: status,
+        category: raw.category || 'Pharmaceuticals',
+        created_at: raw.created_at || new Date().toISOString(),
+      } as any);
+    }
+  };
+
+  if (Array.isArray(medicinesList)) {
+    medicinesList.forEach((m) => {
+      const qty = Number(m.quantity ?? (m as any).stock_quantity ?? 0);
+      const reorder = Number(m.reorderLevel ?? (m as any).reorder_level ?? 10);
+      if (qty <= reorder || m.status === 'Low Stock' || m.status === 'Out of Stock' || qty <= 0) {
+        addAlert(m);
+      }
+    });
+  }
+
+  if (Array.isArray(inventoryItemsList)) {
+    inventoryItemsList.forEach((it) => {
+      const qty = Number(it.quantity ?? it.stock_quantity ?? it.current_quantity ?? 0);
+      const reorder = Number(it.reorder_level ?? it.reorderLevel ?? 10);
+      if (qty <= reorder || it.status === 'Low Stock' || it.status === 'Out of Stock' || it.is_low_stock === true || qty <= 0) {
+        addAlert(it);
+      }
+    });
+  }
+
+  if (Array.isArray(apiAlertsList)) {
+    apiAlertsList.forEach((it) => addAlert(it));
+  }
+
+  return Array.from(uniqueMap.values());
+}
+
 export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser } = useApp();
   const location = useLocation();
@@ -995,6 +1064,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     : pathPage;
   const isApi = hasApiAccessToken();
   const [medicines, setMedicines] = useState<Medicine[]>([]);
+  const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>(() => applyInvoiceOverrides(isApi ? [] : initialInvoices));
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [purchases, setPurchases] = useState<PurchaseOrder[]>(() => applyPurchaseOverrides(isApi ? [] : initialPurchases));
@@ -1026,42 +1096,43 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return null;
   };
 
-  const fetchLowStockAlerts = async (): Promise<LowStockAlertItem[]> => {
-    if (!hasApiAccessToken()) return [];
-    try {
-      const res: any = await (getLowStockAlertsApi as any)({ page: 1, size: 500, limit: 500 });
-      const raw = res?.data ?? res;
-      const items = Array.isArray(raw)
-        ? raw
-        : Array.isArray(raw?.items)
-          ? raw.items
-          : Array.isArray(raw?.data)
-            ? raw.data
-            : [];
-      if (Array.isArray(items)) {
-        const mapped: LowStockAlertItem[] = items.map((it: any, idx: number) => {
-          const mId = Number(it.item_id ?? it.medicine_id ?? it.id ?? idx + 1);
-          return {
-            id: it.id || idx + 1,
-            medicine_id: mId,
-            item_id: mId,
-            name: String(it.item_name ?? it.medicine_name ?? it.name ?? 'Medicine'),
-            item_name: String(it.item_name ?? it.medicine_name ?? it.name ?? 'Medicine'),
-            sku: String(it.sku ?? it.barcode ?? ''),
-            stock_quantity: Number(it.current_quantity ?? it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0),
-            current_quantity: Number(it.current_quantity ?? it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0),
-            reorder_level: Number(it.reorder_level ?? it.min_stock ?? it.reorderLevel ?? 10),
-            status: String(it.status ?? 'active'),
-            created_at: it.created_at,
-          };
-        });
-        setLowStockAlerts(mapped);
-        return mapped;
+  const fetchLowStockAlerts = async (overrideMeds?: Medicine[]): Promise<LowStockAlertItem[]> => {
+    let apiItems: any[] = [];
+    let warehouseItems: any[] = [];
+    if (hasApiAccessToken()) {
+      try {
+        const [reorderRes, lowStockRes, invItemsRes] = await Promise.allSettled([
+          (getReorderAlertsApi as any) ? (getReorderAlertsApi as any)({ page: 1, size: 500, limit: 500 }) : Promise.resolve(null),
+          (getLowStockAlertsApi as any) ? (getLowStockAlertsApi as any)({ page: 1, size: 500, limit: 500 }) : Promise.resolve(null),
+          (listInventoryItemsApi as any) ? (listInventoryItemsApi as any)({ page: 1, size: 1000 }) : Promise.resolve(null),
+        ]);
+
+        const extract = (res: any) => {
+          if (res.status === 'fulfilled' && res.value) {
+            const raw = res.value?.data ?? res.value;
+            return Array.isArray(raw) ? raw : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.data) ? raw.data : []));
+          }
+          return [];
+        };
+
+        const reorderItems = extract(reorderRes);
+        const lowStockItems = extract(lowStockRes);
+        warehouseItems = extract(invItemsRes);
+        if (warehouseItems.length > 0) {
+          setInventoryItems(warehouseItems);
+        }
+
+        apiItems = [...reorderItems, ...lowStockItems];
+      } catch (err) {
+        console.error('Failed to load low stock alerts from API', err);
       }
-    } catch (err) {
-      console.error('Failed to load low stock alerts from API', err);
     }
-    return [];
+
+    const medsToUse = overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicines;
+    const itemsToUse = warehouseItems.length > 0 ? warehouseItems : inventoryItems;
+    const unified = buildUnifiedLowStockAlerts(medsToUse, itemsToUse, apiItems);
+    setLowStockAlerts(unified);
+    return unified;
   };
 
   const fetchExpiryAlerts = async (days = 30): Promise<ExpiryAlertItem[]> => {
@@ -1241,8 +1312,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         try {
           const medsList = mappedMeds.length > 0 ? mappedMeds : medicines;
           clearApiCache("/pharmacy/invoices");
-          const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 500 }), 15000);
-          let mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, medsList, patsList));
+          const rawItems = await fetchAllPaginatedItems((params: any) => listInvoicesApi(params));
+          let mappedInvoices = rawItems.map(inv => mapBackendInvoice(inv, medsList, patsList));
           mappedInvoices = applyInvoiceOverrides(mappedInvoices);
           setInvoices(mappedInvoices);
         } catch (err) {
@@ -1274,50 +1345,17 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return loadedAppts;
       };
 
-      if (currentPage === 'pharmacy-medicines' || currentPage === 'medicines') {
-        await Promise.allSettled([
-          fetchMedicines(),
-          fetchExpiryAlerts(30),
-          fetchLowStockAlerts(),
-        ]);
-      } else if (currentPage === 'pharmacy-inventory' || currentPage === 'inventory') {
-        await Promise.allSettled([
-          fetchMedicines(),
-          fetchSuppliers(),
-          fetchPurchases(),
-          fetchInventoryOverview(),
-          fetchLowStockAlerts(),
-          fetchExpiryAlerts(),
-        ]);
-      } else if (currentPage === 'pharmacy-suppliers' || currentPage === 'suppliers') {
-        await fetchSuppliers();
-      } else if (currentPage === 'pharmacy-purchases' || currentPage === 'purchases') {
-        await Promise.allSettled([fetchMedicines(), fetchSuppliers(), fetchPurchases()]);
-      } else if (
-        currentPage === 'pharmacy-prescriptions' ||
-        currentPage === 'prescriptions' ||
-        currentPage === 'pharmacy-billing' ||
-        currentPage === 'billing'
-      ) {
-        const [pats, docs, appts] = await Promise.all([getPatsCached(), getDocsCached(), getApptsCached()]);
-        await Promise.allSettled([
-          fetchMedicines(),
-          fetchPrescriptions(pats, docs, appts),
-          fetchInvoices(pats),
-        ]);
-      } else {
-        const [pats, docs, appts] = await Promise.all([getPatsCached(), getDocsCached(), getApptsCached()]);
-        await Promise.allSettled([
-          fetchMedicines(),
-          fetchSuppliers(),
-          fetchPurchases(),
-          fetchPrescriptions(pats, docs, appts),
-          fetchInvoices(pats),
-          fetchSalesReport(),
-          fetchExpiryAlerts(30),
-          fetchLowStockAlerts(),
-        ]);
-      }
+      const [pats, docs, appts] = await Promise.all([getPatsCached(), getDocsCached(), getApptsCached()]);
+      await Promise.allSettled([
+        fetchMedicines(),
+        fetchSuppliers(),
+        fetchPurchases(),
+        fetchPrescriptions(pats, docs, appts),
+        fetchInvoices(pats),
+        fetchSalesReport(),
+        fetchExpiryAlerts(30),
+        fetchLowStockAlerts(mappedMeds),
+      ]);
     } finally {
       setLoading(false);
       loadDataInProgressRef.current = false;
@@ -1424,6 +1462,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
     } finally {
       setLoading(false);
+      fetchLowStockAlerts();
     }
   };
 
@@ -1521,7 +1560,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return undefined;
   }
 
-  const updateMedicine = async (updatedMed: Medicine) => {
+  const updateMedicine = async (updatedMed: Medicine, skipApiCall = false) => {
     let realIntId = parseBackendMedicineIntId(updatedMed.id, updatedMed.dbId);
 
     // If ID is undefined or looks like a local timestamp/string, search server-loaded medicines by ID, name or barcode
@@ -1547,7 +1586,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
 
-    if (!hasApiAccessToken() || isApiOffline) {
+    if (skipApiCall || !hasApiAccessToken() || isApiOffline) {
       const updatedObj = { ...updatedMed, status };
       setStorageOverride('pharmacy_updated_medicines', updatedObj);
       if (realIntId) {
@@ -1635,6 +1674,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
     } finally {
       setLoading(false);
+      fetchLowStockAlerts();
     }
   };
 
@@ -2222,12 +2262,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   // Prescription Management
-  const completePrescription = async (id: string, dispensePayload?: any) => {
+  const completePrescription = async (id: string, dispensePayload?: any): Promise<any> => {
     setPrescriptions((prev) =>
-      prev.map((p) => (p.id === id || String(p.dbId) === id ? { ...p, status: 'Completed' } : p))
+      prev.map((p) => (p.id === id || String(p.dbId) === String(id) ? { ...p, status: 'Completed' } : p))
     );
 
-    const presObj = prescriptions.find((p) => p.id === id || String(p.dbId) === id);
+    const presObj = prescriptions.find((p) => p.id === id || String(p.dbId) === String(id));
     let numId = presObj?.dbId;
     if (!numId) {
       const match = String(id).match(/\d+/);
@@ -2245,12 +2285,26 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           tax_percentage: 0,
           notes: `Dispensed prescription #${numId}`,
         };
-        await dispensePrescriptionApi(numId, payload);
+        const res = await dispensePrescriptionApi(numId, payload);
         clearApiCache('/pharmacy/prescriptions');
+        const resData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+        if (resData && typeof resData === 'object') {
+          const mapped = mapBackendPrescription(resData, medicines, patients, doctors);
+          setPrescriptions((prev) =>
+            prev.map((p) =>
+              p.id === id || String(p.dbId) === String(numId) || (mapped?.id && p.id === mapped.id)
+                ? { ...p, ...mapped, status: 'Completed' }
+                : p
+            )
+          );
+          return resData;
+        }
+        return res;
       } catch (err) {
         console.warn(`API dispense prescription failed for ID ${numId}:`, err);
       }
     }
+    return presObj ? { ...presObj, status: 'Completed' } : null;
   };
 
   const getPrescription = async (id: string | number): Promise<any> => {
@@ -2818,7 +2872,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         suppliers,
         stockMovements,
         inventoryOverview,
+        inventoryItems,
         lowStockAlerts,
+        lowStockCount: lowStockAlerts.length,
         expiryAlerts,
         patients,
         doctors,

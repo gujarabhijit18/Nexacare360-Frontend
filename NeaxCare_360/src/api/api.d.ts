@@ -1426,7 +1426,7 @@ export declare const getSalesReportsApi: (params?: {
 }) => Promise<ApiResponse<any>>;
 
 export declare const getInventoryOverviewApi: () => Promise<ApiResponse<any>>;
-export declare const getInventoryDashboardStatsApi: () => Promise<ApiResponse<any>>;
+export declare const getInventoryDashboardStatsApi: (params?: any) => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
   id?: number;
@@ -1697,6 +1697,8 @@ export declare const updateTokenStatusApi: (
 
 // Inventory, Warehouse, Vendor API declarations
 export declare const getInventoryDashboardApi: () => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const listInventoryItemsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getInventoryItemByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createInventoryItemApi: (payload: any) => Promise<ApiResponse<any>>;
@@ -3120,6 +3122,74 @@ export interface AdminDashboardData {
 }
 
 export declare const getAdminDashboardApi: () => Promise<ApiResponse<AdminDashboardData>>;
+
+// Nurse Dashboard
+export interface UpcomingMedicationResponse {
+  patient_id: number;
+  patient_name: string;
+  medicine_name: string;
+  scheduled_time: string;
+}
+
+export interface CriticalAlertResponse {
+  patient_id: number;
+  patient_name: string;
+  alert_type: string;
+  priority: string;
+  created_at: string;
+}
+
+export interface RecentActivityResponse {
+  id: number;
+  action: string;
+  resource: string;
+  details?: string | null;
+  created_at: string;
+}
+
+export interface NurseAssignedPatientStatusResponse {
+  patient_id: number;
+  patient_code: string;
+  first_name: string;
+  last_name: string;
+  patient_status: string;
+  assignment_status: string;
+  notes?: string | null;
+  updated_at: string;
+}
+
+export interface NurseShiftResponseItem {
+  id: number;
+  nurse_id: number;
+  shift_name: string;
+  shift_date: string;
+  start_time: string;
+  end_time: string;
+  status: string;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NurseDashboardData {
+  assigned_patients?: number;
+  today_patients?: number;
+  pending_medications?: number;
+  critical_patients?: number;
+  doctor_instructions?: number;
+  occupied_beds?: number;
+  available_beds?: number;
+  upcoming_medications?: UpcomingMedicationResponse[];
+  critical_alerts?: CriticalAlertResponse[];
+  recent_activities?: RecentActivityResponse[];
+  assigned_patients_list?: NurseAssignedPatientStatusResponse[];
+  shift_details?: NurseShiftResponseItem[];
+  alerts?: CriticalAlertResponse[];
+}
+
+export type NurseDashboardResponse = NurseDashboardData;
+
+export declare const getNurseDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<NurseDashboardData>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

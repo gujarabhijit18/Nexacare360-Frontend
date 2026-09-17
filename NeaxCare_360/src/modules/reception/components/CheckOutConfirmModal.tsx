@@ -1,5 +1,7 @@
 import type { VisitAppointment } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { isAppointmentBeforeScheduledTime } from '../services/checkInService';
+import { AlertCircle } from 'lucide-react';
 
 interface CheckOutConfirmModalProps {
   open: boolean;
@@ -10,6 +12,8 @@ interface CheckOutConfirmModalProps {
 }
 
 export function CheckOutConfirmModal({ open, visit, onConfirm, onClose, submitting }: CheckOutConfirmModalProps) {
+  const isBeforeTime = visit ? isAppointmentBeforeScheduledTime(visit.appointmentDate, visit.appointmentTime) : false;
+
   return (
     <Dialog open={open && !!visit} onOpenChange={(val) => { if (!val) onClose(); }}>
       <DialogContent className="bg-[#0b0f19] border border-white/10 text-neutral-200 sm:max-w-md p-6">
@@ -26,6 +30,16 @@ export function CheckOutConfirmModal({ open, visit, onConfirm, onClose, submitti
           <p className="text-neutral-400">
             This will mark the visit as complete and release the patient from the consultation flow.
           </p>
+
+          {isBeforeTime && (
+            <div className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 font-medium">
+              <AlertCircle size={14} className="shrink-0 text-rose-400" />
+              <span>
+                Cannot check out appointment before its scheduled time ({visit?.appointmentTime || 'scheduled time'}).
+              </span>
+            </div>
+          )}
+
           <div className="flex gap-2 pt-3">
             <button
               type="button"
@@ -36,9 +50,9 @@ export function CheckOutConfirmModal({ open, visit, onConfirm, onClose, submitti
             </button>
             <button
               type="button"
-              disabled={submitting}
+              disabled={submitting || isBeforeTime}
               onClick={onConfirm}
-              className="flex-1 rounded-xl border border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200 px-3 py-2 text-xs font-bold disabled:opacity-50 transition-colors cursor-pointer"
+              className="flex-1 rounded-xl border border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200 px-3 py-2 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               {submitting ? 'Processing...' : 'Confirm Check-Out'}
             </button>

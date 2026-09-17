@@ -11,6 +11,7 @@ import type { Medicine, MedicineStatus } from '../types';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { StatCard } from '@/components/cards/StatCard';
 
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
@@ -143,7 +144,7 @@ function parseMedicineIntId(id?: string | number, dbId?: number): number | undef
 }
 
 export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
-  const { medicines, lowStockAlerts, expiryAlerts, loading, error, addMedicine, addBulkMedicines, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
+  const { medicines, lowStockAlerts, lowStockCount: contextLowStockCount, expiryAlerts, loading, error, addMedicine, addBulkMedicines, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [alertFilter, setAlertFilter] = useState<'All' | 'Low Stock' | 'Expiry Alerts'>('All');
@@ -820,21 +821,11 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   );
 
   const lowStockCount = useMemo(() => {
-    const lowStockNames = Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0
-      ? new Set(lowStockAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()))
-      : null;
-    const lowStockIds = Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0
-      ? new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)))
-      : null;
-
-    return medicines.filter((m) => {
-      const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m);
-      if (lowStockIds && lowStockNames) {
-        return lowStockIds.has(String(m.dbId || m.id)) || lowStockNames.has(m.name.toLowerCase().trim()) || isLowStock || isOutOfStock;
-      }
-      return isLowStock || isOutOfStock;
-    }).length;
-  }, [lowStockAlerts, medicines]);
+    if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
+      return contextLowStockCount;
+    }
+    return Array.isArray(lowStockAlerts) ? lowStockAlerts.length : 0;
+  }, [contextLowStockCount, lowStockAlerts]);
 
   const expiryAlertCount = useMemo(() => {
     const expiryNames = Array.isArray(expiryAlerts) && expiryAlerts.length > 0
@@ -891,6 +882,14 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           </button>
         </div>
       )}
+
+      {/* Summary KPI Stat Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard title="Total Medicines" value={medicines.length} hint="Current catalog count" icon={Layers} color="indigo" />
+        <StatCard title="In Stock" value={medicines.filter(m => m.status === 'In Stock').length} hint="Available for dispensing" icon={CheckCircle} color="emerald" />
+        <StatCard title="Low Stock Alerts" value={lowStockCount} hint="Needs reorder attention" icon={AlertTriangle} color="amber" />
+        <StatCard title="Expired / Expiring Soon" value={expiryAlertCount} hint="Check batch expiry dates" icon={Clock} color="rose" />
+      </div>
 
       {error && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">

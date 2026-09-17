@@ -2,13 +2,18 @@ import { useMemo, useState, useEffect, useCallback } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { usePharmacy } from '../context/PharmacyContext';
-import * as ApiModule from '@/api/api';
-const getPharmacyDashboardApi = (ApiModule as any).getPharmacyDashboardApi || (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
-const getPharmacyDashboardSummaryApi = (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
-const getExpiryAlertsApi = (ApiModule as any).getExpiryAlertsApi || (ApiModule as any).getPharmacyExpiryAlertsApi || (async () => null);
-const getReorderAlertsApi = (ApiModule as any).getReorderAlertsApi || (ApiModule as any).getLowStockAlertsApi || (async () => null);
-const getLowStockAlertsApi = (ApiModule as any).getLowStockAlertsApi || (ApiModule as any).getReorderAlertsApi || (async () => null);
-const listInventoryItemsApi = (ApiModule as any).listInventoryItemsApi || (async () => ({ items: [] }));
+import {
+  getPharmacyDashboardApi,
+  getPharmacyDashboardSummaryApi,
+  getInventoryDashboardApi,
+  getInventoryDashboardStatsApi,
+  getInventoryOverviewApi,
+  getExpiryAlertsApi,
+  getReorderAlertsApi,
+  getLowStockAlertsApi,
+  listInventoryItemsApi,
+  clearApiCache,
+} from '@/api/api';
 
 import {
   DataTable,
@@ -23,7 +28,7 @@ import {
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PharmacyDashboardPage() {
-  const { medicines, invoices, prescriptions, purchases, suppliers, expiryAlerts, lowStockAlerts, fetchLowStockAlerts, fetchExpiryAlerts, loadAllData } = usePharmacy();
+  const { medicines, invoices, prescriptions, purchases, suppliers, expiryAlerts, lowStockAlerts, lowStockCount: contextLowStockCount, fetchLowStockAlerts, fetchExpiryAlerts, loadAllData } = usePharmacy();
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
   const [expiryApiList, setExpiryApiList] = useState<any[]>([]);
   const [lowStockApiList, setLowStockApiList] = useState<any[]>([]);
@@ -37,26 +42,44 @@ export function PharmacyDashboardPage() {
   const loadDashboardSummary = useCallback(async (filter = timeFilter, sDate = startDate, eDate = endDate) => {
     setLoadingSummary(true);
     try {
+      clearApiCache('/pharmacy');
+      clearApiCache('/inventory');
+
       const params: any = {
         filter,
       };
       if (filter === 'custom' && sDate) params.start_date = sDate;
       if (filter === 'custom' && eDate) params.end_date = eDate;
 
-      const [res, expiryRes, lowStockRes, invItemsRes]: any[] = await Promise.allSettled([
+      const [res, invStatsRes, expiryRes, lowStockRes, invItemsRes]: any[] = await Promise.allSettled([
         getPharmacyDashboardApi(params),
+        getInventoryDashboardStatsApi(params),
         getExpiryAlertsApi({ days: 30 }),
         getReorderAlertsApi({ page: 1, size: 500, limit: 500, pageSize: 500 }),
         listInventoryItemsApi({ page: 1, size: 1000 }),
         fetchLowStockAlerts(),
         fetchExpiryAlerts(30),
+        loadAllData(),
       ]);
+
+      let mergedSummary: any = {};
 
       if (res.status === 'fulfilled') {
         const data = res.value?.data ?? res.value;
         if (data && typeof data === 'object') {
-          setDashboardSummary(data);
+          mergedSummary = { ...mergedSummary, ...data };
         }
+      }
+
+      if (invStatsRes && invStatsRes.status === 'fulfilled') {
+        const invStatsData = invStatsRes.value?.data ?? invStatsRes.value;
+        if (invStatsData && typeof invStatsData === 'object') {
+          mergedSummary = { ...mergedSummary, ...invStatsData };
+        }
+      }
+
+      if (Object.keys(mergedSummary).length > 0) {
+        setDashboardSummary(mergedSummary);
       }
 
       if (expiryRes.status === 'fulfilled') {
@@ -603,23 +626,17 @@ export function PharmacyDashboardPage() {
 
   // Low stock count dynamically computed from live inventory & alerts
   const lowStockCount = useMemo(() => {
+    if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
+      return contextLowStockCount;
+    }
     if (activeLowStockAlerts.length > 0) {
       return activeLowStockAlerts.length;
     }
     if (lowStockApiTotal > 0) {
       return lowStockApiTotal;
     }
-    if (dashboardSummary?.low_stock_alerts != null && !isNaN(Number(dashboardSummary.low_stock_alerts))) {
-      return Number(dashboardSummary.low_stock_alerts);
-    }
-    if (dashboardSummary?.total_low_stock != null && !isNaN(Number(dashboardSummary.total_low_stock))) {
-      return Number(dashboardSummary.total_low_stock);
-    }
-    if (dashboardSummary?.low_stock_count != null && !isNaN(Number(dashboardSummary.low_stock_count))) {
-      return Number(dashboardSummary.low_stock_count);
-    }
     return medicines.filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock' || m.quantity <= (m.reorderLevel || 10)).length;
-  }, [activeLowStockAlerts, lowStockApiTotal, dashboardSummary, medicines]);
+  }, [contextLowStockCount, activeLowStockAlerts, lowStockApiTotal, medicines]);
 
   const statusMix = useMemo(() => {
     const apiMix = dashboardSummary?.inventory_status_mix;
@@ -689,9 +706,11 @@ export function PharmacyDashboardPage() {
 
   const pendingPO = filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
 
-  const totalMedsCount = dashboardSummary?.total_medicines != null
-    ? Number(dashboardSummary.total_medicines)
-    : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : (medicines.length > 0 ? medicines.length : 0));
+  const totalMedsCount = medicines.length > 0
+    ? medicines.length
+    : (dashboardSummary?.total_medicines != null
+      ? Number(dashboardSummary.total_medicines)
+      : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : 0));
 
   const expiredCount = dashboardSummary?.expired_alerts != null
     ? Number(dashboardSummary.expired_alerts)
@@ -820,14 +839,14 @@ export function PharmacyDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title="Total Medicines" value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || "Current catalog count"} icon={Package} />
-        <StatCard title="Expired Alerts" value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || "Near expiry and expired"} icon={ClipboardList} />
-        <StatCard title="Today Sales" value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || "Today's generated bill amount"} icon={IndianRupee} />
-        <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || "Selected filter revenue"} icon={Wallet} />
-        <StatCard title="Pending Purchases" value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || "Awaiting completion"} icon={Truck} />
-        <StatCard title="Total Suppliers" value={`${suppliersCount}`} hint={dashboardSummary?.total_suppliers_subtext || "Active + inactive partners"} icon={ShoppingCart} />
-        <StatCard title="Prescriptions" value={`${prescriptionsCount}`} hint={dashboardSummary?.prescriptions_subtext || "Today and backlog queue"} icon={ClipboardList} />
-        <StatCard title="Low Stock Alerts" value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext || "Needs reorder attention"} icon={AlertTriangle} />
+        <StatCard title="Total Medicines" value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || "Current catalog count"} icon={Package} color="blue" />
+        <StatCard title="Expired Alerts" value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || "Near expiry and expired"} icon={ClipboardList} color="rose" />
+        <StatCard title="Today Sales" value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || "Today's generated bill amount"} icon={IndianRupee} color="emerald" />
+        <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || "Selected filter revenue"} icon={Wallet} color="teal" />
+        <StatCard title="Pending Purchases" value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || "Awaiting completion"} icon={Truck} color="amber" />
+        <StatCard title="Total Suppliers" value={`${suppliersCount}`} hint={dashboardSummary?.total_suppliers_subtext || "Active + inactive partners"} icon={ShoppingCart} color="purple" />
+        <StatCard title="Prescriptions" value={`${prescriptionsCount}`} hint={dashboardSummary?.prescriptions_subtext || "Today and backlog queue"} icon={ClipboardList} color="indigo" />
+        <StatCard title="Low Stock Alerts" value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext || "Needs reorder attention"} icon={AlertTriangle} color="orange" />
       </div>
 
       {/* Expiry and Stock Alert Banner */}

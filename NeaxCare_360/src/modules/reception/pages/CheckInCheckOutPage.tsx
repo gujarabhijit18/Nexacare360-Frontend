@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import {
   AlertCircle,
   Calendar,
+  CalendarCheck,
   CheckCircle2,
   Loader2,
   LogIn,
@@ -30,6 +31,7 @@ import {
   fetchTodayVisitsWithSummary,
   getNextVisitStatus,
   getTodayVisitsSummary,
+  isAppointmentBeforeScheduledTime,
   isTodayDate,
   searchVisits,
   type TodayVisitsSummary,
@@ -384,6 +386,11 @@ export function CheckInCheckOutPage() {
       return;
     }
     if (next === 'Checked Out') {
+      if (isAppointmentBeforeScheduledTime(visit.appointmentDate, visit.appointmentTime)) {
+        const { formattedTime } = getDateTimeParts(visit.appointmentDate, visit.appointmentTime);
+        setError(`Cannot check out appointment before its scheduled time (${formattedTime || visit.appointmentTime || 'scheduled time'}).`);
+        return;
+      }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -426,6 +433,11 @@ export function CheckInCheckOutPage() {
       return;
     }
     if (targetStatus === 'Checked Out') {
+      if (isAppointmentBeforeScheduledTime(visit.appointmentDate, visit.appointmentTime)) {
+        const { formattedTime } = getDateTimeParts(visit.appointmentDate, visit.appointmentTime);
+        setError(`Cannot check out appointment before its scheduled time (${formattedTime || visit.appointmentTime || 'scheduled time'}).`);
+        return;
+      }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -484,6 +496,13 @@ export function CheckInCheckOutPage() {
 
   const handleCheckOutConfirm = async () => {
     if (!checkOutVisit) return;
+    if (isAppointmentBeforeScheduledTime(checkOutVisit.appointmentDate, checkOutVisit.appointmentTime)) {
+      const { formattedTime } = getDateTimeParts(checkOutVisit.appointmentDate, checkOutVisit.appointmentTime);
+      setError(`Cannot check out appointment before its scheduled time (${formattedTime || checkOutVisit.appointmentTime || 'scheduled time'}).`);
+      setCheckOutOpen(false);
+      setCheckOutVisit(null);
+      return;
+    }
     setActionLoading(true);
     try {
       const updated = await advanceVisitStatus(checkOutVisit, 'Checked Out');
@@ -531,7 +550,7 @@ export function CheckInCheckOutPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div onClick={() => setStatusFilter('ALL')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all appointments">
-          <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={Calendar} />
+          <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={CalendarCheck} />
         </div>
         <div onClick={() => setStatusFilter('Checked In')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Checked In">
           <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived & in clinic" icon={LogIn} />
@@ -632,16 +651,20 @@ export function CheckInCheckOutPage() {
                   const buttonText = isCheckedInOrCompleted ? 'Check-Out' : 'Check-In';
                   const isCheckOut = isCheckedInOrCompleted;
                   const isConfirmed = isAppointmentConfirmed(row.appointmentId, row.visitStatus);
-                  const isButtonDisabled = actionLoading || (!isCheckOut && !isConfirmed);
+                  const isCheckOutBeforeTime = isCheckOut && isAppointmentBeforeScheduledTime(row.appointmentDate, row.appointmentTime);
+                  const isButtonDisabled = actionLoading || (!isCheckOut && !isConfirmed) || isCheckOutBeforeTime;
+                  const { formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime);
 
                   return (
                     <button
                       type="button"
                       disabled={isButtonDisabled}
                       title={
-                        !isCheckOut && !isConfirmed
-                          ? 'Check-In is disabled until the appointment is confirmed on the Token Management page'
-                          : `${buttonText} Patient`
+                        isCheckOutBeforeTime
+                          ? `Check-Out is disabled until the scheduled appointment time (${formattedTime || row.appointmentTime || 'scheduled time'})`
+                          : !isCheckOut && !isConfirmed
+                            ? 'Check-In is disabled until the appointment is confirmed on the Token Management page'
+                            : `${buttonText} Patient`
                       }
                       onClick={() => handleSimpleAdvance(row)}
                       className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${

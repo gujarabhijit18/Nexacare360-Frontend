@@ -1,11 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-  Users, Clock, Calendar, CheckCircle,
+  Users, Clock, Calendar, CheckCircle, CheckCircle2,
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
-  ChevronLeft, ChevronRight, Search, Loader2
+  ChevronLeft, ChevronRight, Search, Loader2, CalendarDays, CalendarCheck,
+  LogIn, Hourglass, XCircle, CalendarRange, CreditCard, ListOrdered
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { KpiCard } from '@/components/cards/KpiCard';
+import { useRoleNav } from '@/hooks/useRoleNav';
+import { StatCard } from '@/components/cards/StatCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { listDoctorsApi, searchDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
@@ -126,7 +128,10 @@ const unwrapAppointmentsList = (res: any): any[] => {
 };
 
 export function ReceptionDashboard() {
+  const { role, goTo, navigate } = useRoleNav();
   const { appointments, patients, refreshAppointments, refreshPatients } = useApp();
+  const appointmentsOverviewRef = useRef<HTMLDivElement>(null);
+  const doctorScheduleRef = useRef<HTMLDivElement>(null);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [doctorSchedules, setDoctorSchedules] = useState<Record<string, DoctorScheduleSlot[]>>({});
@@ -149,6 +154,8 @@ export function ReceptionDashboard() {
   const [apiStats, setApiStats] = useState<{
     total_registered_patients?: number;
     today_scheduled_appointments?: number;
+    total_appointments?: number;
+    total_all_appointments?: number;
     checked_in_patients?: number;
     waiting_patients?: number;
     completed_visits?: number;
@@ -163,6 +170,7 @@ export function ReceptionDashboard() {
     queue_completed?: number;
     queue_skipped?: number;
   } | null>(null);
+  const [totalAppointmentsCount, setTotalAppointmentsCount] = useState<number>(0);
   const [fetchingStats, setFetchingStats] = useState<boolean>(false);
 
   const isDoctorOnLeave = useCallback((doc: any, dateStr?: string, schedules: DoctorScheduleSlot[] = [], apptCount: number = 0) => {
@@ -270,10 +278,15 @@ export function ReceptionDashboard() {
           if (!forceRefresh && allApiAppointments.length > 0) return;
           try {
             const res = await listAppointmentsApi({ page: 1, size: 1000 });
+            const rawObj = (res?.data ?? res) as any;
+            const totalCount = Number(rawObj?.total ?? rawObj?.total_appointments ?? rawObj?.data?.total ?? rawObj?.data?.total_appointments ?? 0);
             const items = unwrapAppointmentsList(res);
             if (items.length > 0) {
               const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
               setAllApiAppointments(mapped);
+              setTotalAppointmentsCount(totalCount || mapped.length);
+            } else if (totalCount > 0) {
+              setTotalAppointmentsCount(totalCount);
             }
           } catch (err) {
             console.warn("Failed to fetch all appointments list from API:", err);
@@ -738,6 +751,10 @@ export function ReceptionDashboard() {
     ? apiStats.total_registered_patients
     : 0;
 
+  const totalAppointments = (apiStats && (apiStats.total_appointments !== undefined || (apiStats as any).total_all_appointments !== undefined))
+    ? Number((apiStats.total_appointments ?? (apiStats as any).total_all_appointments))
+    : Math.max(totalAppointmentsCount, combinedAppointments.length);
+
   const dateScheduledAppts = (apiStats && apiStats.today_scheduled_appointments !== undefined)
     ? apiStats.today_scheduled_appointments
     : dateAppointments.length;
@@ -869,25 +886,129 @@ export function ReceptionDashboard() {
       </div>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
-        <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="" icon={Users} color="blue" />
-        <KpiCard title="Today's Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
-        <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
-        <KpiCard title="Waiting Patients" value={`${waitingCount}`} change="Waiting for consultation" icon={Clock} color="amber" />
-        <KpiCard title="Completed Visits" value={`${completedCount}`} change={`Completed on ${selectedDate}`} icon={CheckCircle} color="emerald" />
-        <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
-        <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
-        <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available" icon={Stethoscope} color="cyan" />
-        <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices" icon={Receipt} color="rose" />
-        <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
-        <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 gap-3.5">
+        <StatCard
+          title="Total Registered Patients"
+          value={`${totalRegisteredPatients}`}
+          hint="Total registered"
+          icon={UserPlus}
+          color="blue"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => goTo('patients')}
+        />
+        <StatCard
+          title="Total Appointments"
+          value={`${totalAppointments}`}
+          hint="All appointments"
+          icon={CalendarDays}
+          color="cyan"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => goTo('appointments')}
+        />
+        <StatCard
+          title="Today's Appointments"
+          value={`${dateScheduledAppts}`}
+          hint="Scheduled today"
+          icon={CalendarCheck}
+          color="cyan"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => {
+            setShowAllDates(false);
+            appointmentsOverviewRef.current?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        />
+        <StatCard
+          title="Checked-in Patients"
+          value={`${checkedInCount}`}
+          hint="Checked in"
+          icon={LogIn}
+          color="emerald"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => navigate(`/${role}/reception-check-in`, { state: { statusFilter: 'Checked In' } })}
+        />
+        <StatCard
+          title="Waiting Patients"
+          value={`${waitingCount}`}
+          hint="Waiting for doctor"
+          icon={Hourglass}
+          color="amber"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Waiting' } })}
+        />
+        <StatCard
+          title="Completed Visits"
+          value={`${completedCount}`}
+          hint="Completed today"
+          icon={CheckCircle2}
+          color="emerald"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Completed' } })}
+        />
+        <StatCard
+          title="Cancelled Appointments"
+          value={`${cancelledCount}`}
+          hint="Cancelled today"
+          icon={XCircle}
+          color="rose"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Cancelled' } })}
+        />
+        <StatCard
+          title="Rescheduled Appointments"
+          value={`${rescheduledCount}`}
+          hint="Rescheduled"
+          icon={CalendarRange}
+          color="cyan"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => navigate(`/${role}/appointments`, { state: { statusFilter: 'Rescheduled' } })}
+        />
+        <StatCard
+          title="Available Doctors"
+          value={`${availableDocs}`}
+          hint="Available"
+          icon={Stethoscope}
+          color="cyan"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => {
+            setDocFilter('available');
+            doctorScheduleRef.current?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        />
+        <StatCard
+          title="Pending Billing"
+          value={`${pendingBillingCount}`}
+          hint="Unpaid invoices"
+          icon={CreditCard}
+          color="rose"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => navigate(`/${role}/reception-billing`, { state: { statusFilter: 'Pending' } })}
+        />
+        <StatCard
+          title="Queue Waiting"
+          value={`${queueWaitingCount}`}
+          hint="Tokens waiting"
+          icon={ListOrdered}
+          color="amber"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Waiting' } })}
+        />
+        <StatCard
+          title="Queue Completed"
+          value={`${queueCompletedCount}`}
+          hint="Tokens completed"
+          icon={CheckCircle2}
+          color="emerald"
+          className="cursor-pointer transition-all hover:scale-[1.02]"
+          onClick={() => navigate(`/${role}/reception-token-queue`, { state: { statusFilter: 'Completed' } })}
+        />
       </div>
 
       {/* Main Workspace Panels */}
       <div className="space-y-6">
         {/* Appointments Overview for Selected Date */}
-        <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
-          <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col gap-1.5">
+        <div ref={appointmentsOverviewRef}>
+          <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
+          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col gap-1.5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
                 <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 shrink-0">
@@ -911,10 +1032,15 @@ export function ReceptionDashboard() {
                       setFetchingDateAppts(true);
                       try {
                         const res = await listAppointmentsApi({ page: 1, size: 1000 });
+                        const rawObj = (res?.data ?? res) as any;
+                        const totalCount = Number(rawObj?.total ?? rawObj?.total_appointments ?? rawObj?.data?.total ?? rawObj?.data?.total_appointments ?? 0);
                         const items = unwrapAppointmentsList(res);
                         if (items.length > 0) {
                           const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
                           setAllApiAppointments(mapped);
+                          setTotalAppointmentsCount(totalCount || mapped.length);
+                        } else if (totalCount > 0) {
+                          setTotalAppointmentsCount(totalCount);
                         }
                       } catch (err) {
                         console.warn("Failed to fetch all appointments on button click:", err);
@@ -1099,10 +1225,12 @@ export function ReceptionDashboard() {
             </div>
           </div>
         </GlassCard>
+        </div>
 
         {/* Doctor Duty Schedule & Availability Card */}
-        <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
-          <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div ref={doctorScheduleRef}>
+          <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
+          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
               <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 flex items-center gap-2">
                 <Stethoscope size={16} className="text-indigo-600" />
@@ -1472,6 +1600,7 @@ export function ReceptionDashboard() {
             </div>
           </div>
         </GlassCard>
+        </div>
       </div>
     </ResponsiveLayout>
   );

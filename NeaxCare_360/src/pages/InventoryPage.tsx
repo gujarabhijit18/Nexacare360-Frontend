@@ -908,7 +908,7 @@ export const InventoryPage: React.FC = () => {
             i.supplierName;
 
           const vId = i.vendor_id ?? i.supplier_id ?? i.vendorId ?? i.supplierId;
-          const fallbackVendorName = lookupVendors.length > 0 ? lookupVendors[itemIdx % lookupVendors.length]?.name : 'Primary Pharma Supplier';
+          const fallbackVendorName = lookupVendors.length > 0 ? lookupVendors[itemIdx % lookupVendors.length]?.name : '-';
 
           return {
             id: String(i.id),
@@ -4011,13 +4011,18 @@ export const InventoryPage: React.FC = () => {
                         setItemFieldError('itemVendorId');
                       }
                     }}
+                    onFocus={() => { if (lookupVendors.length === 0) loadStaticLookups(); }}
                     onBlur={() => setItemFieldError('itemVendorId', getItemVendorError(itemVendorId))}
                     className={itemFieldClass('itemVendorId')}
                   >
                     <option value="">Select Vendor</option>
-                    {lookupVendors.map(v => (
-                      <option key={v.id} value={v.id}>{v.name}</option>
-                    ))}
+                    {lookupVendors.length > 0 ? (
+                      lookupVendors.map(v => (
+                        <option key={v.id} value={v.id}>{v.name}</option>
+                      ))
+                    ) : (
+                      <option value="" disabled>No vendors available</option>
+                    )}
                   </select>
                   {itemFormErrors.itemVendorId && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemVendorId}</p>
