@@ -364,7 +364,8 @@ export function LabPatientTestManagementPage() {
 
       {/* Tab 1: Master Lab Tests Catalog UI */}
       {activeTab === 'create-lab-test' && (
-        <div className="w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-1">
           <GlassCard className="w-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-white/10">
               <div>
@@ -387,12 +388,12 @@ export function LabPatientTestManagementPage() {
                   }}
                   className="text-[10px] text-neutral-400 hover:text-white cursor-pointer"
                 >
-                  Clear
                 </button>
               </div>
+            </div>
 
-              <form onSubmit={handleCreateLabTestSubmit} className="space-y-3 text-xs">
-                <div className="space-y-1">
+            <form onSubmit={handleCreateLabTestSubmit} className="space-y-3 text-xs">
+              <div className="space-y-1">
                   <label className="text-[9px] font-semibold text-neutral-400">Test Code *</label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white"
@@ -531,13 +532,11 @@ export function LabPatientTestManagementPage() {
               className="bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-semibold text-xs h-8 px-3 rounded-xl flex items-center gap-1.5"
             >
               <Plus size={14} />
-              Add Test Definition
             </Button>
           </div>
-      </div>
 
-      <div className="overflow-hidden">
-        <AISmartTable
+          <div className="overflow-hidden">
+            <AISmartTable
           title=""
           columns={[
             { key: 'test_code', label: 'Test Code', render: (row) => <span className="font-mono text-cyan-400 font-bold">{row.test_code || `LT-${row.id}`}</span> },
@@ -562,14 +561,13 @@ export function LabPatientTestManagementPage() {
           data={filteredMasterTests}
         />
       </div>
-    </GlassCard>
-        </div >
-      )
-}
+          </GlassCard>
+        </div>
+      </div>
+      )}
 
-{/* Tab 2: Patient Test Registration UI */ }
-{
-  activeTab === 'patient-test-registration' && (
+      {/* Tab 2: Patient Test Registration UI */}
+      {activeTab === 'patient-test-registration' && (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Left: Registration Form */}
       <div className="lg:col-span-1">
