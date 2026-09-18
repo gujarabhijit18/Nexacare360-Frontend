@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, Users, Activity, Loader2, FileText, X, FlaskConical } from 'lucide-react';
+import { Calendar, Users, Activity, Loader2, FileText, X, FlaskConical, AlertTriangle, TestTube, Pill, Clock, Check } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
-import { KpiCard } from '@/components/cards/KpiCard';
+import { StatCard } from '@/components/cards/StatCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { getDoctorDashboardApi, listPatientsApi, listDoctorsApi, listDepartmentsApi, listLabTestsApi } from '@/api/api';
 import type { DoctorDashboardData, PendingLabReportItem } from '@/api/api';
@@ -118,58 +117,45 @@ export function DoctorDashboard() {
         {loading && <Loader2 className="animate-spin text-neutral-400 h-5 w-5" />}
       </div>
 
-      <BentoGrid>
-        <BentoCell>
-          <KpiCard
-            title="Today's Patients"
-            value={renderKpiValue(todayPatients)}
-            change="Active patient count"
-            icon={Calendar}
-            color="blue"
-          />
-        </BentoCell>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-5">
+        <StatCard
+          title="Today's Patients"
+          value={renderKpiValue(todayPatients) as any}
+          hint="Active patient count"
+          icon={Calendar}
+          color="blue"
+        />
+        <StatCard
+          title="Upcoming"
+          value={renderKpiValue(upcomingCount) as any}
+          hint="Scheduled appointments"
+          icon={Users}
+          color="cyan"
+        />
+        <StatCard
+          title="Completed Consultations"
+          value={renderKpiValue(completedCount) as any}
+          hint="Finished consultations"
+          icon={Activity}
+          color="rose"
+        />
+        <StatCard
+          title="Pending Lab Reports"
+          value={renderKpiValue(pendingLabCount) as any}
+          hint="Awaiting lab completion"
+          icon={FlaskConical}
+          color="amber"
+        />
+        <StatCard
+          title="Total Prescriptions"
+          value={renderKpiValue(dashboardData?.prescription_summary?.total_prescriptions ?? 0) as any}
+          hint="Generated prescriptions"
+          icon={FileText}
+          color="purple"
+        />
+      </div>
 
-        <BentoCell>
-          <KpiCard
-            title="Upcoming"
-            value={renderKpiValue(upcomingCount)}
-            change="Scheduled appointments"
-            icon={Users}
-            color="cyan"
-          />
-        </BentoCell>
-
-        <BentoCell>
-          <KpiCard
-            title="Completed Consultations"
-            value={renderKpiValue(completedCount)}
-            change="Finished consultations"
-            icon={Activity}
-            color="rose"
-          />
-        </BentoCell>
-
-        <BentoCell>
-          <KpiCard
-            title="Pending Lab Reports"
-            value={renderKpiValue(pendingLabCount)}
-            change="Awaiting lab completion"
-            icon={FlaskConical}
-            color="amber"
-          />
-        </BentoCell>
-
-        <BentoCell>
-          <KpiCard
-            title="Total Prescriptions"
-            value={renderKpiValue(dashboardData?.prescription_summary?.total_prescriptions ?? 0)}
-            change="Generated prescriptions"
-            icon={FileText}
-            color="purple"
-          />
-        </BentoCell>
-
-        <BentoCell span={4}>
+      <div className="space-y-6">
           <GlassCard>
             <div className="mb-4">
               <h4 className="font-bold text-sm text-white">Appointments & Workspace Details</h4>
@@ -240,9 +226,7 @@ export function DoctorDashboard() {
               </div>
             )}
           </GlassCard>
-        </BentoCell>
 
-        <BentoCell span={4}>
           <GlassCard>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
@@ -261,25 +245,25 @@ export function DoctorDashboard() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 mb-6 p-4 rounded-xl bg-white/[0.02] border border-white/5">
-              <div className="text-center">
-                <p className="text-[10px] text-neutral-400 font-bold uppercase">Pending Reports</p>
-                <p className="text-xl font-bold text-amber-400 mt-1">
-                  {dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
-                </p>
-              </div>
-              <div className="text-center border-x border-white/5">
-                <p className="text-[10px] text-neutral-400 font-bold uppercase">Urgent / High Priority</p>
-                <p className="text-xl font-bold text-rose-400 mt-1">
-                  {pendingLabReportsList.filter((r) => ['urgent', 'high', 'stat', 'critical'].includes(r.priority?.toLowerCase())).length}
-                </p>
-              </div>
-              <div className="text-center">
-                <p className="text-[10px] text-neutral-400 font-bold uppercase">Sample Collected</p>
-                <p className="text-xl font-bold text-cyan-400 mt-1">
-                  {pendingLabReportsList.filter((r) => r.status?.toLowerCase() === 'sample_collected').length}
-                </p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+              <StatCard
+                title="Pending Reports"
+                value={dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
+                icon={FlaskConical}
+                color="amber"
+              />
+              <StatCard
+                title="Urgent / High Priority"
+                value={pendingLabReportsList.filter((r) => ['urgent', 'high', 'stat', 'critical'].includes(r.priority?.toLowerCase())).length}
+                icon={AlertTriangle}
+                color="rose"
+              />
+              <StatCard
+                title="Sample Collected"
+                value={pendingLabReportsList.filter((r) => r.status?.toLowerCase() === 'sample_collected').length}
+                icon={TestTube}
+                color="cyan"
+              />
             </div>
 
             {loading ? (
@@ -363,34 +347,32 @@ export function DoctorDashboard() {
               </div>
             )}
           </GlassCard>
-        </BentoCell>
 
-        <BentoCell span={4}>
           <GlassCard>
             <div className="mb-4">
               <h4 className="font-bold text-sm text-white">Today's Prescriptions Summary & List</h4>
               <p className="text-xs text-neutral-400 mt-1">Recent prescriptions generated on {new Date().toLocaleDateString()}</p>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 mb-6 p-4 rounded-xl bg-white/[0.02] border border-white/5">
-              <div className="text-center">
-                <p className="text-[10px] text-neutral-400 font-bold uppercase">Total Prescriptions</p>
-                <p className="text-xl font-bold text-white mt-1">
-                  {dashboardData?.prescription_summary?.total_prescriptions ?? 0}
-                </p>
-              </div>
-              <div className="text-center border-x border-white/5">
-                <p className="text-[10px] text-neutral-400 font-bold uppercase">Pending</p>
-                <p className="text-xl font-bold text-amber-400 mt-1">
-                  {dashboardData?.prescription_summary?.pending_prescriptions ?? 0}
-                </p>
-              </div>
-              <div className="text-center">
-                <p className="text-[10px] text-neutral-400 font-bold uppercase">Dispensed</p>
-                <p className="text-xl font-bold text-emerald-400 mt-1">
-                  {dashboardData?.prescription_summary?.dispensed_prescriptions ?? 0}
-                </p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+              <StatCard
+                title="Total Prescriptions"
+                value={dashboardData?.prescription_summary?.total_prescriptions ?? 0}
+                icon={Pill}
+                color="purple"
+              />
+              <StatCard
+                title="Pending"
+                value={dashboardData?.prescription_summary?.pending_prescriptions ?? 0}
+                icon={Clock}
+                color="amber"
+              />
+              <StatCard
+                title="Dispensed"
+                value={dashboardData?.prescription_summary?.dispensed_prescriptions ?? 0}
+                icon={Check}
+                color="emerald"
+              />
             </div>
 
             {loading ? (
@@ -451,8 +433,7 @@ export function DoctorDashboard() {
               </div>
             )}
           </GlassCard>
-        </BentoCell>
-      </BentoGrid>
+      </div>
 
       {/* Appointment Detail Modal */}
       {selectedAppointment && (

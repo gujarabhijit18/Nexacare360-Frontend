@@ -1149,7 +1149,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             : 'Complete financial audit log — invoices, payments, refunds, expenses, and insurance events.'
                     }
                 />
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {activeTab === 'transactions' && (
                         <button
                             id="btn-new-transaction"
@@ -1188,8 +1188,8 @@ export const TransactionHistoryPage: React.FC = () => {
                     id="tab-btn-transactions"
                     onClick={() => setActiveTab('transactions')}
                     className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'transactions'
-                            ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
-                            : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
+                        ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
+                        : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
                         }`}
                 >
                     Transactions
@@ -1198,8 +1198,8 @@ export const TransactionHistoryPage: React.FC = () => {
                     id="tab-btn-history"
                     onClick={() => setActiveTab('history')}
                     className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'history'
-                            ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
-                            : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
+                        ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
+                        : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
                         }`}
                 >
                     Transaction History
@@ -1216,7 +1216,7 @@ export const TransactionHistoryPage: React.FC = () => {
                     className="space-y-6"
                 >
                     {/* KPI Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <StatCard
                             title="Total Transactions"
                             value={loadingTxns ? '...' : totalTxnItems}
@@ -1353,14 +1353,14 @@ export const TransactionHistoryPage: React.FC = () => {
 
                     <section className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm">
                         <h4 className="font-bold text-xs uppercase tracking-wider text-neutral-500 mb-3">Bulk Actions</h4>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             <button
                                 type="button"
                                 onClick={() => handleTxnBulkActionClick('download')}
                                 disabled={activeTxnBulkAction !== null}
                                 className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'download'
-                                        ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
-                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
+                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
                                     }`}
                             >
                                 <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
@@ -1381,8 +1381,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                 onClick={() => handleTxnBulkActionClick('upload')}
                                 disabled={activeTxnBulkAction !== null}
                                 className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'upload'
-                                        ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
-                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
+                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
                                     }`}
                             >
                                 <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 shrink-0">
@@ -1403,8 +1403,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                 onClick={() => handleTxnBulkActionClick('export')}
                                 disabled={activeTxnBulkAction !== null}
                                 className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'export'
-                                        ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
-                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
+                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
                                     }`}
                             >
                                 <div className="flex items-center gap-3 min-w-0">
@@ -1444,7 +1444,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             </div>
                         )}
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
+                            <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
                                     <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                         <th className="py-3 px-3">SR. NO.</th>
@@ -1724,8 +1724,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createBillingId
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="">Select a Billing ID</option>
@@ -1772,8 +1772,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. 8550"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createAmount
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {createTxnFormErrors.createAmount && (
@@ -1799,8 +1799,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createPaymentMethod
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="cash">Cash</option>
@@ -1832,8 +1832,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. TXN-2026-001"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createTransactionRef
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {createTxnFormErrors.createTransactionRef && (
@@ -1860,8 +1860,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createPaymentDate
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {createTxnFormErrors.createPaymentDate && (
@@ -1887,8 +1887,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createStatus
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="completed">Completed</option>
@@ -1940,8 +1940,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="Enter reason for refund..."
                                             className={`w-full bg-white border rounded-xl p-3 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createRefundReason
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {createTxnFormErrors.createRefundReason && (
@@ -2129,7 +2129,7 @@ export const TransactionHistoryPage: React.FC = () => {
                 >
                     {/* KPI Cards & Event Activity Summary */}
                     <div className="space-y-4">
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                             <StatCard
                                 title="Total Income"
                                 value={loadingSummary ? '...' : formatCurrency(summary.total_income)}
@@ -2293,7 +2293,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             </div>
                         )}
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
+                            <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
                                     <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                         <th className="py-3 px-3">SR. NO.</th>
@@ -2436,8 +2436,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyEventType
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="Payment Received">Payment Received</option>
@@ -2466,8 +2466,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             onChange={(e) => handleReferenceNoChange(e.target.value)}
                                             placeholder="e.g. REF-2026-001"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyReferenceNo
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historyReferenceNo && (
@@ -2495,8 +2495,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="Enter detailed description of the audit event..."
                                             className={`w-full bg-white border rounded-xl p-3 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyDescription
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historyDescription && (
@@ -2525,8 +2525,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. 1500"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyAmount
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historyAmount && (
@@ -2552,8 +2552,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyStatus
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="completed">Completed</option>
@@ -2588,8 +2588,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. billing, expenses, pharmacy"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historySourceModule
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historySourceModule && (
@@ -2617,8 +2617,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. 101"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historySourceId
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historySourceId && (
@@ -2645,8 +2645,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyEventDate
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historyEventDate && (

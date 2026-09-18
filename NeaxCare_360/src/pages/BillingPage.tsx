@@ -26,6 +26,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Receipt,
+  RotateCcw,
 } from 'lucide-react';
 import {
   Sheet,
@@ -115,6 +116,8 @@ interface Bill {
   patientId?: string | number;
   patient_name?: string;
   patientName?: string;
+  patient_full_name?: string;
+  patient?: any;
   total_amount?: number;
   totalAmount?: number;
   paid_amount?: number;
@@ -921,12 +924,16 @@ export const BillingPage: React.FC = () => {
     fetchPatients();
   }, []);
 
-  // Fetch details for any missing patient IDs present in bills
+  // Fetch details for any missing patient IDs present in bills or pending payments
   useEffect(() => {
+    const rawIds = [
+      ...bills.map((b) => b.patient_id ?? b.patientId),
+      ...(Array.isArray(pendingPayments) ? pendingPayments.map((p) => p.patient_id ?? p.patientId) : []),
+    ];
+
     const missingPatientIds = [
       ...new Set(
-        bills
-          .map((b) => b.patient_id ?? b.patientId)
+        rawIds
           .filter(
             (id) =>
               id !== undefined &&
@@ -970,7 +977,7 @@ export const BillingPage: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [bills, allPatientsList]);
+  }, [bills, pendingPayments, allPatientsList]);
 
   useEffect(() => {
     fetchRevenueSummary();
@@ -1978,24 +1985,61 @@ export const BillingPage: React.FC = () => {
     const directName =
       billObj?.patient_name ??
       billObj?.patientName ??
+      billObj?.patient_full_name ??
+      billObj?.patientFullName ??
+      billObj?.full_name ??
+      billObj?.fullName ??
+      billObj?.patient_details?.full_name ??
+      billObj?.patient_details?.name ??
+      ((billObj?.patient_details?.first_name || billObj?.patient_details?.firstName)
+        ? `${billObj.patient_details.first_name || billObj.patient_details.firstName || ''} ${billObj.patient_details.last_name || billObj.patient_details.lastName || ''}`.trim()
+        : undefined) ??
+      billObj?.patient_info?.full_name ??
+      billObj?.patient_info?.name ??
       (billObj?.patient as any)?.name ??
       (billObj?.patient as any)?.patient_name ??
-      ((billObj?.patient as any)?.first_name ? `${(billObj?.patient as any).first_name} ${(billObj?.patient as any).last_name || ''}`.trim() : undefined) ??
       (billObj?.patient as any)?.full_name ??
+      ((billObj?.patient as any)?.first_name || (billObj?.patient as any)?.firstName
+        ? `${(billObj?.patient as any).first_name || (billObj?.patient as any).firstName || ''} ${(billObj?.patient as any).last_name || (billObj?.patient as any).lastName || ''}`.trim()
+        : undefined) ??
       (billObj?.appointment as any)?.patient_name ??
-      (billObj?.appointment as any)?.patientName;
+      (billObj?.appointment as any)?.patientName ??
+      (billObj?.appointment as any)?.patient?.full_name ??
+      (billObj?.appointment as any)?.patient?.name;
 
     if (directName && directName !== 'Unknown Patient' && !String(directName).startsWith('Patient #')) {
       return String(directName).trim();
     }
 
-    if (!patientIdInput) return directName ? String(directName).trim() : '—';
+    if (billObj) {
+      const billId = billObj.bill_id ?? billObj.billId ?? billObj.id;
+      const billNum = billObj.bill_number ?? billObj.billNumber;
+      const match = bills.find((b: any) =>
+        (billId && (String(b.id) === String(billId) || String(b.bill_id) === String(billId))) ||
+        (billNum && (b.bill_number === billNum || b.billNumber === billNum))
+      );
+      if (match) {
+        const matchName =
+          match.patient_name ??
+          match.patientName ??
+          match.patient_full_name ??
+          (match.patient as any)?.name ??
+          (match.patient as any)?.full_name ??
+          ((match.patient as any)?.first_name ? `${(match.patient as any).first_name} ${(match.patient as any).last_name || ''}`.trim() : undefined);
+        if (matchName && matchName !== 'Unknown Patient' && !String(matchName).startsWith('Patient #')) {
+          return String(matchName).trim();
+        }
+      }
+    }
 
-    const pStr = String(patientIdInput).trim();
+    const effectiveId = patientIdInput ?? billObj?.patient_id ?? billObj?.patientId;
+    if (!effectiveId) return directName ? String(directName).trim() : '—';
+
+    const pStr = String(effectiveId).trim();
     const pDigits = pStr.replace(/\D/g, '');
 
     const findPatient = (p: any) => {
-      const pIdStr = String(p.id ?? '').trim();
+      const pIdStr = String(p.id ?? p.patient_id ?? p.userId ?? p.user_id ?? '').trim();
       const pCodeStr = String(p.patient_code ?? p.patientCode ?? '').trim();
       const pIdDigits = pIdStr.replace(/\D/g, '');
       const pCodeDigits = pCodeStr.replace(/\D/g, '');
@@ -2013,7 +2057,7 @@ export const BillingPage: React.FC = () => {
     if (pat) {
       const first = pat.first_name || pat.firstName || '';
       const last = pat.last_name || pat.lastName || '';
-      const full = `${first} ${last}`.trim() || pat.name || pat.patient_name;
+      const full = `${first} ${last}`.trim() || pat.name || pat.patient_name || pat.full_name;
       if (full && full !== 'Unknown Patient') return full;
     }
 
@@ -2267,7 +2311,6 @@ export const BillingPage: React.FC = () => {
                         <Wallet size={16} className="text-indigo-600" />
                         Payment Method Breakdown
                       </h4>
-                      <p className="text-[10px] text-neutral-500 mt-0.5">Collection distribution from backend by_method</p>
                     </div>
                   </div>
 
@@ -2866,24 +2909,28 @@ export const BillingPage: React.FC = () => {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
                         {/* Summary Metrics */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
-                            <h3 className="text-xl font-bold text-neutral-900">
-                              {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
-                            </h3>
-                          </div>
-                          <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Receipts Count</span>
-                            <h3 className="text-xl font-bold text-indigo-600">
-                              {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
-                            </h3>
-                          </div>
-                          <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1 col-span-2">
-                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
-                            <h3 className="text-xl font-bold text-rose-600">
-                              {formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
-                            </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
+                          <StatCard
+                            title="Total Collected"
+                            value={formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
+                            icon={CreditCard}
+                            color="emerald"
+                            hint={dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
+                          />
+                          <StatCard
+                            title="Receipts Count"
+                            value={String(dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)}
+                            icon={Receipt}
+                            color="indigo"
+                            hint="Recorded transactions"
+                          />
+                          <div className="sm:col-span-2">
+                            <StatCard
+                              title="Refunds Issued"
+                              value={formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
+                              icon={RotateCcw}
+                              color="rose"
+                            />
                           </div>
                         </div>
 
@@ -2966,42 +3013,42 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Billed</span>
-                          <p className="text-lg font-bold text-neutral-900">
-                            {formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
-                          <p className="text-lg font-bold text-emerald-600">
-                            {formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Pending Amount</span>
-                          <p className="text-lg font-bold text-amber-600">
-                            {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
-                          <p className="text-lg font-bold text-rose-600">
-                            {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Invoices Created</span>
-                          <p className="text-lg font-bold text-indigo-600">
-                            {monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Payment Count</span>
-                          <p className="text-lg font-bold text-indigo-600">
-                            {monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0}
-                          </p>
-                        </div>
+                        <StatCard
+                          title="Total Billed"
+                          value={formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
+                          icon={FileText}
+                          color="blue"
+                        />
+                        <StatCard
+                          title="Total Collected"
+                          value={formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
+                          icon={CreditCard}
+                          color="emerald"
+                        />
+                        <StatCard
+                          title="Pending Amount"
+                          value={formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
+                          icon={Clock}
+                          color="amber"
+                        />
+                        <StatCard
+                          title="Refunds Issued"
+                          value={formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
+                          icon={RotateCcw}
+                          color="rose"
+                        />
+                        <StatCard
+                          title="Invoices Created"
+                          value={String(monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0)}
+                          icon={Receipt}
+                          color="indigo"
+                        />
+                        <StatCard
+                          title="Payment Count"
+                          value={String(monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)}
+                          icon={Coins}
+                          color="purple"
+                        />
                       </div>
 
                       {/* Collection Performance Meter */}
@@ -3038,42 +3085,42 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Billed</span>
-                          <p className="text-lg font-bold text-neutral-900">
-                            {formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
-                          <p className="text-lg font-bold text-emerald-600">
-                            {formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Pending Amount</span>
-                          <p className="text-lg font-bold text-amber-600">
-                            {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
-                          <p className="text-lg font-bold text-rose-600">
-                            {formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Invoices Created</span>
-                          <p className="text-lg font-bold text-indigo-600">
-                            {yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0}
-                          </p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-1">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Payment Count</span>
-                          <p className="text-lg font-bold text-indigo-600">
-                            {yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0}
-                          </p>
-                        </div>
+                        <StatCard
+                          title="Total Billed"
+                          value={formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
+                          icon={FileText}
+                          color="blue"
+                        />
+                        <StatCard
+                          title="Total Collected"
+                          value={formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
+                          icon={CreditCard}
+                          color="emerald"
+                        />
+                        <StatCard
+                          title="Pending Amount"
+                          value={formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
+                          icon={Clock}
+                          color="amber"
+                        />
+                        <StatCard
+                          title="Refunds Issued"
+                          value={formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
+                          icon={RotateCcw}
+                          color="rose"
+                        />
+                        <StatCard
+                          title="Invoices Created"
+                          value={String(yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0)}
+                          icon={Receipt}
+                          color="indigo"
+                        />
+                        <StatCard
+                          title="Payment Count"
+                          value={String(yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
+                          icon={Coins}
+                          color="purple"
+                        />
                       </div>
 
                       {/* Collection Performance Meter */}
@@ -3114,7 +3161,7 @@ export const BillingPage: React.FC = () => {
                           No pending collections on file.
                         </div>
                       ) : (
-                        <div className="space-y-3">
+                        <div className="p-5 rounded-2xl border bg-white dark:bg-neutral-800 border-neutral-200 dark:border-white/10 shadow-sm space-y-4">
                           <div className="overflow-x-auto min-w-0">
                             <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                               <thead>
@@ -3245,32 +3292,30 @@ export const BillingPage: React.FC = () => {
                                 const isRose = lowerKey.includes('refund') || lowerKey.includes('due');
                                 const isEmerald = lowerKey.includes('collect') || lowerKey.includes('paid') || lowerKey.includes('revenue');
 
-                                const valColor = isRose
-                                  ? 'text-rose-600'
+                                const cardColor: 'emerald' | 'amber' | 'rose' | 'indigo' = isRose
+                                  ? 'rose'
                                   : isAmber
-                                    ? 'text-amber-600'
+                                    ? 'amber'
                                     : isEmerald
-                                      ? 'text-emerald-600'
-                                      : 'text-indigo-600';
+                                      ? 'emerald'
+                                      : 'indigo';
 
-                                const iconBg = isRose
-                                  ? 'bg-rose-50 text-rose-600'
+                                const CardIcon = isRose
+                                  ? RotateCcw
                                   : isAmber
-                                    ? 'bg-amber-50 text-amber-600'
+                                    ? Clock
                                     : isEmerald
-                                      ? 'bg-emerald-50 text-emerald-600'
-                                      : 'bg-indigo-50 text-indigo-600';
+                                      ? CreditCard
+                                      : FileText;
 
                                 return (
-                                  <div key={key} className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/70 space-y-1.5 flex flex-col justify-between">
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{formattedLabel}</span>
-                                      <div className={`p-1.5 rounded-lg ${iconBg}`}>
-                                        {isCurr ? <Coins size={14} /> : <FileText size={14} />}
-                                      </div>
-                                    </div>
-                                    <h3 className={`text-xl font-bold tracking-tight ${valColor}`}>{displayVal}</h3>
-                                  </div>
+                                  <StatCard
+                                    key={key}
+                                    title={formattedLabel}
+                                    value={displayVal}
+                                    icon={CardIcon}
+                                    color={cardColor}
+                                  />
                                 );
                               })}
                           </div>

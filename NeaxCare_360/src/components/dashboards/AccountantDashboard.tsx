@@ -25,6 +25,7 @@ import { getInsightsForRole } from '@/utils/dataSelectors';
 import { getAccountantDashboardApi, listTransactionHistoriesApi } from '@/api/api';
 import type { AccountantDashboardData } from '@/api/api';
 import { cn } from '@/lib/utils';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 /* ────────────────────────── Helpers ────────────────────────── */
 
@@ -339,10 +340,10 @@ export function AccountantDashboard() {
   /* ────────────────────────── Render ────────────────────────── */
 
   return (
-    <div className="min-h-full space-y-6 p-4 md:p-6">
+    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800 p-4 md:p-6" fullWidth padding="none">
 
       {/* ═══════════ Header ═══════════ */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-200 dark:border-white/10 pb-5">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white tracking-tight">
             Finance Dashboard
@@ -351,8 +352,8 @@ export function AccountantDashboard() {
             Overview of billing, revenue, expenses and insurance claims
           </p>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-sm font-semibold text-neutral-700 dark:text-neutral-200 shadow-sm select-none">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs font-semibold text-neutral-700 dark:text-neutral-200 shadow-xs select-none">
             <Calendar size={16} className="text-neutral-500 dark:text-neutral-400" />
             {currentMonthYear}
             <ChevronDown size={14} className="text-neutral-400" />
@@ -442,7 +443,7 @@ export function AccountantDashboard() {
               <Loader2 className="animate-spin h-6 w-6 text-neutral-400" />
             </div>
           ) : (
-            <div className="flex items-center gap-5">
+            <div className="flex flex-col sm:flex-row items-center gap-5">
               {/* Donut with center label */}
               <div className="relative shrink-0" style={{ width: 160, height: 160 }}>
                 <PieAnalyticsChart data={billingPieData} variant="light" donut showLegend={false} />
@@ -567,7 +568,7 @@ export function AccountantDashboard() {
           />
         </ChartCardShell>
       </section>
-    </div>
+    </ResponsiveLayout>
   );
 }
 
