@@ -41,6 +41,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import {
     createExpenseApi,
@@ -200,6 +201,8 @@ export const ExpensesPage: React.FC = () => {
     const [showVendorModal, setShowVendorModal] = useState(false);
     const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
     const [expenseToDelete, setExpenseToDelete] = useState<string | null>(null);
+
+    useOverlayScrollLock(!!expenseToDelete);
 
     const { toast } = useToast();
 

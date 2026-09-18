@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
 import { Bell, Sun, Moon, Clock, Zap, User, Settings, LogOut, Activity, Menu } from 'lucide-react';
 import { AIQuickAction } from '@/components/ai/AIQuickAction';
 import { AIAlertCenter } from '@/components/ai/AIAlertCenter';
+import { getNotificationsApi, getUnreadNotificationCountApi, markAllNotificationsAsReadApi } from '@/services/notificationService';
+import type { NotificationItem } from '@/types/notification';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,11 +27,56 @@ interface NavbarProps {
 }
 
 export function Navbar({ onOpenMenu }: NavbarProps) {
-  const { theme, toggleTheme, notifications, markAllNotificationsRead, currentUser, logout } = useApp();
+  const { theme, toggleTheme, currentUser, logout } = useApp();
   const { role } = useParams();
   const navigate = useNavigate();
   const [time, setTime] = useState('');
   const [showNotifications, setShowNotifications] = useState(false);
+  const [apiNotifications, setApiNotifications] = useState<NotificationItem[]>([]);
+  const [apiUnreadCount, setApiUnreadCount] = useState(0);
+  const notificationsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const fetchNotifs = async () => {
+      try {
+        const [unreadRes, listRes] = await Promise.all([
+          getUnreadNotificationCountApi(),
+          getNotificationsApi({ limit: 4 })
+        ]);
+        if (unreadRes.success) setApiUnreadCount(unreadRes.data.unread_count);
+        if (listRes.success) setApiNotifications(listRes.data.items);
+      } catch (err) {
+        console.error('Failed to load notifications', err);
+      }
+    };
+    fetchNotifs();
+    const interval = setInterval(fetchNotifs, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (notificationsRef.current && !notificationsRef.current.contains(event.target as Node)) {
+        setShowNotifications(false);
+      }
+    }
+    if (showNotifications) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showNotifications]);
+
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllNotificationsAsReadApi();
+      setApiUnreadCount(0);
+      setApiNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+    } catch (err) {
+      console.error('Failed to mark all as read', err);
+    }
+  };
 
   useEffect(() => {
     const updateTime = () => {
@@ -51,7 +98,9 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
         const parsed = JSON.parse(saved);
         if (parsed.displayName) return parsed.displayName;
       }
-    } catch { }
+    } catch {
+      // ignore
+    }
     return currentUser?.name || '';
   });
 
@@ -85,16 +134,16 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
     return () => window.removeEventListener('profile-updated', updateAvatar);
   }, [userKey, currentUser]);
 
-  const unread = notifications.filter((n) => !n.read);
-  const alerts = notifications.slice(0, 4).map((n) => ({
-    id: n.id,
-    title: n.title,
-    message: n.message,
-    severity: (n.type === 'emergency' ? 'critical' : n.type === 'warning' ? 'warning' : 'info') as
-      | 'critical'
-      | 'warning'
-      | 'info',
-  }));
+  const alerts = apiNotifications.map((n) => {
+    const p = n.priority?.toLowerCase() || 'low';
+    const severity: "critical" | "warning" | "info" = p === 'critical' ? 'critical' : p === 'high' ? 'warning' : 'info';
+    return {
+      id: String(n.id),
+      title: n.title,
+      message: n.message,
+      severity,
+    };
+  });
 
   const go = (page: PageId) => navigate(`/${role}/${page}`);
 
@@ -180,7 +229,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
         </Button>
 
         {/* Notifications Button & Dropdown */}
-        <div className="relative">
+        <div className="relative" ref={notificationsRef}>
           <Button
             variant="ghost"
             size="icon"
@@ -193,36 +242,36 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
             }`}
           >
             <Bell size={16} />
-            {unread.length > 0 && (
+            {apiUnreadCount > 0 && (
               <span className="absolute -top-1 -right-1 h-4 w-4 bg-rose-500 rounded-full text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-neutral-900 shadow-xs">
-                {unread.length}
+                {apiUnreadCount > 9 ? '9+' : apiUnreadCount}
               </span>
             )}
           </Button>
 
           {showNotifications && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
-              <div
-                className={`absolute right-0 mt-2 w-80 md:w-96 p-4 z-50 rounded-2xl border shadow-xl ${
-                  isDark ? 'bg-[#0b0f19] border-white/10' : 'bg-white border-neutral-200 shadow-indigo-500/5'
-                }`}
-              >
-                <div className="flex justify-between items-center mb-3">
+            <div
+              className={`absolute right-0 mt-2 w-80 md:w-96 p-4 z-50 rounded-2xl border shadow-xl ${
+                isDark ? 'bg-[#0b0f19] border-white/10' : 'bg-white border-neutral-200 shadow-indigo-500/5'
+              }`}
+            >
+                <div className="flex justify-between items-center mb-3 shrink-0">
                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-neutral-900 dark:text-white">
                     System Alerts & Notifications
                   </h4>
-                  {unread.length > 0 && (
+                  {apiUnreadCount > 0 && (
                     <button
                       type="button"
-                      onClick={markAllNotificationsRead}
+                      onClick={handleMarkAllRead}
                       className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                     >
                       Mark all read
                     </button>
                   )}
                 </div>
-                <AIAlertCenter alerts={alerts} compact />
+                <div className="max-h-[60vh] overflow-y-auto pr-1">
+                  <AIAlertCenter alerts={alerts} compact />
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -234,7 +283,6 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
                   View all notifications
                 </button>
               </div>
-            </>
           )}
         </div>
 

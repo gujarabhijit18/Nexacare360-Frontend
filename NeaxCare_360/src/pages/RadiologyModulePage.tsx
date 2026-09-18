@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { useApp } from '@/context/AppContext';
 import {
   Radio,
@@ -85,6 +86,8 @@ export function RadiologyModulePage() {
   const [orders, setOrders] = useState<RadiologyOrder[]>(INITIAL_RADIOLOGY_ORDERS);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<RadiologyOrder | null>(null);
+
+  useOverlayScrollLock(!!selectedOrder);
 
   // Result entry form
   const [findings, setFindings] = useState('');

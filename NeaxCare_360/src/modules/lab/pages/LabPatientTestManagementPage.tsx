@@ -365,37 +365,35 @@ export function LabPatientTestManagementPage() {
       {/* Tab 1: Master Lab Tests Catalog UI */}
       {activeTab === 'create-lab-test' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left: Create Lab Test Form */}
           <div className="lg:col-span-1">
-            <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
-              <div className="flex justify-between items-center pb-3 border-b border-white/10">
-                <div>
-                  <h3 className="font-bold text-base text-white flex items-center gap-2">
-                    <Sparkles size={18} className="text-cyan-400" />
-                    Create Lab Test
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewTestCode('');
-                      setNewTestName('');
-                      setNewTestCategory('Biochemistry');
-                      setNewSampleType('Blood');
-                      setNewTestPrice('');
-                      setNewTurnaroundHours('24');
-                      setNewNormalRange('');
-                      setNewTestDescription('');
-                      setNewTestStatus('Active');
-                    }}
-                    className="text-[10px] text-neutral-400 hover:text-white cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                </div>
+          <GlassCard className="w-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-3 border-b border-white/10">
+              <div>
+                <h3 className="font-bold text-base text-white flex items-center gap-2">
+                  <Sparkles size={18} className="text-cyan-400" />
+                  Laboratory Test Catalog
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewTestCode('');
+                    setNewTestName('');
+                    setNewTestCategory('Biochemistry');
+                    setNewSampleType('Blood');
+                    setNewTestPrice('');
+                    setNewTurnaroundHours('24');
+                    setNewNormalRange('');
+                    setNewTestDescription('');
+                    setNewTestStatus('Active');
+                  }}
+                  className="text-[10px] text-neutral-400 hover:text-white cursor-pointer"
+                >
+                </button>
               </div>
+            </div>
 
-              <form onSubmit={handleCreateLabTestSubmit} className="space-y-3 text-xs">
-                <div className="space-y-1">
+            <form onSubmit={handleCreateLabTestSubmit} className="space-y-3 text-xs">
+              <div className="space-y-1">
                   <label className="text-[9px] font-semibold text-neutral-400">Test Code *</label>
                   <Input
                     className="h-8 text-xs bg-white/5 border-white/10 text-white"
@@ -512,66 +510,64 @@ export function LabPatientTestManagementPage() {
                   {isCreatingTest ? 'Creating Lab Test...' : <><Plus size={14} className="mr-1.5" /> Save Lab Test</>}
                 </Button>
               </form>
-            </GlassCard>
-          </div>
+          </GlassCard>
+        </div>
 
           {/* Right: Master Lab Tests Catalog Table */}
-          <div className="lg:col-span-2">
-            <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
-              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
-                <h3 className="font-bold text-sm text-white">Laboratory Test Catalog</h3>
-                <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-neutral-400" />
-                  <Input
-                    className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-neutral-400"
-                    placeholder="Search test code, name, category..."
-                    value={masterTestSearchQuery}
-                    onChange={(e) => setMasterTestSearchQuery(e.target.value)}
-                  />
-                </div>
-                <Button
-                  onClick={() => setIsCreateTestModalOpen(true)}
-                  className="bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-semibold text-xs h-8 px-3 rounded-xl flex items-center gap-1.5"
-                >
-                  <Plus size={14} />
-                  Add Test Definition
-                </Button>
-              </div>
-
-              <div className="overflow-hidden">
-                <AISmartTable
-                  title=""
-                  columns={[
-                    { key: 'test_code', label: 'Test Code', render: (row) => <span className="font-mono text-cyan-400 font-bold">{row.test_code || `LT-${row.id}`}</span> },
-                    { key: 'test_name', label: 'Test Name', render: (row) => <span className="font-semibold text-white">{row.test_name}</span> },
-                    { key: 'category', label: 'Category', render: (row) => <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[10px]">{row.category}</Badge> },
-                    { key: 'sample_type', label: 'Sample Type', render: (row) => <span className="capitalize text-slate-300">{row.sample_type}</span> },
-                    { key: 'price', label: 'Price', render: (row) => <span className="font-bold text-emerald-400">₹{row.price}</span> },
-                    { key: 'turnaround_hours', label: 'Turnaround', render: (row) => `${row.turnaround_hours || 24} hrs` },
-                    {
-                      key: 'is_active',
-                      label: 'Status',
-                      render: (row) => (
-                        <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${row.is_active !== false
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                          }`}>
-                          {row.is_active !== false ? 'Active' : 'Inactive'}
-                        </span>
-                      )
-                    }
-                  ]}
-                  data={filteredMasterTests}
-                />
-              </div>
-            </GlassCard>
+      <div className="lg:col-span-2">
+        <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
+          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
+            <h3 className="font-bold text-sm text-white">Laboratory Test Catalog</h3>
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-neutral-400" />
+              <Input
+                className="pl-8 h-7 text-xs bg-white/5 border-white/10 text-white placeholder:text-neutral-400"
+                placeholder="Search test code, name, category..."
+                value={masterTestSearchQuery}
+                onChange={(e) => setMasterTestSearchQuery(e.target.value)}
+              />
+            </div>
+            <Button
+              onClick={() => setIsCreateTestModalOpen(true)}
+              className="bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 font-semibold text-xs h-8 px-3 rounded-xl flex items-center gap-1.5"
+            >
+              <Plus size={14} />
+            </Button>
           </div>
+
+          <div className="overflow-hidden">
+            <AISmartTable
+          title=""
+          columns={[
+            { key: 'test_code', label: 'Test Code', render: (row) => <span className="font-mono text-cyan-400 font-bold">{row.test_code || `LT-${row.id}`}</span> },
+            { key: 'test_name', label: 'Test Name', render: (row) => <span className="font-semibold text-white">{row.test_name}</span> },
+            { key: 'category', label: 'Category', render: (row) => <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/20 text-[10px]">{row.category}</Badge> },
+            { key: 'sample_type', label: 'Sample Type', render: (row) => <span className="capitalize text-slate-300">{row.sample_type}</span> },
+            { key: 'price', label: 'Price', render: (row) => <span className="font-bold text-emerald-400">₹{row.price}</span> },
+            { key: 'turnaround_hours', label: 'Turnaround', render: (row) => `${row.turnaround_hours || 24} hrs` },
+            {
+              key: 'is_active',
+              label: 'Status',
+              render: (row) => (
+                <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold ${row.is_active !== false
+                    ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                    : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                  }`}>
+                  {row.is_active !== false ? 'Active' : 'Inactive'}
+                </span>
+              )
+            }
+          ]}
+          data={filteredMasterTests}
+        />
+      </div>
+          </GlassCard>
         </div>
+      </div>
       )}
 
-{/* Tab 2: Patient Test Registration UI */ }
-{
-  activeTab === 'patient-test-registration' && (
+      {/* Tab 2: Patient Test Registration UI */}
+      {activeTab === 'patient-test-registration' && (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Left: Registration Form */}
       <div className="lg:col-span-1">

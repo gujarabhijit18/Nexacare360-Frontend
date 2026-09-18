@@ -56,6 +56,7 @@ import { listPublicDoctorsApi, listDepartmentsApi } from '../api/api';
 import type { Department } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 
 const PORTAL_LANG_KEY = 'nexacare_patient_portal_lang';
@@ -642,6 +643,8 @@ export function PatientAIAssistantPage() {
 
   // Rescheduling modal/state
   const [reschedulingAppointment, setReschedulingAppointment] = useState<PatientAppointment | null>(null);
+
+  useOverlayScrollLock(!!reschedulingAppointment);
   const [newRescheduleSlot, setNewRescheduleSlot] = useState('');
   const [newRescheduleDate, setNewRescheduleDate] = useState('');
 

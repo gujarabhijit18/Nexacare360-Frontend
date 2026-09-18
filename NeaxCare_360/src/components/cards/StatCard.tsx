@@ -45,7 +45,7 @@ function StatCardComponent({
   const styles = colorMap[finalColor] || colorMap.indigo;
 
   return (
-    <div 
+    <div
       className={`overflow-hidden rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-[#0b0f19]/70 p-4 shadow-sm border-l-[4px] hover:shadow-md transition-shadow min-w-0 ${styles.border} ${className || ''}`}
       {...props}
     >
@@ -64,7 +64,7 @@ function StatCardComponent({
       {showAlertDot && (
         <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
           <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-          Pending queue active
+          {/* Pending queue active */}
         </div>
       )}
     </div>

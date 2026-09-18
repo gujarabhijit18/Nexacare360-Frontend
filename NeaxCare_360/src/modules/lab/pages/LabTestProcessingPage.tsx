@@ -9,6 +9,7 @@ import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 import { hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLock, useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
@@ -25,7 +26,10 @@ export function LabTestProcessingPage() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  useOverlayScrollLock(showResultForm && !!selectedOrder);
+
   // Form Fields
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [parameterName, setParameterName] = useState('');
   const [resultValue, setResultValue] = useState('');
   const [unit, setUnit] = useState('');

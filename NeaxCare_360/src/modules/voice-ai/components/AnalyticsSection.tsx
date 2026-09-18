@@ -1,6 +1,7 @@
 import { AlertCircle, Phone, PhoneCall, PhoneIncoming, PhoneForwarded, PhoneOff, Clock, HelpCircle, ShieldAlert } from 'lucide-react';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
+import { StatCard } from '@/components/cards/StatCard';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { AnalyticsDateRange, VoiceAnalyticsSummaryApiResponse } from '../types';
@@ -40,63 +41,62 @@ export function AnalyticsSection({
   onRetry,
 }: AnalyticsSectionProps) {
   if (loading) return <AnalyticsSkeleton />;
-
   const kpis = [
     {
       id: 'total_calls',
       label: 'Total Calls',
       value: (data?.total_calls ?? 0).toLocaleString(),
       icon: Phone,
-      color: 'bg-indigo-50 text-indigo-600',
+      color: 'indigo',
     },
     {
       id: 'completed_calls',
       label: 'Completed Calls',
       value: (data?.completed_calls ?? 0).toLocaleString(),
       icon: PhoneIncoming,
-      color: 'bg-emerald-50 text-emerald-600',
+      color: 'emerald',
     },
     {
       id: 'booking_success',
       label: 'Booking Success',
       value: (data?.booking_success ?? 0).toLocaleString(),
       icon: PhoneCall,
-      color: 'bg-cyan-50 text-cyan-600',
+      color: 'cyan',
     },
     {
       id: 'transfer_count',
       label: 'Transferred Calls',
       value: (data?.transfer_count ?? 0).toLocaleString(),
       icon: PhoneForwarded,
-      color: 'bg-amber-50 text-amber-600',
+      color: 'amber',
     },
     {
       id: 'avg_duration',
       label: 'Avg Duration',
       value: formatDuration(data?.avg_duration_seconds ?? 0),
       icon: Clock,
-      color: 'bg-purple-50 text-purple-600',
+      color: 'purple',
     },
     {
       id: 'faq_success',
       label: 'FAQ Success',
       value: (data?.faq_success ?? 0).toLocaleString(),
       icon: HelpCircle,
-      color: 'bg-blue-50 text-blue-600',
+      color: 'blue',
     },
     {
       id: 'ai_fallback',
       label: 'AI Fallback',
       value: (data?.ai_fallback ?? 0).toLocaleString(),
       icon: ShieldAlert,
-      color: 'bg-orange-50 text-orange-600',
+      color: 'orange',
     },
     {
       id: 'failed_calls',
       label: 'Failed Calls',
       value: (data?.failed_calls ?? 0).toLocaleString(),
       icon: PhoneOff,
-      color: 'bg-rose-50 text-rose-600',
+      color: 'rose',
     },
   ];
 
@@ -185,24 +185,16 @@ export function AnalyticsSection({
       )}
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-        {kpis.map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <div
-              key={kpi.id}
-              className="rounded-2xl border border-neutral-200 bg-white p-3.5 shadow-sm hover:shadow transition-shadow"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-[10px] uppercase tracking-wider font-bold text-neutral-500">{kpi.label}</p>
-                <div className={cn('p-1.5 rounded-lg shrink-0', kpi.color)}>
-                  <Icon size={14} />
-                </div>
-              </div>
-              <p className="mt-2 text-xl font-extrabold text-neutral-900">{kpi.value}</p>
-            </div>
-          );
-        })}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {kpis.map((kpi) => (
+          <StatCard
+            key={kpi.id}
+            title={kpi.label}
+            value={kpi.value}
+            icon={kpi.icon}
+            color={kpi.color as any}
+          />
+        ))}
       </div>
 
       {/* Charts Grid */}
@@ -234,9 +226,9 @@ export function AnalyticsSection({
       <ChartCardShell title="Telephony Provider Performance" subtitle="Volume and success rates by telephony integration" className="!h-auto">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2">
           <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span className="font-bold text-neutral-900 text-sm">Twilio Integration</span>
-              <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full self-start sm:self-auto w-fit">
                 {data?.twilio_success_rate ?? 0}% Success Rate
               </span>
             </div>
@@ -250,9 +242,9 @@ export function AnalyticsSection({
           </div>
 
           <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <span className="font-bold text-neutral-900 text-sm">Exotel Integration</span>
-              <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+              <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full self-start sm:self-auto w-fit">
                 {data?.exotel_success_rate ?? 0}% Success Rate
               </span>
             </div>

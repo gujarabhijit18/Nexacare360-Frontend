@@ -14,6 +14,7 @@ import { ExpandableText } from '@/components/ui/expandable-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { StatCard } from '@/components/cards/StatCard';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import {
   Sheet,
@@ -619,12 +620,16 @@ export function StaffManagementPage() {
         {/* Stats Cards */}
         {/* Unified Top Metric Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2 md:gap-3">
-          <div
-            onClick={() => setStatusFilter('All')}
-            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${statusFilter === 'All'
-              ? 'border-blue-500 ring-1 ring-blue-500/20 bg-blue-50/30'
-              : 'border-neutral-200 hover:border-blue-300'
+          <StatCard
+            title="Total"
+            value={stats.total_staff}
+            icon={UserCheck}
+            color="blue"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'All'
+              ? 'ring-1 ring-blue-500/20 bg-blue-50/30'
+              : 'hover:border-blue-300'
               }`}
+            onClick={() => setStatusFilter('All')}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -633,23 +638,18 @@ export function StaffManagementPage() {
                 setStatusFilter('All');
               }
             }}
-          >
-            <div>
-              <p className="text-[9px] text-neutral-500 font-bold uppercase tracking-wider leading-tight">Total</p>
-              <h3 className="text-base font-bold text-neutral-900 mt-0.5">{stats.total_staff}</h3>
-            </div>
-            <div className={`p-2 rounded-lg transition-colors ${statusFilter === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
-              }`}>
-              <UserCheck size={16} />
-            </div>
-          </div>
+          />
 
-          <div
-            onClick={() => setStatusFilter('Active')}
-            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${statusFilter === 'Active'
-              ? 'border-emerald-500 ring-1 ring-emerald-500/20 bg-emerald-50/30'
-              : 'border-neutral-200 hover:border-emerald-300'
+          <StatCard
+            title="Active"
+            value={stats.active_staff}
+            icon={CheckCircle2}
+            color="emerald"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'Active'
+              ? 'ring-1 ring-emerald-500/20 bg-emerald-50/30'
+              : 'hover:border-emerald-300'
               }`}
+            onClick={() => setStatusFilter('Active')}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -658,23 +658,18 @@ export function StaffManagementPage() {
                 setStatusFilter('Active');
               }
             }}
-          >
-            <div>
-              <p className="text-[9px] text-neutral-500 font-bold uppercase tracking-wider leading-tight">Active</p>
-              <h3 className="text-base font-bold text-neutral-900 mt-0.5">{stats.active_staff}</h3>
-            </div>
-            <div className={`p-2 rounded-lg transition-colors ${statusFilter === 'Active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
-              }`}>
-              <CheckCircle2 size={16} />
-            </div>
-          </div>
+          />
 
-          <div
-            onClick={() => setStatusFilter('Inactive')}
-            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${statusFilter === 'Inactive'
-              ? 'border-rose-500 ring-1 ring-rose-500/20 bg-rose-50/30'
-              : 'border-neutral-200 hover:border-rose-300'
+          <StatCard
+            title="Inactive"
+            value={stats.inactive_staff}
+            icon={ShieldAlert}
+            color="rose"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${statusFilter === 'Inactive'
+              ? 'ring-1 ring-rose-500/20 bg-rose-50/30'
+              : 'hover:border-rose-300'
               }`}
+            onClick={() => setStatusFilter('Inactive')}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -683,23 +678,18 @@ export function StaffManagementPage() {
                 setStatusFilter('Inactive');
               }
             }}
-          >
-            <div>
-              <p className="text-[9px] text-neutral-500 font-bold uppercase tracking-wider leading-tight">Inactive</p>
-              <h3 className="text-base font-bold text-neutral-900 mt-0.5">{stats.inactive_staff}</h3>
-            </div>
-            <div className={`p-2 rounded-lg transition-colors ${statusFilter === 'Inactive' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-600'
-              }`}>
-              <ShieldAlert size={16} />
-            </div>
-          </div>
+          />
 
-          <div
-            onClick={() => setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'))}
-            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Nurse'
-              ? 'border-sky-500 ring-1 ring-sky-500/20 bg-sky-50/30'
-              : 'border-neutral-200 hover:border-sky-300'
+          <StatCard
+            title="Nurse"
+            value={roleCounts['Nurse'] ?? 0}
+            icon={Heart}
+            color="sky"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Nurse'
+              ? 'ring-1 ring-sky-500/20 bg-sky-50/30'
+              : 'hover:border-sky-300'
               }`}
+            onClick={() => setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'))}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -708,23 +698,18 @@ export function StaffManagementPage() {
                 setRoleFilter((prev) => (prev === 'Nurse' ? 'All' : 'Nurse'));
               }
             }}
-          >
-            <div>
-              <p className="text-[9px] text-neutral-500 font-bold uppercase tracking-wider leading-tight">Nurse</p>
-              <h3 className="text-base font-bold text-neutral-900 mt-0.5">{roleCounts['Nurse'] ?? 0}</h3>
-            </div>
-            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Nurse' ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-600'
-              }`}>
-              <Heart size={16} />
-            </div>
-          </div>
+          />
 
-          <div
-            onClick={() => setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'))}
-            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Receptionist'
-              ? 'border-violet-500 ring-1 ring-violet-500/20 bg-violet-50/30'
-              : 'border-neutral-200 hover:border-violet-300'
+          <StatCard
+            title="Reception"
+            value={roleCounts['Receptionist'] ?? 0}
+            icon={UsersRound}
+            color="violet"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Receptionist'
+              ? 'ring-1 ring-violet-500/20 bg-violet-50/30'
+              : 'hover:border-violet-300'
               }`}
+            onClick={() => setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'))}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -733,23 +718,18 @@ export function StaffManagementPage() {
                 setRoleFilter((prev) => (prev === 'Receptionist' ? 'All' : 'Receptionist'));
               }
             }}
-          >
-            <div>
-              <p className="text-[9px] text-neutral-500 font-bold uppercase tracking-wider leading-tight">Reception</p>
-              <h3 className="text-base font-bold text-neutral-900 mt-0.5">{roleCounts['Receptionist'] ?? 0}</h3>
-            </div>
-            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Receptionist' ? 'bg-violet-600 text-white' : 'bg-violet-50 text-violet-600'
-              }`}>
-              <UsersRound size={16} />
-            </div>
-          </div>
+          />
 
-          <div
-            onClick={() => setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'))}
-            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Accountant'
-              ? 'border-amber-500 ring-1 ring-amber-500/20 bg-amber-50/30'
-              : 'border-neutral-200 hover:border-amber-300'
+          <StatCard
+            title="Accountant"
+            value={roleCounts['Accountant'] ?? 0}
+            icon={Calculator}
+            color="amber"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Accountant'
+              ? 'ring-1 ring-amber-500/20 bg-amber-50/30'
+              : 'hover:border-amber-300'
               }`}
+            onClick={() => setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'))}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -758,23 +738,18 @@ export function StaffManagementPage() {
                 setRoleFilter((prev) => (prev === 'Accountant' ? 'All' : 'Accountant'));
               }
             }}
-          >
-            <div>
-              <p className="text-[9px] text-neutral-500 font-bold uppercase tracking-wider leading-tight">Accountant</p>
-              <h3 className="text-base font-bold text-neutral-900 mt-0.5">{roleCounts['Accountant'] ?? 0}</h3>
-            </div>
-            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Accountant' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
-              }`}>
-              <Calculator size={16} />
-            </div>
-          </div>
+          />
 
-          <div
-            onClick={() => setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'))}
-            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Pharmacist'
-              ? 'border-teal-500 ring-1 ring-teal-500/20 bg-teal-50/30'
-              : 'border-neutral-200 hover:border-teal-300'
+          <StatCard
+            title="Pharmacist"
+            value={roleCounts['Pharmacist'] ?? 0}
+            icon={Pill}
+            color="teal"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Pharmacist'
+              ? 'ring-1 ring-teal-500/20 bg-teal-50/30'
+              : 'hover:border-teal-300'
               }`}
+            onClick={() => setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'))}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -783,23 +758,18 @@ export function StaffManagementPage() {
                 setRoleFilter((prev) => (prev === 'Pharmacist' ? 'All' : 'Pharmacist'));
               }
             }}
-          >
-            <div>
-              <p className="text-[9px] text-neutral-500 font-bold uppercase tracking-wider leading-tight">Pharmacist</p>
-              <h3 className="text-base font-bold text-neutral-900 mt-0.5">{roleCounts['Pharmacist'] ?? 0}</h3>
-            </div>
-            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Pharmacist' ? 'bg-teal-600 text-white' : 'bg-teal-50 text-teal-600'
-              }`}>
-              <Pill size={16} />
-            </div>
-          </div>
+          />
 
-          <div
-            onClick={() => setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'))}
-            className={`relative bg-white border rounded-xl p-3 shadow-xs flex items-center justify-between gap-2 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${roleFilter === 'Lab Technician'
-              ? 'border-indigo-500 ring-1 ring-indigo-500/20 bg-indigo-50/30'
-              : 'border-neutral-200 hover:border-indigo-300'
+          <StatCard
+            title="Lab Tech"
+            value={roleCounts['Lab Technician'] ?? 0}
+            icon={FlaskConical}
+            color="indigo"
+            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${roleFilter === 'Lab Technician'
+              ? 'ring-1 ring-indigo-500/20 bg-indigo-50/30'
+              : 'hover:border-indigo-300'
               }`}
+            onClick={() => setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'))}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
@@ -808,16 +778,7 @@ export function StaffManagementPage() {
                 setRoleFilter((prev) => (prev === 'Lab Technician' ? 'All' : 'Lab Technician'));
               }
             }}
-          >
-            <div>
-              <p className="text-[9px] text-neutral-500 font-bold uppercase tracking-wider leading-tight">Lab Tech</p>
-              <h3 className="text-base font-bold text-neutral-900 mt-0.5">{roleCounts['Lab Technician'] ?? 0}</h3>
-            </div>
-            <div className={`p-2 rounded-lg transition-colors ${roleFilter === 'Lab Technician' ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'
-              }`}>
-              <FlaskConical size={16} />
-            </div>
-          </div>
+          />
         </div>
         {/* Filters Bar */}
         <div className="bg-white border border-neutral-200 p-2.5 rounded-xl shadow-xs flex flex-wrap items-center gap-2 md:gap-3">

@@ -342,7 +342,7 @@ export function ReceptionDashboard() {
               if (items.length > 0) {
                 const activeDocs = items.filter((d: any) => !d.is_deleted);
                 setDoctors(activeDocs);
-                
+
                 const embeddedSchedulesMap: Record<string, DoctorScheduleSlot[]> = {};
                 activeDocs.forEach((doc: any) => {
                   const embedded = doc.schedules || doc.schedule || doc.doctor_schedules || doc.slots;
@@ -811,7 +811,7 @@ export function ReceptionDashboard() {
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">Reception Workspace</h1>
           <p className="text-xs text-neutral-400 mt-1">Manage outpatient check-ins, doctors assignment, real-time calling queue, and billing summaries.</p>
         </div>
-        
+
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {/* Date Selector Control Bar */}
           <div className="flex items-center gap-2 bg-white/5 border border-white/10 p-1.5 rounded-xl">
@@ -827,11 +827,10 @@ export function ReceptionDashboard() {
             <button
               type="button"
               onClick={handleToday}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                isTodaySelected
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${isTodaySelected
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10'
-              }`}
+                }`}
             >
               Today
             </button>
@@ -1007,8 +1006,8 @@ export function ReceptionDashboard() {
       <div className="space-y-6">
         {/* Appointments Overview for Selected Date */}
         <div ref={appointmentsOverviewRef}>
-          <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
-          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col gap-1.5">
+          <GlassCard className="max-w-5xl p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
+          <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col gap-1.5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
                 <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 shrink-0">
@@ -1018,9 +1017,8 @@ export function ReceptionDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowAllDates(false)}
-                    className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${
-                      !showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
-                    }`}
+                    className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${!showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
+                      }`}
                   >
                     Selected Date ({dateAppointments.length})
                   </button>
@@ -1048,9 +1046,8 @@ export function ReceptionDashboard() {
                         setFetchingDateAppts(false);
                       }
                     }}
-                    className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${
-                      showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
-                    }`}
+                    className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
+                      }`}
                   >
                     All Appointments ({combinedAppointments.length})
                   </button>
@@ -1132,15 +1129,14 @@ export function ReceptionDashboard() {
                       </td>
                       <td className="py-3 pl-3 pr-6">
                         <span
-                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                            appt.status === 'Completed'
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${appt.status === 'Completed'
                               ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                               : appt.status === 'In-Progress'
-                              ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                              : appt.status === 'Cancelled'
-                              ? 'bg-rose-50 border-rose-200 text-rose-700'
-                              : 'bg-amber-50 border-amber-200 text-amber-700'
-                          }`}
+                                ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                                : appt.status === 'Cancelled'
+                                  ? 'bg-rose-50 border-rose-200 text-rose-700'
+                                  : 'bg-amber-50 border-amber-200 text-amber-700'
+                            }`}
                         >
                           {appt.status}
                         </span>
@@ -1192,11 +1188,10 @@ export function ReceptionDashboard() {
                         <button
                           type="button"
                           onClick={() => setApptPage(p)}
-                          className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer ${
-                            apptPage === p
+                          className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer ${apptPage === p
                               ? 'bg-indigo-600 text-white shadow-xs'
                               : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100'
-                          }`}
+                            }`}
                         >
                           {p}
                         </button>
@@ -1225,12 +1220,12 @@ export function ReceptionDashboard() {
             </div>
           </div>
         </GlassCard>
-        </div>
+      </div>
 
-        {/* Doctor Duty Schedule & Availability Card */}
-        <div ref={doctorScheduleRef}>
-          <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
-          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      {/* Doctor Duty Schedule & Availability Card */}
+      <div ref={doctorScheduleRef}>
+        <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-neutral-200 dark:!border-neutral-200">
+          <div className="px-6 py-4 border-b border-neutral-200 dark:!border-neutral-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
               <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-800 flex items-center gap-2">
                 <Stethoscope size={16} className="text-indigo-600" />
@@ -1241,367 +1236,364 @@ export function ReceptionDashboard() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="relative flex-1 sm:w-48">
-                <Search size={12} className="absolute left-2.5 top-2 text-neutral-400" />
-                <input
-                  type="text"
-                  placeholder="Filter doctor..."
-                  value={docSearch}
-                  onChange={(e) => setDocSearch(e.target.value)}
-                  className="w-full pl-7 pr-2.5 py-1 rounded-lg border border-neutral-200 bg-neutral-50 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
 
-              <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => setDocFilter('all')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'}`}
-                >
-                  All
-                </button>                <button
-                  type="button"
-                  onClick={() => setDocFilter('available')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available' ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs' : 'text-neutral-600 hover:text-neutral-900'}`}
-                >
-                  Available
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDocFilter('on_leave')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-rose-600 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'}`}
-                >
-                  On Leave
-                </button>
-              </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-48">
+              <Search size={12} className="absolute left-2.5 top-2 text-neutral-400" />
+              <input
+                type="text"
+                placeholder="Filter doctor..."
+                value={docSearch}
+                onChange={(e) => setDocSearch(e.target.value)}
+                className="w-full pl-7 pr-2.5 py-1 rounded-lg border border-neutral-200 bg-neutral-50 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 bg-neutral-100 p-1 rounded-lg">
+              <button
+                type="button"
+                onClick={() => setDocFilter('all')}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'}`}
+              >
+                All
+              </button>                <button
+                type="button"
+                onClick={() => setDocFilter('available')}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available' ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs' : 'text-neutral-600 hover:text-neutral-900'}`}
+              >
+                Available
+              </button>
+              <button
+                type="button"
+                onClick={() => setDocFilter('on_leave')}
+                className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-rose-600 text-white shadow-xs' : 'text-neutral-600 hover:text-neutral-900'}`}
+              >
+                On Leave
+              </button>
             </div>
           </div>
+        </div>
 
-          <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {loadingDoctors ? (
-              <div className="col-span-full text-center py-8 text-xs text-neutral-500 flex items-center justify-center gap-2">
-                <span className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full" />
-                Loading doctor schedule...
-              </div>
-            ) : filteredDoctorsList.length === 0 ? (
-              <div className="col-span-full text-center py-8 text-xs text-neutral-400 italic">
-                No doctors matching filter criteria for {formattedDateLabel}.
-              </div>
-            ) : (
-              paginatedDoctorsList.map((doc, idx) => {
-                const name = `${doc.first_name || ''} ${doc.last_name || ''}`.trim();
-                const displayName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
-                const initials = `${doc.first_name?.[0] ?? ''}${doc.last_name?.[0] ?? ''}`.toUpperCase() || 'DR';
-                const status = doc.availability_status;
+        <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {loadingDoctors ? (
+            <div className="col-span-full text-center py-8 text-xs text-neutral-500 flex items-center justify-center gap-2">
+              <span className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full" />
+              Loading doctor schedule...
+            </div>
+          ) : filteredDoctorsList.length === 0 ? (
+            <div className="col-span-full text-center py-8 text-xs text-neutral-400 italic">
+              No doctors matching filter criteria for {formattedDateLabel}.
+            </div>
+          ) : (
+            paginatedDoctorsList.map((doc, idx) => {
+              const name = `${doc.first_name || ''} ${doc.last_name || ''}`.trim();
+              const displayName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
+              const initials = `${doc.first_name?.[0] ?? ''}${doc.last_name?.[0] ?? ''}`.toUpperCase() || 'DR';
+              const status = doc.availability_status;
 
-                const docAppts = enrichedDateAppointments.filter(
-                  (a) =>
-                    String(a.doctorId) === String(doc.id) ||
-                    (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
-                );
-                const apptCount = docAppts.length;
-                const docAny = doc as any;
-                const strId = String(doc.id);
-                const candidateList: DoctorScheduleSlot[] = doctorSchedules[strId] || doctorSchedules[doc.id] || docAny.schedules || docAny.schedule || docAny.doctor_schedules || docAny.slots || [];
-                
-                const docFiltered = candidateList.filter((s: any) => {
-                  if (s && (s.doctor_id !== undefined && s.doctor_id !== null)) {
-                    return String(s.doctor_id) === String(doc.id);
-                  }
-                  return true;
-                });
+              const docAppts = enrichedDateAppointments.filter(
+                (a) =>
+                  String(a.doctorId) === String(doc.id) ||
+                  (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
+              );
+              const apptCount = docAppts.length;
+              const docAny = doc as any;
+              const strId = String(doc.id);
+              const candidateList: DoctorScheduleSlot[] = doctorSchedules[strId] || doctorSchedules[doc.id] || docAny.schedules || docAny.schedule || docAny.doctor_schedules || docAny.slots || [];
 
-                const rawSchedules = deduplicateSlots(docFiltered);
-                
-                const currentApiDay = getApiDayFromDateStr(selectedDate);
-                const selDateObj = selectedDate ? new Date(selectedDate) : new Date();
-                const currentDayIndex = selDateObj.getDay();
-                const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
+              const docFiltered = candidateList.filter((s: any) => {
+                if (s && (s.doctor_id !== undefined && s.doctor_id !== null)) {
+                  return String(s.doctor_id) === String(doc.id);
+                }
+                return true;
+              });
 
-                const workingDaysSet = new Set<string>();
+              const rawSchedules = deduplicateSlots(docFiltered);
 
-                // 1. Extract working days from schedule slots API response
-                rawSchedules.forEach((s) => {
-                  if (s.day_of_week !== undefined && s.day_of_week !== null) {
-                    workingDaysSet.add(getDayLabelFromDow(s.day_of_week));
-                  }
-                });
+              const currentApiDay = getApiDayFromDateStr(selectedDate);
+              const selDateObj = selectedDate ? new Date(selectedDate) : new Date();
+              const currentDayIndex = selDateObj.getDay();
+              const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
 
-                // 2. Extract working days from doctor entity fields returned by listDoctorsApi
-                const docWorkingDaysRaw = docAny.working_days || docAny.available_days || docAny.available_days_list || docAny.working_days_list || docAny.duty_days || docAny.days;
-                if (Array.isArray(docWorkingDaysRaw)) {
-                  docWorkingDaysRaw.forEach((d: any) => {
-                    if (typeof d === 'number') workingDaysSet.add(getDayLabelFromDow(d));
-                    else if (typeof d === 'string') {
-                      const trimmed = d.trim().substring(0, 3);
-                      const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
-                      if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
-                        workingDaysSet.add(capitalized);
-                      }
-                    }
-                  });
-                } else if (typeof docWorkingDaysRaw === 'string') {
-                  const parts = docWorkingDaysRaw.split(/[,;\s]+/);
-                  parts.forEach((p) => {
-                    const trimmed = p.trim().substring(0, 3);
+              const workingDaysSet = new Set<string>();
+
+              // 1. Extract working days from schedule slots API response
+              rawSchedules.forEach((s) => {
+                if (s.day_of_week !== undefined && s.day_of_week !== null) {
+                  workingDaysSet.add(getDayLabelFromDow(s.day_of_week));
+                }
+              });
+
+              // 2. Extract working days from doctor entity fields returned by listDoctorsApi
+              const docWorkingDaysRaw = docAny.working_days || docAny.available_days || docAny.available_days_list || docAny.working_days_list || docAny.duty_days || docAny.days;
+              if (Array.isArray(docWorkingDaysRaw)) {
+                docWorkingDaysRaw.forEach((d: any) => {
+                  if (typeof d === 'number') workingDaysSet.add(getDayLabelFromDow(d));
+                  else if (typeof d === 'string') {
+                    const trimmed = d.trim().substring(0, 3);
                     const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
                     if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
                       workingDaysSet.add(capitalized);
                     }
-                  });
-                }
-
-                // Standard day ordering: Mon -> Tue -> Wed -> Thu -> Fri -> Sat -> Sun
-                const ALL_WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-                const sortedWorkingDays = ALL_WEEK_DAYS.filter((day) => workingDaysSet.has(day));
-
-                const strDocId = String(doc.id);
-                const activeDayShort = selectedDayByDoctor[strDocId] || currentDayShort;
-
-                const DAY_SHORT_TO_API_DOW: Record<string, number> = {
-                  Mon: 0,
-                  Tue: 1,
-                  Wed: 2,
-                  Thu: 3,
-                  Fri: 4,
-                  Sat: 5,
-                  Sun: 6,
-                };
-
-                const activeApiDow = DAY_SHORT_TO_API_DOW[activeDayShort] ?? currentApiDay;
-
-                const selectedDaySlots = rawSchedules.filter((s: any) => {
-                  if (s.day_of_week === undefined || s.day_of_week === null) return true;
-                  const slotLabel = getDayLabelFromDow(s.day_of_week);
-                  return slotLabel === activeDayShort;
+                  }
                 });
+              } else if (typeof docWorkingDaysRaw === 'string') {
+                const parts = docWorkingDaysRaw.split(/[,;\s]+/);
+                parts.forEach((p) => {
+                  const trimmed = p.trim().substring(0, 3);
+                  const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+                  if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
+                    workingDaysSet.add(capitalized);
+                  }
+                });
+              }
 
-                const activeShiftSource = selectedDaySlots;
+              // Standard day ordering: Mon -> Tue -> Wed -> Thu -> Fri -> Sat -> Sun
+              const ALL_WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+              const sortedWorkingDays = ALL_WEEK_DAYS.filter((day) => workingDaysSet.has(day));
 
-                const docShifts = activeShiftSource.length > 0
-                  ? activeShiftSource.map((s: DoctorScheduleSlot) => {
-                      const dayLabel = s.day_of_week !== undefined && s.day_of_week !== null ? getDayLabelFromDow(s.day_of_week) : activeDayShort;
-                      const timeStr = `${formatShiftTime(s.start_time)} - ${formatShiftTime(s.end_time)}`;
-                      return dayLabel ? `${dayLabel}: ${timeStr}` : timeStr;
-                    })
-                  : [`${activeDayShort}: No shifts scheduled`];
+              const strDocId = String(doc.id);
+              const activeDayShort = selectedDayByDoctor[strDocId] || currentDayShort;
 
-                const isOnLeave = isDoctorOnLeave(doc, selectedDate, rawSchedules, apptCount);
-                const isAvailable = !isOnLeave;
+              const DAY_SHORT_TO_API_DOW: Record<string, number> = {
+                Mon: 0,
+                Tue: 1,
+                Wed: 2,
+                Thu: 3,
+                Fri: 4,
+                Sat: 5,
+                Sun: 6,
+              };
 
-                const { workingDays, summaryText: weekSummary } = (() => {
-                  const wDays = sortedWorkingDays;
-                  let text = '';
-                  if (wDays.length === 0) text = 'No Schedule';
-                  else if (wDays.length === 7) text = 'Mon - Sun (Daily)';
-                  else if (wDays.length === 6 && wDays.includes('Mon') && wDays.includes('Sat') && !wDays.includes('Sun')) text = 'Mon - Sat';
-                  else if (wDays.length === 5 && wDays.includes('Mon') && wDays.includes('Fri') && !wDays.includes('Sat') && !wDays.includes('Sun')) text = 'Mon - Fri';
-                  else if (wDays.length >= 2) {
-                    const firstIdx = ALL_WEEK_DAYS.indexOf(wDays[0]);
-                    const lastIdx = ALL_WEEK_DAYS.indexOf(wDays[wDays.length - 1]);
-                    const isConsecutive = lastIdx - firstIdx + 1 === wDays.length && wDays.every((d, i) => ALL_WEEK_DAYS[firstIdx + i] === d);
-                    if (isConsecutive) {
-                      text = `${wDays[0]} - ${wDays[wDays.length - 1]}`;
-                    } else {
-                      text = wDays.join(', ');
-                    }
-                  } else text = wDays.join(', ');
-                  return { workingDays: wDays, summaryText: text };
-                })();
+              const activeApiDow = DAY_SHORT_TO_API_DOW[activeDayShort] ?? currentApiDay;
 
-                return (
-                  <div
-                    key={doc.id || doc.first_name || idx}
-                    className="flex flex-col justify-between p-3 rounded-xl bg-neutral-50/80 border border-neutral-200/90 hover:border-indigo-300 hover:shadow-xs transition-all space-y-2 text-xs"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div className="h-8 w-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-[11px] shadow-2xs shrink-0">
-                            {initials}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <h5 className="font-bold text-xs text-neutral-900 leading-snug truncate">{displayName}</h5>
-                            <p className="text-[10px] text-neutral-500 font-medium truncate">{doc.specialization || 'General Medicine'}</p>
-                          </div>
+              const selectedDaySlots = rawSchedules.filter((s: any) => {
+                if (s.day_of_week === undefined || s.day_of_week === null) return true;
+                const slotLabel = getDayLabelFromDow(s.day_of_week);
+                return slotLabel === activeDayShort;
+              });
+
+              const activeShiftSource = selectedDaySlots;
+
+              const docShifts = activeShiftSource.length > 0
+                ? activeShiftSource.map((s: DoctorScheduleSlot) => {
+                  const dayLabel = s.day_of_week !== undefined && s.day_of_week !== null ? getDayLabelFromDow(s.day_of_week) : activeDayShort;
+                  const timeStr = `${formatShiftTime(s.start_time)} - ${formatShiftTime(s.end_time)}`;
+                  return dayLabel ? `${dayLabel}: ${timeStr}` : timeStr;
+                })
+                : [`${activeDayShort}: No shifts scheduled`];
+
+              const isOnLeave = isDoctorOnLeave(doc, selectedDate, rawSchedules, apptCount);
+              const isAvailable = !isOnLeave;
+
+              const { workingDays, summaryText: weekSummary } = (() => {
+                const wDays = sortedWorkingDays;
+                let text = '';
+                if (wDays.length === 0) text = 'No Schedule';
+                else if (wDays.length === 7) text = 'Mon - Sun (Daily)';
+                else if (wDays.length === 6 && wDays.includes('Mon') && wDays.includes('Sat') && !wDays.includes('Sun')) text = 'Mon - Sat';
+                else if (wDays.length === 5 && wDays.includes('Mon') && wDays.includes('Fri') && !wDays.includes('Sat') && !wDays.includes('Sun')) text = 'Mon - Fri';
+                else if (wDays.length >= 2) {
+                  const firstIdx = ALL_WEEK_DAYS.indexOf(wDays[0]);
+                  const lastIdx = ALL_WEEK_DAYS.indexOf(wDays[wDays.length - 1]);
+                  const isConsecutive = lastIdx - firstIdx + 1 === wDays.length && wDays.every((d, i) => ALL_WEEK_DAYS[firstIdx + i] === d);
+                  if (isConsecutive) {
+                    text = `${wDays[0]} - ${wDays[wDays.length - 1]}`;
+                  } else {
+                    text = wDays.join(', ');
+                  }
+                } else text = wDays.join(', ');
+                return { workingDays: wDays, summaryText: text };
+              })();
+
+              return (
+                <div
+                  key={doc.id || doc.first_name || idx}
+                  className="flex flex-col justify-between p-3 rounded-xl bg-neutral-50/80 border border-neutral-200/90 hover:border-indigo-300 hover:shadow-xs transition-all space-y-2 text-xs"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="h-8 w-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-[11px] shadow-2xs shrink-0">
+                          {initials}
                         </div>
+                        <div className="min-w-0 flex-1">
+                          <h5 className="font-bold text-xs text-neutral-900 leading-snug truncate">{displayName}</h5>
+                          <p className="text-[10px] text-neutral-500 font-medium truncate">{doc.specialization || 'General Medicine'}</p>
+                        </div>
+                      </div>
 
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
-                            isAvailable
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-2xs'
-                              : 'bg-rose-600 text-white shadow-2xs'
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${isAvailable
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-2xs'
+                            : 'bg-rose-600 text-white shadow-2xs'
                           }`}
-                        >
-                          {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
-                          {isAvailable ? 'Available' : 'On Leave'}
-                        </span>
-                      </div>
+                      >
+                        {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                        {isAvailable ? 'Available' : 'On Leave'}
+                      </span>
+                    </div>
 
-                      <div className="space-y-1.5 text-[10px] text-neutral-600 pt-1.5 border-t border-neutral-200/60">
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-neutral-500 flex items-center gap-1 font-semibold text-[9.5px]">
-                              <Clock size={10} className="text-indigo-500" /> Shift Schedule:
-                            </span>
-                            {docShifts.length > 1 && (
-                              <span className="text-[8.5px] font-bold text-indigo-700 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
-                                {docShifts.length} Shifts ({activeDayShort})
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="relative">
-                            <select
-                              onFocus={() => fetchSingleDoctorSchedule(doc.id)}
-                              onClick={() => fetchSingleDoctorSchedule(doc.id)}
-                              className={`w-full font-mono text-[9.5px] py-1 px-2 rounded-md border focus:outline-none focus:ring-1 transition-all cursor-pointer ${
-                                selectedDaySlots.length > 0
-                                  ? 'bg-emerald-50/70 text-emerald-900 font-bold border-emerald-500 focus:ring-emerald-500'
-                                  : 'bg-neutral-100/90 text-neutral-600 font-medium border-neutral-300 focus:ring-neutral-400'
-                              }`}
-                              defaultValue={docShifts[0]}
-                              key={`${strDocId}-${activeDayShort}`}
-                            >
-                              {docShifts.map((shift: string, sIdx: number) => {
-                                const optionText = selectedDaySlots.length > 0 ? `Shift ${sIdx + 1}: ${shift}` : shift;
-                                return (
-                                  <option key={sIdx} value={shift} className="bg-white text-neutral-900 font-sans">
-                                    {optionText}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-1 border-t border-neutral-200/40">
-                          <span className="text-neutral-500 flex items-center gap-1 text-[9.5px]">
-                            <Activity size={10} className="text-indigo-500" /> Today's Appointment:
-                          </span>
-                          <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[9.5px]">
-                            {apptCount} Appointment{apptCount !== 1 ? 's' : ''}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Doctor Week Schedule Badges */}
-                      <div className="mt-2 pt-1.5 border-t border-neutral-200/60 space-y-1">
+                    <div className="space-y-1.5 text-[10px] text-neutral-600 pt-1.5 border-t border-neutral-200/60">
+                      <div className="space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="text-neutral-500 font-semibold text-[9.5px] flex items-center gap-1">
-                            <Calendar size={10} className="text-indigo-500" /> Week Schedule:
+                          <span className="text-neutral-500 flex items-center gap-1 font-semibold text-[9.5px]">
+                            <Clock size={10} className="text-indigo-500" /> Shift Schedule:
                           </span>
-                          <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-100">
-                            {weekSummary}
-                          </span>
+                          {docShifts.length > 1 && (
+                            <span className="text-[8.5px] font-bold text-indigo-700 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
+                              {docShifts.length} Shifts ({activeDayShort})
+                            </span>
+                          )}
                         </div>
 
-                        {/* 7-Day Day Badges */}
-                        <div className="grid grid-cols-7 gap-0.5 pt-0.5">
-                          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
-                            const isWorking = workingDays.some((w) => w.toLowerCase().startsWith(day.toLowerCase()));
-                            const isCurrentSelectedDay = day === activeDayShort;
-
-                            return (
-                              <button
-                                key={day}
-                                type="button"
-                                onClick={() => {
-                                  fetchSingleDoctorSchedule(doc.id);
-                                  setSelectedDayByDoctor((prev) => ({
-                                    ...prev,
-                                    [strDocId]: day,
-                                  }));
-                                }}
-                                className={`text-center py-0.5 rounded text-[8px] font-bold transition-all cursor-pointer select-none active:scale-95 ${
-                                  isCurrentSelectedDay
-                                    ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400 font-extrabold scale-105 z-10'
-                                    : isWorking
-                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-400'
-                                    : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-400 border border-neutral-200/50'
-                                }`}
-                                title={
-                                  isCurrentSelectedDay
-                                    ? `Viewing ${day} Schedule`
-                                    : isWorking
-                                    ? `Click to view ${day} Schedule`
-                                    : `Click to view ${day} (Off)`
-                                }
-                              >
-                                {day}
-                              </button>
-                            );
-                          })}
+                        <div className="relative">
+                          <select
+                            onFocus={() => fetchSingleDoctorSchedule(doc.id)}
+                            onClick={() => fetchSingleDoctorSchedule(doc.id)}
+                            className={`w-full font-mono text-[9.5px] py-1 px-2 rounded-md border focus:outline-none focus:ring-1 transition-all cursor-pointer ${selectedDaySlots.length > 0
+                                ? 'bg-emerald-50/70 text-emerald-900 font-bold border-emerald-500 focus:ring-emerald-500'
+                                : 'bg-neutral-100/90 text-neutral-600 font-medium border-neutral-300 focus:ring-neutral-400'
+                              }`}
+                            defaultValue={docShifts[0]}
+                            key={`${strDocId}-${activeDayShort}`}
+                          >
+                            {docShifts.map((shift: string, sIdx: number) => {
+                              const optionText = selectedDaySlots.length > 0 ? `Shift ${sIdx + 1}: ${shift}` : shift;
+                              return (
+                                <option key={sIdx} value={shift} className="bg-white text-neutral-900 font-sans">
+                                  {optionText}
+                                </option>
+                              );
+                            })}
+                          </select>
                         </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1 border-t border-neutral-200/40">
+                        <span className="text-neutral-500 flex items-center gap-1 text-[9.5px]">
+                          <Activity size={10} className="text-indigo-500" /> Today's Appointment:
+                        </span>
+                        <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[9.5px]">
+                          {apptCount} Appointment{apptCount !== 1 ? 's' : ''}
+                        </span>
                       </div>
                     </div>
 
+                    {/* Doctor Week Schedule Badges */}
+                    <div className="mt-2 pt-1.5 border-t border-neutral-200/60 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-neutral-500 font-semibold text-[9.5px] flex items-center gap-1">
+                          <Calendar size={10} className="text-indigo-500" /> Week Schedule:
+                        </span>
+                        <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-100">
+                          {weekSummary}
+                        </span>
+                      </div>
 
+                      {/* 7-Day Day Badges */}
+                      <div className="grid grid-cols-7 gap-0.5 pt-0.5">
+                        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
+                          const isWorking = workingDays.some((w) => w.toLowerCase().startsWith(day.toLowerCase()));
+                          const isCurrentSelectedDay = day === activeDayShort;
+
+                          return (
+                            <button
+                              key={day}
+                              type="button"
+                              onClick={() => {
+                                fetchSingleDoctorSchedule(doc.id);
+                                setSelectedDayByDoctor((prev) => ({
+                                  ...prev,
+                                  [strDocId]: day,
+                                }));
+                              }}
+                              className={`text-center py-0.5 rounded text-[8px] font-bold transition-all cursor-pointer select-none active:scale-95 ${isCurrentSelectedDay
+                                  ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400 font-extrabold scale-105 z-10'
+                                  : isWorking
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-400'
+                                    : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-400 border border-neutral-200/50'
+                                }`}
+                              title={
+                                isCurrentSelectedDay
+                                  ? `Viewing ${day} Schedule`
+                                  : isWorking
+                                    ? `Click to view ${day} Schedule`
+                                    : `Click to view ${day} (Off)`
+                              }
+                            >
+                              {day}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
-                );
-              })
-            )}
-          </div>
 
-          {/* Doctor Schedule Pagination Footer */}
-          <div className="px-6 py-3 bg-neutral-50 border-t border-neutral-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
-            <div className="font-medium text-neutral-600">
-              Showing <strong className="text-neutral-900 font-mono">{filteredDoctorsList.length > 0 ? (docPage - 1) * DOC_PAGE_SIZE + 1 : 0}</strong> to{' '}
-              <strong className="text-neutral-900 font-mono">{Math.min(docPage * DOC_PAGE_SIZE, filteredDoctorsList.length)}</strong> of{' '}
-              <strong className="text-neutral-900 font-mono">{filteredDoctorsList.length}</strong> doctors
-            </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setDocPage((p) => Math.max(1, p - 1))}
-                disabled={docPage === 1}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-              >
-                <ChevronLeft size={14} />
-                Prev
-              </button>
-
-              <div className="flex items-center gap-1 px-1">
-                {Array.from({ length: totalDocPages }, (_, i) => i + 1)
-                  .filter((p) => p === 1 || p === totalDocPages || Math.abs(p - docPage) <= 1)
-                  .map((p, idx, arr) => {
-                    const prevP = arr[idx - 1];
-                    const showEllipsis = prevP && p - prevP > 1;
-                    return (
-                      <span key={p} className="flex items-center">
-                        {showEllipsis && <span className="px-1 text-neutral-400 font-bold">...</span>}
-                        <button
-                          type="button"
-                          onClick={() => setDocPage(p)}
-                          className={`min-w-[26px] h-6 px-1.5 rounded-md text-xs font-bold font-mono transition-all cursor-pointer ${
-                            docPage === p
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100'
-                          }`}
-                        >
-                          {p}
-                        </button>
-                      </span>
-                    );
-                  })}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setDocPage((p) => Math.min(totalDocPages, p + 1))}
-                disabled={docPage === totalDocPages}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-              >
-                Next
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          </div>
-        </GlassCard>
+                </div>
+              );
+            })
+          )}
         </div>
-      </div>
-    </ResponsiveLayout>
+
+        {/* Doctor Schedule Pagination Footer */}
+        <div className="px-6 py-3 bg-neutral-50 border-t border-neutral-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-neutral-600">
+          <div className="font-medium text-neutral-600">
+            Showing <strong className="text-neutral-900 font-mono">{filteredDoctorsList.length > 0 ? (docPage - 1) * DOC_PAGE_SIZE + 1 : 0}</strong> to{' '}
+            <strong className="text-neutral-900 font-mono">{Math.min(docPage * DOC_PAGE_SIZE, filteredDoctorsList.length)}</strong> of{' '}
+            <strong className="text-neutral-900 font-mono">{filteredDoctorsList.length}</strong> doctors
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDocPage((p) => Math.max(1, p - 1))}
+              disabled={docPage === 1}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+            >
+              <ChevronLeft size={14} />
+              Prev
+            </button>
+
+            <div className="flex items-center gap-1 px-1">
+              {Array.from({ length: totalDocPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalDocPages || Math.abs(p - docPage) <= 1)
+                .map((p, idx, arr) => {
+                  const prevP = arr[idx - 1];
+                  const showEllipsis = prevP && p - prevP > 1;
+                  return (
+                    <span key={p} className="flex items-center">
+                      {showEllipsis && <span className="px-1 text-neutral-400 font-bold">...</span>}
+                      <button
+                        type="button"
+                        onClick={() => setDocPage(p)}
+                        className={`min-w-[26px] h-6 px-1.5 rounded-md text-xs font-bold font-mono transition-all cursor-pointer ${docPage === p
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'bg-white border border-neutral-200 text-neutral-700 hover:bg-neutral-100'
+                          }`}
+                      >
+                        {p}
+                      </button>
+                    </span>
+                  );
+                })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDocPage((p) => Math.min(totalDocPages, p + 1))}
+              disabled={docPage === totalDocPages}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-100 disabled:opacity-40 disabled:cursor-not-allowed text-neutral-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+            >
+              Next
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      </GlassCard>
+    </div>
+      </div >
+    </ResponsiveLayout >
   );
 }

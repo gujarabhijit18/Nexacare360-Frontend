@@ -9,7 +9,7 @@ export const revenueKpis = [
   { title: 'YTD Revenue', value: '$1.37M', trend: 'On target', icon: DollarSign, color: 'indigo' as const },
   { title: 'Growth Rate', value: '8.2%', trend: 'AI confidence 94%', icon: TrendingUp, color: 'cyan' as const },
   { title: 'Expenses', value: '$155K', trend: 'May actual', icon: PieChart, color: 'amber' as const },
-  { title: 'Variance', value: '-2.1%', trend: 'Within tolerance', icon: AlertCircle, color: 'slate' as const },
+  { title: 'Variance', value: '-2.1%', trend: 'Within tolerance', icon: AlertCircle, color: 'neutral' as const },
 ];
 
 export const revenueForecastData = revenueForecast;

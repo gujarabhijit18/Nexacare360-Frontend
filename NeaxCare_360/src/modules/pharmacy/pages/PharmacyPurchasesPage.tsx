@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle, Truck, CheckCircle2, IndianRupee, ShoppingCart } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { StatCard } from '@/components/cards/StatCard';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -9,7 +10,7 @@ import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { StatCard } from '@/components/cards/StatCard';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 interface PharmacyPurchasesPageProps {
   hideHeader?: boolean;
@@ -95,6 +96,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
   // Edit Purchase State
   const [editingPurchase, setEditingPurchase] = useState<any | null>(null);
+
+  useOverlayScrollLockAny(!!viewingPurchase, !!editingPurchase);
   const [editSupplierIndex, setEditSupplierIndex] = useState<number>(0);
   const [editNotes, setEditNotes] = useState<string>('');
   const [editMedicineId, setEditMedicineId] = useState<string>('');
@@ -384,8 +387,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       type="button"
                       onClick={() => setViewType(tab.id as 'list' | 'grid')}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                         }`}
                     >
                       <Icon size={14} />
@@ -413,8 +416,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   type="button"
                   onClick={() => setViewType(tab.id as 'list' | 'grid')}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                     }`}
                 >
                   <Icon size={14} />

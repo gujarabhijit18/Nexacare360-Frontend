@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -6,10 +6,13 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { PatientSidebar } from '../components/PatientSidebar';
 import { PatientHeader } from '../components/PatientHeader';
+import { useRegisterScrollLockRoot } from '@/hooks/useRegisterScrollLockRoot';
 
 export function PatientPortalLayout() {
   const [mobileNav, setMobileNav] = useState(false);
   const isMobile = useMediaQuery('(max-width: 767px)');
+  const mainScrollRef = useRef<HTMLElement>(null);
+  useRegisterScrollLockRoot(mainScrollRef);
 
   return (
     <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-neutral-100 text-neutral-900 min-w-0">
@@ -34,7 +37,7 @@ export function PatientPortalLayout() {
         <div className="shrink-0 min-w-0">
           <PatientHeader />
         </div>
-        <main className="flex-1 overflow-y-auto min-h-0 min-w-0 p-3 sm:p-4 md:p-6 lg:p-8 pb-24 bg-neutral-100 overscroll-contain">
+        <main ref={mainScrollRef} className="flex-1 overflow-y-auto min-h-0 min-w-0 p-3 sm:p-4 md:p-6 lg:p-8 pb-24 bg-neutral-100 overscroll-contain">
           <Outlet />
         </main>
       </div>

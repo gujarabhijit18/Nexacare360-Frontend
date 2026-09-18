@@ -1,20 +1,27 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  Bell, BellOff, Search, Filter, RefreshCw, Settings, CheckCheck, Trash2,
+  Bell, BellOff, Search, RefreshCw, CheckCheck,
   Siren, Pill, Stethoscope, HeartPulse, User, ClipboardList, Server,
-  Clock, Phone, Eye, Check, ChevronRight, X, Activity, Thermometer,
-  Droplets, Wind, AlertTriangle, ArrowUpDown, Archive, Volume2, VolumeX,
-  FileText, MessageSquare, Timer, CircleDot, Inbox,
+  Clock, Check, ChevronRight, X, AlertTriangle, ArrowUpDown, Volume2, VolumeX,
+  Timer, CircleDot, Inbox, ChevronLeft
 } from 'lucide-react';
 import {
-  nurseNotifications as initialNotifications,
   CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
   type NurseNotification, type NotificationCategory, type NotificationStatus,
-  type NotificationAction,
+  type NotificationAction, type NotificationPriority,
 } from '@/data/nurseNotifications';
+import {
+  getNotificationsApi,
+  getNotificationCategoryCountsApi,
+  getUnreadNotificationCountApi,
+  markNotificationAsReadApi,
+  markAllNotificationsAsReadApi,
+} from '@/services/notificationService';
+import type { NotificationItem, GetNotificationsParams } from '@/types/notification';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 
 type FilterTab = 'all' | NotificationCategory | 'completed' | 'unread';
 
@@ -44,8 +51,8 @@ function NotificationCard({
 }: {
   notification: NurseNotification; isSelected: boolean; onSelect: (n: NurseNotification) => void;
 }) {
-  const cat = CATEGORY_CONFIG[n.category];
-  const pri = PRIORITY_CONFIG[n.priority];
+  const cat = CATEGORY_CONFIG[n.category] || CATEGORY_CONFIG.system;
+  const pri = PRIORITY_CONFIG[n.priority] || PRIORITY_CONFIG.low;
   const Icon = CATEGORY_ICONS[n.category] || Bell;
   const isUnread = n.status === 'unread';
   const isCritical = n.priority === 'critical';
@@ -148,9 +155,9 @@ function ActionButton({ action, size = 'md' }: { action: NotificationAction; siz
 
 // ─── Detail Panel ──────────────────────────────────────────────────
 function DetailPanel({ notification: n, onClose }: { notification: NurseNotification; onClose: () => void }) {
-  const cat = CATEGORY_CONFIG[n.category];
-  const pri = PRIORITY_CONFIG[n.priority];
-  const statusCfg = STATUS_CONFIG[n.status];
+  const cat = CATEGORY_CONFIG[n.category] || CATEGORY_CONFIG.system;
+  const pri = PRIORITY_CONFIG[n.priority] || PRIORITY_CONFIG.low;
+  const statusCfg = STATUS_CONFIG[n.status] || STATUS_CONFIG.unread;
   const Icon = CATEGORY_ICONS[n.category] || Bell;
 
   return (
@@ -319,7 +326,7 @@ function EmptyState() {
 
 // ─── Main Page ─────────────────────────────────────────────────────
 export const NotificationsPage: React.FC = () => {
-  const [notifications, setNotifications] = useState(initialNotifications);
+  const [notifications, setNotifications] = useState<NurseNotification[]>([]);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNotification, setSelectedNotification] = useState<NurseNotification | null>(null);
@@ -328,61 +335,147 @@ export const NotificationsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [showMobileDetail, setShowMobileDetail] = useState(false);
 
-  const handleMarkAllRead = useCallback(() => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, status: n.status === 'unread' ? 'read' as NotificationStatus : n.status })));
+  useOverlayScrollLock(showMobileDetail && !!selectedNotification);
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const mapApiToUi = useCallback((apiItems: NotificationItem[]): NurseNotification[] => {
+    return apiItems.map(api => {
+      const type = api.notification_type || 'system';
+      const normalizedCategory = type === 'doctors' ? 'doctor' : type === 'updates' ? 'patient' : type;
+      return {
+        id: String(api.id),
+        category: (normalizedCategory as NotificationCategory),
+        priority: (api.priority?.toLowerCase() as NotificationPriority) || 'low',
+      status: api.is_read ? 'read' : 'unread',
+      title: api.title,
+      description: api.message,
+      timestamp: api.created_at,
+      relativeTime: new Date(api.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+      patient: api.reference_type === 'patient' && api.reference_id ? {
+        name: 'Patient ' + api.reference_id,
+        id: String(api.reference_id),
+        photo: `https://api.dicebear.com/7.x/initials/svg?seed=Patient${api.reference_id}&backgroundColor=1e293b&textColor=94a3b8`,
+        room: 'Unknown'
+      } : undefined,
+      actions: api.reference_id ? [{ label: 'View Details', variant: 'primary' }] : [],
+    };
+    });
   }, []);
+
+  const refreshCounts = useCallback(async () => {
+    try {
+      const [countRes, unreadRes] = await Promise.all([
+        getNotificationCategoryCountsApi(),
+        getUnreadNotificationCountApi()
+      ]);
+      const countsData = countRes.data;
+      setCounts(prev => ({
+        ...prev,
+        critical: countsData.critical || 0,
+        medication: countsData.medication || 0,
+        doctor: countsData.doctors || 0,
+        vitals: countsData.vitals || 0,
+        patient: countsData.updates || 0,
+        tasks: countsData.tasks || 0,
+        system: countsData.system || 0,
+        unread: countsData.unread || 0,
+        completed: countsData.completed || 0,
+      }));
+      setUnreadCount(unreadRes.data.unread_count || 0);
+    } catch(e) {
+      console.error('Failed to load counts:', e);
+    }
+  }, []);
+
+  const loadData = useCallback(async (page: number = 1) => {
+    setIsLoading(true);
+    try {
+      const params: GetNotificationsParams = { page, limit: 20 };
+      
+      if (activeTab === 'unread') params.is_read = false;
+      else if (activeTab === 'completed') params.category = 'completed';
+      else if (activeTab !== 'all') {
+        const catMap: Record<string, string> = { doctor: 'doctors', patient: 'updates' };
+        params.category = catMap[activeTab] || activeTab;
+      }
+
+      const res = await getNotificationsApi(params);
+
+      setNotifications(mapApiToUi(res.data.items || []));
+      setTotalPages(res.data.pages || 1);
+      setTotalItems(res.data.total || 0);
+      setCurrentPage(res.data.page || 1);
+
+      if (activeTab === 'all') {
+        setCounts(prev => ({ ...prev, all: res.data.total || 0 }));
+      }
+      
+      await refreshCounts();
+    } catch (e) {
+      console.error('Failed to load notifications:', e);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeTab, mapApiToUi, refreshCounts]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const timer = setTimeout(() => loadData(1), 0);
+    return () => clearTimeout(timer);
+  }, [activeTab, loadData]);
 
   const handleRefresh = useCallback(() => {
-    setIsLoading(true);
-    setTimeout(() => setIsLoading(false), 1200);
-  }, []);
+    loadData(currentPage);
+  }, [loadData, currentPage]);
 
-  const handleSelect = useCallback((n: NurseNotification) => {
+  const handleMarkAllRead = useCallback(async () => {
+    try {
+      await markAllNotificationsAsReadApi();
+      setNotifications(prev => prev.map(n => ({ ...n, status: 'read' as NotificationStatus })));
+      await refreshCounts();
+    } catch(e) {
+      console.error(e);
+    }
+  }, [refreshCounts]);
+
+  const handleSelect = useCallback(async (n: NurseNotification) => {
     setSelectedNotification(n);
     setShowMobileDetail(true);
     if (n.status === 'unread') {
-      setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, status: 'read' as NotificationStatus } : x));
+      try {
+        await markNotificationAsReadApi(Number(n.id));
+        setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, status: 'read' as NotificationStatus } : x));
+        await refreshCounts();
+      } catch (e) {
+         console.error(e);
+      }
     }
-  }, []);
-
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { all: notifications.length };
-    for (const n of notifications) {
-      c[n.category] = (c[n.category] || 0) + 1;
-      if (n.status === 'unread') c['unread'] = (c['unread'] || 0) + 1;
-      if (n.status === 'completed') c['completed'] = (c['completed'] || 0) + 1;
-    }
-    return c;
-  }, [notifications]);
-
-  const unreadCount = counts['unread'] || 0;
+  }, [refreshCounts]);
 
   const filtered = useMemo(() => {
     let list = [...notifications];
-
-    if (activeTab === 'unread') list = list.filter((n) => n.status === 'unread');
-    else if (activeTab === 'completed') list = list.filter((n) => n.status === 'completed');
-    else if (activeTab !== 'all') list = list.filter((n) => n.category === activeTab);
 
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       list = list.filter((n) =>
         n.title.toLowerCase().includes(q) ||
-        n.description.toLowerCase().includes(q) ||
-        n.patient?.name.toLowerCase().includes(q) ||
-        n.patient?.id.toLowerCase().includes(q) ||
-        n.patient?.room.toLowerCase().includes(q)
+        n.description.toLowerCase().includes(q)
       );
     }
 
     list.sort((a, b) =>
       sortBy === 'priority'
-        ? PRIORITY_SORT[a.priority] - PRIORITY_SORT[b.priority]
+        ? (PRIORITY_SORT[a.priority] || 9) - (PRIORITY_SORT[b.priority] || 9)
         : new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
     );
 
     return list;
-  }, [notifications, activeTab, searchQuery, sortBy]);
+  }, [notifications, searchQuery, sortBy]);
 
   return (
     <ResponsiveLayout className="space-y-5 text-left" fullWidth padding="none" noOverflow>
@@ -500,8 +593,22 @@ export const NotificationsPage: React.FC = () => {
                 ))}
             </AnimatePresence>
 
-              <div className="text-center py-4">
-                <p className="text-[10px] text-neutral-600">Showing {filtered.length} of {notifications.length} notifications</p>
+              <div className="flex items-center justify-between py-4 mt-2 border-t border-white/5">
+                <button
+                  onClick={() => loadData(currentPage - 1)}
+                  disabled={currentPage <= 1 || isLoading}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <ChevronLeft size={14} /> Previous
+                </button>
+                <p className="text-[10px] text-neutral-600">Showing page {currentPage} of {Math.max(totalPages, 1)} (Total: {totalItems})</p>
+                <button
+                  onClick={() => loadData(currentPage + 1)}
+                  disabled={currentPage >= totalPages || isLoading}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  Next <ChevronRight size={14} />
+                </button>
               </div>
             </div>
           )}

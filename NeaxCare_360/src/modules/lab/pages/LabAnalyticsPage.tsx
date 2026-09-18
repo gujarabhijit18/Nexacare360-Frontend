@@ -190,7 +190,7 @@ export function LabAnalyticsPage() {
             <span className="text-[10px] text-neutral-400">Total volume</span>
           </div>
           <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={categoryData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
                 <XAxis dataKey="name" stroke="#94a3b8" fontSize={9} tickLine={false} />
@@ -224,7 +224,7 @@ export function LabAnalyticsPage() {
             <span className="text-[10px] text-neutral-400">Hourly trend</span>
           </div>
           <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <LineChart data={tatTrendData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
                 <XAxis dataKey="date" stroke="#94a3b8" fontSize={10} tickLine={false} />
