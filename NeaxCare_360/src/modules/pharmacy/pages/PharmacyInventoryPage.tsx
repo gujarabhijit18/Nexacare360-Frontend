@@ -1965,11 +1965,65 @@ export function PharmacyInventoryPage() {
     suppliers,
   ]);
 
-  // Active sales report dynamically fetched from API or computed from live stock transactions
+  // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {
-    if (salesReport) {
+    if (salesReport && (salesReport.total_sales > 0 || (salesReport.top_medicines && salesReport.top_medicines.length > 0))) {
       return salesReport;
     }
+
+    if (invoices && invoices.length > 0) {
+      const now = new Date();
+      const filteredInvoices = invoices.filter((inv) => {
+        if (!inv.date) return true;
+        const invDate = new Date(inv.date);
+        if (isNaN(invDate.getTime())) return true;
+        if (selectedPeriod === 'daily') {
+          return invDate.toDateString() === now.toDateString();
+        }
+        if (selectedPeriod === 'weekly') {
+          const oneWeekAgo = new Date();
+          oneWeekAgo.setDate(now.getDate() - 7);
+          return invDate >= oneWeekAgo && invDate <= now;
+        }
+        if (selectedPeriod === 'monthly') {
+          return invDate.getMonth() === now.getMonth() && invDate.getFullYear() === now.getFullYear();
+        }
+        if (selectedPeriod === 'yearly') {
+          return invDate.getFullYear() === now.getFullYear();
+        }
+        return true;
+      });
+
+      const totalSales = filteredInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
+      const invoiceCount = filteredInvoices.length;
+
+      const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
+      filteredInvoices.forEach((inv) => {
+        if (Array.isArray(inv.items)) {
+          inv.items.forEach((item) => {
+            const name = item.medicineName || (item as any).medicine_name || `Medicine #${item.medicineId || (item as any).medicine_id}`;
+            const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
+            const q = Number(item.quantity || 1);
+            const p = Number(item.totalPrice || (item as any).lineTotal || (q * Number(item.unitPrice || 0)));
+            existing.quantity_sold += q;
+            existing.total_revenue += p;
+            medMap.set(name, existing);
+          });
+        }
+      });
+
+      const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
+
+      if (totalSales > 0 || invoiceCount > 0 || topMeds.length > 0) {
+        return {
+          period: selectedPeriod,
+          total_sales: totalSales,
+          invoice_count: invoiceCount,
+          top_medicines: topMeds,
+        };
+      }
+    }
+
     if (Array.isArray(apiConsumptionReport) && apiConsumptionReport.length > 0) {
       const totalRev = apiConsumptionReport.reduce((sum, item) => sum + Number(item.total_cost || item.total_revenue || item.total_amount || 0), 0);
       const topMeds = apiConsumptionReport.map((item) => ({
@@ -2005,7 +2059,7 @@ export function PharmacyInventoryPage() {
       invoice_count: transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').length,
       top_medicines: topMeds,
     };
-  }, [apiConsumptionReport, salesReport, transactions, inventoryItems, selectedPeriod]);
+  }, [apiConsumptionReport, salesReport, invoices, transactions, inventoryItems, selectedPeriod]);
 
   // Dynamic Most Selling Medicines derived from API or transactions
   const dynamicMostSellingMedicines: MostSellingMedicine[] = useMemo(() => {

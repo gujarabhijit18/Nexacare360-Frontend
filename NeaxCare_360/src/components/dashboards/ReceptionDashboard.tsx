@@ -368,16 +368,43 @@ export function ReceptionDashboard() {
           }
         })(),
         (async () => {
-          if (!forceRefresh && allApiAppointments.length > 0) return;
           try {
             const res = await listAppointmentsApi({ page: 1, size: 1000 });
-            const rawObj = (res?.data ?? res) as any;
-            const totalCount = Number(rawObj?.total ?? rawObj?.total_appointments ?? rawObj?.data?.total ?? rawObj?.data?.total_appointments ?? 0);
+            const raw = res?.data ?? res;
+            const rawObj = raw as any;
+            const totalCount = Number(
+              rawObj?.total ??
+              rawObj?.total_appointments ??
+              rawObj?.data?.total ??
+              rawObj?.data?.total_appointments ??
+              (res as any)?.total ??
+              (res as any)?.total_appointments ??
+              0
+            );
             const items = unwrapAppointmentsList(res);
-            if (items.length > 0) {
-              const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+            let allItems = [...items];
+
+            const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
+            if (totalPages > 1) {
+              const pagePromises = [];
+              for (let p = 2; p <= Math.min(totalPages, 10); p++) {
+                pagePromises.push(listAppointmentsApi({ page: p, size: 1000 }));
+              }
+              const pageResults = await Promise.allSettled(pagePromises);
+              pageResults.forEach((r) => {
+                if (r.status === 'fulfilled' && r.value) {
+                  const pItems = unwrapAppointmentsList(r.value);
+                  if (pItems.length > 0) {
+                    allItems = [...allItems, ...pItems];
+                  }
+                }
+              });
+            }
+
+            if (allItems.length > 0) {
+              const mapped = allItems.map((item: any) => mapApiAppointmentToFrontend(item));
               setAllApiAppointments(mapped);
-              setTotalAppointmentsCount(totalCount || mapped.length);
+              setTotalAppointmentsCount(Math.max(totalCount, mapped.length));
             } else if (totalCount > 0) {
               setTotalAppointmentsCount(totalCount);
             }
@@ -849,13 +876,15 @@ export function ReceptionDashboard() {
     ? apiStats.total_registered_patients
     : 0;
 
-  const totalAppointments = (apiStats && (apiStats.total_appointments !== undefined || (apiStats as any).total_all_appointments !== undefined))
-    ? Number((apiStats.total_appointments ?? (apiStats as any).total_all_appointments))
-    : Math.max(totalAppointmentsCount, combinedAppointments.length);
+  const totalAppointments = (apiStats && ((apiStats as any).total_all_appointments !== undefined || (apiStats as any).all_time_appointments !== undefined))
+    ? Number(((apiStats as any).total_all_appointments ?? (apiStats as any).all_time_appointments))
+    : Math.max(totalAppointmentsCount, allApiAppointments.length, combinedAppointments.length, safeAppointments.length);
 
   const dateScheduledAppts = (apiStats && apiStats.today_scheduled_appointments !== undefined)
     ? apiStats.today_scheduled_appointments
-    : dateAppointments.length;
+    : (apiStats && apiStats.total_appointments !== undefined && dateFilterPreset === 'today')
+      ? apiStats.total_appointments
+      : dateAppointments.length;
 
   const checkedInCount = (apiStats && apiStats.checked_in_patients !== undefined)
     ? apiStats.checked_in_patients
@@ -1059,7 +1088,7 @@ export function ReceptionDashboard() {
           icon={CalendarDays}
           color="cyan"
           className="cursor-pointer transition-all hover:scale-[1.02]"
-          onClick={() => goTo('appointments')}
+          onClick={() => navigate(`/${role}/appointments`, { state: { viewType: 'list', statusFilter: 'All' } })}
         />
         <StatCard
           title="Today's Appointments"
@@ -1188,13 +1217,41 @@ export function ReceptionDashboard() {
                       setFetchingDateAppts(true);
                       try {
                         const res = await listAppointmentsApi({ page: 1, size: 1000 });
-                        const rawObj = (res?.data ?? res) as any;
-                        const totalCount = Number(rawObj?.total ?? rawObj?.total_appointments ?? rawObj?.data?.total ?? rawObj?.data?.total_appointments ?? 0);
+                        const raw = res?.data ?? res;
+                        const rawObj = raw as any;
+                        const totalCount = Number(
+                          rawObj?.total ??
+                          rawObj?.total_appointments ??
+                          rawObj?.data?.total ??
+                          rawObj?.data?.total_appointments ??
+                          (res as any)?.total ??
+                          (res as any)?.total_appointments ??
+                          0
+                        );
                         const items = unwrapAppointmentsList(res);
-                        if (items.length > 0) {
-                          const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+                        let allItems = [...items];
+
+                        const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
+                        if (totalPages > 1) {
+                          const pagePromises = [];
+                          for (let p = 2; p <= Math.min(totalPages, 10); p++) {
+                            pagePromises.push(listAppointmentsApi({ page: p, size: 1000 }));
+                          }
+                          const pageResults = await Promise.allSettled(pagePromises);
+                          pageResults.forEach((r) => {
+                            if (r.status === 'fulfilled' && r.value) {
+                              const pItems = unwrapAppointmentsList(r.value);
+                              if (pItems.length > 0) {
+                                allItems = [...allItems, ...pItems];
+                              }
+                            }
+                          });
+                        }
+
+                        if (allItems.length > 0) {
+                          const mapped = allItems.map((item: any) => mapApiAppointmentToFrontend(item));
                           setAllApiAppointments(mapped);
-                          setTotalAppointmentsCount(totalCount || mapped.length);
+                          setTotalAppointmentsCount(Math.max(totalCount, mapped.length));
                         } else if (totalCount > 0) {
                           setTotalAppointmentsCount(totalCount);
                         }

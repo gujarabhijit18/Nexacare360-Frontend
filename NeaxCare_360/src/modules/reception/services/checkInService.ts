@@ -2,7 +2,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, lis
 import { mapApiAppointmentToFrontend, demoAppointments } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
-import { updateTokenStatus, markAppointmentConfirmed, markAppointmentCheckedOut } from './tokenService';
+import { updateTokenStatus, markAppointmentConfirmed, markAppointmentCheckedOut, isAppointmentConfirmed, isAppointmentCheckedOut, isPatientCheckedInForAppt } from './tokenService';
 
 const VISIT_PREFIX = '[VISIT_STATUS:';
 
@@ -72,11 +72,23 @@ function deriveVisitStatusFromAppointment(
   apptId?: string,
   rawItem?: any
 ): VisitStatus {
+  const visitStatusRaw = String(
+    rawItem?.visit_status ||
+    rawItem?.visitStatus ||
+    rawItem?.check_in_status ||
+    rawItem?.queue_status ||
+    rawItem?.token_status ||
+    ''
+  ).toLowerCase().trim();
+
   const s = String(apiStatus || rawItem?.status || rawItem?.appointment_status || '').toLowerCase().trim();
+
   if (
     isCancelledByAppt ||
     s === 'cancelled' ||
-    s === 'canceled'
+    s === 'canceled' ||
+    visitStatusRaw === 'cancelled' ||
+    visitStatusRaw === 'canceled'
   ) {
     return 'Cancelled';
   }
@@ -87,35 +99,82 @@ function deriveVisitStatusFromAppointment(
     }
   }
 
-  // 1. Explicit API fields from backend (Highest Priority)
-  if (rawItem?.checked_out_at || rawItem?.check_out_time || rawItem?.checked_out === true || s === 'checked-out' || s === 'checked_out' || s === 'checked out') {
+  // 1. Explicit Checked Out fields
+  if (
+    rawItem?.checked_out_at ||
+    rawItem?.check_out_time ||
+    rawItem?.checked_out === true ||
+    s === 'checked-out' ||
+    s === 'checked_out' ||
+    s === 'checked out' ||
+    visitStatusRaw === 'checked-out' ||
+    visitStatusRaw === 'checked_out' ||
+    visitStatusRaw === 'checked out'
+  ) {
     return 'Checked Out';
   }
-  if (s === 'completed' || s === 'success' || s === 'paid') {
+
+  // 2. Completed / In Consultation
+  if (s === 'completed' || s === 'success' || s === 'paid' || visitStatusRaw === 'completed') {
     return 'Completed';
   }
-  if (s === 'in-progress' || s === 'in_consultation' || s === 'in consultation' || s === 'consulting') {
+  if (
+    s === 'in-progress' ||
+    s === 'in_consultation' ||
+    s === 'in consultation' ||
+    s === 'consulting' ||
+    visitStatusRaw === 'in-progress' ||
+    visitStatusRaw === 'in_consultation' ||
+    visitStatusRaw === 'in consultation' ||
+    visitStatusRaw === 'calling'
+  ) {
     return 'In Consultation';
   }
-  if (rawItem?.checked_in_at || rawItem?.check_in_time || rawItem?.checked_in === true || s === 'checked-in' || s === 'checked_in' || s === 'checked in' || s === 'arrived') {
+
+  // 3. Explicit Checked In fields / Confirmed
+  if (
+    rawItem?.checked_in_at ||
+    rawItem?.check_in_time ||
+    rawItem?.checked_in === true ||
+    rawItem?.is_checked_in === true ||
+    rawItem?.token_number ||
+    rawItem?.queue_token ||
+    s === 'checked-in' ||
+    s === 'checked_in' ||
+    s === 'checked in' ||
+    s === 'confirmed' ||
+    s === 'confirm' ||
+    visitStatusRaw === 'checked-in' ||
+    visitStatusRaw === 'checked_in' ||
+    visitStatusRaw === 'checked in' ||
+    visitStatusRaw === 'confirmed' ||
+    visitStatusRaw === 'waiting' ||
+    visitStatusRaw === 'arrived'
+  ) {
     return 'Checked In';
   }
 
-  // 2. Embedded visit status in notes tag [VISIT_STATUS:...]
+  // 4. Embedded visit status in notes tag [VISIT_STATUS:...]
   const fromNotes = parseVisitStatusFromNotes(notes);
   if (fromNotes) {
     return fromNotes;
   }
 
-  // 3. Fallback override from storage only if API status is default/unmodified
+  // 5. Fallback override from storage / token status
   if (apptId) {
     const override = getVisitStatusOverride(String(apptId));
     if (override) {
       return override;
     }
+    if (isAppointmentCheckedOut(apptId)) {
+      return 'Checked Out';
+    }
+    if (isAppointmentConfirmed(apptId) || isPatientCheckedInForAppt(apptId)) {
+      return 'Checked In';
+    }
   }
 
-  if (s === 'scheduled' || s === 'confirmed' || s === 'pending') {
+  if (s === 'scheduled' || s === 'pending') {
     return doctorId ? 'Scheduled' : 'Arrived';
   }
   return 'Arrived';

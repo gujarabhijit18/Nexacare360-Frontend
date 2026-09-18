@@ -47,6 +47,16 @@ export function TokenQueuePage() {
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
 
+  useEffect(() => {
+    const incomingStatus = location.state?.statusFilter || location.state?.status || searchParams.get('status') || searchParams.get('statusFilter');
+    if (incomingStatus && typeof incomingStatus === 'string') {
+      const match = STATUS_FILTERS.find((f) => f.toLowerCase() === incomingStatus.toLowerCase());
+      if (match) {
+        setStatusFilter(match);
+      }
+    }
+  }, [location.state, searchParams]);
+
   const formatApptDate = (dateStr?: string) => {
     if (!dateStr) return 'Wed, 16 Sept, 2026';
     try {
@@ -674,6 +684,29 @@ export function TokenQueuePage() {
     }
   }, [paramApptId, loadAppointmentsForGenerate]);
 
+  const getQueueTokenCategory = (status?: string): 'Pending' | 'Waiting' | 'Cancelled' | 'Completed' => {
+    const s = String(status || '').toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
+    if (s === 'completed' || s === 'checked out' || s === 'done' || s === 'finished' || s === 'attended' || s === 'served') {
+      return 'Completed';
+    }
+    if (s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'absent') {
+      return 'Cancelled';
+    }
+    if (
+      s === 'waiting' ||
+      s === 'called' ||
+      s === 'calling' ||
+      s === 'checked in' ||
+      s === 'in consultation' ||
+      s === 'in progress' ||
+      s === 'confirmed' ||
+      s === 'confirm'
+    ) {
+      return 'Waiting';
+    }
+    return 'Pending';
+  };
+
   const filtered = useMemo(() => {
     const selectedDoc = doctorFilter && doctorFilter !== 'All Doctors' && doctorFilter !== 'All'
       ? doctorsList.find((d) => String(d.id) === String(doctorFilter))
@@ -705,43 +738,17 @@ export function TokenQueuePage() {
         (t.appointmentTime && t.appointmentTime.toLowerCase().includes(search.toLowerCase())) ||
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
 
+      const cat = getQueueTokenCategory(t.status);
       const tokStatusLower = (t.status || '').toLowerCase().trim();
-      const isUnconfirmedPending =
-        tokStatusLower === 'pending' ||
-        tokStatusLower === 'scheduled' ||
-        tokStatusLower === 'booked' ||
-        tokStatusLower === 'waiting' ||
-        (
-          tokStatusLower !== 'confirmed' &&
-          tokStatusLower !== 'confirm' &&
-          tokStatusLower !== 'checked in' &&
-          tokStatusLower !== 'checked_in' &&
-          tokStatusLower !== 'checked-in' &&
-          tokStatusLower !== 'in consultation' &&
-          tokStatusLower !== 'in_consultation' &&
-          tokStatusLower !== 'in-progress' &&
-          tokStatusLower !== 'called' &&
-          tokStatusLower !== 'completed' &&
-          tokStatusLower !== 'checked out' &&
-          tokStatusLower !== 'checked_out' &&
-          tokStatusLower !== 'checked-out' &&
-          tokStatusLower !== 'cancelled' &&
-          tokStatusLower !== 'canceled' &&
-          tokStatusLower !== 'no show' &&
-          tokStatusLower !== 'no_show'
-        );
 
       const matchesStatus =
         statusFilter === 'All' ||
-        t.status === statusFilter ||
-        (statusFilter === 'Pending' && isUnconfirmedPending) ||
-        (statusFilter === 'Scheduled' && isUnconfirmedPending) ||
-        (statusFilter === 'Waiting' && (tokStatusLower !== 'completed' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'canceled' && tokStatusLower !== 'no show' && tokStatusLower !== 'no_show')) ||
-        (statusFilter === 'Checked In' && (tokStatusLower === 'checked in' || tokStatusLower === 'checked_in' || tokStatusLower === 'checked-in')) ||
-        (statusFilter === 'In Consultation' && (tokStatusLower === 'in consultation' || tokStatusLower === 'in_consultation' || tokStatusLower === 'in-progress')) ||
+        (statusFilter === 'Pending' && cat === 'Pending') ||
+        (statusFilter === 'Waiting' && cat === 'Waiting') ||
+        (statusFilter === 'Cancelled' && cat === 'Cancelled') ||
+        (statusFilter === 'Completed' && cat === 'Completed') ||
         (statusFilter === 'Confirmed' && (tokStatusLower === 'confirmed' || tokStatusLower === 'confirm')) ||
-        (statusFilter === 'Completed' && (tokStatusLower === 'completed' || tokStatusLower === 'checked out' || tokStatusLower === 'checked_out' || tokStatusLower === 'checked-out')) ||
-        (statusFilter === 'Cancelled' && (tokStatusLower === 'cancelled' || tokStatusLower === 'canceled' || tokStatusLower === 'no show' || tokStatusLower === 'no_show'));
+        t.status === statusFilter;
 
       const matchesDepartment =
         departmentFilter === 'All Departments' ||
@@ -782,70 +789,29 @@ export function TokenQueuePage() {
   }, [currentToken, allTokens, tokens]);
 
   const statsTokens = allTokens.length > 0 ? allTokens : tokens;
-  const isAllFilter =
-    (doctorFilter === 'All Doctors' || doctorFilter === 'All' || !doctorFilter) &&
-    (departmentFilter === 'All Departments' || departmentFilter === 'All' || !departmentFilter);
 
   const stats = useMemo(() => {
-    const summary = getLatestTodaySummary();
-    const computedScheduled = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return (
-        s === 'pending' ||
-        s === 'scheduled' ||
-        s === 'booked' ||
-        s === 'waiting' ||
-        (
-          s !== 'confirmed' &&
-          s !== 'confirm' &&
-          s !== 'checked in' &&
-          s !== 'checked_in' &&
-          s !== 'checked-in' &&
-          s !== 'in consultation' &&
-          s !== 'in_consultation' &&
-          s !== 'in-progress' &&
-          s !== 'called' &&
-          s !== 'completed' &&
-          s !== 'checked out' &&
-          s !== 'checked_out' &&
-          s !== 'checked-out' &&
-          s !== 'cancelled' &&
-          s !== 'canceled' &&
-          s !== 'no show' &&
-          s !== 'no_show'
-        )
-      );
-    }).length;
-    const computedWaiting = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return (
-        s !== 'completed' &&
-        s !== 'checked out' &&
-        s !== 'checked_out' &&
-        s !== 'checked-out' &&
-        s !== 'cancelled' &&
-        s !== 'canceled' &&
-        s !== 'no show' &&
-        s !== 'no_show'
-      );
-    }).length;
-    const computedCancelled = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'no_show';
-    }).length;
-    const computedCompleted = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return s === 'completed' || s === 'checked out' || s === 'checked_out' || s === 'checked-out';
-    }).length;
+    let pending = 0;
+    let waiting = 0;
+    let cancelled = 0;
+    let completed = 0;
+
+    statsTokens.forEach((t) => {
+      const cat = getQueueTokenCategory(t.status);
+      if (cat === 'Pending') pending++;
+      else if (cat === 'Waiting') waiting++;
+      else if (cat === 'Cancelled') cancelled++;
+      else if (cat === 'Completed') completed++;
+    });
 
     return {
-      total: isAllFilter && typeof summary?.total === 'number' && summary.total > 0 ? summary.total : statsTokens.length,
-      scheduled: computedScheduled,
-      waiting: isAllFilter && typeof summary?.waiting === 'number' ? summary.waiting : computedWaiting,
-      cancelled: isAllFilter && typeof summary?.cancelled === 'number' ? summary.cancelled : computedCancelled,
-      completed: isAllFilter && typeof summary?.completed === 'number' ? summary.completed : computedCompleted,
+      total: statsTokens.length,
+      pending,
+      waiting,
+      cancelled,
+      completed,
     };
-  }, [statsTokens, isAllFilter]);
+  }, [statsTokens]);
 
   const handleDepartmentChange = (newDept: string) => {
     setDepartmentFilter(newDept);
@@ -1169,41 +1135,102 @@ export function TokenQueuePage() {
         </div>
       )}
 
+      {/* KPI Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
         <div
           onClick={() => setStatusFilter('All')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'All' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to view all tokens"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'All'
+              ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to view all tokens (${stats.total} total)`}
         >
-          <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
+          <StatCard
+            title="TOTAL TOKENS"
+            value={`${stats.total}`}
+            hint="All tokens today"
+            icon={Ticket}
+            color="indigo"
+            className="h-full"
+          />
         </div>
+
         <div
           onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Pending' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to filter Pending appointments"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Pending'
+              ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to filter Pending appointments (${stats.pending} pending)`}
         >
-          <StatCard title="PENDING APPTS" value={`${stats.scheduled}`} hint="Awaiting check-in / token" icon={CalendarClock} />
+          <StatCard
+            title="PENDING APPTS"
+            value={`${stats.pending}`}
+            hint="Awaiting check-in / token"
+            icon={CalendarClock}
+            color="sky"
+            className="h-full"
+          />
         </div>
+
         <div
           onClick={() => setStatusFilter(statusFilter === 'Waiting' ? 'All' : 'Waiting')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Waiting' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to filter Waiting tokens"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Waiting'
+              ? 'ring-2 ring-amber-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to filter Waiting tokens (${stats.waiting} in queue)`}
         >
-          <StatCard title="WAITING" value={`${stats.waiting}`} hint="Waiting in queue" icon={Hourglass} />
+          <StatCard
+            title="WAITING"
+            value={`${stats.waiting}`}
+            hint="Waiting in queue"
+            icon={Hourglass}
+            color="amber"
+            showAlertDot={stats.waiting > 0}
+            className="h-full"
+          />
         </div>
+
         <div
           onClick={() => setStatusFilter(statusFilter === 'Cancelled' ? 'All' : 'Cancelled')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Cancelled' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to filter Cancelled tokens"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Cancelled'
+              ? 'ring-2 ring-rose-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to filter Cancelled tokens (${stats.cancelled} cancelled)`}
         >
-          <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={XCircle} />
+          <StatCard
+            title="CANCELLED"
+            value={`${stats.cancelled}`}
+            hint="Cancelled tokens"
+            icon={XCircle}
+            color="rose"
+            className="h-full"
+          />
         </div>
+
         <div
           onClick={() => setStatusFilter(statusFilter === 'Completed' ? 'All' : 'Completed')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Completed' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to filter Completed tokens"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Completed'
+              ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to filter Completed tokens (${stats.completed} completed)`}
         >
-          <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={CheckCircle2} />
+          <StatCard
+            title="COMPLETED"
+            value={`${stats.completed}`}
+            hint="Finished consultations"
+            icon={CheckCircle2}
+            color="emerald"
+            className="h-full"
+          />
         </div>
       </div>
 

@@ -3193,5 +3193,66 @@ export type NurseDashboardResponse = NurseDashboardData;
 
 export declare const getNurseDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<NurseDashboardData>>;
 
+// ─── NOTIFICATIONS ──────────────────────────────────────────────
+export interface ApiNotificationItem {
+  id: number;
+  user_id: number;
+  title: string;
+  message: string;
+  notification_type: string;
+  reference_type?: string | null;
+  reference_id?: number | null;
+  priority?: string;
+  is_read: boolean;
+  category?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedNotifications {
+  items: ApiNotificationItem[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface NotificationCategoryCounts {
+  all?: number;
+  critical?: number;
+  medication?: number;
+  doctors?: number;
+  doctor?: number;
+  vitals?: number;
+  updates?: number;
+  patient?: number;
+  tasks?: number;
+  system?: number;
+  unread?: number;
+  completed?: number;
+  [key: string]: number | undefined;
+}
+
+export interface UnreadNotificationCountResponse {
+  unread_count: number;
+}
+
+export declare const listNotificationsApi: (params?: {
+  page?: number;
+  limit?: number;
+  size?: number;
+  is_read?: boolean;
+  notification_type?: string;
+  category?: string;
+}) => Promise<ApiResponse<PaginatedNotifications | ApiNotificationItem[]>>;
+
+export declare const getNotificationCategoryCountsApi: () => Promise<ApiResponse<NotificationCategoryCounts>>;
+
+export declare const getUnreadNotificationCountApi: () => Promise<ApiResponse<UnreadNotificationCountResponse>>;
+
+export declare const markNotificationReadApi: (notificationId: number | string) => Promise<ApiResponse<ApiNotificationItem>>;
+
+export declare const markAllNotificationsReadApi: () => Promise<ApiResponse<Record<string, any>>>;
+
 declare const api: import('axios').AxiosInstance;
 export default api;

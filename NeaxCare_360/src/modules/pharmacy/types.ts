@@ -216,6 +216,9 @@ export interface SalesReportData {
   total_sales: number;
   invoice_count: number;
   top_medicines: TopMedicineSale[];
+  daily_sales?: any[];
+  monthly_sales?: any[];
+  [key: string]: any;
 }
 
 export interface InventoryStatusMix {

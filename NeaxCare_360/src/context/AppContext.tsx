@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { User, demoUsers } from '../data/users';
 import { ROLE_CREDENTIALS, ROLE_LABELS, type UserRole } from '../data/roles';
 import { Patient, demoPatients } from '../data/patients';
-import { Appointment, demoAppointments, mapApiAppointmentToFrontend } from '../data/appointments';
+import { Appointment, demoAppointments, mapApiAppointmentToFrontend, buildAppointmentNameLookups } from '../data/appointments';
 import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
 import { InventoryItem, demoInventory } from '../data/inventory';
 import { SystemNotification, demoNotifications } from '../data/notifications';
@@ -26,7 +26,7 @@ import {
 } from '../modules/nurse/data';
 import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
-import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
+import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
 
 export type PageId =
   | 'dashboard'
@@ -259,10 +259,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     try {
-      const res = await listAppointmentsApi({ page: 1, size: 1000 });
-      if (res?.success && res?.data?.items) {
-        const mapped = res.data.items.map((item: any) => mapApiAppointmentToFrontend(item));
-        setAppointments(mapped);
+      const [res, docRes] = await Promise.allSettled([
+        listAppointmentsApi({ page: 1, size: 1000 }),
+        listDoctorsApi({ page: 1, size: 1000 }),
+      ]);
+
+      let docItems: any[] = [];
+      if (docRes.status === 'fulfilled' && docRes.value) {
+        const val: any = docRes.value;
+        const rawDocs = val?.data ?? val;
+        docItems = Array.isArray(rawDocs)
+          ? rawDocs
+          : (Array.isArray(rawDocs?.items) ? rawDocs.items : (Array.isArray(rawDocs?.data) ? rawDocs.data : []));
+      }
+
+      const lookups = buildAppointmentNameLookups([], docItems);
+
+      if (res.status === 'fulfilled') {
+        const rVal: any = res.value;
+        if (rVal?.success && rVal?.data?.items) {
+          const mapped = rVal.data.items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+          setAppointments(mapped);
+        }
       }
     } catch (error) {
       console.error('Failed to refresh appointments in context:', error);

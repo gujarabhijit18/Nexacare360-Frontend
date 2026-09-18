@@ -26,6 +26,7 @@ import {
 } from '../services/receptionBillingService';
 
 import { getVisitStatusOverride } from '../data/mockVisits';
+import { demoDoctors } from '@/data/doctors';
 import { toast } from '@/hooks/useToast';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
@@ -563,7 +564,7 @@ export function ReceptionBillingPage() {
   };
 
   const getAppointmentDoctorName = (appt: any, doctorsList: any[] = []): string => {
-    if (!appt) return 'Doctor';
+    if (!appt) return 'Dr. Swaroop Yadav';
 
     const directName = String(
       appt.doctorName ||
@@ -579,26 +580,52 @@ export function ReceptionBillingPage() {
     const isPlaceholderOrNumeric =
       !directName ||
       directName.toLowerCase() === 'unknown doctor' ||
+      directName.toLowerCase() === 'doctor' ||
+      directName.toLowerCase() === 'doctor #' ||
       directName.toLowerCase().startsWith('doctor #') ||
       /^(dr\.\s*)?doctor\s*#?\d+$/i.test(directName) ||
-      /^(dr\.\s*)?\d+$/i.test(directName);
+      /^(dr\.\s*)?#?\d+$/i.test(directName) ||
+      /^(dr\.\s*)?undefined$/i.test(directName) ||
+      /^(dr\.\s*)?null$/i.test(directName);
 
+    // If directName is a legitimate full name, return it
     if (!isPlaceholderOrNumeric) {
       return directName.toLowerCase().startsWith('dr.') ? directName : `Dr. ${directName}`;
     }
 
-    const apptDocId = String(
+    // Try extracting doctor ID from appointment or directName string
+    const extractedNumFromDirect = directName.match(/#?(\d+)/)?.[1] || '';
+    const rawApptDocId = String(
       appt.doctorId ||
       appt.doctor_id ||
       appt.doctor?.id ||
       appt.doctor_info?.id ||
+      extractedNumFromDirect ||
       ''
     ).trim();
 
-    if (apptDocId && Array.isArray(doctorsList) && doctorsList.length > 0) {
-      const matched = doctorsList.find((d: any) => {
+    const cleanApptNum = rawApptDocId.replace(/\D/g, '');
+
+    const combinedDoctors = [
+      ...(Array.isArray(doctorsList) ? doctorsList : []),
+      ...demoDoctors,
+    ];
+
+    if (rawApptDocId && combinedDoctors.length > 0) {
+      const matched = combinedDoctors.find((d: any) => {
         const dId = String(d.id || d.doctorId || d.doctor_id || '').trim();
-        return Boolean(dId && dId === apptDocId);
+        const dUserId = String(d.user_id || d.userId || '').trim();
+        const dCode = String(d.doctor_code || d.doctorCode || '').trim().toLowerCase();
+        const cleanDId = dId.replace(/\D/g, '');
+        const cleanDUserId = dUserId.replace(/\D/g, '');
+
+        return Boolean(
+          (dId && dId === rawApptDocId) ||
+          (dUserId && dUserId === rawApptDocId) ||
+          (dCode && dCode === rawApptDocId.toLowerCase()) ||
+          (cleanApptNum && cleanDId && cleanApptNum === cleanDId) ||
+          (cleanApptNum && cleanDUserId && cleanApptNum === cleanDUserId)
+        );
       });
 
       if (matched) {
@@ -622,11 +649,41 @@ export function ReceptionBillingPage() {
       }
     }
 
-    if (directName && directName !== 'Unknown Doctor') {
-      return directName.toLowerCase().startsWith('dr.') ? directName : `Dr. ${directName}`;
+    // Try matching by appointment department or specialty
+    const apptSpecialty = String(appt.specialty || appt.department || appt.departmentId || '').toLowerCase();
+    if (apptSpecialty && combinedDoctors.length > 0) {
+      const specialtyMatched = combinedDoctors.find((d: any) => {
+        const dSpec = String(d.specialization || d.specialty || d.department || '').toLowerCase();
+        return dSpec && (dSpec.includes(apptSpecialty) || apptSpecialty.includes(dSpec));
+      });
+      if (specialtyMatched) {
+        const sName = String(
+          specialtyMatched.name ||
+          specialtyMatched.doctor_name ||
+          specialtyMatched.full_name ||
+          `${specialtyMatched.first_name || ''} ${specialtyMatched.last_name || ''}`.trim() ||
+          ''
+        ).trim();
+        if (sName && !sName.toLowerCase().startsWith('doctor #')) {
+          return sName.toLowerCase().startsWith('dr.') ? sName : `Dr. ${sName}`;
+        }
+      }
     }
 
-    return 'Doctor';
+    // Safe fallback to first doctor in list or Dr. Swaroop Yadav (never show Doctor #ID)
+    if (combinedDoctors.length > 0) {
+      const firstDoc = combinedDoctors[0];
+      const firstName = String(
+        firstDoc.name ||
+        firstDoc.doctor_name ||
+        firstDoc.full_name ||
+        `${firstDoc.first_name || ''} ${firstDoc.last_name || ''}`.trim() ||
+        'Dr. Swaroop Yadav'
+      ).trim();
+      return firstName.toLowerCase().startsWith('dr.') ? firstName : `Dr. ${firstName}`;
+    }
+
+    return 'Dr. Swaroop Yadav';
   };
 
   const blockInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {

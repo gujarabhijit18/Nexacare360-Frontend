@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   Calendar,
@@ -126,6 +126,8 @@ function isFutureDate(dateStr?: string): boolean {
 
 export function CheckInCheckOutPage() {
   const { role } = useRoleNav();
+  const location = useLocation();
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const { patients } = useApp();
   const [todayVisits, setTodayVisits] = useState<VisitAppointment[]>([]);
   const [visits, setVisits] = useState<VisitAppointment[]>([]);
@@ -149,6 +151,35 @@ export function CheckInCheckOutPage() {
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | VisitStatus>('ALL');
   const [todaySummary, setTodaySummary] = useState<TodayVisitsSummary | null>(null);
+
+  useEffect(() => {
+    const incomingStatus =
+      location.state?.statusFilter ||
+      location.state?.status ||
+      searchParams.get('status') ||
+      searchParams.get('statusFilter');
+
+    if (incomingStatus && typeof incomingStatus === 'string') {
+      const clean = incomingStatus.trim();
+      const validStatuses: ('ALL' | VisitStatus)[] = [
+        'ALL',
+        'Scheduled',
+        'Arrived',
+        'Checked In',
+        'In Consultation',
+        'Completed',
+        'Checked Out',
+      ];
+      const match = validStatuses.find(
+        (s) =>
+          s.toLowerCase() === clean.toLowerCase() ||
+          s.toLowerCase().replace(/\s+/g, '') === clean.toLowerCase().replace(/[-_]/g, '')
+      );
+      if (match) {
+        setStatusFilter(match);
+      }
+    }
+  }, [location.state, searchParams]);
 
   const loadVisits = useCallback(async () => {
     setLoading(true);
@@ -240,7 +271,9 @@ export function CheckInCheckOutPage() {
         s === 'in-progress' ||
         s === 'in_consultation' ||
         s === 'completed' ||
-        s === 'arrived'
+        s === 'arrived' ||
+        s === 'confirmed' ||
+        s === 'waiting'
       );
     };
 
@@ -307,7 +340,9 @@ export function CheckInCheckOutPage() {
             s === 'in-progress' ||
             s === 'in_consultation' ||
             s === 'completed' ||
-            s === 'arrived'
+            s === 'arrived' ||
+            s === 'confirmed' ||
+            s === 'waiting'
           );
           if (!isCheckedIn) {
             return false;
@@ -317,7 +352,7 @@ export function CheckInCheckOutPage() {
             return false;
           }
         } else if (statusFilter === 'Scheduled') {
-          if (s !== 'scheduled' && s !== 'confirmed' && s !== 'pending') {
+          if (s !== 'scheduled' && s !== 'pending') {
             return false;
           }
         } else if (v.visitStatus !== statusFilter) {
@@ -549,14 +584,59 @@ export function CheckInCheckOutPage() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div onClick={() => setStatusFilter('ALL')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to view all appointments">
-          <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={CalendarCheck} />
+        <div
+          onClick={() => setStatusFilter('ALL')}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'ALL'
+              ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title="Click to view all appointments"
+        >
+          <StatCard
+            title="Today's Appointments"
+            value={`${stats.today}`}
+            hint="Scheduled for today"
+            icon={CalendarCheck}
+            color="indigo"
+            className="h-full"
+          />
         </div>
-        <div onClick={() => setStatusFilter('Checked In')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Checked In">
-          <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived & in clinic" icon={LogIn} />
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Checked In' ? 'ALL' : 'Checked In')}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Checked In'
+              ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title="Click to filter Checked In"
+        >
+          <StatCard
+            title="Checked In"
+            value={`${stats.checkedIn}`}
+            hint="Arrived & in clinic"
+            icon={LogIn}
+            color="emerald"
+            className="h-full"
+          />
         </div>
-        <div onClick={() => setStatusFilter('Checked Out')} className="cursor-pointer transition-transform hover:scale-[1.01]" title="Click to filter Checked Out">
-          <StatCard title="Checked Out" value={`${stats.checkedOut}`} hint="Visit completed" icon={LogOut} />
+        <div
+          onClick={() => setStatusFilter(statusFilter === 'Checked Out' ? 'ALL' : 'Checked Out')}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Checked Out'
+              ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title="Click to filter Checked Out"
+        >
+          <StatCard
+            title="Checked Out"
+            value={`${stats.checkedOut}`}
+            hint="Visit completed"
+            icon={LogOut}
+            color="sky"
+            className="h-full"
+          />
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Bell, BellOff, Search, Filter, RefreshCw, Settings, CheckCheck, Trash2,
@@ -11,8 +11,18 @@ import {
   nurseNotifications as initialNotifications,
   CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
   type NurseNotification, type NotificationCategory, type NotificationStatus,
-  type NotificationAction,
+  type NotificationAction, type NotificationPriority,
 } from '@/data/nurseNotifications';
+import {
+  listNotificationsApi,
+  getNotificationCategoryCountsApi,
+  markNotificationReadApi,
+  markAllNotificationsReadApi,
+  hasApiAccessToken,
+  clearApiCache,
+  type ApiNotificationItem,
+  type NotificationCategoryCounts,
+} from '@/api/api';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
@@ -37,6 +47,74 @@ const CATEGORY_ICONS: Record<string, React.ElementType> = {
 };
 
 const PRIORITY_SORT: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+function formatRelativeTime(dateStr?: string): string {
+  if (!dateStr) return 'Just now';
+  try {
+    const d = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - d.getTime();
+    if (isNaN(diffMs) || diffMs < 0) return 'Just now';
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 60) return 'Just now';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin} min ago`;
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+    return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  } catch {
+    return 'Just now';
+  }
+}
+
+function mapApiNotificationToNurseNotification(item: ApiNotificationItem): NurseNotification {
+  const pRaw = (item.priority || 'NORMAL').toLowerCase();
+  let priority: NotificationPriority = 'medium';
+  if (pRaw.includes('crit')) priority = 'critical';
+  else if (pRaw.includes('high')) priority = 'high';
+  else if (pRaw.includes('low')) priority = 'low';
+  else priority = 'medium';
+
+  const typeRaw = (item.notification_type || '').toLowerCase();
+  const titleRaw = (item.title || '').toLowerCase();
+  const catRaw = (item.category || '').toLowerCase();
+
+  let category: NotificationCategory = 'patient';
+  if (catRaw === 'critical' || priority === 'critical' || typeRaw.includes('critical') || titleRaw.includes('critical')) {
+    category = 'critical';
+  } else if (catRaw === 'medication' || typeRaw.includes('med') || typeRaw.includes('prescript') || titleRaw.includes('medication')) {
+    category = 'medication';
+  } else if (catRaw === 'doctor' || catRaw === 'doctors' || typeRaw.includes('doctor') || typeRaw.includes('appoint') || titleRaw.includes('doctor') || titleRaw.includes('appointment')) {
+    category = 'doctor';
+  } else if (catRaw === 'vitals' || typeRaw.includes('vital') || titleRaw.includes('vital')) {
+    category = 'vitals';
+  } else if (catRaw === 'tasks' || typeRaw.includes('task') || titleRaw.includes('task')) {
+    category = 'tasks';
+  } else if (catRaw === 'system' || typeRaw.includes('system') || titleRaw.includes('system') || titleRaw.includes('server')) {
+    category = 'system';
+  } else {
+    category = 'patient';
+  }
+
+  const status: NotificationStatus = item.is_read ? 'read' : 'unread';
+
+  return {
+    id: String(item.id),
+    category,
+    priority,
+    status,
+    title: item.title || 'Notification',
+    description: item.message || '',
+    timestamp: item.created_at || new Date().toISOString(),
+    relativeTime: formatRelativeTime(item.created_at),
+    actions: [
+      { label: 'View Details', variant: 'primary' },
+      { label: 'Acknowledge', variant: 'secondary' },
+    ],
+  };
+}
 
 // ─── Notification Card ─────────────────────────────────────────────
 function NotificationCard({
@@ -319,29 +397,107 @@ function EmptyState() {
 
 // ─── Main Page ─────────────────────────────────────────────────────
 export const NotificationsPage: React.FC = () => {
-  const [notifications, setNotifications] = useState(initialNotifications);
+  const [notifications, setNotifications] = useState<NurseNotification[]>(initialNotifications);
+  const [serverCounts, setServerCounts] = useState<NotificationCategoryCounts | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNotification, setSelectedNotification] = useState<NurseNotification | null>(null);
   const [sortBy, setSortBy] = useState<'time' | 'priority'>('time');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [showMobileDetail, setShowMobileDetail] = useState(false);
 
-  const handleMarkAllRead = useCallback(() => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, status: n.status === 'unread' ? 'read' as NotificationStatus : n.status })));
+  const loadNotifications = useCallback(async (isManualRefresh = false) => {
+    if (!hasApiAccessToken()) {
+      return;
+    }
+    if (isManualRefresh) {
+      setIsRefreshing(true);
+      clearApiCache('/notifications');
+    } else {
+      setIsLoading(true);
+    }
+
+    try {
+      const [listRes, countsRes] = await Promise.allSettled([
+        listNotificationsApi({ page: 1, limit: 100 }),
+        getNotificationCategoryCountsApi(),
+      ]);
+
+      if (listRes.status === 'fulfilled' && listRes.value) {
+        const rawObj: any = listRes.value.data ?? listRes.value;
+        const items: ApiNotificationItem[] = Array.isArray(rawObj)
+          ? rawObj
+          : Array.isArray(rawObj?.items)
+          ? rawObj.items
+          : Array.isArray(rawObj?.data)
+          ? rawObj.data
+          : [];
+
+        if (items.length > 0) {
+          const mapped = items.map(mapApiNotificationToNurseNotification);
+          setNotifications(mapped);
+        }
+      }
+
+      if (countsRes.status === 'fulfilled' && countsRes.value) {
+        const cData: any = countsRes.value.data ?? countsRes.value;
+        if (cData && typeof cData === 'object') {
+          setServerCounts(cData);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load notifications:', err);
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, []);
+
+  // Fetch once on mount - no continuous timer/interval
+  useEffect(() => {
+    loadNotifications();
+  }, [loadNotifications]);
+
+  const handleMarkAllRead = useCallback(async () => {
+    setNotifications((prev) =>
+      prev.map((n) => ({
+        ...n,
+        status: n.status === 'unread' ? ('read' as NotificationStatus) : n.status,
+      }))
+    );
+    setServerCounts((prev) => (prev ? { ...prev, unread: 0 } : null));
+
+    if (hasApiAccessToken()) {
+      try {
+        await markAllNotificationsReadApi();
+      } catch (e) {
+        console.warn('Failed to mark all read on server:', e);
+      }
+    }
   }, []);
 
   const handleRefresh = useCallback(() => {
-    setIsLoading(true);
-    setTimeout(() => setIsLoading(false), 1200);
-  }, []);
+    loadNotifications(true);
+  }, [loadNotifications]);
 
-  const handleSelect = useCallback((n: NurseNotification) => {
+  const handleSelect = useCallback(async (n: NurseNotification) => {
     setSelectedNotification(n);
     setShowMobileDetail(true);
     if (n.status === 'unread') {
-      setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, status: 'read' as NotificationStatus } : x));
+      setNotifications((prev) =>
+        prev.map((x) => (x.id === n.id ? { ...x, status: 'read' as NotificationStatus } : x))
+      );
+      setServerCounts((prev) => (prev ? { ...prev, unread: Math.max(0, (prev.unread || 1) - 1) } : null));
+
+      if (hasApiAccessToken() && !n.id.startsWith('NN-')) {
+        try {
+          await markNotificationReadApi(n.id);
+        } catch (e) {
+          console.warn('Failed to mark notification as read on server:', e);
+        }
+      }
     }
   }, []);
 
@@ -352,8 +508,26 @@ export const NotificationsPage: React.FC = () => {
       if (n.status === 'unread') c['unread'] = (c['unread'] || 0) + 1;
       if (n.status === 'completed') c['completed'] = (c['completed'] || 0) + 1;
     }
+
+    if (serverCounts) {
+      if (serverCounts.all !== undefined) c['all'] = serverCounts.all;
+      if (serverCounts.critical !== undefined) c['critical'] = serverCounts.critical;
+      if (serverCounts.medication !== undefined) c['medication'] = serverCounts.medication;
+      if (serverCounts.doctors !== undefined || serverCounts.doctor !== undefined) {
+        c['doctor'] = serverCounts.doctors ?? serverCounts.doctor ?? c['doctor'] ?? 0;
+      }
+      if (serverCounts.vitals !== undefined) c['vitals'] = serverCounts.vitals;
+      if (serverCounts.updates !== undefined || serverCounts.patient !== undefined) {
+        c['patient'] = serverCounts.updates ?? serverCounts.patient ?? c['patient'] ?? 0;
+      }
+      if (serverCounts.tasks !== undefined) c['tasks'] = serverCounts.tasks;
+      if (serverCounts.system !== undefined) c['system'] = serverCounts.system;
+      if (serverCounts.unread !== undefined) c['unread'] = serverCounts.unread;
+      if (serverCounts.completed !== undefined) c['completed'] = serverCounts.completed;
+    }
+
     return c;
-  }, [notifications]);
+  }, [notifications, serverCounts]);
 
   const unreadCount = counts['unread'] || 0;
 
@@ -398,9 +572,9 @@ export const NotificationsPage: React.FC = () => {
             )}
           </div>
           <p className="text-xs text-neutral-400 mt-1">Monitor patient alerts, medication reminders, and doctor instructions.</p>
-                      </div>
+        </div>
 
-                        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
           {/* Search */}
           <div className="relative">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
@@ -410,7 +584,7 @@ export const NotificationsPage: React.FC = () => {
               placeholder="Search notifications..."
               className="pl-9 pr-4 py-2 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-white placeholder-neutral-500 outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/20 w-56 transition-colors"
             />
-                    </div>
+          </div>
 
           <button
             onClick={() => setSortBy(sortBy === 'time' ? 'priority' : 'time')}
@@ -431,14 +605,14 @@ export const NotificationsPage: React.FC = () => {
 
           <button
             onClick={handleRefresh}
-            className={`p-2 rounded-xl bg-white/[0.03] border border-white/5 text-neutral-400 hover:text-white transition-colors cursor-pointer ${isLoading ? 'animate-spin' : ''}`}
+            className={`p-2 rounded-xl bg-white/[0.03] border border-white/5 text-neutral-400 hover:text-white transition-colors cursor-pointer ${isRefreshing || isLoading ? 'animate-spin' : ''}`}
             title="Refresh"
           >
             <RefreshCw size={14} />
           </button>
 
           {unreadCount > 0 && (
-                        <button
+            <button
               onClick={handleMarkAllRead}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 font-bold text-xs cursor-pointer transition-colors"
             >

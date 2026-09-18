@@ -4629,14 +4629,19 @@ export const getPharmacyInventoryReportApi = async (params = {}) =>
 
 const sanitizePharmacySalesReportParams = (params = {}) => {
   const queryParams = {};
-  if (params.period && ['daily', 'weekly', 'monthly', 'yearly'].includes(String(params.period).toLowerCase())) {
-    queryParams.period = String(params.period).toLowerCase();
+  const period = String(params.period || '').toLowerCase().trim();
+  if (['daily', 'weekly', 'monthly', 'yearly', 'all'].includes(period)) {
+    queryParams.period = period;
   }
-  if (params.start_date && typeof params.start_date === 'string' && params.start_date.trim()) {
-    queryParams.start_date = params.start_date.trim();
+
+  const startDate = params.start_date || params.startDate;
+  const endDate = params.end_date || params.endDate;
+
+  if (startDate && typeof startDate === 'string' && startDate.trim()) {
+    queryParams.start_date = startDate.trim();
   }
-  if (params.end_date && typeof params.end_date === 'string' && params.end_date.trim()) {
-    queryParams.end_date = params.end_date.trim();
+  if (endDate && typeof endDate === 'string' && endDate.trim()) {
+    queryParams.end_date = endDate.trim();
   }
   if (params.format && ['pdf', 'excel', 'csv'].includes(String(params.format).toLowerCase())) {
     queryParams.format = String(params.format).toLowerCase();
@@ -4651,8 +4656,10 @@ export const getPharmacySalesReportApi = async (params = {}) => {
   const cleanParams = sanitizePharmacySalesReportParams(params);
   const endpoints = [
     "/pharmacy/sales-reports",
-    "/reports/pharmacy/sales",
+    "/pharmacy/sales-report",
     "/pharmacy/reports/sales",
+    "/reports/pharmacy/sales",
+    "/reports/pharmacy/sales-reports",
     "/pharmacy/sales",
   ];
   for (const url of endpoints) {
@@ -4807,5 +4814,64 @@ export const updateUserPreferencesApi = async (userId, payload = {}) =>
 // ADMIN DASHBOARD
 export const getAdminDashboardApi = async () =>
   handleApiRequest(() => api.get("/dashboard/admin"));
+
+// ─── NOTIFICATIONS APIS ─────────────────────────────────────────────
+export const listNotificationsApi = async (params = {}) => {
+  const { _retried, ...clean } = params;
+  const queryParams = {};
+  if (clean.page) queryParams.page = clean.page;
+  if (clean.limit || clean.size) queryParams.limit = clean.limit || clean.size;
+  if (clean.is_read !== undefined && clean.is_read !== null && clean.is_read !== "") queryParams.is_read = clean.is_read;
+  if (clean.notification_type) queryParams.notification_type = clean.notification_type;
+  if (clean.category && clean.category !== "all") queryParams.category = clean.category;
+
+  const cached = cacheGet("/notifications", queryParams);
+  if (cached) return cached;
+
+  return dedupeRequest("/notifications", queryParams, async () => {
+    const res = await handleApiRequest(() => api.get("/notifications", { params: queryParams }));
+    if (res && (res.success || res.data || Array.isArray(res))) {
+      cacheSet("/notifications", queryParams, res, 20000); // 20s in-memory cache
+    }
+    return res;
+  });
+};
+
+export const getNotificationCategoryCountsApi = async () => {
+  const cached = cacheGet("/notifications/category-counts", {});
+  if (cached) return cached;
+
+  return dedupeRequest("/notifications/category-counts", {}, async () => {
+    const res = await handleApiRequest(() => api.get("/notifications/category-counts"));
+    if (res && (res.success || res.data)) {
+      cacheSet("/notifications/category-counts", {}, res, 20000);
+    }
+    return res;
+  });
+};
+
+export const getUnreadNotificationCountApi = async () => {
+  const cached = cacheGet("/notifications/unread-count", {});
+  if (cached) return cached;
+
+  return dedupeRequest("/notifications/unread-count", {}, async () => {
+    const res = await handleApiRequest(() => api.get("/notifications/unread-count"));
+    if (res && (res.success || res.data)) {
+      cacheSet("/notifications/unread-count", {}, res, 20000);
+    }
+    return res;
+  });
+};
+
+export const markNotificationReadApi = async (notificationId) => {
+  clearApiCache("/notifications");
+  const targetId = Number(String(notificationId).replace(/\D/g, "")) || notificationId;
+  return handleApiRequest(() => api.patch(`/notifications/${targetId}/read`));
+};
+
+export const markAllNotificationsReadApi = async () => {
+  clearApiCache("/notifications");
+  return handleApiRequest(() => api.patch("/notifications/read-all"));
+};
 
 export default api;

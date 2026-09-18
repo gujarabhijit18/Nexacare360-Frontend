@@ -1416,11 +1416,52 @@ export const AppointmentsPage: React.FC = () => {
 
   useEffect(() => {
     const searchParams = new URLSearchParams(location.search);
-    const view = searchParams.get('view');
+    const stateObj = (location.state as any) || {};
+    const view = stateObj.viewType || stateObj.view || searchParams.get('view') || searchParams.get('viewType');
     const filter = searchParams.get('filter');
+    const statusParam = stateObj.statusFilter || stateObj.status || searchParams.get('status') || searchParams.get('statusFilter');
+    const metricParam = stateObj.metricCardFilter || stateObj.metric;
 
-    if (view === 'list') {
-      setViewType('list');
+    if (view && typeof view === 'string') {
+      const v = view.toLowerCase().trim();
+      if (v === 'list') {
+        setViewType('list');
+        setMetricCardFilter(null);
+        setIsAdvancedFilterActive(false);
+        setAdvAppointmentDate('');
+        setPage(1);
+      } else if (v === 'day' || v === 'daily') {
+        setViewType('day');
+      } else if (v === 'week') {
+        setViewType('week');
+      } else if (v === 'month') {
+        setViewType('month');
+      }
+    }
+
+    if (statusParam && typeof statusParam === 'string') {
+      const s = statusParam.trim();
+      const valid: ('All' | 'Scheduled' | 'Completed' | 'Cancelled')[] = ['All', 'Scheduled', 'Completed', 'Cancelled'];
+      const match = valid.find((val) => val.toLowerCase() === s.toLowerCase());
+      if (match) {
+        setStatusFilter(match);
+      }
+    }
+
+    if (metricParam && typeof metricParam === 'string') {
+      const m = metricParam.toLowerCase().trim() as MetricCardFilter;
+      const validMetrics: MetricCardFilter[] = [
+        'all', 'today', 'scheduled', 'pending', 'confirmed', 'in-progress',
+        'checked-in', 'completed', 'checked-out', 'cancelled', 'admitted', 'waiting'
+      ];
+      if (validMetrics.includes(m)) {
+        if (m === 'all') {
+          setMetricCardFilter(null);
+          setStatusFilter('All');
+        } else {
+          setMetricCardFilter(m);
+        }
+      }
     }
 
     if (filter === 'today') {
@@ -1431,7 +1472,7 @@ export const AppointmentsPage: React.FC = () => {
       setSelectedDate(new Date());
       setPage(1);
     }
-  }, [location.search]);
+  }, [location.search, location.state]);
 
   useEffect(() => {
     const returnApptId = sessionStorage.getItem('nexacare_return_appointment');

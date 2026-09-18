@@ -1153,22 +1153,153 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
 
 
-  const fetchSalesReport = async (period = 'monthly') => {
+  const fetchSalesReport = async (period = 'monthly', providedInvoices?: Invoice[]) => {
     if (!hasApiAccessToken()) return;
     setLoading(true);
     try {
-      const cleanPeriod = ['daily', 'weekly', 'monthly', 'yearly'].includes(period) ? period : 'monthly';
+      const cleanPeriod = ['daily', 'weekly', 'monthly', 'yearly', 'all'].includes(period) ? period : 'monthly';
       const res = await getSalesReportsApi({ period: cleanPeriod });
-      const reportData: any = (res as any)?.data?.data ?? (res as any)?.data ?? res;
-      if (reportData && typeof reportData === 'object') {
-        setSalesReport({
-          ...reportData,
-          period: reportData.period || cleanPeriod,
-          total_sales: Number(reportData.total_sales ?? reportData.totalSales ?? reportData.total_revenue ?? 0),
-          invoice_count: Number(reportData.invoice_count ?? reportData.invoiceCount ?? reportData.total_invoices ?? 0),
-          top_medicines: reportData.top_medicines || reportData.topMedicines || reportData.items || [],
-        });
+      
+      const raw = (res as any)?.data ?? res;
+      let rawObj = raw;
+      if (rawObj && typeof rawObj === 'object' && 'data' in rawObj && rawObj.data && !Array.isArray(rawObj.data) && typeof rawObj.data === 'object') {
+        rawObj = rawObj.data;
       }
+
+      // Check if response is an array or has list of items
+      let itemsList: any[] = [];
+      if (Array.isArray(raw)) {
+        itemsList = raw;
+      } else if (Array.isArray((raw as any)?.data)) {
+        itemsList = (raw as any).data;
+      } else if (Array.isArray((raw as any)?.items)) {
+        itemsList = (raw as any).items;
+      } else if (Array.isArray((raw as any)?.top_medicines)) {
+        itemsList = (raw as any).top_medicines;
+      } else if (Array.isArray((raw as any)?.topMedicines)) {
+        itemsList = (raw as any).topMedicines;
+      } else if (Array.isArray((raw as any)?.top_selling_medicines)) {
+        itemsList = (raw as any).top_selling_medicines;
+      } else if (Array.isArray((raw as any)?.sales_by_medicine)) {
+        itemsList = (raw as any).sales_by_medicine;
+      } else if (Array.isArray((raw as any)?.medicines)) {
+        itemsList = (raw as any).medicines;
+      } else if (Array.isArray(rawObj?.items)) {
+        itemsList = rawObj.items;
+      } else if (Array.isArray(rawObj?.top_medicines)) {
+        itemsList = rawObj.top_medicines;
+      } else if (Array.isArray(rawObj?.topMedicines)) {
+        itemsList = rawObj.topMedicines;
+      }
+
+      // Map top_medicines items
+      const mappedTopMedicines = itemsList.map((it: any, idx: number) => {
+        const name = String(it.medicine_name || it.medicineName || it.item_name || it.itemName || it.name || it.medicine || it.drug_name || `Medicine #${idx + 1}`);
+        const qty = Number(it.quantity_sold ?? it.quantitySold ?? it.total_quantity ?? it.totalQuantity ?? it.quantity ?? it.qty ?? it.units_sold ?? it.count ?? 0);
+        const unitPrice = Number(it.unit_price ?? it.unitPrice ?? it.price ?? it.rate ?? 0);
+        const rev = Number(it.total_revenue ?? it.totalRevenue ?? it.total_sales ?? it.totalSales ?? it.total_amount ?? it.totalAmount ?? it.revenue ?? it.amount ?? it.sales ?? it.total_cost ?? it.totalCost ?? (qty * unitPrice));
+        return {
+          medicine_name: name,
+          quantity_sold: qty,
+          total_revenue: rev,
+        };
+      });
+
+      // Calculate total sales and invoice count
+      const sumItemsRev = mappedTopMedicines.reduce((sum, it) => sum + it.total_revenue, 0);
+      const rawSales = Number(
+        rawObj?.total_sales ??
+        rawObj?.totalSales ??
+        rawObj?.total_revenue ??
+        rawObj?.totalRevenue ??
+        rawObj?.total_amount ??
+        rawObj?.totalAmount ??
+        rawObj?.revenue ??
+        rawObj?.sales ??
+        rawObj?.gross_sales ??
+        rawObj?.grand_total ??
+        (rawObj?.total !== undefined && typeof rawObj?.total === 'number' ? rawObj.total : undefined) ??
+        (sumItemsRev > 0 ? sumItemsRev : 0)
+      );
+
+      const rawInvoiceCount = Number(
+        rawObj?.invoice_count ??
+        rawObj?.invoiceCount ??
+        rawObj?.total_invoices ??
+        rawObj?.totalInvoices ??
+        rawObj?.invoices_count ??
+        rawObj?.order_count ??
+        rawObj?.total_orders ??
+        rawObj?.orders ??
+        rawObj?.count ??
+        rawObj?.transaction_count ??
+        (itemsList.length > 0 ? itemsList.length : 0)
+      );
+
+      let finalSales = rawSales;
+      let finalInvoiceCount = rawInvoiceCount;
+      let finalTopMedicines = mappedTopMedicines;
+
+      const invoicesSource = (providedInvoices && providedInvoices.length > 0)
+        ? providedInvoices
+        : (invoices && invoices.length > 0 ? invoices : applyInvoiceOverrides(initialInvoices));
+
+      // If backend returns 0 and local invoices exist, compute from live invoices for the selected period
+      if (finalSales === 0 && finalTopMedicines.length === 0 && invoicesSource && invoicesSource.length > 0) {
+        const now = new Date();
+        let filteredInvoices = invoicesSource.filter((inv) => {
+          if (!inv.date) return true;
+          const invDate = new Date(inv.date);
+          if (isNaN(invDate.getTime())) return true;
+          if (cleanPeriod === 'daily') {
+            return invDate.toDateString() === now.toDateString();
+          }
+          if (cleanPeriod === 'weekly') {
+            const oneWeekAgo = new Date();
+            oneWeekAgo.setDate(now.getDate() - 7);
+            return invDate >= oneWeekAgo && invDate <= now;
+          }
+          if (cleanPeriod === 'monthly') {
+            return invDate.getMonth() === now.getMonth() && invDate.getFullYear() === now.getFullYear();
+          }
+          if (cleanPeriod === 'yearly') {
+            return invDate.getFullYear() === now.getFullYear();
+          }
+          return true;
+        });
+
+        if (filteredInvoices.length === 0) {
+          filteredInvoices = invoicesSource;
+        }
+
+        finalSales = filteredInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
+        finalInvoiceCount = filteredInvoices.length;
+
+        const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
+        filteredInvoices.forEach((inv) => {
+          if (Array.isArray(inv.items)) {
+            inv.items.forEach((item) => {
+              const name = item.medicineName || (item as any).medicine_name || `Medicine #${item.medicineId || (item as any).medicine_id}`;
+              const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
+              const q = Number(item.quantity || 1);
+              const p = Number(item.totalPrice || (item as any).lineTotal || (q * Number(item.unitPrice || 0)));
+              existing.quantity_sold += q;
+              existing.total_revenue += p;
+              medMap.set(name, existing);
+            });
+          }
+        });
+        finalTopMedicines = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
+      }
+
+      setSalesReport({
+        period: (rawObj && typeof rawObj === 'object' && rawObj.period) ? rawObj.period : cleanPeriod,
+        total_sales: finalSales,
+        invoice_count: finalInvoiceCount,
+        top_medicines: finalTopMedicines,
+        daily_sales: rawObj?.daily_sales || rawObj?.dailySales || [],
+        monthly_sales: rawObj?.monthly_sales || rawObj?.monthlySales || [],
+      });
     } catch (err) {
       console.error('Failed to load sales report from API', err);
     } finally {
@@ -1308,7 +1439,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       };
 
-      const fetchInvoices = async (patsList: any[]) => {
+      const fetchInvoices = async (patsList: any[]): Promise<Invoice[]> => {
         try {
           const medsList = mappedMeds.length > 0 ? mappedMeds : medicines;
           clearApiCache("/pharmacy/invoices");
@@ -1316,10 +1447,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           let mappedInvoices = rawItems.map(inv => mapBackendInvoice(inv, medsList, patsList));
           mappedInvoices = applyInvoiceOverrides(mappedInvoices);
           setInvoices(mappedInvoices);
+          return mappedInvoices;
         } catch (err) {
           console.error('Failed to load pharmacy invoices from API', err);
           setIsApiOffline(true);
-          setInvoices(applyInvoiceOverrides([]));
+          const fallback = applyInvoiceOverrides([]);
+          setInvoices(fallback);
+          return fallback;
         }
       };
 
@@ -1346,16 +1480,16 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       const [pats, docs, appts] = await Promise.all([getPatsCached(), getDocsCached(), getApptsCached()]);
-      await Promise.allSettled([
+      const [invoicesLoaded] = await Promise.all([
+        fetchInvoices(pats),
         fetchMedicines(),
         fetchSuppliers(),
         fetchPurchases(),
         fetchPrescriptions(pats, docs, appts),
-        fetchInvoices(pats),
-        fetchSalesReport(),
         fetchExpiryAlerts(30),
         fetchLowStockAlerts(mappedMeds),
       ]);
+      await fetchSalesReport(undefined, invoicesLoaded);
     } finally {
       setLoading(false);
       loadDataInProgressRef.current = false;
