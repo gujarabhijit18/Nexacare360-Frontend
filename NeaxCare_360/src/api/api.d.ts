@@ -989,6 +989,8 @@ export declare const getCurrentQueueApi: (params?: Record<string, any>) => Promi
 
 export declare const getReceptionDashboardStatsApi: (params?: {
   date?: string;
+  start_date?: string;
+  end_date?: string;
 }) => Promise<{
   success?: boolean;
   message?: string;

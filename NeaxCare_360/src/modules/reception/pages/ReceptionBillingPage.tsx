@@ -30,7 +30,7 @@ import { toast } from '@/hooks/useToast';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
-const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'Last 30 days', 'Quarterly', 'Yearly', 'Custom range'];
+const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'Last 1 Month', 'Last 3 Months', 'Quarterly', 'Yearly', 'Custom range'];
 const CREATOR_FILTERS = ['Reception Only', 'All Bills'];
 
 const isAppointmentCompleted = (appt: any): boolean => {
@@ -1007,13 +1007,20 @@ export function ReceptionBillingPage() {
                 y.setDate(y.getDate() - 1);
                 const yStr = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
                 matchesDate = billDateStr === yStr;
-              } else if (dateFilter === 'Last 30 days') {
+              } else if (dateFilter === 'Last 1 Month' || dateFilter === 'Last 30 days') {
                 const thirtyDaysAgo = new Date(now);
                 thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
                 thirtyDaysAgo.setHours(0, 0, 0, 0);
                 const endOfToday = new Date(now);
                 endOfToday.setHours(23, 59, 59, 999);
                 matchesDate = billDate >= thirtyDaysAgo && billDate <= endOfToday;
+              } else if (dateFilter === 'Last 3 Months') {
+                const ninetyDaysAgo = new Date(now);
+                ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+                ninetyDaysAgo.setHours(0, 0, 0, 0);
+                const endOfToday = new Date(now);
+                endOfToday.setHours(23, 59, 59, 999);
+                matchesDate = billDate >= ninetyDaysAgo && billDate <= endOfToday;
               } else if (dateFilter === 'Quarterly') {
                 const currentQuarterStartMonth = Math.floor(now.getMonth() / 3) * 3;
                 const startOfQuarter = new Date(now.getFullYear(), currentQuarterStartMonth, 1, 0, 0, 0, 0);

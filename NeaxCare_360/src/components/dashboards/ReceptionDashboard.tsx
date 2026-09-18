@@ -14,6 +14,7 @@ import { listDoctorsApi, searchDoctorsApi, getCalendarAppointmentsApi, getRecept
 import type { Doctor, DoctorScheduleSlot } from '@/api/api';
 import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { DashboardError } from '@/components/common/DashboardError';
 
 // Queue item interface
 interface QueueItem {
@@ -42,6 +43,26 @@ interface Bill {
 
 const QUEUE_STORAGE_KEY = 'nexacare_local_queue';
 const BILLS_STORAGE_KEY = 'nexacare_local_bills';
+
+export type DatePreset = 'today' | 'yesterday' | 'last_1_month' | 'last_3_months' | 'custom' | 'quarterly' | 'yearly';
+
+export const DATE_PRESET_OPTIONS: { id: DatePreset; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'yesterday', label: 'Yesterday' },
+  { id: 'last_1_month', label: 'Last 1 Month' },
+  { id: 'last_3_months', label: 'Last 3 Months' },
+  { id: 'quarterly', label: 'Quarterly' },
+  { id: 'yearly', label: 'Yearly' },
+  { id: 'custom', label: 'Custom Range' },
+];
+
+const isDateInRange = (apptDate?: string, startDate?: string, endDate?: string) => {
+  if (!apptDate || !startDate || !endDate) return false;
+  const cleanAppt = apptDate.trim().slice(0, 10);
+  const cleanStart = startDate.trim().slice(0, 10);
+  const cleanEnd = endDate.trim().slice(0, 10);
+  return cleanAppt >= cleanStart && cleanAppt <= cleanEnd;
+};
 
 const dateMatches = (apptDate?: string, targetDate?: string) => {
   if (!apptDate || !targetDate) return false;
@@ -141,6 +162,68 @@ export function ReceptionDashboard() {
   // Date selection state (default to today: YYYY-MM-DD)
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [dateFilterPreset, setDateFilterPreset] = useState<DatePreset>('today');
+  const [customStartDate, setCustomStartDate] = useState<string>(todayStr);
+  const [customEndDate, setCustomEndDate] = useState<string>(todayStr);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
+
+  // Computed Date Range for active preset
+  const activeDateRange = useMemo(() => {
+    const now = new Date();
+    const formatIso = (d: Date) => {
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    };
+
+    if (dateFilterPreset === 'today') {
+      const dStr = selectedDate || todayStr;
+      return { startDate: dStr, endDate: dStr, label: dStr === todayStr ? 'Today' : dStr };
+    }
+    if (dateFilterPreset === 'yesterday') {
+      const y = new Date(now);
+      y.setDate(y.getDate() - 1);
+      const dStr = formatIso(y);
+      return { startDate: dStr, endDate: dStr, label: 'Yesterday' };
+    }
+    if (dateFilterPreset === 'last_1_month') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 30);
+      return { startDate: formatIso(start), endDate: formatIso(now), label: 'Last 1 Month (30 Days)' };
+    }
+    if (dateFilterPreset === 'last_3_months') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 90);
+      return { startDate: formatIso(start), endDate: formatIso(now), label: 'Last 3 Months (90 Days)' };
+    }
+    if (dateFilterPreset === 'quarterly') {
+      const currentQuarterStartMonth = Math.floor(now.getMonth() / 3) * 3;
+      const startOfQuarter = new Date(now.getFullYear(), currentQuarterStartMonth, 1);
+      const endOfQuarter = new Date(now.getFullYear(), currentQuarterStartMonth + 3, 0);
+      return {
+        startDate: formatIso(startOfQuarter),
+        endDate: formatIso(endOfQuarter),
+        label: `Q${Math.floor(now.getMonth() / 3) + 1} (${now.getFullYear()})`
+      };
+    }
+    if (dateFilterPreset === 'yearly') {
+      const startOfYear = new Date(now.getFullYear(), 0, 1);
+      const endOfYear = new Date(now.getFullYear(), 11, 31);
+      return {
+        startDate: formatIso(startOfYear),
+        endDate: formatIso(endOfYear),
+        label: `Year ${now.getFullYear()}`
+      };
+    }
+    if (dateFilterPreset === 'custom') {
+      const s = customStartDate || todayStr;
+      const e = customEndDate || todayStr;
+      return { startDate: s, endDate: e, label: `Custom (${s} to ${e})` };
+    }
+    return { startDate: todayStr, endDate: todayStr, label: 'Today' };
+  }, [dateFilterPreset, selectedDate, todayStr, customStartDate, customEndDate]);
+
   const [apptSearch, setApptSearch] = useState<string>('');
   const [docFilter, setDocFilter] = useState<'all' | 'available' | 'on_leave'>('all');
   const [docSearch, setDocSearch] = useState<string>('');
@@ -233,14 +316,22 @@ export function ReceptionDashboard() {
   const fetchReceptionStats = useCallback(async (forceRefresh = false) => {
     setFetchingStats(true);
     setFetchingDateAppts(true);
+    setDashboardError(null);
     if (forceRefresh || !schedulesFetchedRef.current) {
       setLoadingDoctors(true);
     }
+    let hasError = false;
+    let errorMessage = '';
+
     try {
       const promises: Promise<any>[] = [
         (async () => {
           try {
-            const res = (await getReceptionDashboardStatsApi({ date: selectedDate })) as any;
+            const res = (await getReceptionDashboardStatsApi({
+              date: activeDateRange.startDate,
+              start_date: activeDateRange.startDate,
+              end_date: activeDateRange.endDate,
+            })) as any;
             if (res) {
               let statsObj: any = res;
               if (statsObj && typeof statsObj === 'object') {
@@ -253,15 +344,17 @@ export function ReceptionDashboard() {
                 setApiStats(statsObj);
               }
             }
-          } catch (err) {
+          } catch (err: any) {
             console.warn("Failed to fetch reception dashboard stats from API:", err);
+            hasError = true;
+            errorMessage = err?.message || 'Failed to fetch reception dashboard metrics from server.';
           }
         })(),
         (async () => {
           try {
             const res = await getCalendarAppointmentsApi({
-              start_date: selectedDate,
-              end_date: selectedDate,
+              start_date: activeDateRange.startDate,
+              end_date: activeDateRange.endDate,
             });
             const raw = res?.data ?? res;
             const rawObj = raw as any;
@@ -270,8 +363,8 @@ export function ReceptionDashboard() {
               const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
               setDateApiAppointments(mapped);
             }
-          } catch (err) {
-            console.warn("Failed to fetch calendar appointments for date:", err);
+          } catch (err: any) {
+            console.warn("Failed to fetch calendar appointments for date range:", err);
           }
         })(),
         (async () => {
@@ -288,7 +381,7 @@ export function ReceptionDashboard() {
             } else if (totalCount > 0) {
               setTotalAppointmentsCount(totalCount);
             }
-          } catch (err) {
+          } catch (err: any) {
             console.warn("Failed to fetch all appointments list from API:", err);
           }
         })(),
@@ -356,7 +449,7 @@ export function ReceptionDashboard() {
                 }
                 schedulesFetchedRef.current = true;
               }
-            } catch (err) {
+            } catch (err: any) {
               console.error("Failed to fetch doctors:", err);
             }
           })()
@@ -364,14 +457,19 @@ export function ReceptionDashboard() {
       }
 
       await Promise.allSettled(promises);
+      if (hasError && errorMessage) {
+        setDashboardError(errorMessage);
+      }
+    } catch (globalErr: any) {
+      setDashboardError(globalErr?.message || "An unexpected error occurred while processing dashboard stats.");
     } finally {
       setFetchingStats(false);
       setFetchingDateAppts(false);
       setLoadingDoctors(false);
     }
-  }, [selectedDate]);
+  }, [activeDateRange]);
 
-  // Fetch Reception Dashboard Stats and page data from API (triggered once per selectedDate change)
+  // Fetch Reception Dashboard Stats and page data from API (triggered once per activeDateRange change)
   useEffect(() => {
     fetchReceptionStats();
   }, [fetchReceptionStats]);
@@ -463,10 +561,10 @@ export function ReceptionDashboard() {
     return Array.from(map.values());
   }, [safeAppointments, allApiAppointments, dateApiAppointments]);
 
-  // Filter appointments for the selected date or all dates
+  // Filter appointments for the selected date range or all dates
   const dateAppointments = useMemo(
-    () => combinedAppointments.filter((a) => dateMatches(a.date, selectedDate)),
-    [combinedAppointments, selectedDate]
+    () => combinedAppointments.filter((a) => isDateInRange(a.date, activeDateRange.startDate, activeDateRange.endDate)),
+    [combinedAppointments, activeDateRange]
   );
 
   const [showAllDates, setShowAllDates] = useState<boolean>(false);
@@ -812,54 +910,12 @@ export function ReceptionDashboard() {
           <p className="text-xs text-neutral-400 mt-1">Manage outpatient check-ins, doctors assignment, real-time calling queue, and billing summaries.</p>
         </div>
         
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          {/* Date Selector Control Bar */}
-          <div className="flex items-center gap-2 bg-white/5 border border-white/10 p-1.5 rounded-xl">
-            <button
-              type="button"
-              onClick={handlePrevDay}
-              title="Previous Day"
-              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all"
-            >
-              <ChevronLeft size={14} />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToday}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                isTodaySelected
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10'
-              }`}
-            >
-              Today
-            </button>
-
-            <button
-              type="button"
-              onClick={handleNextDay}
-              title="Next Day"
-              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all"
-            >
-              <ChevronRight size={14} />
-            </button>
-
-            <div className="relative flex items-center">
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
-              />
-            </div>
-          </div>
-
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => fetchReceptionStats(true)}
             disabled={fetchingStats || fetchingDateAppts || loadingDoctors}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-neutral-200 cursor-pointer transition-all disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-neutral-200 cursor-pointer transition-all disabled:opacity-50"
           >
             <RefreshCw size={13} className={(fetchingStats || fetchingDateAppts || loadingDoctors) ? "animate-spin text-indigo-400" : ""} />
             Refresh Stats
@@ -867,21 +923,121 @@ export function ReceptionDashboard() {
         </div>
       </div>
 
-      {/* Date Indicator Banner */}
-      <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-300">
-        <div className="flex items-center gap-2">
-          <Calendar size={14} className="text-indigo-400" />
-          <span>Viewing data for date: <strong className="text-white font-mono">{formattedDateLabel}</strong></span>
-          {fetchingDateAppts && <Loader2 size={12} className="animate-spin text-indigo-400 ml-1" />}
+      {/* Dashboard Error Alert Banner (if network error or API error occurs) */}
+      {dashboardError && (
+        <DashboardError
+          title="Reception Dashboard Sync Alert"
+          message={dashboardError}
+          onRetry={() => fetchReceptionStats(true)}
+          isRetrying={fetchingStats || fetchingDateAppts || loadingDoctors}
+          onDismiss={() => setDashboardError(null)}
+        />
+      )}
+
+      {/* Date Filter Toolbar with 7 Presets */}
+      <div className="flex flex-col space-y-3 bg-white/5 border border-white/10 p-3.5 rounded-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <CalendarRange size={16} className="text-indigo-400" />
+            <span className="text-xs font-bold text-neutral-200 tracking-wide uppercase">Date Filter Range:</span>
+            
+            {/* Date Filter Dropdown Selector */}
+            <div className="relative inline-block">
+              <select
+                value={dateFilterPreset}
+                onChange={(e) => setDateFilterPreset(e.target.value as DatePreset)}
+                className="px-3 py-1.5 rounded-xl border border-indigo-500/30 bg-indigo-950/70 hover:bg-indigo-900/80 text-xs font-bold text-indigo-100 focus:outline-none focus:border-indigo-400 cursor-pointer shadow-md transition-all pr-8 appearance-none"
+              >
+                {DATE_PRESET_OPTIONS.map((preset) => (
+                  <option key={preset.id} value={preset.id} className="bg-slate-900 text-white font-medium py-1">
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-indigo-300">
+                <ChevronRight size={13} className="rotate-90" />
+              </div>
+            </div>
+          </div>
         </div>
-        {!isTodaySelected && (
-          <button
-            type="button"
-            onClick={handleToday}
-            className="text-[11px] font-bold text-indigo-400 hover:text-indigo-200 underline cursor-pointer"
-          >
-            Reset to Today
-          </button>
+
+        {/* Dynamic Controls depending on date preset selection */}
+        {dateFilterPreset === 'today' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrevDay}
+                title="Previous Day"
+                className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <button
+                type="button"
+                onClick={handleToday}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  isTodaySelected
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={handleNextDay}
+                title="Next Day"
+                className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all"
+              >
+                <ChevronRight size={14} />
+              </button>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              />
+            </div>
+            <span className="text-neutral-400 font-medium">Selected Date: <strong className="text-indigo-300 font-mono">{formattedDateLabel}</strong></span>
+          </div>
+        )}
+
+        {dateFilterPreset === 'custom' && (
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/10 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-neutral-400 font-medium">Start Date:</span>
+              <input
+                type="date"
+                value={customStartDate}
+                onChange={(e) => setCustomStartDate(e.target.value)}
+                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-neutral-400 font-medium">End Date:</span>
+              <input
+                type="date"
+                value={customEndDate}
+                onChange={(e) => setCustomEndDate(e.target.value)}
+                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              />
+            </div>
+            <span className="text-neutral-400 font-medium ml-auto">
+              Range: <strong className="text-indigo-300 font-mono">{customStartDate}</strong> to <strong className="text-indigo-300 font-mono">{customEndDate}</strong>
+            </span>
+          </div>
+        )}
+
+        {dateFilterPreset !== 'today' && dateFilterPreset !== 'custom' && (
+          <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
+            <span className="text-neutral-400 font-medium">
+              Active Horizon Range: <strong className="text-indigo-300 font-mono">{activeDateRange.startDate}</strong> to <strong className="text-indigo-300 font-mono">{activeDateRange.endDate}</strong>
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/30">
+              {activeDateRange.label}
+            </span>
+          </div>
         )}
       </div>
 
