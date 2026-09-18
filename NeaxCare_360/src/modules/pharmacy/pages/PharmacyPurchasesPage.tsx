@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle, Truck, CheckCircle2, IndianRupee, ShoppingCart } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { StatCard } from '@/components/cards/StatCard';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';

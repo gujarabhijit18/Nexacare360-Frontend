@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, CheckCircle, AlertCircle, ShoppingCart, ClipboardList, Clock } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { StatCard } from '@/components/cards/StatCard';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';

@@ -5,7 +5,7 @@ import {
   Hash, Stethoscope, TestTube2, Inbox, Activity, Download, Upload, FileSpreadsheet, Eye,
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
-import { KpiCard } from '@/components/cards/KpiCard';
+import { StatCard } from '@/components/cards/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
@@ -268,7 +268,7 @@ export function LabTestOrderManagementPage() {
     showCancelModal && !!selectedOrder,
   );
 
-  const resolvePatientName = (patientId: number, fallback?: string) => {
+  const resolvePatientName = (patientId: number | string, fallback?: string) => {
     const pat = patients.find(p => String(p.id) === String(patientId));
     return pat?.name || fallback || `Patient #${patientId}`;
   };
@@ -595,10 +595,10 @@ export function LabTestOrderManagementPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard title="Total Orders" value={stats.total} icon={ClipboardList} color="blue" change="All test orders" />
-        <KpiCard title="Pending" value={stats.pending} icon={Clock} color="amber" change="Awaiting processing" />
-        <KpiCard title="In Progress" value={stats.inProgress} icon={Activity} color="cyan" change="Currently active" />
-        <KpiCard title="Completed" value={stats.completed} icon={CheckCircle} color="emerald" change="Finished orders" />
+        <StatCard title="Total Orders" value={stats.total} icon={ClipboardList} color="blue" hint="All test orders" />
+        <StatCard title="Pending" value={stats.pending} icon={Clock} color="amber" hint="Awaiting processing" />
+        <StatCard title="In Progress" value={stats.inProgress} icon={Activity} color="cyan" hint="Currently active" />
+        <StatCard title="Completed" value={stats.completed} icon={CheckCircle} color="emerald" hint="Finished orders" />
       </div>
 
       <GlassCard className="border border-white/10 p-5 space-y-4" hover={false}>

@@ -34,6 +34,7 @@ import {
   PackageOpen,
   ArrowDownLeft,
 } from 'lucide-react';
+import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ExpandableText } from '@/components/ui/expandable-text';

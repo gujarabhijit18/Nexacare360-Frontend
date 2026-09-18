@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power, AlertTriangle, Clock, CheckCircle, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken, downloadMedicineBulkTemplateApi, uploadMedicinesBulkApi, exportMedicinesApi } from '@/api/api';
