@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
 import { StatCard } from '@/components/cards/StatCard';
@@ -1015,6 +1016,12 @@ export function IpdAdmissionsPage() {
   const [transferReason, setTransferReason] = useState('Post-op recovery step-down');
 
   const [slipModalAdmission, setSlipModalAdmission] = useState<AdmissionRecord | null>(null);
+
+  useOverlayScrollLockAny(
+    showBedPickerModal,
+    !!transferModalAdmission,
+    !!slipModalAdmission,
+  );
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const loadAdmissions = async () => {
@@ -2236,8 +2243,8 @@ export function IpdAdmissionsPage() {
 
       {/* Visual Bed Selector Modal */}
       {showBedPickerModal && (
-        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-3 md:p-5 overflow-y-auto">
-          <div className="w-full max-w-[min(64rem,calc(100vw-0.5rem))] max-h-[min(92dvh,56rem)] rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5 md:p-6 space-y-3 sm:space-y-4 shadow-2xl flex flex-col overflow-hidden min-w-0 my-auto">
+        <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-3 md:p-5 overflow-hidden overscroll-contain">
+          <div className="w-full max-w-[min(64rem,calc(100vw-0.5rem))] max-h-[min(92dvh,56rem)] rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5 md:p-6 space-y-3 sm:space-y-4 shadow-2xl flex flex-col overflow-hidden min-w-0 my-auto" data-overlay-scrollable>
             {/* Modal Header */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-neutral-100 pb-3 flex-shrink-0 min-w-0">
               <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -2555,8 +2562,8 @@ export function IpdAdmissionsPage() {
       {/* Bed Transfer Modal */}
       {
         transferModalAdmission && (
-          <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
-            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,40rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto">
+          <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-hidden overscroll-contain">
+            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,40rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto" data-overlay-scrollable>
               <div className="flex items-start justify-between gap-2 border-b border-neutral-100 pb-3 min-w-0">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 flex items-start gap-2 break-words min-w-0 pr-2">
                   <ArrowLeftRight className="h-5 w-5 text-cyan-600 shrink-0" aria-hidden />
@@ -2633,8 +2640,8 @@ export function IpdAdmissionsPage() {
       {/* Inpatient Admission Slip Modal */}
       {
         slipModalAdmission && (
-          <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
-            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,44rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto">
+          <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-hidden overscroll-contain">
+            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,44rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto" data-overlay-scrollable>
               <div className="flex items-start justify-between gap-2 border-b border-neutral-100 pb-3 min-w-0">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 flex items-start gap-2 break-words min-w-0 pr-2">
                   <Printer className="h-5 w-5 text-cyan-600 shrink-0" aria-hidden />

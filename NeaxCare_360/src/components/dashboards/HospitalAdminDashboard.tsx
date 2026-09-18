@@ -295,7 +295,7 @@ export function HospitalAdminDashboard() {
                     className="w-full mt-4 p-2 sm:p-4 pb-0 text-slate-800 dark:text-slate-200"
                     style={{ height: `${Math.max(350, chartData.length * 42)}px` }}
                   >
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                       <BarChart
                         data={chartData}
                         layout="vertical"

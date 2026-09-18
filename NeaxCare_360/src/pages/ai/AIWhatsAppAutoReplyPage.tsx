@@ -46,6 +46,7 @@ import {
   WhatsappAnalyticsData
 } from '@/api/whatsapp';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 
 export function AIWhatsAppAutoReplyPage() {
@@ -129,6 +130,8 @@ export function AIWhatsAppAutoReplyPage() {
   const [campSchedule, setCampSchedule] = useState('');
   const [submittingCamp, setSubmittingCamp] = useState(false);
   const [showCampConfirm, setShowCampConfirm] = useState(false);
+
+  useOverlayScrollLockAny(isSendMsgModalOpen, showCampConfirm, selectedMessage !== null);
 
   // Fetch Patients
   const fetchPatients = useCallback(async () => {
@@ -656,7 +659,7 @@ export function AIWhatsAppAutoReplyPage() {
             </div>
 
             {/* Custom Tab buttons */}
-            <div className="flex gap-2 border-b border-neutral-200 pb-px">
+            <div className="flex gap-2 border-b border-neutral-200 pb-px overflow-x-auto whitespace-nowrap">
               <button
                 type="button"
                 onClick={() => setActiveTab('dashboard')}
@@ -715,9 +718,9 @@ export function AIWhatsAppAutoReplyPage() {
                   </div>
 
                   {previewChats.length > 0 ? (
-                    <div className="flex h-[420px]">
+                    <div className="flex flex-col sm:flex-row h-auto sm:h-[420px]">
                       {/* Left Sidebar — Patient List */}
-                      <div className="w-64 shrink-0 border-r border-neutral-100 overflow-y-auto bg-neutral-50">
+                      <div className="w-full h-[200px] sm:h-full sm:w-1/3 md:w-64 shrink-0 border-b sm:border-b-0 sm:border-r border-neutral-100 overflow-y-auto bg-neutral-50">
                         {previewChats.map((c) => {
                           const isSelected = selectedPreviewChat?.id === c.id;
                           return (
@@ -865,12 +868,12 @@ export function AIWhatsAppAutoReplyPage() {
                           const colors = colorPalette[idx % colorPalette.length];
                           return (
                             <div key={idx} className="space-y-1.5">
-                              <div className="flex items-center justify-between text-xs">
-                                <div className="flex items-center gap-2">
-                                  <span className={`h-2.5 w-2.5 rounded-full ${colors.dot}`} />
-                                  <span className="font-bold text-neutral-800">{item.type}</span>
+                              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1 sm:gap-2 text-xs">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className={`shrink-0 h-2.5 w-2.5 rounded-full ${colors.dot}`} />
+                                  <span className="font-bold text-neutral-800 truncate">{item.type}</span>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 shrink-0">
                                   <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${colors.badge}`}>
                                     {item.count ?? 0} messages
                                   </span>
@@ -1482,7 +1485,7 @@ export function AIWhatsAppAutoReplyPage() {
       {/* DIRECT SEND MESSAGE MODAL */}
       {isSendMsgModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full border border-neutral-200 shadow-2xl space-y-4">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full max-h-[85vh] overflow-y-auto border border-neutral-200 shadow-2xl space-y-4">
             <div className="flex justify-between items-center border-b border-neutral-100 pb-3">
               <h4 className="font-extrabold text-sm text-neutral-900 uppercase tracking-wider flex items-center gap-2">
                 <Send className="text-emerald-600" size={16} /> Send Direct WhatsApp Message
@@ -1593,7 +1596,7 @@ export function AIWhatsAppAutoReplyPage() {
       {/* CONFIRMATION DIALOG FOR BROADCAST */}
       {showCampConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl p-6 max-w-sm w-full border border-neutral-200 shadow-2xl space-y-4">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full max-h-[85vh] overflow-y-auto border border-neutral-200 shadow-2xl space-y-4">
             <h4 className="font-extrabold text-sm text-neutral-900 uppercase tracking-wider flex items-center gap-1.5">
               <AlertCircle className="text-amber-500" size={16} /> Confirm Broadcast Launch
             </h4>
@@ -1625,7 +1628,7 @@ export function AIWhatsAppAutoReplyPage() {
       {/* MESSAGE DETAILS & DELIVERY STATUS TRACKER DRAWER */}
       {selectedMessage !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-end p-4 bg-neutral-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl p-6 max-w-lg w-full h-full max-h-[90vh] overflow-y-auto border border-neutral-200 shadow-2xl space-y-6">
+          <div className="bg-white rounded-2xl p-4 sm:p-6 max-w-lg w-full h-full max-h-[90vh] overflow-y-auto border border-neutral-200 shadow-2xl space-y-6">
             <div className="flex justify-between items-center border-b border-neutral-100 pb-3">
               <div>
                 <h4 className="font-extrabold text-sm text-neutral-900 uppercase tracking-wider flex items-center gap-2">

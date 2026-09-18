@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, X, Award, Sparkles, Trash2, Phone, User } from 'lucide-react';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 
 export interface SuccessPopupProps {
   open: boolean;
@@ -57,6 +58,8 @@ export function SuccessPopup({
   patientInfo,
   onClose,
 }: SuccessPopupProps) {
+  useOverlayScrollLock(open);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && open) {
@@ -132,7 +135,8 @@ export function SuccessPopup({
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.9, y: 20, opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="relative w-full max-w-md bg-white border border-neutral-100 dark:border-neutral-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 overflow-hidden text-center cursor-default"
+            className="relative w-full max-w-md bg-white border border-neutral-100 dark:border-neutral-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 text-center cursor-default max-h-[min(90dvh,calc(100vh-2rem))] overflow-y-auto"
+            data-overlay-scrollable
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top Right Close "X" Button */}

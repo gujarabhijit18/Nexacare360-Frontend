@@ -1681,11 +1681,11 @@ export const BillingPage: React.FC = () => {
         gstRate: editGstRate,
         ...(editStatus === 'Paid'
           ? {
-              paid_amount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
-              paidAmount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
-              balance_amount: 0,
-              balanceAmount: 0,
-            }
+            paid_amount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
+            paidAmount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
+            balance_amount: 0,
+            balanceAmount: 0,
+          }
           : {}),
         items: items.map((item) => ({
           description: item.description,
@@ -1744,18 +1744,18 @@ export const BillingPage: React.FC = () => {
       setSelectedBillDetail((prev) =>
         prev
           ? {
-              ...prev,
-              status: editStatus,
-              payment_status: editStatus,
-              paymentStatus: editStatus,
-              billing_status: editStatus,
-              billingStatus: editStatus,
-              due_date: editDueDate,
-              dueDate: editDueDate,
-              notes: editNotes,
-              discount_percent: discountPercent,
-              gst_rate: Number(editGstRate),
-            }
+            ...prev,
+            status: editStatus,
+            payment_status: editStatus,
+            paymentStatus: editStatus,
+            billing_status: editStatus,
+            billingStatus: editStatus,
+            due_date: editDueDate,
+            dueDate: editDueDate,
+            notes: editNotes,
+            discount_percent: discountPercent,
+            gst_rate: Number(editGstRate),
+          }
           : prev
       );
 
@@ -2146,10 +2146,10 @@ export const BillingPage: React.FC = () => {
   }, [revenueSummary]);
 
   return (
-    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800 bg-[#F8FAFC]" fullWidth padding="none" noOverflow>
 
       {/* Title & Top Navigation */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200 pb-5">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200/50 pb-6 px-4 sm:px-6 md:px-8 pt-6 bg-white/50 backdrop-blur-sm">
         <PageHeader
           title="Billing & Payment Ledger"
           subtitle="Enterprise invoice management, payment collections, refund processing, and financial reporting."
@@ -2168,7 +2168,7 @@ export const BillingPage: React.FC = () => {
           />
           <button
             onClick={() => setShowCreateModal(true)}
-            className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
+            className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-[0_2px_10px_-3px_rgba(79,70,229,0.3)] cursor-pointer"
           >
             <Plus size={15} />
             Generate Bill
@@ -2177,19 +2177,28 @@ export const BillingPage: React.FC = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-nowrap overflow-x-auto border border-neutral-200 p-1 rounded-xl bg-neutral-100 w-full md:w-fit gap-1 hide-scrollbar">
-        {(['dashboard', 'ledger', 'reports'] as const).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex-1 md:flex-initial whitespace-nowrap px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${activeTab === tab
-              ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
-              : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
-              }`}
-          >
-            {tab === 'ledger' ? 'Invoices Ledger' : tab === 'reports' ? 'Financial Reports' : 'Dashboard'}
-          </button>
-        ))}
+      <div className="px-4 sm:px-6 md:px-8">
+        <div className="flex flex-nowrap overflow-x-auto border border-neutral-200/60 p-1.5 rounded-xl bg-white w-full md:w-fit gap-2 hide-scrollbar shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
+          {(['dashboard', 'ledger', 'reports'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`flex-1 md:flex-initial whitespace-nowrap px-8 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize relative ${activeTab === tab
+                ? 'text-indigo-600'
+                : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50'
+                }`}
+            >
+              {activeTab === tab && (
+                <motion.div
+                  layoutId="activeTabPillBilling"
+                  className="absolute inset-0 bg-indigo-50/80 rounded-lg"
+                  transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                />
+              )}
+              <span className="relative z-10">{tab === 'ledger' ? 'Invoices Ledger' : tab === 'reports' ? 'Financial Reports' : 'Dashboard'}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Main Content Area */}
@@ -2206,8 +2215,8 @@ export const BillingPage: React.FC = () => {
             className="space-y-6"
           >
             {/* Filter Controls Bar (Daily, Monthly, Yearly) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-neutral-200 shadow-sm">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/60 backdrop-blur-sm p-4 sm:p-5 rounded-2xl border border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
+              <div className="flex items-center gap-4">
                 <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
                   <Calendar size={18} />
                 </div>
@@ -2263,9 +2272,9 @@ export const BillingPage: React.FC = () => {
                     <button
                       key={filter}
                       onClick={() => setDashboardTimeFilter(filter)}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${dashboardTimeFilter === filter
+                      className={`px-5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${dashboardTimeFilter === filter
                         ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/50'
+                        : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-200/50'
                         }`}
                     >
                       {filter}
@@ -2284,27 +2293,51 @@ export const BillingPage: React.FC = () => {
               </div>
             ) : dashboardTimeFilter === 'daily' ? (
               /* Daily Tab: Clean summary section matching Daily Collection presentation pattern */
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 {/* Left Column: Summary Metric Cards */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 content-start">
-                  <StatCard
-                    title="Total Collected"
-                    value={formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
-                    icon={CreditCard}
-                    color="emerald"
-                    hint={dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
-                  />
-                  <StatCard
-                    title="Payment Count"
-                    value={String(dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)}
-                    icon={Receipt}
-                    color="indigo"
-                    hint="Recorded transactions"
-                  />
+                <div className="lg:col-span-7 xl:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-5 content-start">
+                  {/* Total Collected Card */}
+                  <div className="p-4 sm:p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between gap-3 min-w-0">
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Collected</p>
+                        {(dailyReport?.date ?? dailyReport?.target_date ?? dailyDate) && (
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-50/80 text-emerald-600 font-bold border border-emerald-100 whitespace-nowrap">
+                            {dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-xl font-bold tracking-tight text-emerald-600 truncate">
+                        {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
+                      </h3>
+                      <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-1">
+                        <Check size={12} className="shrink-0" /> <span className="truncate">Daily collection total</span>
+                      </span>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-emerald-50/80 text-emerald-600 shrink-0">
+                      <CreditCard size={22} strokeWidth={1.5} />
+                    </div>
+                  </div>
+
+                  {/* Payment Count Card */}
+                  <div className="p-4 sm:p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between gap-3 min-w-0">
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider truncate">Payment Count</p>
+                      <h3 className="text-xl font-bold tracking-tight text-neutral-900 truncate">
+                        {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
+                      </h3>
+                      <span className="text-[9px] text-indigo-600 font-medium flex items-center gap-1">
+                        <Receipt size={12} className="shrink-0" /> <span className="truncate">Recorded transactions</span>
+                      </span>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-indigo-50/80 text-indigo-600 shrink-0">
+                      <Receipt size={22} strokeWidth={1.5} />
+                    </div>
+                  </div>
                 </div>
 
                 {/* Right Column: Payment Method Breakdown Summary Card */}
-                <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm space-y-4">
+                <div className="lg:col-span-5 xl:col-span-4 p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 space-y-4">
                   <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
                     <div>
                       <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 flex items-center gap-2">
@@ -2356,8 +2389,8 @@ export const BillingPage: React.FC = () => {
                               <div
                                 style={{ width: `${pct}%` }}
                                 className={`h-full ${isRefund
-                                    ? 'bg-rose-500'
-                                    : 'bg-gradient-to-r from-indigo-500 to-purple-500'
+                                  ? 'bg-rose-500'
+                                  : 'bg-gradient-to-r from-indigo-500 to-purple-500'
                                   } transition-all duration-500`}
                               />
                             </div>
@@ -2370,77 +2403,115 @@ export const BillingPage: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5">
-                <StatCard
-                  title={`${dashboardTimeFilter} Revenue`}
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
-                      : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)
-                  }
-                  icon={Coins}
-                  color="indigo"
-                  hint="Active ledger"
-                />
+                {/* Total Revenue / Billed */}
+                <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
+                      {`${dashboardTimeFilter} Revenue`}
+                    </p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
+                      {dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
+                        : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
+                    </h3>
+                    <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-1">
+                      <TrendingUp size={12} /> Active ledger
+                    </span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-indigo-50/80 text-indigo-600">
+                    <Coins size={22} strokeWidth={1.5} />
+                  </div>
+                </div>
 
-                <StatCard
-                  title="Total Paid"
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
-                      : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)
-                  }
-                  icon={CreditCard}
-                  color="emerald"
-                  hint="Cleared funds"
-                />
+                {/* Total Paid / Collected */}
+                <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Paid</p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
+                      {dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
+                        : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
+                    </h3>
+                    <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-1">
+                      <Check size={12} /> Cleared funds
+                    </span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-emerald-50/80 text-emerald-600">
+                    <CreditCard size={22} strokeWidth={1.5} />
+                  </div>
+                </div>
 
-                <StatCard
-                  title="Total Pending"
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
-                      : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
-                  }
-                  icon={Wallet}
-                  color="amber"
-                  hint="In arrears"
-                />
+                {/* Total Pending */}
+                <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Pending</p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
+                      {dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                        : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)}
+                    </h3>
+                    <span className="text-[9px] text-amber-600 font-medium flex items-center gap-1">
+                      <Clock size={12} /> In arrears
+                    </span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-amber-50/80 text-amber-600">
+                    <Wallet size={22} strokeWidth={1.5} />
+                  </div>
+                </div>
 
-                <StatCard
-                  title="Bill Count"
-                  value={String(
-                    dashboardTimeFilter === 'monthly'
-                      ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
-                      : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
-                  )}
-                  icon={FileText}
-                  color="purple"
-                  hint="Receipts / Bills count"
-                />
+                {/* Bill Count */}
+                <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Bill Count</p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
+                      {dashboardTimeFilter === 'monthly'
+                        ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                        : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
+                    </h3>
+                    <span className="text-[9px] text-neutral-500 font-medium flex items-center gap-1">
+                      <FileText size={12} /> Receipts / Bills count
+                    </span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-purple-50/80 text-purple-600">
+                    <FileText size={22} strokeWidth={1.5} />
+                  </div>
+                </div>
 
-                <StatCard
-                  title="Payment Count"
-                  value={String(
-                    dashboardTimeFilter === 'monthly'
-                      ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
-                      : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)
-                  )}
-                  icon={Receipt}
-                  color="cyan"
-                  hint="Recorded payments"
-                />
+                {/* Payment Count */}
+                <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Payment Count</p>
+                    <h3 className="text-xl font-bold tracking-tight text-neutral-900">
+                      {dashboardTimeFilter === 'monthly'
+                        ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
+                        : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
+                    </h3>
+                    <span className="text-[9px] text-cyan-600 font-medium flex items-center gap-1">
+                      <Check size={12} /> Recorded payments
+                    </span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-cyan-50/80 text-cyan-600">
+                    <Receipt size={22} strokeWidth={1.5} />
+                  </div>
+                </div>
 
-                <StatCard
-                  title="Refunds / Overdue"
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
-                      : formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
-                  }
-                  icon={AlertCircle}
-                  color="rose"
-                  hint="Processed"
-                />
+                {/* Overdue / Refunds */}
+                <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Refunds / Overdue</p>
+                    <h3 className="text-xl font-bold tracking-tight text-rose-600">
+                      {dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
+                        : formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)}
+                    </h3>
+                    <span className="text-[9px] text-rose-600 font-medium flex items-center gap-1">
+                      <AlertCircle size={12} /> Processed
+                    </span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-rose-50/80 text-rose-600">
+                    <AlertCircle size={22} strokeWidth={1.5} />
+                  </div>
+                </div>
               </div>
             )}
 
@@ -2448,7 +2519,7 @@ export const BillingPage: React.FC = () => {
             <div className="w-full">
 
               {/* Recent Bills & Collections */}
-              <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex flex-col">
+              <div className="p-6 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] flex flex-col">
                 <div className="mb-4 flex justify-between items-center">
                   <div>
                     <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Recent Ledger Invoices</h4>
@@ -2482,7 +2553,7 @@ export const BillingPage: React.FC = () => {
                           onClick={() => {
                             setSelectedBillId(billNum);
                           }}
-                          className="p-3 rounded-xl bg-neutral-50 border border-neutral-100 hover:border-neutral-200 hover:bg-neutral-100/50 transition-all flex items-center justify-between cursor-pointer"
+                          className="p-3.5 rounded-xl bg-white border border-neutral-200/60 hover:border-indigo-200 hover:shadow-sm hover:shadow-indigo-500/5 transition-all flex items-center justify-between cursor-pointer group"
                         >
                           <div className="space-y-1">
                             <div className="flex items-center gap-2">
@@ -2522,7 +2593,7 @@ export const BillingPage: React.FC = () => {
             className="space-y-5"
           >
             {/* Filters Bar */}
-            <div className="p-4 pr-6 md:pr-10 rounded-xl border bg-white border-neutral-200 shadow-sm flex flex-wrap gap-3 md:gap-4 items-start md:items-center">
+            <div className="p-4 sm:p-5 pr-6 md:pr-10 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] flex flex-wrap gap-4 items-start md:items-center">
 
               {/* Search */}
               <div className="relative flex-1 min-w-[240px]">
@@ -2663,7 +2734,7 @@ export const BillingPage: React.FC = () => {
             </div>
 
             {/* Invoices List Table */}
-            <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm">
+            <div className="p-1 sm:p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
 
               {loadingBills ? (
                 <div className="space-y-3 py-6">
@@ -2692,7 +2763,7 @@ export const BillingPage: React.FC = () => {
                   <div className="overflow-x-auto min-w-0">
                     <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                       <thead>
-                        <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
+                        <tr className="border-b border-neutral-100/80 text-[10px] uppercase text-neutral-400 font-bold bg-neutral-50/50 rounded-t-xl">
                           <th className="py-3.5 px-3">SR. NO.</th>
                           <th className="py-3.5 px-3">Bill Number</th>
                           <th className="py-3.5 px-3">Patient</th>
@@ -2721,7 +2792,7 @@ export const BillingPage: React.FC = () => {
                           const balanceNum = Number(balance || 0);
 
                           return (
-                            <tr key={billNum} className="hover:bg-neutral-50/50 transition-colors group">
+                            <tr key={billNum} className="hover:bg-indigo-50/30 transition-all duration-200 group border-b border-neutral-100/50 last:border-0">
                               <td className="py-4 px-3 font-mono font-semibold text-neutral-500">
                                 {srNo}
                               </td>
@@ -2733,8 +2804,8 @@ export const BillingPage: React.FC = () => {
                               </td>
                               <td className="py-4 px-3">
                                 <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
-                                    ? 'bg-purple-100 text-purple-700 border-purple-200'
-                                    : 'bg-blue-100 text-blue-700 border-blue-200'
+                                  ? 'bg-purple-100 text-purple-700 border-purple-200'
+                                  : 'bg-blue-100 text-blue-700 border-blue-200'
                                   }`}>
                                   {itemTypeLabel}
                                 </span>
@@ -2847,7 +2918,7 @@ export const BillingPage: React.FC = () => {
             className="space-y-6"
           >
             {/* Sub Tabs */}
-            <div className="flex border-b border-neutral-200 pb-2 gap-4">
+            <div className="flex border-b border-neutral-200/60 pb-1 gap-6 overflow-x-auto hide-scrollbar">
               {[
                 { id: 'daily', label: 'Daily Collection' },
                 { id: 'monthly', label: 'Monthly Revenue' },
@@ -2864,14 +2935,15 @@ export const BillingPage: React.FC = () => {
                       fetchRevenueSummary();
                     }
                   }}
-                  className={`py-2 text-xs font-bold transition-all relative cursor-pointer ${reportsTab === subTab.id ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'
+                  className={`py-2.5 text-xs font-bold transition-all relative cursor-pointer whitespace-nowrap ${reportsTab === subTab.id ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'
                     }`}
                 >
                   {subTab.label}
                   {reportsTab === subTab.id && (
                     <motion.div
-                      layoutId="subTabLine"
-                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-500"
+                      layoutId="subTabLineBilling"
+                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-t-full"
+                      transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                     />
                   )}
                 </button>
@@ -2879,7 +2951,7 @@ export const BillingPage: React.FC = () => {
             </div>
 
             {/* Sub Tab Content */}
-            <div className="p-6 rounded-2xl border bg-white border-neutral-200 shadow-sm min-h-[300px] flex flex-col justify-start">
+            <div className="p-6 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] min-h-[300px] flex flex-col justify-start">
 
               {loadingReports ? (
                 <div className="flex-1 flex flex-col items-center justify-center space-y-3 py-16">
@@ -2909,33 +2981,29 @@ export const BillingPage: React.FC = () => {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
                         {/* Summary Metrics */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
-                          <StatCard
-                            title="Total Collected"
-                            value={formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
-                            icon={CreditCard}
-                            color="emerald"
-                            hint={dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
-                          />
-                          <StatCard
-                            title="Receipts Count"
-                            value={String(dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)}
-                            icon={Receipt}
-                            color="indigo"
-                            hint="Recorded transactions"
-                          />
-                          <div className="sm:col-span-2">
-                            <StatCard
-                              title="Refunds Issued"
-                              value={formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
-                              icon={RotateCcw}
-                              color="rose"
-                            />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
+                            <h3 className="text-xl font-bold text-neutral-900">
+                              {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
+                            </h3>
+                          </div>
+                          <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Receipts Count</span>
+                            <h3 className="text-xl font-bold text-indigo-600">
+                              {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
+                            </h3>
+                          </div>
+                          <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 col-span-2 hover:shadow-md transition-all">
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
+                            <h3 className="text-xl font-bold text-rose-600">
+                              {formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
+                            </h3>
                           </div>
                         </div>
 
                         {/* Breakdown */}
-                        <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-3">
+                        <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-3">
                           <h5 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">Method Share</h5>
                           <div className="space-y-2">
                             {(() => {
@@ -3013,46 +3081,46 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                        <StatCard
-                          title="Total Billed"
-                          value={formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
-                          icon={FileText}
-                          color="blue"
-                        />
-                        <StatCard
-                          title="Total Collected"
-                          value={formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
-                          icon={CreditCard}
-                          color="emerald"
-                        />
-                        <StatCard
-                          title="Pending Amount"
-                          value={formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
-                          icon={Clock}
-                          color="amber"
-                        />
-                        <StatCard
-                          title="Refunds Issued"
-                          value={formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
-                          icon={RotateCcw}
-                          color="rose"
-                        />
-                        <StatCard
-                          title="Invoices Created"
-                          value={String(monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0)}
-                          icon={Receipt}
-                          color="indigo"
-                        />
-                        <StatCard
-                          title="Payment Count"
-                          value={String(monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)}
-                          icon={Coins}
-                          color="purple"
-                        />
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Billed</span>
+                          <p className="text-lg font-bold text-neutral-900">
+                            {formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
+                          <p className="text-lg font-bold text-emerald-600">
+                            {formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Pending Amount</span>
+                          <p className="text-lg font-bold text-amber-600">
+                            {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
+                          <p className="text-lg font-bold text-rose-600">
+                            {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Invoices Created</span>
+                          <p className="text-lg font-bold text-indigo-600">
+                            {monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Payment Count</span>
+                          <p className="text-lg font-bold text-indigo-600">
+                            {monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0}
+                          </p>
+                        </div>
                       </div>
 
                       {/* Collection Performance Meter */}
-                      <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-2.5">
+                      <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-2.5">
                         {(() => {
                           const billed = Number(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0);
                           const collected = Number(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0);
@@ -3085,46 +3153,46 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                        <StatCard
-                          title="Total Billed"
-                          value={formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
-                          icon={FileText}
-                          color="blue"
-                        />
-                        <StatCard
-                          title="Total Collected"
-                          value={formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
-                          icon={CreditCard}
-                          color="emerald"
-                        />
-                        <StatCard
-                          title="Pending Amount"
-                          value={formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
-                          icon={Clock}
-                          color="amber"
-                        />
-                        <StatCard
-                          title="Refunds Issued"
-                          value={formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
-                          icon={RotateCcw}
-                          color="rose"
-                        />
-                        <StatCard
-                          title="Invoices Created"
-                          value={String(yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0)}
-                          icon={Receipt}
-                          color="indigo"
-                        />
-                        <StatCard
-                          title="Payment Count"
-                          value={String(yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
-                          icon={Coins}
-                          color="purple"
-                        />
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Billed</span>
+                          <p className="text-lg font-bold text-neutral-900">
+                            {formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
+                          <p className="text-lg font-bold text-emerald-600">
+                            {formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Pending Amount</span>
+                          <p className="text-lg font-bold text-amber-600">
+                            {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
+                          <p className="text-lg font-bold text-rose-600">
+                            {formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Invoices Created</span>
+                          <p className="text-lg font-bold text-indigo-600">
+                            {yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Payment Count</span>
+                          <p className="text-lg font-bold text-indigo-600">
+                            {yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0}
+                          </p>
+                        </div>
                       </div>
 
                       {/* Collection Performance Meter */}
-                      <div className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/60 space-y-2.5">
+                      <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-2.5">
                         {(() => {
                           const billed = Number(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0);
                           const collected = Number(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0);
@@ -3165,13 +3233,13 @@ export const BillingPage: React.FC = () => {
                           <div className="overflow-x-auto min-w-0">
                             <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                               <thead>
-                                <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
-                                  <th className="py-3 px-3">Bill Number</th>
+                                <tr className="border-b border-neutral-100/80 text-[10px] uppercase text-neutral-400 font-bold bg-neutral-50/50">
+                                  <th className="py-3 px-3 rounded-tl-lg">Bill Number</th>
                                   <th className="py-3 px-3">Patient</th>
                                   <th className="py-3 px-3">Due Date</th>
                                   <th className="py-3 px-3">Balance Amount</th>
                                   <th className="py-3 px-3">Status</th>
-                                  <th className="py-3 px-3 text-right">Quick Action</th>
+                                  <th className="py-3 px-3 text-right rounded-tr-lg">Quick Action</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-neutral-100">
@@ -3181,7 +3249,7 @@ export const BillingPage: React.FC = () => {
                                   const status = getEffectiveBillStatus(item);
 
                                   return (
-                                    <tr key={idx} className="hover:bg-neutral-50/50">
+                                    <tr key={idx} className="hover:bg-indigo-50/30 transition-all duration-200 border-b border-neutral-100/50 last:border-0">
                                       <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
                                       <td className="py-3 px-3 font-semibold text-neutral-900">{getPatientDisplay(item.patient_id ?? item.patientId, item)}</td>
                                       <td className="py-3 px-3 font-mono text-neutral-500">{formatDate(item.due_date ?? item.dueDate)}</td>
@@ -3308,14 +3376,34 @@ export const BillingPage: React.FC = () => {
                                       ? CreditCard
                                       : FileText;
 
+                                const iconBg =
+                                  cardColor === 'rose'
+                                    ? 'bg-rose-50 text-rose-600'
+                                    : cardColor === 'amber'
+                                      ? 'bg-amber-50 text-amber-600'
+                                      : cardColor === 'emerald'
+                                        ? 'bg-emerald-50 text-emerald-600'
+                                        : 'bg-indigo-50 text-indigo-600';
+
+                                const valColor =
+                                  cardColor === 'rose'
+                                    ? 'text-rose-600'
+                                    : cardColor === 'amber'
+                                      ? 'text-amber-600'
+                                      : cardColor === 'emerald'
+                                        ? 'text-emerald-600'
+                                        : 'text-neutral-900';
+
                                 return (
-                                  <StatCard
-                                    key={key}
-                                    title={formattedLabel}
-                                    value={displayVal}
-                                    icon={CardIcon}
-                                    color={cardColor}
-                                  />
+                                  <div key={key} className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1.5 flex flex-col justify-between hover:shadow-md transition-all">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{formattedLabel}</span>
+                                      <div className={`p-1.5 rounded-lg ${iconBg}`}>
+                                        <CardIcon size={14} />
+                                      </div>
+                                    </div>
+                                    <h3 className={`text-xl font-bold tracking-tight ${valColor}`}>{displayVal}</h3>
+                                  </div>
                                 );
                               })}
                           </div>
@@ -3333,7 +3421,7 @@ export const BillingPage: React.FC = () => {
                               if (Array.isArray(val)) {
                                 if (val.length === 0) return null;
                                 return (
-                                  <div key={key} className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/70 space-y-3">
+                                  <div key={key} className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-3">
                                     <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-900">{formattedLabel}</h5>
                                     <div className="overflow-x-auto min-w-0">
                                       <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
@@ -3366,7 +3454,7 @@ export const BillingPage: React.FC = () => {
                               }
 
                               return (
-                                <div key={key} className="p-5 rounded-xl bg-neutral-50 border border-neutral-200/70 space-y-3">
+                                <div key={key} className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-3">
                                   <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-900">{formattedLabel}</h5>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                                     {Object.entries(val).map(([k, v]: [string, any]) => (
@@ -3396,7 +3484,7 @@ export const BillingPage: React.FC = () => {
 
       {/* BILL DETAILS SHEET */}
       <Sheet open={!!selectedBillId && !showEditModal && !showPaymentModal && !showRefundModal && !showDeleteConfirm} onOpenChange={(open) => { if (!open) setSelectedBillId(null); }}>
-        <SheetContent>
+        <SheetContent className="bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
             <SheetTitle>
               {(() => {
@@ -3513,65 +3601,65 @@ export const BillingPage: React.FC = () => {
                       </h4>
                       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50">
                         <div className="overflow-x-auto min-w-0 table-scroll-safe">
-                        <table className="w-full min-w-[720px] table-auto text-left text-xs">
-                          <thead className="bg-neutral-100/50 border-b border-neutral-200 text-[9px] uppercase text-neutral-500 font-bold">
-                            <tr>
-                              <th className="py-2.5 px-3">
-                                {isPharmacy ? 'Medicine / Item Description' : 'Service Description'}
-                              </th>
-                              <th className="py-2.5 px-2 text-center">Qty</th>
-                              <th className="py-2.5 px-2 text-right">Price</th>
-                              <th className="py-2.5 px-2 text-right">GST</th>
-                              <th className="py-2.5 px-3 text-right">Total</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-neutral-200 font-medium text-neutral-700">
-                            {detailItems.length > 0 ? (
-                              detailItems.map((item: any, idx: number) => {
-                                const qty = Number(item.quantity ?? item.qty ?? 1);
-                                const price = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
-                                const gst = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? 0);
-                                const sub = qty * price;
-                                const tax = sub * (gst / 100);
-                                const tot = sub + tax;
+                          <table className="w-full min-w-[720px] table-auto text-left text-xs">
+                            <thead className="bg-neutral-100/50 border-b border-neutral-200 text-[9px] uppercase text-neutral-500 font-bold">
+                              <tr>
+                                <th className="py-2.5 px-3">
+                                  {isPharmacy ? 'Medicine / Item Description' : 'Service Description'}
+                                </th>
+                                <th className="py-2.5 px-2 text-center">Qty</th>
+                                <th className="py-2.5 px-2 text-right">Price</th>
+                                <th className="py-2.5 px-2 text-right">GST</th>
+                                <th className="py-2.5 px-3 text-right">Total</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-neutral-200 font-medium text-neutral-700">
+                              {detailItems.length > 0 ? (
+                                detailItems.map((item: any, idx: number) => {
+                                  const qty = Number(item.quantity ?? item.qty ?? 1);
+                                  const price = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
+                                  const gst = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? 0);
+                                  const sub = qty * price;
+                                  const tax = sub * (gst / 100);
+                                  const tot = sub + tax;
 
-                                const desc = item.description ?? item.medicine_name ?? item.medicineName ?? item.service_name ?? item.serviceName ?? item.item_name ?? item.itemName ?? item.name ?? (isPharmacy ? 'Medicine' : 'Service Item');
-                                const itemTypeRaw = item.item_type ?? item.itemType ?? item.type ?? item.category ?? (isPharmacy ? 'pharmacy_item' : 'service');
+                                  const desc = item.description ?? item.medicine_name ?? item.medicineName ?? item.service_name ?? item.serviceName ?? item.item_name ?? item.itemName ?? item.name ?? (isPharmacy ? 'Medicine' : 'Service Item');
+                                  const itemTypeRaw = item.item_type ?? item.itemType ?? item.type ?? item.category ?? (isPharmacy ? 'pharmacy_item' : 'service');
 
-                                return (
-                                  <tr key={idx}>
-                                    <td className="py-2.5 px-3 text-neutral-900">
-                                      <p className="font-semibold max-w-[180px] truncate">{desc}</p>
-                                      <div className="flex items-center gap-1.5 mt-0.5">
-                                        <span className={`text-[8px] px-1.5 py-0.2 rounded font-bold uppercase border ${isPharmacy
+                                  return (
+                                    <tr key={idx}>
+                                      <td className="py-2.5 px-3 text-neutral-900">
+                                        <p className="font-semibold max-w-[180px] truncate">{desc}</p>
+                                        <div className="flex items-center gap-1.5 mt-0.5">
+                                          <span className={`text-[8px] px-1.5 py-0.2 rounded font-bold uppercase border ${isPharmacy
                                             ? 'bg-purple-50 text-purple-700 border-purple-100'
                                             : 'bg-blue-50 text-blue-700 border-blue-100'
-                                          }`}>
-                                          {itemTypeRaw}
-                                        </span>
-                                        {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
-                                          <span className="text-[8px] text-neutral-400 font-mono">
-                                            Batch: {item.batch_number ?? item.batchNumber ?? item.batch_no}
+                                            }`}>
+                                            {itemTypeRaw}
                                           </span>
-                                        )}
-                                      </div>
-                                    </td>
-                                    <td className="py-2.5 px-2 text-center text-neutral-700 font-mono font-bold">{qty}</td>
-                                    <td className="py-2.5 px-2 text-right text-neutral-600 font-mono">{formatCurrency(price)}</td>
-                                    <td className="py-2.5 px-2 text-right text-neutral-500 font-mono">{gst}%</td>
-                                    <td className="py-2.5 px-3 text-right text-neutral-900 font-mono font-bold">{formatCurrency(tot)}</td>
-                                  </tr>
-                                );
-                              })
-                            ) : (
-                              <tr>
-                                <td colSpan={5} className="py-8 text-center text-neutral-500 italic">
-                                  {isPharmacy ? 'No pharmacy items listed' : 'No service items listed'}
-                                </td>
-                              </tr>
-                            )}
-                          </tbody>
-                        </table>
+                                          {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
+                                            <span className="text-[8px] text-neutral-400 font-mono">
+                                              Batch: {item.batch_number ?? item.batchNumber ?? item.batch_no}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </td>
+                                      <td className="py-2.5 px-2 text-center text-neutral-700 font-mono font-bold">{qty}</td>
+                                      <td className="py-2.5 px-2 text-right text-neutral-600 font-mono">{formatCurrency(price)}</td>
+                                      <td className="py-2.5 px-2 text-right text-neutral-500 font-mono">{gst}%</td>
+                                      <td className="py-2.5 px-3 text-right text-neutral-900 font-mono font-bold">{formatCurrency(tot)}</td>
+                                    </tr>
+                                  );
+                                })
+                              ) : (
+                                <tr>
+                                  <td colSpan={5} className="py-8 text-center text-neutral-500 italic">
+                                    {isPharmacy ? 'No pharmacy items listed' : 'No service items listed'}
+                                  </td>
+                                </tr>
+                              )}
+                            </tbody>
+                          </table>
                         </div>
                       </div>
                     </div>
@@ -3778,7 +3866,7 @@ export const BillingPage: React.FC = () => {
 
       {/* CREATE BILL SHEET */}
       <Sheet open={showCreateModal} onOpenChange={(open) => { if (!open) { setShowCreateModal(false); setNewBillDueDateError(null); } }}>
-        <SheetContent className="sm:max-w-xl md:max-w-2xl">
+        <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
             <SheetTitle>Generate Patient Bill</SheetTitle>
             <SheetCloseButton />
@@ -4088,7 +4176,7 @@ export const BillingPage: React.FC = () => {
 
       {/* EDIT BILL SHEET */}
       <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
-        <SheetContent className="sm:max-w-xl md:max-w-2xl">
+        <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
             <SheetTitle>Modify Invoice</SheetTitle>
             <SheetCloseButton />
@@ -4337,7 +4425,7 @@ export const BillingPage: React.FC = () => {
 
       {/* COLLECT PAYMENT SHEET */}
       <Sheet open={showPaymentModal} onOpenChange={(open) => { if (!open) setShowPaymentModal(false); }}>
-        <SheetContent>
+        <SheetContent className="bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
             <SheetTitle>Collect Payment</SheetTitle>
             <SheetCloseButton />
@@ -4410,7 +4498,7 @@ export const BillingPage: React.FC = () => {
 
       {/* PROCESS REFUND SHEET */}
       <Sheet open={showRefundModal} onOpenChange={(open) => { if (!open) setShowRefundModal(false); }}>
-        <SheetContent>
+        <SheetContent className="bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
             <SheetTitle>Process Refund</SheetTitle>
             <SheetCloseButton />
@@ -4470,7 +4558,7 @@ export const BillingPage: React.FC = () => {
 
       {/* CONFIRM DELETE MODAL */}
       <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white border border-neutral-200 text-neutral-800 rounded-2xl shadow-2xl !translate-y-[-50%] !translate-x-[-50%]">
+        <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white/95 backdrop-blur-xl border border-white/40 text-neutral-800 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] !translate-y-[-50%] !translate-x-[-50%]">
           <DialogTitle className="sr-only">Void Invoice Confirmation</DialogTitle>
           <div className="flex items-center gap-3 mb-4">
             <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">

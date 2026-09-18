@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Layers, Download, Upload, Flame, ChevronDown, FileSpreadsheet, Receipt, Truck, CheckCircle2, XCircle, ShoppingCart } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { getApiErrorMessage, getPharmacySupplierByIdApi, downloadSupplierBulkTemplateApi, uploadSuppliersBulkApi, exportSuppliersApi } from '@/api/api';
@@ -12,7 +13,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { StatCard } from '@/components/cards/StatCard';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 const emptySupplier: Supplier = {
   id: '',
@@ -79,6 +80,8 @@ export function PharmacySuppliersPage() {
   // Bulk Supplier management states & ref
   const bulkSupplierFileInputRef = useRef<HTMLInputElement>(null);
   const [showBulkSupplierModal, setShowBulkSupplierModal] = useState(false);
+
+  useOverlayScrollLockAny(open, !!viewingSupplier, showBulkSupplierModal);
   const [bulkSupplierSaving, setBulkSupplierSaving] = useState(false);
   const [bulkSupplierError, setBulkSupplierError] = useState<string | null>(null);
   const [downloadingSupplierTemplate, setDownloadingSupplierTemplate] = useState(false);
@@ -634,7 +637,7 @@ export function PharmacySuppliersPage() {
             setTimeout(() => {
               try {
                 printWindow.print();
-              } catch {}
+              } catch { }
             }, 350);
             setSuccessMsg('Suppliers report print preview opened successfully!');
           }
@@ -785,8 +788,8 @@ export function PharmacySuppliersPage() {
                     type="button"
                     onClick={() => setViewType(tab.id as 'list' | 'grid')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-white/5'
                       }`}
                   >
                     <Icon size={14} />

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, Calendar, Check } from 'lucide-react';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 
 export interface StatusMessagePopupProps {
   open: boolean;
@@ -26,6 +27,7 @@ export function StatusMessagePopup({
   dismissMs = 1000,
 }: StatusMessagePopupProps) {
   const shouldAutoDismiss = autoDismiss ?? type === 'success';
+  useOverlayScrollLock(open);
 
   useEffect(() => {
     if (!open || !shouldAutoDismiss) return;
@@ -48,7 +50,8 @@ export function StatusMessagePopup({
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-[90] shadow-2xl"
+            className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit max-h-[min(90dvh,calc(100vh-2rem))] overflow-y-auto border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-[90] shadow-2xl"
+            data-overlay-scrollable
           >
             <div className="flex items-center gap-3 mb-4">
               <div

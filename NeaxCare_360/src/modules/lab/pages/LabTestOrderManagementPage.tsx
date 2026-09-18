@@ -5,7 +5,7 @@ import {
   Hash, Stethoscope, TestTube2, Inbox, Activity, Download, Upload, FileSpreadsheet, Eye,
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
-import { KpiCard } from '@/components/cards/KpiCard';
+import { StatCard } from '@/components/cards/StatCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
@@ -21,6 +21,7 @@ import type { LabTest, LabOrder } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 
 interface OrderDetailView {
@@ -261,21 +262,15 @@ export function LabTestOrderManagementPage() {
   const [detailedOrder, setDetailedOrder] = useState<OrderDetailView | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
-  const resolvePatientName = (patientId: number | string | undefined, fallback?: string) => {
-    if (patientId) {
-      const pat = patients.find(p => String(p.id) === String(patientId) || String(p.dbId) === String(patientId));
-      if (pat) {
-        const fName = (pat as any).first_name || '';
-        const lName = (pat as any).last_name || '';
-        const realName = `${fName} ${lName}`.trim() || pat.name;
-        if (realName && !/^Patient\s*#\d+/i.test(realName)) return realName;
-      }
-    }
-    if (fallback && !/^Patient\s*#\d+/i.test(fallback) && !fallback.includes('#')) {
-      return fallback;
-    }
-    if (patientId) return `Patient #${patientId}`;
-    return fallback || 'Unknown Patient';
+  useOverlayScrollLockAny(
+    showCreateModal,
+    showPrintModal && !!selectedOrder,
+    showCancelModal && !!selectedOrder,
+  );
+
+  const resolvePatientName = (patientId: number | string, fallback?: string) => {
+    const pat = patients.find(p => String(p.id) === String(patientId));
+    return pat?.name || fallback || `Patient #${patientId}`;
   };
 
   const resolveDoctorName = (doctorId: number | null | undefined, fallback?: string) => {
@@ -600,10 +595,10 @@ export function LabTestOrderManagementPage() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard title="Total Orders" value={stats.total} icon={ClipboardList} color="blue" change="All test orders" />
-        <KpiCard title="Pending" value={stats.pending} icon={Clock} color="amber" change="Awaiting processing" />
-        <KpiCard title="In Progress" value={stats.inProgress} icon={Activity} color="cyan" change="Currently active" />
-        <KpiCard title="Completed" value={stats.completed} icon={CheckCircle} color="emerald" change="Finished orders" />
+        <StatCard title="Total Orders" value={stats.total} icon={ClipboardList} color="blue" hint="All test orders" />
+        <StatCard title="Pending" value={stats.pending} icon={Clock} color="amber" hint="Awaiting processing" />
+        <StatCard title="In Progress" value={stats.inProgress} icon={Activity} color="cyan" hint="Currently active" />
+        <StatCard title="Completed" value={stats.completed} icon={CheckCircle} color="emerald" hint="Finished orders" />
       </div>
 
       <GlassCard className="border border-white/10 p-5 space-y-4" hover={false}>

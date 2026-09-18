@@ -78,7 +78,7 @@ export function DocumentDialog({ open, initial, loading, onClose, onSave }: Docu
         if (!next && !loading) onClose();
       }}
     >
-      <DialogContent className="max-w-[min(42rem,calc(100vw-1.5rem))] bg-white text-neutral-900 border-neutral-200">
+      <DialogContent className="max-w-[min(42rem,calc(100vw-1.5rem))] max-h-[85vh] overflow-y-auto bg-white text-neutral-900 border-neutral-200">
         <DialogHeader>
           <DialogTitle className="text-neutral-900">{initial ? 'Edit Document' : 'Add Document'}</DialogTitle>
         </DialogHeader>
