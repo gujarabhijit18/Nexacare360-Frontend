@@ -318,11 +318,14 @@ api.interceptors.response.use(
         return Promise.reject(refreshError);
       }
     }
+    if (error.response && error.response.data && typeof error.response.data === 'object') {
+      error.response.data.message = getApiErrorMessage(error);
+    }
     return Promise.reject(error);
   }
 );
 
-export const getApiErrorMessage = (error) => {
+export function getApiErrorMessage(error) {
   if (error?.code === "ECONNABORTED" || error?.message?.toLowerCase().includes("timeout")) {
     return "Request timed out. The backend server is not responding. Check your network or API server URL.";
   }
@@ -1557,6 +1560,16 @@ bedApi.interceptors.request.use((config) => {
   }
   return config;
 });
+
+bedApi.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.data && typeof error.response.data === 'object') {
+      error.response.data.message = getApiErrorMessage(error);
+    }
+    return Promise.reject(error);
+  }
+);
 
 const handleBedRequest = handleApiRequest;
 

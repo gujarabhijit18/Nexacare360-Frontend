@@ -8,7 +8,6 @@ export function PatientHeader() {
   const {
     patient,
     selectedHospital,
-    switchHospital,
     switchPatient,
     availablePatientsForHospital,
     logout,
@@ -86,20 +85,7 @@ export function PatientHeader() {
             </div>
 
             <div className="p-1 space-y-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setDropdownOpen(false);
-                  switchHospital();
-                }}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-neutral-700 hover:bg-blue-50 hover:text-blue-600 transition-colors text-left"
-              >
-                <HospitalIcon size={16} className="text-blue-600 shrink-0" />
-                <div className="min-w-0">
-                  <p className="leading-tight">Switch Hospital</p>
-                  <p className="text-[10px] font-normal text-neutral-400">Select a different hospital unit</p>
-                </div>
-              </button>
+
 
               {hasMultiplePatients && (
                 <button

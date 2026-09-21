@@ -975,17 +975,17 @@ export function LoginPage() {
       <LoginVisualPanel />
 
       <section className="flex-1 relative flex flex-col items-center justify-between px-4 py-8 sm:px-10 min-h-screen z-10">
-        <div className="w-full max-w-md my-auto flex flex-col items-center">
+        <div className="w-full max-w-lg my-auto flex flex-col items-center">
 
           {/* Centered Brand Header matching screenshot */}
-          <div className="flex flex-col items-center text-center mb-6">
-            <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-[#5B2D6E] text-white flex items-center justify-center shadow-lg shadow-[#5B2D6E]/30 mb-3">
-              <Activity className="h-7 w-7 sm:h-8 sm:w-8 text-white" />
+          <div className="flex flex-col items-center text-center mb-6 px-2">
+            <div className="h-12 w-12 sm:h-16 sm:w-16 rounded-full bg-[#5B2D6E] text-white flex items-center justify-center shadow-lg shadow-[#5B2D6E]/30 mb-3">
+              <Activity className="h-6 w-6 sm:h-8 sm:w-8 text-white" />
             </div>
-            <h2 className="text-xl sm:text-2xl font-black text-neutral-900 tracking-wide uppercase">
+            <h2 className="text-lg sm:text-2xl font-black text-neutral-900 tracking-wide uppercase break-words text-center">
               NEXACARE <span className="text-[#5B2D6E]">AI 360</span>
             </h2>
-            <p className="text-[10px] sm:text-xs font-bold tracking-[0.22em] text-neutral-400 uppercase mt-1">
+            <p className="text-[9px] sm:text-xs font-bold tracking-widest sm:tracking-[0.22em] text-neutral-400 uppercase mt-1 break-words text-center">
               INTELLIGENT HEALTHCARE MANAGEMENT
             </p>
           </div>
@@ -1002,7 +1002,7 @@ export function LoginPage() {
                 </p>
 
                 {/* Login Method Tabs */}
-                <div className="mt-6 flex flex-wrap p-1 bg-neutral-100/90 border border-neutral-200/60 rounded-2xl gap-1">
+                <div className="mt-6 flex flex-col sm:flex-row p-1 bg-neutral-100/90 border border-neutral-200/60 rounded-2xl gap-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -1011,14 +1011,14 @@ export function LoginPage() {
                       setOtpSent(false);
                       setOtp('');
                     }}
-                    className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 w-full sm:w-auto py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'email-password'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
                         : 'text-neutral-500 hover:text-neutral-800'
                     }`}
                   >
                     <Lock className="h-3.5 w-3.5 shrink-0" />
-                    <span>Email & Password</span>
+                    <span className="whitespace-nowrap">Email & Password</span>
                   </button>
                   <button
                     type="button"
@@ -1028,14 +1028,14 @@ export function LoginPage() {
                       setOtpSent(false);
                       setOtp('');
                     }}
-                    className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 w-full sm:w-auto py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'email-otp'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
                         : 'text-neutral-500 hover:text-neutral-800'
                     }`}
                   >
                     <Mail className="h-3.5 w-3.5 shrink-0" />
-                    <span>Email & OTP</span>
+                    <span className="whitespace-nowrap">Email & OTP</span>
                   </button>
                   <button
                     type="button"
@@ -1045,14 +1045,14 @@ export function LoginPage() {
                       setOtpSent(false);
                       setOtp('');
                     }}
-                    className={`flex-1 min-w-[7.5rem] py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`flex-1 w-full sm:w-auto py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       loginMethod === 'phone-otp'
                         ? 'bg-white text-[#5B2D6E] shadow-sm'
                         : 'text-neutral-500 hover:text-neutral-800'
                     }`}
                   >
                     <Smartphone className="h-3.5 w-3.5 shrink-0" />
-                    <span>Mobile & OTP</span>
+                    <span className="whitespace-nowrap">Mobile & OTP</span>
                   </button>
                 </div>
 
@@ -1131,7 +1131,7 @@ export function LoginPage() {
 
                   {loginMethod !== 'email-password' && otpSent && (
                     <div>
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <label className="text-xs font-bold text-neutral-700">
                           OTP Code
                         </label>
@@ -1178,7 +1178,7 @@ export function LoginPage() {
                   )}
 
                   {loginMethod === 'email-password' && (
-                    <div className="flex items-center justify-between text-xs pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-1">
                       <label className="flex items-center gap-2 text-neutral-600 cursor-pointer font-medium">
                         <input
                           type="checkbox"
@@ -1316,7 +1316,7 @@ export function LoginPage() {
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                         <label htmlFor="forgot-otp" className="text-xs font-bold text-neutral-700">
                           OTP
                         </label>
@@ -1443,8 +1443,8 @@ export function LoginPage() {
           </div>
 
           {/* Page Footer matching screenshot */}
-          <div className="flex items-center justify-center gap-2 text-xs font-semibold text-neutral-400 mt-6 sm:mt-8">
-            <Shield className="h-4 w-4 text-[#5B2D6E]" />
+          <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] sm:text-xs font-semibold text-neutral-400 mt-6 sm:mt-8 text-center px-4 w-full">
+            <Shield className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#5B2D6E] shrink-0" />
             <span>© NexaCare AI 360 All rights reserved.</span>
           </div>
         </div>

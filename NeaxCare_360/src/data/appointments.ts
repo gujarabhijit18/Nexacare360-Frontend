@@ -387,15 +387,6 @@ export function mapApiAppointmentToFrontend(
     status = 'Scheduled';
   }
 
-  // Some backend responses keep appointment_status at CHECKED_OUT after the
-  // queue endpoint completes the token. Queue completion is the authoritative
-  // terminal workflow signal in that response shape.
-  if (
-    !options?.preserveScheduledStatus &&
-    (queueStatus === 'completed' || queueStatus === 'complete' || queueStatus === 'finished')
-  ) {
-    status = 'Completed';
-  }
 
   // Check date: if an appointment's date is in the past (before today), mark as Completed
   const rawDate = item.appointment_date || item.date || '';

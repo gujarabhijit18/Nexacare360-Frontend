@@ -151,7 +151,7 @@ export function PatientSelectionPage() {
     selectPatient,
     selectHospital,
     logout,
-    loggedInPhone,
+    loggedInIdentifier,
     language,
     setLanguage,
   } = usePatientPortal();
@@ -299,7 +299,7 @@ export function PatientSelectionPage() {
                 <span className="text-[#2f7cf6]">Patient</span>
               </h1>
               <p className="mt-2 text-sm text-[#4a5d76] leading-relaxed break-words [overflow-wrap:anywhere] max-w-2xl mx-auto lg:mx-0">
-                Profiles linked to <strong className="text-[#2f7cf6] font-bold">+91 {loggedInPhone}</strong> at{' '}
+                Profiles linked to <strong className="text-[#2f7cf6] font-bold">{loggedInIdentifier}</strong> at{' '}
                 <strong className="text-[#1a4fa0] font-bold">{selectedHospital?.name || 'your hospital'}</strong>.
               </p>
             </div>
