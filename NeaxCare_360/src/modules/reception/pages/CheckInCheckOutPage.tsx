@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
   Calendar,
@@ -38,6 +39,7 @@ import {
 } from '../services/checkInService';
 import { isAppointmentConfirmed } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { normalizeAppLanguage } from '@/i18n';
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Scheduled: 'Check-In',
@@ -47,7 +49,7 @@ const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Completed: 'Check-Out',
 };
 
-function getDateTimeParts(dateStr?: string, timeStr?: string): { formattedDate: string; formattedTime: string } {
+function getDateTimeParts(dateStr?: string, timeStr?: string, locale = 'en-IN'): { formattedDate: string; formattedTime: string } {
   let formattedDate = '—';
   let formattedTime = '';
 
@@ -60,7 +62,7 @@ function getDateTimeParts(dateStr?: string, timeStr?: string): { formattedDate: 
       const day = parseInt(ymdMatch[3], 10);
       const date = new Date(year, month, day);
       if (!isNaN(date.getTime())) {
-        formattedDate = new Intl.DateTimeFormat('en-IN', {
+        formattedDate = new Intl.DateTimeFormat(locale, {
           day: '2-digit',
           month: 'short',
           year: 'numeric',
@@ -70,7 +72,7 @@ function getDateTimeParts(dateStr?: string, timeStr?: string): { formattedDate: 
       try {
         const d = new Date(cleanStr);
         if (!isNaN(d.getTime())) {
-          formattedDate = new Intl.DateTimeFormat('en-IN', {
+          formattedDate = new Intl.DateTimeFormat(locale, {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
@@ -88,7 +90,7 @@ function getDateTimeParts(dateStr?: string, timeStr?: string): { formattedDate: 
     try {
       const d = new Date(dateStr);
       if (!isNaN(d.getTime())) {
-        formattedTime = new Intl.DateTimeFormat('en-IN', {
+        formattedTime = new Intl.DateTimeFormat(locale, {
           hour: 'numeric',
           minute: '2-digit',
           hour12: true,
@@ -125,6 +127,10 @@ function isFutureDate(dateStr?: string): boolean {
 }
 
 export function CheckInCheckOutPage() {
+  const { t, i18n } = useTranslation();
+  const lang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+  const dateLocale = lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-IN';
+
   const { role } = useRoleNav();
   const location = useLocation();
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
@@ -560,8 +566,8 @@ export function CheckInCheckOutPage() {
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
-        title="Check-In / Check-Out Management"
-        subtitle="Manage patient arrivals, doctor assignment, and consultation flow"
+        title={t('checkInCheckOutPage.title')}
+        subtitle={t('checkInCheckOutPage.subtitle')}
       />
 
       {successMsg && (
@@ -594,9 +600,9 @@ export function CheckInCheckOutPage() {
           title="Click to view all appointments"
         >
           <StatCard
-            title="Today's Appointments"
+            title={t('checkInCheckOutPage.stats.todayAppointments')}
             value={`${stats.today}`}
-            hint="Scheduled for today"
+            hint={t('checkInCheckOutPage.stats.todayHint')}
             icon={CalendarCheck}
             color="indigo"
             className="h-full"
@@ -612,9 +618,9 @@ export function CheckInCheckOutPage() {
           title="Click to filter Checked In"
         >
           <StatCard
-            title="Checked In"
+            title={t('checkInCheckOutPage.stats.checkedIn')}
             value={`${stats.checkedIn}`}
-            hint="Arrived & in clinic"
+            hint={t('checkInCheckOutPage.stats.checkedInHint')}
             icon={LogIn}
             color="emerald"
             className="h-full"
@@ -630,9 +636,9 @@ export function CheckInCheckOutPage() {
           title="Click to filter Checked Out"
         >
           <StatCard
-            title="Checked Out"
+            title={t('checkInCheckOutPage.stats.checkedOut')}
             value={`${stats.checkedOut}`}
-            hint="Visit completed"
+            hint={t('checkInCheckOutPage.stats.checkedOutHint')}
             icon={LogOut}
             color="sky"
             className="h-full"
@@ -647,17 +653,17 @@ export function CheckInCheckOutPage() {
               <SearchFilterBar
                 searchValue={search}
                 onSearchChange={setSearch}
-                placeholder="Search patients, appointments, doctors..."
+                placeholder={t('checkInCheckOutPage.searchPlaceholder')}
               />
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <label className="text-xs text-neutral-400 font-medium">Status:</label>
+              <label className="text-xs text-neutral-400 font-medium">{t('checkInCheckOutPage.statusFilterLabel')}</label>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as 'ALL' | VisitStatus)}
                 className="rounded-xl border border-white/10 bg-[#0f172a] px-3 py-2 text-xs font-semibold text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
               >
-                <option value="ALL">All Status</option>
+                <option value="ALL">{t('checkInCheckOutPage.allStatus')}</option>
                 <option value="Scheduled">Scheduled</option>
                 <option value="Checked In">Checked In</option>
                 <option value="In Consultation">In Consultation</option>
@@ -670,7 +676,7 @@ export function CheckInCheckOutPage() {
             onRefresh={loadVisits}
             loading={loading}
             showText
-            text="Refresh"
+            text={t('checkInCheckOutPage.refresh')}
           />
         </div>
 
@@ -681,33 +687,28 @@ export function CheckInCheckOutPage() {
         ) : (
           <DataTable
             rows={filteredVisits}
-            emptyText={search.trim() || statusFilter !== 'ALL' ? 'No matching appointments found.' : 'No appointments found for today.'}
+            emptyText={search.trim() || statusFilter !== 'ALL' ? t('checkInCheckOutPage.table.emptyMatching') : t('checkInCheckOutPage.table.emptyToday')}
             columns={[
               {
                 key: 'srNo',
-                header: 'Sr. No.',
+                header: t('checkInCheckOutPage.table.srNo'),
                 className: 'w-16 whitespace-nowrap text-neutral-500 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700">{rowIndex}</span>,
               },
               {
                 key: 'id',
-                header: 'Appointment Number',
+                header: t('checkInCheckOutPage.table.appointmentNumber'),
                 className: 'whitespace-nowrap',
                 render: (row) => <span className="font-bold text-neutral-900 font-mono">{row.appointmentNumber || row.appointmentId}</span>,
               },
-              { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap font-medium text-neutral-900', render: (row) => row.patientName },
-              { key: 'doctor', header: 'Doctor Name', className: 'whitespace-nowrap text-neutral-700', render: (row) => row.doctorName },
+              { key: 'patient', header: t('checkInCheckOutPage.table.patientName'), className: 'whitespace-nowrap font-medium text-neutral-900', render: (row) => row.patientName },
+              { key: 'doctor', header: t('checkInCheckOutPage.table.doctorName'), className: 'whitespace-nowrap text-neutral-700', render: (row) => row.doctorName },
               {
                 key: 'dateTime',
-                header: (
-                  <div className="flex flex-col items-start leading-tight">
-                    <span>APPOINTMENT</span>
-                    <span className="text-[10px] tracking-wider text-neutral-500 font-bold">DATE & TIME</span>
-                  </div>
-                ),
+                header: t('checkInCheckOutPage.table.dateTime'),
                 className: 'whitespace-nowrap',
                 render: (row) => {
-                  const { formattedDate, formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime);
+                  const { formattedDate, formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime, dateLocale);
                   return (
                     <div className="flex flex-col items-start leading-snug text-neutral-500 font-medium text-xs">
                       <span>{formattedDate}</span>
@@ -716,10 +717,10 @@ export function CheckInCheckOutPage() {
                   );
                 },
               },
-              { key: 'status', header: 'Visit Status', className: 'whitespace-nowrap', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
+              { key: 'status', header: t('checkInCheckOutPage.table.visitStatus'), className: 'whitespace-nowrap', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
               {
                 key: 'action',
-                header: 'Action',
+                header: t('checkInCheckOutPage.table.action'),
                 className: 'whitespace-nowrap text-right',
                 render: (row) => {
                   const s = row.visitStatus;
@@ -728,12 +729,12 @@ export function CheckInCheckOutPage() {
                   }
 
                   const isCheckedInOrCompleted = s === 'Checked In' || s === 'In Consultation' || s === 'Completed';
-                  const buttonText = isCheckedInOrCompleted ? 'Check-Out' : 'Check-In';
+                  const buttonText = isCheckedInOrCompleted ? t('checkInCheckOutPage.actions.checkOut') : t('checkInCheckOutPage.actions.checkIn');
                   const isCheckOut = isCheckedInOrCompleted;
                   const isConfirmed = isAppointmentConfirmed(row.appointmentId, row.visitStatus);
                   const isCheckOutBeforeTime = isCheckOut && isAppointmentBeforeScheduledTime(row.appointmentDate, row.appointmentTime);
                   const isButtonDisabled = actionLoading || (!isCheckOut && !isConfirmed) || isCheckOutBeforeTime;
-                  const { formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime);
+                  const { formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime, dateLocale);
 
                   return (
                     <button

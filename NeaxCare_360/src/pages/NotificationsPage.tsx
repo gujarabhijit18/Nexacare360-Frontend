@@ -66,7 +66,7 @@ function formatRelativeTime(dateStr?: string): string {
   }
 }
 
-function mapApiNotificationToNurseNotification(item: ApiNotificationItem): NurseNotification {
+function mapApiNotificationToNurseNotification(item: NotificationItem): NurseNotification {
   const pRaw = (item.priority || 'NORMAL').toLowerCase();
   let priority: NotificationPriority = 'medium';
   if (pRaw.includes('crit')) priority = 'critical';

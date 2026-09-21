@@ -833,7 +833,7 @@ export async function updateReceptionBill(
   if (payload.refundMode !== undefined) localUpdates.refundMode = payload.refundMode;
   if (payload.dueDate !== undefined) localUpdates.dueDate = payload.dueDate;
 
-  const fee = payload.consultationFee ?? existingBill?.consultationFee ?? 500;
+  const fee = payload.consultationFee ?? existingBill?.consultationFee ?? 0;
   const gstRate = payload.tax ?? payload.gstRate ?? existingBill?.tax ?? 0;
   const discount = payload.discount ?? existingBill?.discount ?? 0;
   const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);

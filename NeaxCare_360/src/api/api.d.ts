@@ -3088,8 +3088,8 @@ export declare const getLowStockAlertsApi: (params?: Record<string, any>) => Pro
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
-export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getMeApi: (token?: string) => Promise<ApiResponse<any>>;
+export declare const getProfileApi: (token?: string) => Promise<ApiResponse<any>>;
 export declare const updateProfileApi: (
   payload: {
     full_name?: string;

@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { normalizeAppLanguage } from '@/i18n';
 import { useApp } from '../context/AppContext';
 import { ROLE_LABELS } from '../data/roles';
 import { motion } from 'framer-motion';
@@ -94,8 +96,16 @@ const getFallbackProfileDetails = (role: string, specialty?: string) => {
 };
 
 export const ProfilePage: React.FC = () => {
+  const { t, i18n } = useTranslation();
   const { theme, currentUser, activeRole } = useApp();
   const userKey = `profile_override_${currentUser?.email || 'guest'}`;
+
+  const dateLocale = useMemo(() => {
+    const lang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+    if (lang === 'hi') return 'hi-IN';
+    if (lang === 'mr') return 'mr-IN';
+    return 'en-IN';
+  }, [i18n.language, i18n.resolvedLanguage]);
 
   const fallback = getFallbackProfileDetails(activeRole, currentUser?.specialty);
 
@@ -158,15 +168,21 @@ export const ProfilePage: React.FC = () => {
 
       const apiPayload = {
         full_name: nextName,
+        name: nextName,
         phone: nextPhone || '',
+        phone_number: nextPhone || '',
         gender: nextGender || '',
         date_of_birth: nextDob || '',
-        profile_image: profileImagePayload
+        dob: nextDob || '',
+        profile_image: profileImagePayload,
+        address: address || '',
+        bio: bio || '',
       };
 
       const resData = await updateProfileApi(apiPayload, token);
-      if (resData && (resData.success || resData.data)) {
-        setProfileData(resData.data || resData);
+      if (resData) {
+        const rawUpdated = resData.data || resData;
+        setProfileData(rawUpdated);
       }
     } catch (err) {
       console.warn('Failed to save profile changes to PUT /api/v1/auth/profile:', err);
@@ -220,22 +236,33 @@ export const ProfilePage: React.FC = () => {
         setError(null);
         const token = getApiAccessToken() || localStorage.getItem('access_token') || '';
         const res = await getMeApi(token);
-        if (res && (res.success || res.data)) {
-          const data = (res.data || res) as ProfileData;
+        if (res) {
+          let rawData: any = res;
+          if (rawData && rawData.data && typeof rawData.data === 'object') {
+            rawData = rawData.data;
+          }
+          if (rawData && rawData.data && typeof rawData.data === 'object') {
+            rawData = rawData.data;
+          }
+          const data = rawData as ProfileData;
           setProfileData(data);
 
-          if (data.full_name && data.full_name !== 'string') setDisplayName(data.full_name);
+          const resolvedName = (data as any).full_name || (data as any).name || `${(data as any).first_name || ''} ${(data as any).last_name || ''}`.trim();
+          if (resolvedName && resolvedName !== 'string') setDisplayName(resolvedName);
           if (data.email && data.email !== 'string') setDisplayEmail(data.email);
-          if (data.phone && data.phone !== 'string') setPhone(data.phone);
+          const resolvedPhone = (data as any).phone || (data as any).phone_number;
+          if (resolvedPhone && resolvedPhone !== 'string') setPhone(resolvedPhone);
           if (data.gender && data.gender !== 'string') setGender(data.gender);
-          if (data.date_of_birth && data.date_of_birth !== 'string') setDateOfBirth(data.date_of_birth);
-          if (data.profile_image && data.profile_image !== 'string') {
-            setCustomAvatar(data.profile_image);
+          const resolvedDob = (data as any).date_of_birth || (data as any).dob;
+          if (resolvedDob && resolvedDob !== 'string') setDateOfBirth(resolvedDob);
+          const resolvedImg = (data as any).profile_image || (data as any).profile_picture || (data as any).avatar;
+          if (resolvedImg && resolvedImg !== 'string' && resolvedImg !== 'null' && !resolvedImg.includes('/media/null')) {
+            setCustomAvatar(resolvedImg);
             try {
               const saved = localStorage.getItem(userKey);
               const parsed = saved ? JSON.parse(saved) : {};
               if (!parsed.avatar) {
-                parsed.avatar = data.profile_image;
+                parsed.avatar = resolvedImg;
                 localStorage.setItem(userKey, JSON.stringify(parsed));
               }
             } catch (e) {
@@ -245,7 +272,7 @@ export const ProfilePage: React.FC = () => {
           }
         }
       } catch (err: any) {
-        console.warn('Error fetching profile from GET /api/v1/auth/me:', err);
+        console.warn('Error fetching profile from GET /api/v1/auth/me or /auth/profile:', err);
       } finally {
         setIsLoading(false);
       }
@@ -274,20 +301,28 @@ export const ProfilePage: React.FC = () => {
 
       const apiPayload = {
         full_name: displayName,
+        name: displayName,
         phone: phone || '',
+        phone_number: phone || '',
         gender: gender || '',
         date_of_birth: dateOfBirth || '',
-        profile_image: profileImagePayload
+        dob: dateOfBirth || '',
+        profile_image: profileImagePayload,
+        address: address || '',
+        bio: bio || '',
       };
 
       const resData = await updateProfileApi(apiPayload, token);
-      if (resData && (resData.success || resData.data)) {
+      if (resData) {
         const updated = resData.data || resData;
         setProfileData(updated);
-        if (updated.full_name) setDisplayName(updated.full_name);
-        if (updated.phone) setPhone(updated.phone);
+        const nextFullName = updated.full_name || updated.name;
+        if (nextFullName) setDisplayName(nextFullName);
+        const nextPhone = updated.phone || updated.phone_number;
+        if (nextPhone) setPhone(nextPhone);
         if (updated.gender) setGender(updated.gender);
-        if (updated.date_of_birth) setDateOfBirth(updated.date_of_birth);
+        const nextDob = updated.date_of_birth || updated.dob;
+        if (nextDob) setDateOfBirth(nextDob);
       }
 
       // Always persist to localStorage as cache/fallback
@@ -327,31 +362,14 @@ export const ProfilePage: React.FC = () => {
     ROLE_LABELS[role as keyof typeof ROLE_LABELS] ?? role.charAt(0).toUpperCase() + role.slice(1);
 
   const formatDate = (dateStr?: string) => {
-    if (!dateStr || dateStr === 'string') return 'N/A';
+    if (!dateStr || dateStr === 'string') return '—';
     try {
       const date = new Date(dateStr);
       if (isNaN(date.getTime())) return dateStr;
-      return date.toLocaleDateString('en-US', {
+      return date.toLocaleDateString(dateLocale, {
         year: 'numeric',
         month: 'long',
         day: 'numeric'
-      });
-    } catch {
-      return dateStr;
-    }
-  };
-
-  const formatDateTime = (dateStr?: string) => {
-    if (!dateStr || dateStr === 'string') return 'N/A';
-    try {
-      const date = new Date(dateStr);
-      if (isNaN(date.getTime())) return dateStr;
-      return date.toLocaleString('en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
       });
     } catch {
       return dateStr;
@@ -362,7 +380,7 @@ export const ProfilePage: React.FC = () => {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
         <div className="h-12 w-12 rounded-full border-4 border-indigo-500/20 border-t-indigo-500 animate-spin" />
-        <p className="text-sm font-semibold text-neutral-400 animate-pulse">Loading Profile Details...</p>
+        <p className="text-sm font-semibold text-neutral-400 animate-pulse">{t('profilePage.loading')}</p>
       </div>
     );
   }
@@ -430,7 +448,7 @@ export const ProfilePage: React.FC = () => {
                 : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
                 }`}>
                 <Award size={12} />
-                {(profileData?.is_verified ?? true) ? 'Verified Professional' : 'Verification Pending'}
+                {(profileData?.is_verified ?? true) ? t('profilePage.verifiedProfessional') : t('profilePage.verificationPending')}
               </span>
             </div>
 
@@ -443,7 +461,7 @@ export const ProfilePage: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer sm:ml-auto"
                 >
                   <Edit3 size={14} />
-                  Edit Profile
+                  {t('profilePage.editProfile')}
                 </button>
               ) : (
                 <div className="flex items-center gap-2 flex-wrap sm:ml-auto">
@@ -453,7 +471,7 @@ export const ProfilePage: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-xs font-bold transition-all border border-neutral-200 shadow-sm cursor-pointer"
                   >
                     <Plus size={14} className="text-neutral-600" />
-                    Upload Photo
+                    {t('profilePage.uploadPhoto')}
                   </button>
                   <button
                     type="button"
@@ -461,7 +479,7 @@ export const ProfilePage: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all border border-rose-100 shadow-sm cursor-pointer"
                   >
                     <X size={14} className="text-rose-600" />
-                    Remove Photo
+                    {t('profilePage.removePhoto')}
                   </button>
                   <button
                     type="button"
@@ -470,7 +488,7 @@ export const ProfilePage: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
                   >
                     {isSaving ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
-                    {isSaving ? 'Saving...' : 'Save Changes'}
+                    {isSaving ? t('profilePage.saving') : t('profilePage.saveChanges')}
                   </button>
                 </div>
               )}
@@ -488,7 +506,7 @@ export const ProfilePage: React.FC = () => {
           className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold flex items-center gap-2"
         >
           <Check size={14} />
-          <span>Profile updated successfully on EHR network.</span>
+          <span>{t('profilePage.profileUpdated')}</span>
         </motion.div>
       )}
 
@@ -508,15 +526,16 @@ export const ProfilePage: React.FC = () => {
 
         {/* Personal Information */}
         <div className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5">
-          <h4 className="font-bold text-sm uppercase tracking-wider text-white">Personal Information</h4>
+          <h4 className="font-bold text-sm uppercase tracking-wider text-white">{t('profilePage.sections.personalInfo')}</h4>
 
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><User size={10} /> Full Name</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><User size={10} /> {t('profilePage.fields.fullName')}</label>
               {isEditing ? (
                 <input
                   type="text"
                   value={displayName}
+                  placeholder={t('profilePage.fields.fullNamePlaceholder')}
                   onChange={(e) => setDisplayName(e.target.value)}
                   className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
@@ -526,7 +545,7 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Mail size={10} /> Email Address</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Mail size={10} /> {t('profilePage.fields.email')}</label>
               {isEditing ? (
                 <input
                   type="email"
@@ -540,39 +559,40 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Phone size={10} /> Phone Number</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Phone size={10} /> {t('profilePage.fields.phone')}</label>
               {isEditing ? (
                 <input
                   type="text"
                   value={phone}
+                  placeholder={t('profilePage.fields.phonePlaceholder')}
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
               ) : (
-                <p className="text-sm text-neutral-300">{phone || 'Not specified'}</p>
+                <p className="text-sm text-neutral-300">{phone || '—'}</p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><User size={10} /> Gender</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><User size={10} /> {t('profilePage.fields.gender')}</label>
               {isEditing ? (
                 <select
                   value={gender}
                   onChange={(e) => setGender(e.target.value)}
                   className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="">Select Gender</option>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
+                  <option value="">{t('profilePage.fields.genderSelect')}</option>
+                  <option value="Male">{t('profilePage.fields.genderMale')}</option>
+                  <option value="Female">{t('profilePage.fields.genderFemale')}</option>
+                  <option value="Other">{t('profilePage.fields.genderOther')}</option>
                 </select>
               ) : (
-                <p className="text-sm text-neutral-300 capitalize">{gender || 'Not specified'}</p>
+                <p className="text-sm text-neutral-300 capitalize">{gender || '—'}</p>
               )}
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Calendar size={10} /> Date of Birth</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Calendar size={10} /> {t('profilePage.fields.dob')}</label>
               {isEditing ? (
                 <input
                   type="date"
@@ -586,11 +606,12 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><MapPin size={10} /> Office Address</label>
+              <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><MapPin size={10} /> {t('profilePage.fields.workAddress')}</label>
               {isEditing ? (
                 <input
                   type="text"
                   value={address}
+                  placeholder={t('profilePage.fields.workAddressPlaceholder')}
                   onChange={(e) => setAddress(e.target.value)}
                   className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
                 />
@@ -604,11 +625,12 @@ export const ProfilePage: React.FC = () => {
         {/* Bio & Credentials */}
         <div className="space-y-6">
           <div className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-4">
-            <h4 className="font-bold text-sm uppercase tracking-wider text-white">Professional Biography</h4>
+            <h4 className="font-bold text-sm uppercase tracking-wider text-white">{t('profilePage.sections.bioInfo')}</h4>
             {isEditing ? (
               <textarea
                 rows={4}
                 value={bio}
+                placeholder={t('profilePage.fields.bioPlaceholder')}
                 onChange={(e) => setBio(e.target.value)}
                 className="w-full bg-[#030712] border border-white/5 rounded-xl p-3 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
               />

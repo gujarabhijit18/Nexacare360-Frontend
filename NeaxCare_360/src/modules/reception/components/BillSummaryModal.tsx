@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { Download, Loader2 } from 'lucide-react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
@@ -27,6 +28,7 @@ function cleanItemDescription(desc: string): string {
 }
 
 export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoice }: BillSummaryModalProps) {
+  const { t } = useTranslation();
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
@@ -134,7 +136,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
         {/* Pinned Fixed Header */}
         <DialogHeader className="px-6 py-4 border-b border-neutral-150 bg-white shrink-0 sticky top-0 z-20 flex flex-row items-center justify-between">
           <DialogTitle className="text-sm font-bold text-neutral-900 uppercase tracking-wider pr-8 truncate">
-            Bill Summary
+            {t('receptionBilling.modals.summaryTitle', 'Bill Summary')}
           </DialogTitle>
         </DialogHeader>
 
@@ -148,29 +150,29 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
             <div className="space-y-4 text-xs text-neutral-700">
               <DetailViewGrid className="bg-neutral-50 border border-neutral-200/80 rounded-xl p-4 shadow-2xs">
                 <DetailViewField
-                  label="Patient Name"
+                  label={t('receptionBilling.table.patientName', 'Patient Name')}
                   value={<span className="text-neutral-900 font-semibold text-sm break-words">{cleanPatientName}</span>}
                 />
                 <DetailViewField
-                  label="Patient ID"
+                  label={t('billingPage.details.patientId', 'Patient ID')}
                   value={<span className="font-mono font-semibold text-neutral-800 break-all">{cleanPatientId}</span>}
                 />
                 <DetailViewField
-                  label="Bill ID"
+                  label={t('receptionBilling.table.billNumber', 'Bill ID')}
                   value={<span className="font-mono font-bold text-neutral-800 break-all">{bill.id != null ? `#${bill.id}` : (bill.billId && /^\d+$/.test(bill.billId) ? `#${bill.billId}` : (bill.billNumber || bill.billId))}</span>}
                 />
                 {bill.billNumber && (bill.id == null || bill.billNumber !== String(bill.id)) && (
                   <DetailViewField
-                    label="Bill Number"
+                    label={t('receptionBilling.table.billNumber', 'Bill Number')}
                     value={<span className="font-mono font-semibold text-neutral-800 break-all">{bill.billNumber}</span>}
                   />
                 )}
                 <DetailViewField
-                  label="Appointment ID"
+                  label={t('receptionBilling.table.apptId', 'Appointment ID')}
                   value={<span className="text-neutral-800 font-mono font-semibold break-all">{cleanAppointmentId}</span>}
                 />
                 <DetailViewField
-                  label="Payment Status"
+                  label={t('receptionBilling.table.status', 'Payment Status')}
                   value={
                     <span
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -186,15 +188,15 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                   }
                 />
                 <DetailViewField
-                  label="Due Date"
+                  label={t('receptionBilling.modals.dueDate', 'Due Date').replace(' *', '')}
                   value={<span className="text-rose-600 font-mono font-bold text-xs break-words">{bill.dueDate ? formatDetailDate(bill.dueDate) : '—'}</span>}
                 />
                 <DetailViewField
-                  label="Created At"
+                  label={t('billingPage.details.created', 'Created At')}
                   value={<span className="text-neutral-700 font-mono text-xs break-words">{bill.createdAt ? formatDetailDate(bill.createdAt) : '—'}</span>}
                 />
                 <DetailViewField
-                  label="Payment Mode"
+                  label={t('receptionBilling.modals.paymentMode', 'Payment Mode')}
                   value={<span className="text-neutral-800 font-semibold text-xs">{bill.paymentMode || 'Cash'}</span>}
                 />
               </DetailViewGrid>
@@ -202,14 +204,14 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
               {/* Bill Details Table */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
                 <div className="bg-slate-100/90 px-4 py-2.5 border-b border-slate-200 flex justify-between items-center">
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Bill Details</span>
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Component & Amount</span>
+                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">{t('receptionBilling.modals.billDetails', 'Bill Details')}</span>
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{t('receptionBilling.modals.componentAmount', 'Component & Amount')}</span>
                 </div>
                 <table className="w-full text-left text-xs border-collapse table-fixed">
                   <thead>
                     <tr className="border-b border-slate-200 bg-white/80 text-[11px] text-slate-600 uppercase tracking-wider font-bold">
-                      <th className="w-7/12 px-4 py-2 text-left">Component</th>
-                      <th className="w-5/12 px-4 py-2 text-right">Amount</th>
+                      <th className="w-7/12 px-4 py-2 text-left">{t('receptionBilling.modals.component', 'Component')}</th>
+                      <th className="w-5/12 px-4 py-2 text-right">{t('receptionBilling.modals.amount', 'Amount')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/70 bg-white text-xs">
@@ -229,7 +231,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                       })
                     ) : (
                       <tr>
-                        <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">Consultation Fee</td>
+                        <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">{t('receptionBilling.table.consultationFee', 'Consultation Fee')}</td>
                         <td className="w-5/12 px-4 py-2.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">
                           Rs. {consultationFee.toLocaleString()}
                         </td>
@@ -238,7 +240,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
 
                     {hasItemsList && consultationFee > 0 && !displayItems.some((i) => String(i.description).toLowerCase().includes('consultation')) && (
                       <tr>
-                        <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">Consultation Fee</td>
+                        <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">{t('receptionBilling.table.consultationFee', 'Consultation Fee')}</td>
                         <td className="w-5/12 px-4 py-2.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">
                           Rs. {consultationFee.toLocaleString()}
                         </td>
@@ -247,7 +249,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
 
                     <tr>
                       <td className="w-7/12 px-4 py-2.5 font-medium text-emerald-700">
-                        Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : (discountAmount > 0 ? '' : '(0%)')}
+                        {t('billingPage.details.discount', 'Discount')} {bill?.discountPercent ? `(${bill.discountPercent}%)` : (discountAmount > 0 ? '' : '(0%)')}
                       </td>
                       <td className="w-5/12 px-4 py-2.5 font-mono font-bold text-right text-emerald-600 whitespace-nowrap">
                         {discountAmount > 0 ? `-Rs. ${Math.abs(discountAmount).toLocaleString()}` : 'Rs. 0'}
@@ -255,14 +257,14 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                     </tr>
                     <tr>
                       <td className="w-7/12 px-4 py-2.5 font-medium text-slate-800">
-                        GST / Tax {gstRate > 0 ? `(${gstRate}%)` : '(0%)'}
+                        {t('billingPage.details.gst', 'GST / Tax')} {gstRate > 0 ? `(${gstRate}%)` : '(0%)'}
                       </td>
                       <td className="w-5/12 px-4 py-2.5 font-mono font-semibold text-right text-slate-900 whitespace-nowrap">
                         {gstAmount > 0 ? `+Rs. ${Math.round(gstAmount).toLocaleString()}` : 'Rs. 0'}
                       </td>
                     </tr>
                     <tr className="bg-slate-100/90 font-bold border-t-2 border-slate-300">
-                      <td className="w-7/12 px-4 py-2.5 text-slate-900 uppercase text-xs tracking-wider font-extrabold">Grand Total</td>
+                      <td className="w-7/12 px-4 py-2.5 text-slate-900 uppercase text-xs tracking-wider font-extrabold">{t('receptionBilling.modals.grandTotal', 'Grand Total')}</td>
                       <td className="w-5/12 px-4 py-2.5 font-mono text-right text-sm text-slate-900 font-extrabold whitespace-nowrap">
                         Rs. {rawTotal.toLocaleString()}
                       </td>
@@ -273,22 +275,22 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                 {/* Paid and Balance Footer */}
                 <div className="p-3.5 bg-neutral-50 border-t border-neutral-200 space-y-1.5 text-xs">
                   <div className="flex justify-between items-center text-emerald-700 font-semibold">
-                    <span>Paid Amount {bill.paymentMode ? `(${bill.paymentMode})` : ''}</span>
+                    <span>{t('receptionBilling.table.paidAmount', 'Paid Amount')} {bill.paymentMode ? `(${bill.paymentMode})` : ''}</span>
                     <span className="font-mono font-bold text-emerald-600">Rs. {effectivePaidAmount.toLocaleString()}</span>
                   </div>
                   {Boolean(bill.refundAmount && bill.refundAmount > 0) && (
                     <div className="space-y-0.5">
                       <div className="flex justify-between items-center text-rose-600 font-semibold">
-                        <span>Refunded Amount {bill.refundMode ? `(${bill.refundMode})` : ''}</span>
+                        <span>{t('receptionBilling.modals.refundedAmount', 'Refunded Amount')} {bill.refundMode ? `(${bill.refundMode})` : ''}</span>
                         <span className="font-mono font-bold">-Rs. {bill.refundAmount!.toLocaleString()}</span>
                       </div>
                       {bill.refundReason && (
-                        <p className="text-[10px] text-neutral-500 italic">Reason: {bill.refundReason}</p>
+                        <p className="text-[10px] text-neutral-500 italic">{t('receptionBilling.modals.reason', 'Reason')}: {bill.refundReason}</p>
                       )}
                     </div>
                   )}
                   <div className="flex justify-between items-center text-rose-600 font-semibold pt-1 border-t border-neutral-200/80">
-                    <span>Balance Amount</span>
+                    <span>{t('receptionBilling.table.balanceAmount', 'Balance Amount')}</span>
                     <span className="font-mono font-bold text-rose-600">Rs. {effectiveBalanceAmount.toLocaleString()}</span>
                   </div>
                 </div>
@@ -297,7 +299,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
               {displayNotes && (
                 <div className="rounded-xl border border-neutral-200 bg-neutral-50/90 p-3.5 space-y-1 shadow-2xs">
                   <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider block">
-                    Notes
+                    {t('receptionBilling.modals.notes', 'Notes')}
                   </span>
                   <div className="text-neutral-700 text-xs break-words">
                     <ExpandableText text={displayNotes} maxLength={150} />
@@ -306,7 +308,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
               )}
             </div>
           ) : (
-            <p className="text-center text-neutral-500 py-8">Bill details unavailable.</p>
+            <p className="text-center text-neutral-500 py-8">{t('receptionBilling.table.emptyText', 'Bill details unavailable.')}</p>
           )}
         </div>
 
@@ -320,7 +322,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
               >
                 <Download size={14} />
-                <span>Download Invoice</span>
+                <span>{t('receptionBilling.actions.downloadInvoice', 'Download Invoice')}</span>
               </button>
             )}
           </div>
@@ -329,7 +331,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onDownloadInvoi
             onClick={onClose}
             className="px-5 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
           >
-            Close
+            {t('receptionBilling.modals.close', 'Close')}
           </button>
         </div>
       </DialogContent>

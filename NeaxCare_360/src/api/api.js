@@ -440,20 +440,47 @@ export const getMeApi = async (token) => {
   try {
     const authToken = token || getApiAccessToken();
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-    const response = await api.get("/auth/me", { headers });
-    return response.data;
+    try {
+      const response = await api.get("/auth/me", { headers });
+      return response.data;
+    } catch (meError) {
+      if (meError.response?.status === 404) {
+        const profileRes = await api.get("/auth/profile", { headers });
+        return profileRes.data;
+      }
+      throw meError;
+    }
   } catch (error) {
     throw error.response?.data ?? { message: error.message };
   }
 };
+
+export const getProfileApi = async (token) => getMeApi(token);
 
 // UPDATE PROFILE //
 export const updateProfileApi = async (payload, token) => {
   try {
     const authToken = token || getApiAccessToken();
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-    const response = await api.put("/auth/profile", payload, { headers });
-    return response.data;
+    const body = {
+      ...payload,
+      ...(payload.full_name && !payload.name ? { name: payload.full_name } : {}),
+      ...(payload.name && !payload.full_name ? { full_name: payload.name } : {}),
+      ...(payload.phone && !payload.phone_number ? { phone_number: payload.phone } : {}),
+      ...(payload.phone_number && !payload.phone ? { phone: payload.phone_number } : {}),
+      ...(payload.date_of_birth && !payload.dob ? { dob: payload.date_of_birth } : {}),
+      ...(payload.dob && !payload.date_of_birth ? { date_of_birth: payload.dob } : {}),
+    };
+    try {
+      const response = await api.put("/auth/profile", body, { headers });
+      return response.data;
+    } catch (profileError) {
+      if (profileError.response?.status === 404) {
+        const meRes = await api.put("/auth/me", body, { headers });
+        return meRes.data;
+      }
+      throw profileError;
+    }
   } catch (error) {
     throw error.response?.data ?? { message: error.message };
   }
