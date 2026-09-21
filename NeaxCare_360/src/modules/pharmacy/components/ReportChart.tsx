@@ -38,7 +38,7 @@ export function ReportChart({
   return (
     <div className="h-80 w-full rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4">
       <p className="text-sm font-bold text-white mb-3">{title}</p>
-      <ResponsiveContainer width="100%" height="90%">
+      <ResponsiveContainer width="100%" height="90%" minWidth={0}>
         {type === 'line' ? (
           <LineChart data={data}>
             <CartesianGrid strokeDasharray="3 3" stroke="#334155" />

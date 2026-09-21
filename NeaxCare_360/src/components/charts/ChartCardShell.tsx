@@ -35,7 +35,7 @@ export function ChartCardShell({
   return (
     <div
       className={cn(
-        'rounded-2xl p-5 border overflow-hidden h-full flex flex-col',
+        'rounded-2xl p-5 border overflow-hidden h-full flex flex-col min-w-0',
         isDark
           ? 'bg-[#0b0f19]/70 border-white/5 shadow-sm'
           : 'bg-white border-neutral-200 shadow-sm',

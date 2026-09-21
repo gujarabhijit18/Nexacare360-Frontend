@@ -9,7 +9,7 @@ export interface AlertItem {
 }
 
 const iconMap = { critical: AlertTriangle, warning: AlertCircle, info: Info };
-const colorMap = { critical: 'border-rose-500/30 bg-rose-500/10 text-rose-300', warning: 'border-amber-500/30 bg-amber-500/10 text-amber-300', info: 'border-blue-500/30 bg-blue-500/10 text-blue-300' };
+const colorMap = { critical: 'border-red-600 bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400 dark:border-red-800/30', warning: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300', info: 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-300' };
 
 export function AIAlertCenter({ alerts, compact }: { alerts: AlertItem[]; compact?: boolean }) {
   const content = (

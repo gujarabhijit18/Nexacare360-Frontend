@@ -3,12 +3,31 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock'
 
-const Sheet = DialogPrimitive.Root
 const SheetTrigger = DialogPrimitive.Trigger
 const SheetClose = DialogPrimitive.Close
 
 const SheetPortal = DialogPrimitive.Portal
+
+function Sheet(props: DialogPrimitive.DialogProps) {
+  const [internalOpen, setInternalOpen] = React.useState(props.defaultOpen ?? false)
+  const isOpen = props.open !== undefined ? props.open : internalOpen
+
+  useOverlayScrollLock(isOpen)
+
+  return (
+    <DialogPrimitive.Root
+      {...props}
+      onOpenChange={(open) => {
+        if (props.open === undefined) {
+          setInternalOpen(open)
+        }
+        props.onOpenChange?.(open)
+      }}
+    />
+  )
+}
 
 const SheetOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
@@ -52,6 +71,7 @@ const SheetContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       aria-describedby={undefined}
+      data-overlay-scrollable
       className={cn(sheetVariants({ side }), className)}
       {...props}
     >
@@ -106,6 +126,7 @@ const SheetBody = React.forwardRef<
   <div
     ref={ref}
     className={cn('flex-1 overflow-y-auto px-6 py-4', className)}
+    data-overlay-scrollable
     {...props}
   />
 ))

@@ -38,6 +38,7 @@ import {
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { useToast } from '@/hooks/useToast';
+import { StatCard } from '@/components/cards/StatCard';
 import { showApiError } from '@/utils/showApiError';
 import {
     getTransactionHistorySummaryApi,
@@ -162,6 +163,18 @@ const formatCurrency = (amount: number) =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(
         isNaN(amount) ? 0 : amount
     );
+
+const getEventCount = (eventCounts: Record<string, number> | undefined, ...searchKeys: string[]): number => {
+    if (!eventCounts) return 0;
+    let total = 0;
+    for (const [key, val] of Object.entries(eventCounts)) {
+        const normalizedKey = key.toLowerCase().replace(/_/g, ' ').trim();
+        if (searchKeys.some((sk) => normalizedKey.includes(sk.toLowerCase()))) {
+            total += (val || 0);
+        }
+    }
+    return total;
+};
 
 const formatDate = (dateStr: string | null | undefined) => {
     if (!dateStr) return '—';
@@ -1136,7 +1149,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             : 'Complete financial audit log — invoices, payments, refunds, expenses, and insurance events.'
                     }
                 />
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {activeTab === 'transactions' && (
                         <button
                             id="btn-new-transaction"
@@ -1175,8 +1188,8 @@ export const TransactionHistoryPage: React.FC = () => {
                     id="tab-btn-transactions"
                     onClick={() => setActiveTab('transactions')}
                     className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'transactions'
-                            ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
-                            : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
+                        ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
+                        : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
                         }`}
                 >
                     Transactions
@@ -1185,8 +1198,8 @@ export const TransactionHistoryPage: React.FC = () => {
                     id="tab-btn-history"
                     onClick={() => setActiveTab('history')}
                     className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${activeTab === 'history'
-                            ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
-                            : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
+                        ? 'bg-white text-indigo-600 shadow-sm border border-neutral-200/50'
+                        : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50/50'
                         }`}
                 >
                     Transaction History
@@ -1203,56 +1216,31 @@ export const TransactionHistoryPage: React.FC = () => {
                     className="space-y-6"
                 >
                     {/* KPI Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        {[
-                            {
-                                label: 'Total Transactions',
-                                value: totalTxnItems,
-                                color: 'text-indigo-600',
-                                bg: 'bg-indigo-50',
-                                icon: <Coins size={18} />,
-                            },
-                            {
-                                label: 'Page Billed Amount',
-                                value: formatCurrency(txnSummary.totalAmount),
-                                color: 'text-emerald-600',
-                                bg: 'bg-emerald-50',
-                                icon: <DollarSign size={18} />,
-                            },
-                            {
-                                label: 'Completed Payments',
-                                value: formatCurrency(txnSummary.completedAmount),
-                                color: 'text-blue-600',
-                                bg: 'bg-blue-50',
-                                icon: <TrendingUp size={18} />,
-                            },
-                            {
-                                label: 'Refund Count',
-                                value: txnSummary.refundCount,
-                                color: 'text-amber-600',
-                                bg: 'bg-amber-50',
-                                icon: <CreditCard size={18} />,
-                            },
-                        ].map((kpi) => (
-                            <div
-                                key={kpi.label}
-                                className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between"
-                            >
-                                <div className="space-y-1.5">
-                                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
-                                        {kpi.label}
-                                    </p>
-                                    {loadingTxns ? (
-                                        <div className="h-6 w-24 bg-neutral-100 animate-pulse rounded-md mt-1" />
-                                    ) : (
-                                        <h3 className={`text-lg md:text-xl font-bold tracking-tight ${kpi.color}`}>
-                                            {kpi.value}
-                                        </h3>
-                                    )}
-                                </div>
-                                <div className={`p-3 rounded-xl ${kpi.bg} ${kpi.color}`}>{kpi.icon}</div>
-                            </div>
-                        ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <StatCard
+                            title="Total Transactions"
+                            value={loadingTxns ? '...' : totalTxnItems}
+                            icon={Coins}
+                            color="indigo"
+                        />
+                        <StatCard
+                            title="Page Billed Amount"
+                            value={loadingTxns ? '...' : formatCurrency(txnSummary.totalAmount)}
+                            icon={DollarSign}
+                            color="emerald"
+                        />
+                        <StatCard
+                            title="Completed Payments"
+                            value={loadingTxns ? '...' : formatCurrency(txnSummary.completedAmount)}
+                            icon={TrendingUp}
+                            color="blue"
+                        />
+                        <StatCard
+                            title="Refund Count"
+                            value={loadingTxns ? '...' : txnSummary.refundCount}
+                            icon={CreditCard}
+                            color="amber"
+                        />
                     </div>
 
                     {/* Filters Bar matching API parameters */}
@@ -1365,14 +1353,14 @@ export const TransactionHistoryPage: React.FC = () => {
 
                     <section className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm">
                         <h4 className="font-bold text-xs uppercase tracking-wider text-neutral-500 mb-3">Bulk Actions</h4>
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                             <button
                                 type="button"
                                 onClick={() => handleTxnBulkActionClick('download')}
                                 disabled={activeTxnBulkAction !== null}
                                 className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'download'
-                                        ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
-                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
+                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
                                     }`}
                             >
                                 <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
@@ -1393,8 +1381,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                 onClick={() => handleTxnBulkActionClick('upload')}
                                 disabled={activeTxnBulkAction !== null}
                                 className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'upload'
-                                        ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
-                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
+                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
                                     }`}
                             >
                                 <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 shrink-0">
@@ -1415,8 +1403,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                 onClick={() => handleTxnBulkActionClick('export')}
                                 disabled={activeTxnBulkAction !== null}
                                 className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeTxnBulkAction === 'export'
-                                        ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
-                                        : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
+                                    ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
+                                    : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
                                     }`}
                             >
                                 <div className="flex items-center gap-3 min-w-0">
@@ -1456,7 +1444,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             </div>
                         )}
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
+                            <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
                                     <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                         <th className="py-3 px-3">SR. NO.</th>
@@ -1513,33 +1501,35 @@ export const TransactionHistoryPage: React.FC = () => {
                                                         {txn.status}
                                                     </span>
                                                 </td>
-                                                <td className="py-3 px-3 text-right whitespace-nowrap space-x-1.5">
-                                                    <ViewActionButton
-                                                        onClick={() => handleViewTxnDetail(txn)}
-                                                        title="View Transaction Detail"
-                                                        size={13}
-                                                    />
-                                                    <button
-                                                        id={`txn-edit-btn-${txn.id}`}
-                                                        onClick={() => handleOpenEditTxn(txn)}
-                                                        className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 transition-all cursor-pointer inline-flex border border-amber-200"
-                                                        title="Edit Transaction"
-                                                    >
-                                                        <Edit3 size={13} />
-                                                    </button>
-                                                    <button
-                                                        id={`txn-delete-btn-${txn.id}`}
-                                                        onClick={() => handleDeleteTxnFromTab(txn.id)}
-                                                        disabled={deletingTxnTabId === txn.id}
-                                                        className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex border border-rose-200 disabled:opacity-50"
-                                                        title="Delete Transaction"
-                                                    >
-                                                        {deletingTxnTabId === txn.id ? (
-                                                            <Loader2 size={13} className="animate-spin" />
-                                                        ) : (
-                                                            <Trash2 size={13} />
-                                                        )}
-                                                    </button>
+                                                <td className="py-3 px-3 text-right whitespace-nowrap">
+                                                    <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                                        <ViewActionButton
+                                                            onClick={() => handleViewTxnDetail(txn)}
+                                                            title="View Transaction Detail"
+                                                            size={13}
+                                                        />
+                                                        <button
+                                                            id={`txn-edit-btn-${txn.id}`}
+                                                            onClick={() => handleOpenEditTxn(txn)}
+                                                            className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 transition-all cursor-pointer inline-flex border border-amber-200"
+                                                            title="Edit Transaction"
+                                                        >
+                                                            <Edit3 size={13} />
+                                                        </button>
+                                                        <button
+                                                            id={`txn-delete-btn-${txn.id}`}
+                                                            onClick={() => handleDeleteTxnFromTab(txn.id)}
+                                                            disabled={deletingTxnTabId === txn.id}
+                                                            className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex border border-rose-200 disabled:opacity-50"
+                                                            title="Delete Transaction"
+                                                        >
+                                                            {deletingTxnTabId === txn.id ? (
+                                                                <Loader2 size={13} className="animate-spin" />
+                                                            ) : (
+                                                                <Trash2 size={13} />
+                                                            )}
+                                                        </button>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         );
@@ -1734,8 +1724,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createBillingId
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="">Select a Billing ID</option>
@@ -1782,8 +1772,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. 8550"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createAmount
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {createTxnFormErrors.createAmount && (
@@ -1809,8 +1799,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createPaymentMethod
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="cash">Cash</option>
@@ -1842,8 +1832,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. TXN-2026-001"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createTransactionRef
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {createTxnFormErrors.createTransactionRef && (
@@ -1870,8 +1860,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${createTxnFormErrors.createPaymentDate
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {createTxnFormErrors.createPaymentDate && (
@@ -1897,8 +1887,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createStatus
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="completed">Completed</option>
@@ -1950,8 +1940,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="Enter reason for refund..."
                                             className={`w-full bg-white border rounded-xl p-3 text-xs text-neutral-900 focus:outline-none transition-all ${createTxnFormErrors.createRefundReason
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {createTxnFormErrors.createRefundReason && (
@@ -2137,64 +2127,64 @@ export const TransactionHistoryPage: React.FC = () => {
                     exit={{ opacity: 0 }}
                     className="space-y-6"
                 >
-                    {/* KPI Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                        {[
-                            {
-                                label: 'Total Income',
-                                value: formatCurrency(summary.total_income),
-                                color: 'text-indigo-600',
-                                bg: 'bg-indigo-50',
-                                icon: <TrendingUp size={18} />,
-                            },
-                            {
-                                label: 'Total Expense',
-                                value: formatCurrency(summary.total_expense),
-                                color: 'text-amber-600',
-                                bg: 'bg-amber-50',
-                                icon: <TrendingDown size={18} />,
-                            },
-                            {
-                                label: 'Net Cash Flow',
-                                value: formatCurrency(summary.net_cash_flow),
-                                color: summary.net_cash_flow >= 0 ? 'text-emerald-600' : 'text-rose-600',
-                                bg: summary.net_cash_flow >= 0 ? 'bg-emerald-50' : 'bg-rose-50',
-                                icon: <Check size={18} />,
-                            },
-                            {
-                                label: 'Total Refunds',
-                                value: formatCurrency(summary.total_refunds),
-                                color: 'text-rose-600',
-                                bg: 'bg-rose-50',
-                                icon: <RefreshCw size={18} />,
-                            },
-                            {
-                                label: 'Total Receivables',
-                                value: formatCurrency(summary.total_receivables),
-                                color: 'text-blue-600',
-                                bg: 'bg-blue-50',
-                                icon: <FileText size={18} />,
-                            },
-                        ].map((kpi) => (
-                            <div
-                                key={kpi.label}
-                                className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm flex items-center justify-between"
-                            >
-                                <div className="space-y-1.5">
-                                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
-                                        {kpi.label}
-                                    </p>
-                                    {loadingSummary ? (
-                                        <div className="h-6 w-24 bg-neutral-100 animate-pulse rounded-md mt-1" />
-                                    ) : (
-                                        <h3 className={`text-lg md:text-xl font-bold tracking-tight ${kpi.color}`}>
-                                            {kpi.value}
-                                        </h3>
-                                    )}
-                                </div>
-                                <div className={`p-3 rounded-xl ${kpi.bg} ${kpi.color}`}>{kpi.icon}</div>
+                    {/* KPI Cards & Event Activity Summary */}
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                            <StatCard
+                                title="Total Income"
+                                value={loadingSummary ? '...' : formatCurrency(summary.total_income)}
+                                icon={TrendingUp}
+                                color="indigo"
+                                hint={loadingSummary ? undefined : `${getEventCount(summary.event_counts, 'payment')} Payments`}
+                            />
+                            <StatCard
+                                title="Total Expense"
+                                value={loadingSummary ? '...' : formatCurrency(summary.total_expense)}
+                                icon={TrendingDown}
+                                color="amber"
+                                hint={loadingSummary ? undefined : `${getEventCount(summary.event_counts, 'expense')} Expenses`}
+                            />
+                            <StatCard
+                                title="Net Cash Flow"
+                                value={loadingSummary ? '...' : formatCurrency(summary.net_cash_flow)}
+                                icon={Check}
+                                color={summary.net_cash_flow >= 0 ? 'emerald' : 'rose'}
+                                hint={loadingSummary ? undefined : summary.net_cash_flow >= 0 ? 'Surplus' : 'Deficit'}
+                            />
+                            <StatCard
+                                title="Total Refunds"
+                                value={loadingSummary ? '...' : formatCurrency(summary.total_refunds)}
+                                icon={RefreshCw}
+                                color="rose"
+                                hint={loadingSummary ? undefined : `${getEventCount(summary.event_counts, 'refund')} Refunds`}
+                            />
+                            <StatCard
+                                title="Total Receivables"
+                                value={loadingSummary ? '...' : formatCurrency(summary.total_receivables)}
+                                icon={FileText}
+                                color="blue"
+                                hint={loadingSummary ? undefined : `${getEventCount(summary.event_counts, 'invoice')} Invoices`}
+                            />
+                        </div>
+
+                        {/* Event Activity Badges Row */}
+                        {!loadingSummary && filteredEventEntries.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-white border border-neutral-200/80 shadow-xs text-xs">
+                                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider mr-1 flex items-center gap-1.5">
+                                    <Activity size={14} className="text-indigo-600" />
+                                    Event Activity:
+                                </span>
+                                {filteredEventEntries.map(([rawKey, count]) => {
+                                    const title = formatEventTitle(rawKey);
+                                    return (
+                                        <span key={rawKey} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-neutral-50 border border-neutral-200/60 font-medium text-neutral-700 text-[11px]">
+                                            <span className="text-neutral-500 font-semibold">{title}:</span>
+                                            <span className="font-bold text-neutral-900">{count ?? 0}</span>
+                                        </span>
+                                    );
+                                })}
                             </div>
-                        ))}
+                        )}
                     </div>
 
                     {/* Filters */}
@@ -2285,58 +2275,6 @@ export const TransactionHistoryPage: React.FC = () => {
                         </div>
                     </div>
 
-                    {/* Event Summary Section */}
-                    <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm space-y-3">
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                                <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
-                                    <Activity size={16} />
-                                </div>
-                                <h3 className="text-xs font-bold text-neutral-800 uppercase tracking-wider">
-                                    Event Summary
-                                </h3>
-                            </div>
-                            <span className="text-[11px] font-medium text-neutral-400">
-                                Dynamic Event Metrics
-                            </span>
-                        </div>
-
-                        {loadingSummary ? (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-                                {[1, 2, 3, 4, 5].map((i) => (
-                                    <div key={i} className="p-3.5 rounded-xl border border-neutral-100 bg-neutral-50/50 animate-pulse h-16" />
-                                ))}
-                            </div>
-                        ) : filteredEventEntries.length > 0 ? (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-                                {filteredEventEntries.map(([rawKey, count]) => {
-                                    const title = formatEventTitle(rawKey);
-                                    const style = getEventCardStyle(title);
-                                    return (
-                                        <div
-                                            key={rawKey}
-                                            className={`p-3.5 rounded-xl border bg-white ${style.border} shadow-xs flex items-center justify-between transition-all hover:shadow-sm`}
-                                        >
-                                            <div className="space-y-1 min-w-0">
-                                                <p className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider truncate" title={title}>
-                                                    {title}
-                                                </p>
-                                                <p className="text-lg font-bold text-neutral-900 tracking-tight leading-none">
-                                                    {count ?? 0}
-                                                </p>
-                                            </div>
-                                            <div className={`p-2 rounded-lg ${style.bg} ${style.color} shrink-0`}>
-                                                {style.icon}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <p className="text-xs text-neutral-400 italic">No event count summary available.</p>
-                        )}
-                    </div>
-
                     {/* Count badge */}
                     <div className="flex items-center justify-between">
                         <p className="text-xs text-neutral-500 font-medium">
@@ -2355,7 +2293,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             </div>
                         )}
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
+                            <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                 <thead>
                                     <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                         <th className="py-3 px-3">SR. NO.</th>
@@ -2407,27 +2345,31 @@ export const TransactionHistoryPage: React.FC = () => {
                                                         {entry.status}
                                                     </span>
                                                 </td>
-                                                <td className="py-3 px-3 text-right flex justify-end gap-2">
-                                                    <ViewActionButton
-                                                        onClick={() => handleViewDetail(entry)}
-                                                        title="View Detail"
-                                                        size={13}
-                                                    />
-                                                    {entry.eventType === 'Payment Received' && entry.sourceId && (
-                                                        <button
-                                                            id={`txn-delete-btn-${entry.id}`}
-                                                            onClick={() => handleDeleteTransaction(entry.sourceId!, entry.id)}
-                                                            disabled={deletingTxnId === entry.id}
-                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex disabled:opacity-50"
-                                                            title="Delete Transaction"
-                                                        >
-                                                            {deletingTxnId === entry.id ? (
-                                                                <Loader2 size={13} className="animate-spin" />
-                                                            ) : (
-                                                                <Trash2 size={13} />
-                                                            )}
-                                                        </button>
-                                                    )}
+                                                <td className="py-3 px-3 text-right whitespace-nowrap">
+                                                    <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                                        <ViewActionButton
+                                                            onClick={() => handleViewDetail(entry)}
+                                                            title="View Detail"
+                                                            size={13}
+                                                        />
+                                                        {entry.eventType === 'Payment Received' && entry.sourceId ? (
+                                                            <button
+                                                                id={`txn-delete-btn-${entry.id}`}
+                                                                onClick={() => handleDeleteTransaction(entry.sourceId!, entry.id)}
+                                                                disabled={deletingTxnId === entry.id}
+                                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex border border-rose-200/60 disabled:opacity-50"
+                                                                title="Delete Transaction"
+                                                            >
+                                                                {deletingTxnId === entry.id ? (
+                                                                    <Loader2 size={13} className="animate-spin" />
+                                                                ) : (
+                                                                    <Trash2 size={13} />
+                                                                )}
+                                                            </button>
+                                                        ) : (
+                                                            <div className="w-[27px] h-[27px] shrink-0" />
+                                                        )}
+                                                    </div>
                                                 </td>
                                             </tr>
                                         );
@@ -2494,8 +2436,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyEventType
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="Payment Received">Payment Received</option>
@@ -2524,8 +2466,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             onChange={(e) => handleReferenceNoChange(e.target.value)}
                                             placeholder="e.g. REF-2026-001"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyReferenceNo
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historyReferenceNo && (
@@ -2553,8 +2495,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="Enter detailed description of the audit event..."
                                             className={`w-full bg-white border rounded-xl p-3 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyDescription
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historyDescription && (
@@ -2583,8 +2525,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. 1500"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyAmount
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historyAmount && (
@@ -2610,8 +2552,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none transition-all ${historyFormErrors.historyStatus
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         >
                                             <option value="completed">Completed</option>
@@ -2646,8 +2588,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. billing, expenses, pharmacy"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historySourceModule
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historySourceModule && (
@@ -2675,8 +2617,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                             }}
                                             placeholder="e.g. 101"
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historySourceId
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historySourceId && (
@@ -2703,8 +2645,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 }
                                             }}
                                             className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-neutral-900 focus:outline-none font-mono transition-all ${historyFormErrors.historyEventDate
-                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
-                                                    : 'border-neutral-200 focus:border-indigo-500'
+                                                ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                : 'border-neutral-200 focus:border-indigo-500'
                                                 }`}
                                         />
                                         {historyFormErrors.historyEventDate && (

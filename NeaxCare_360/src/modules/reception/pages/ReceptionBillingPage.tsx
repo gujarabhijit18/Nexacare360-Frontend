@@ -28,6 +28,7 @@ import {
 import { getVisitStatusOverride } from '../data/mockVisits';
 import { demoDoctors } from '@/data/doctors';
 import { toast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
@@ -247,6 +248,8 @@ export function ReceptionBillingPage() {
   }, [editingBill]);
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+
+  useOverlayScrollLockAny(generateOpen, editModalOpen, deleteModalOpen);
   const [billToDelete, setBillToDelete] = useState<ReceptionBill | null>(null);
   const [deleting, setDeleting] = useState(false);
 

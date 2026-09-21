@@ -51,6 +51,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { BookAppointmentModal } from '@/components/appointments/BookAppointmentModal';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { StatusMessagePopup } from '@/components/ui/StatusMessagePopup';
@@ -2168,42 +2169,7 @@ export const AppointmentsPage: React.FC = () => {
   }, [showRescheduleModal, rescheduleDoctorId, rescheduleDate]);
 
   // Lock body scroll when any modal/popup is open
-  useEffect(() => {
-    const anyOpen =
-      showAddModal ||
-      showBookModal ||
-      showRescheduleModal ||
-      showCancelModal ||
-      showUpdateModal ||
-      showDeleteModal ||
-      showAdvancedFilterModal ||
-      !!selectedApptDetails ||
-      !!selectedDateForPopup;
-
-    // Find the nearest scroll container (DashboardLayout's <main> with overflow-y-auto)
-    const scrollContainer = document.querySelector('main.overflow-y-auto') as HTMLElement | null;
-
-    if (anyOpen) {
-      document.body.style.overflow = 'hidden';
-      if (scrollContainer) {
-        scrollContainer.dataset.prevOverflow = scrollContainer.style.overflow || '';
-        scrollContainer.style.overflow = 'hidden';
-      }
-    } else {
-      document.body.style.overflow = '';
-      if (scrollContainer) {
-        scrollContainer.style.overflow = scrollContainer.dataset.prevOverflow || '';
-        delete scrollContainer.dataset.prevOverflow;
-      }
-    }
-    return () => {
-      document.body.style.overflow = '';
-      if (scrollContainer) {
-        scrollContainer.style.overflow = scrollContainer.dataset.prevOverflow || '';
-        delete scrollContainer.dataset.prevOverflow;
-      }
-    };
-  }, [
+  useOverlayScrollLockAny(
     showAddModal,
     showBookModal,
     showRescheduleModal,
@@ -2211,9 +2177,9 @@ export const AppointmentsPage: React.FC = () => {
     showUpdateModal,
     showDeleteModal,
     showAdvancedFilterModal,
-    selectedApptDetails,
-    selectedDateForPopup,
-  ]);
+    !!selectedApptDetails,
+    !!selectedDateForPopup,
+  );
 
   const filteredAppts = useMemo(() => {
     return enrichedAppointments.filter(a => {

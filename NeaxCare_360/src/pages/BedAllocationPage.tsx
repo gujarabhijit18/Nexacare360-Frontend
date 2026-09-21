@@ -50,6 +50,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useApp } from '@/context/AppContext';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import {
   Sheet,
@@ -1576,6 +1577,8 @@ export function BedAllocationPage() {
 
   // --- EXPORT MODAL & FILTERED API HANDLER ---
   const [exportModalOpen, setExportModalOpen] = useState(false);
+
+  useOverlayScrollLockAny(!!releaseConfirm, !!deleteConfirm, exportModalOpen);
   const [exportFormat, setExportFormat] = useState<'csv' | 'excel' | 'json'>('csv');
   const [exportFloorId, setExportFloorId] = useState<string>('');
   const [exportRoomId, setExportRoomId] = useState<string>('');
@@ -3502,8 +3505,8 @@ export function BedAllocationPage() {
 
       {/* 6. Release Confirmation Modal */}
       {releaseConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-          <div className="w-full max-w-sm bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-hidden overscroll-contain">
+          <div className="w-full max-w-sm bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
             <div className="mx-auto h-12 w-12 rounded-full bg-rose-50 flex items-center justify-center text-rose-500">
               <AlertTriangle className="h-6 w-6" />
             </div>
@@ -3550,8 +3553,8 @@ export function BedAllocationPage() {
 
       {/* 7. Generic Delete Confirmation Modal */}
       {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-          <div className="w-full max-w-sm bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-hidden overscroll-contain">
+          <div className="w-full max-w-sm bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
             <div className="mx-auto h-12 w-12 rounded-full bg-rose-50 flex items-center justify-center text-rose-500">
               <AlertTriangle className="h-6 w-6" />
             </div>
@@ -3584,8 +3587,8 @@ export function BedAllocationPage() {
 
       {/* 8. Export Filter Modal */}
       {exportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-neutral-200 p-5 sm:p-6 shadow-2xl space-y-4 my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-hidden overscroll-contain">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-neutral-200 p-5 sm:p-6 shadow-2xl space-y-4 my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
             <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-purple-50 text-[#5B2D6E] rounded-xl">

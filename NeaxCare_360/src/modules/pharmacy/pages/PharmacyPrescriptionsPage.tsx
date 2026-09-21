@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, CheckCircle, AlertCircle, ShoppingCart, ClipboardList, Clock } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { StatCard } from '@/components/cards/StatCard';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -8,7 +9,7 @@ import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { StatCard } from '@/components/cards/StatCard';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { demoPatients } from '@/data/patients';
 import { demoDoctors } from '@/data/doctors';
@@ -20,6 +21,8 @@ export function PharmacyPrescriptionsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
+
+  useOverlayScrollLock(!!selected);
 
   const getPatientDisplayName = (row: any) => {
     if (!row) return 'Patient';

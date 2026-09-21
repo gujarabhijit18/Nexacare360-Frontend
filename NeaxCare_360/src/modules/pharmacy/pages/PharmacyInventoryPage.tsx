@@ -34,6 +34,7 @@ import {
   PackageOpen,
   ArrowDownLeft,
 } from 'lucide-react';
+import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ExpandableText } from '@/components/ui/expandable-text';
@@ -71,7 +72,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
 import type { InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { StatCard } from '@/components/cards/StatCard';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 export function PharmacyInventoryPage() {
   const { toast } = useToast();
@@ -211,6 +212,18 @@ export function PharmacyInventoryPage() {
   // Low Stock filter toggle & Inward Restock Modal state (POST /api/v1/inventory/transactions)
   const [showLowStockOnly, setShowLowStockOnly] = useState<boolean>(false);
   const [showRestockModal, setShowRestockModal] = useState<boolean>(false);
+
+  useOverlayScrollLockAny(
+    modalOpen,
+    showWhModal,
+    showViewWhModal,
+    showBulkItemModal,
+    showItemModal,
+    showViewItemModal,
+    showRestockModal,
+    showTxModal,
+    showViewTxModal,
+  );
   const [restockItem, setRestockItem] = useState<any | null>(null);
   const [restockAddQuantity, setRestockAddQuantity] = useState<number>(50);
   const [restockUnitCost, setRestockUnitCost] = useState<number>(0);

@@ -14,6 +14,7 @@ import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
 const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Completed', 'Cancelled'];
 
@@ -114,6 +115,13 @@ export function TokenQueuePage() {
   const [callDoctorName, setCallDoctorName] = useState('');
   const [callDepartmentName, setCallDepartmentName] = useState('');
   const [callTokenId, setCallTokenId] = useState('');
+
+  useOverlayScrollLockAny(
+    generateOpen,
+    callModalOpen,
+    !!selectedCancelledToken,
+    !!cancellingToken,
+  );
 
   const patientSelectOptions = useMemo(() => {
     const optionsMap = new Map<string, { value: string; label: string; subLabel?: string; details?: string; badge?: string }>();

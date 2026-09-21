@@ -1,30 +1,27 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Bell, BellOff, Search, Filter, RefreshCw, Settings, CheckCheck, Trash2,
+import {
+  Bell, BellOff, Search, RefreshCw, CheckCheck,
   Siren, Pill, Stethoscope, HeartPulse, User, ClipboardList, Server,
-  Clock, Phone, Eye, Check, ChevronRight, X, Activity, Thermometer,
-  Droplets, Wind, AlertTriangle, ArrowUpDown, Archive, Volume2, VolumeX,
-  FileText, MessageSquare, Timer, CircleDot, Inbox,
+  Clock, Check, ChevronRight, X, AlertTriangle, ArrowUpDown, Volume2, VolumeX,
+  Timer, CircleDot, Inbox, ChevronLeft
 } from 'lucide-react';
 import {
-  nurseNotifications as initialNotifications,
   CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
   type NurseNotification, type NotificationCategory, type NotificationStatus,
   type NotificationAction, type NotificationPriority,
 } from '@/data/nurseNotifications';
 import {
-  listNotificationsApi,
+  getNotificationsApi,
   getNotificationCategoryCountsApi,
-  markNotificationReadApi,
-  markAllNotificationsReadApi,
-  hasApiAccessToken,
-  clearApiCache,
-  type ApiNotificationItem,
-  type NotificationCategoryCounts,
-} from '@/api/api';
+  getUnreadNotificationCountApi,
+  markNotificationAsReadApi,
+  markAllNotificationsAsReadApi,
+} from '@/services/notificationService';
+import type { NotificationItem, GetNotificationsParams } from '@/types/notification';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 
 type FilterTab = 'all' | NotificationCategory | 'completed' | 'unread';
 
@@ -122,8 +119,8 @@ function NotificationCard({
 }: {
   notification: NurseNotification; isSelected: boolean; onSelect: (n: NurseNotification) => void;
 }) {
-  const cat = CATEGORY_CONFIG[n.category];
-  const pri = PRIORITY_CONFIG[n.priority];
+  const cat = CATEGORY_CONFIG[n.category] || CATEGORY_CONFIG.system;
+  const pri = PRIORITY_CONFIG[n.priority] || PRIORITY_CONFIG.low;
   const Icon = CATEGORY_ICONS[n.category] || Bell;
   const isUnread = n.status === 'unread';
   const isCritical = n.priority === 'critical';
@@ -226,9 +223,9 @@ function ActionButton({ action, size = 'md' }: { action: NotificationAction; siz
 
 // ─── Detail Panel ──────────────────────────────────────────────────
 function DetailPanel({ notification: n, onClose }: { notification: NurseNotification; onClose: () => void }) {
-  const cat = CATEGORY_CONFIG[n.category];
-  const pri = PRIORITY_CONFIG[n.priority];
-  const statusCfg = STATUS_CONFIG[n.status];
+  const cat = CATEGORY_CONFIG[n.category] || CATEGORY_CONFIG.system;
+  const pri = PRIORITY_CONFIG[n.priority] || PRIORITY_CONFIG.low;
+  const statusCfg = STATUS_CONFIG[n.status] || STATUS_CONFIG.unread;
   const Icon = CATEGORY_ICONS[n.category] || Bell;
 
   return (
@@ -268,7 +265,7 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
             <h4 className="text-xs font-bold text-neutral-300 uppercase tracking-wider">Patient Information</h4>
             <div className="flex items-center gap-3">
               <img src={n.patient.photo} alt="" className="h-12 w-12 rounded-xl bg-neutral-700" />
-        <div>
+              <div>
                 <p className="text-sm font-bold text-white">{n.patient.name}</p>
                 <p className="text-xs text-neutral-400">{n.patient.id} · {n.patient.room}</p>
               </div>
@@ -306,12 +303,11 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
         {n.actions.map((a) => (
           <button
             key={a.label}
-            className={`w-full rounded-xl border font-semibold text-sm py-2.5 transition-colors cursor-pointer ${
-              a.variant === 'primary' ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500/50' :
-              a.variant === 'danger' ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50' :
-              a.variant === 'secondary' ? 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/10' :
-              'hover:bg-white/5 text-neutral-400 border-white/5'
-            }`}
+            className={`w-full rounded-xl border font-semibold text-sm py-2.5 transition-colors cursor-pointer ${a.variant === 'primary' ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500/50' :
+                a.variant === 'danger' ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50' :
+                  a.variant === 'secondary' ? 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/10' :
+                    'hover:bg-white/5 text-neutral-400 border-white/5'
+              }`}
           >
             {a.label}
           </button>
@@ -345,8 +341,8 @@ function CategorySidebar({
       {items.map((it) => {
         const isActive = active === it.id;
         const count = counts[it.id] || 0;
-          return (
-            <button
+        return (
+          <button
             key={it.id}
             onClick={() => onChange(it.id)}
             className={`
@@ -361,10 +357,10 @@ function CategorySidebar({
                 {count}
               </span>
             )}
-            </button>
-          );
-        })}
-      </div>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -378,27 +374,26 @@ function SkeletonCard() {
         <div className="h-2 w-1/2 bg-white/5 rounded" />
         <div className="h-2 w-full bg-white/5 rounded" />
       </div>
-            </div>
+    </div>
   );
 }
 
 // ─── Empty State ───────────────────────────────────────────────────
 function EmptyState() {
-                return (
+  return (
     <div className="flex flex-col items-center justify-center py-20 text-center">
       <div className="h-20 w-20 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-4">
         <BellOff size={32} className="text-neutral-600" />
-                          </div>
+      </div>
       <h3 className="text-lg font-bold text-neutral-300 mb-1">No Notifications</h3>
       <p className="text-sm text-neutral-500 max-w-xs">You're all caught up. New patient alerts, medication reminders, and updates will appear here.</p>
-                          </div>
+    </div>
   );
 }
 
 // ─── Main Page ─────────────────────────────────────────────────────
 export const NotificationsPage: React.FC = () => {
-  const [notifications, setNotifications] = useState<NurseNotification[]>(initialNotifications);
-  const [serverCounts, setServerCounts] = useState<NotificationCategoryCounts | null>(null);
+  const [notifications, setNotifications] = useState<NurseNotification[]>([]);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNotification, setSelectedNotification] = useState<NurseNotification | null>(null);
@@ -408,155 +403,147 @@ export const NotificationsPage: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showMobileDetail, setShowMobileDetail] = useState(false);
 
-  const loadNotifications = useCallback(async (isManualRefresh = false) => {
-    if (!hasApiAccessToken()) {
-      return;
-    }
-    if (isManualRefresh) {
-      setIsRefreshing(true);
-      clearApiCache('/notifications');
-    } else {
-      setIsLoading(true);
-    }
+  useOverlayScrollLock(showMobileDetail && !!selectedNotification);
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const mapApiToUi = useCallback((apiItems: NotificationItem[]): NurseNotification[] => {
+    return apiItems.map(api => {
+      const type = api.notification_type || 'system';
+      const normalizedCategory = type === 'doctors' ? 'doctor' : type === 'updates' ? 'patient' : type;
+      return {
+        id: String(api.id),
+        category: (normalizedCategory as NotificationCategory),
+        priority: (api.priority?.toLowerCase() as NotificationPriority) || 'low',
+        status: api.is_read ? 'read' : 'unread',
+        title: api.title,
+        description: api.message,
+        timestamp: api.created_at,
+        relativeTime: new Date(api.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+        patient: api.reference_type === 'patient' && api.reference_id ? {
+          name: 'Patient ' + api.reference_id,
+          id: String(api.reference_id),
+          photo: `https://api.dicebear.com/7.x/initials/svg?seed=Patient${api.reference_id}&backgroundColor=1e293b&textColor=94a3b8`,
+          room: 'Unknown'
+        } : undefined,
+        actions: api.reference_id ? [{ label: 'View Details', variant: 'primary' }] : [],
+      };
+    });
+  }, []);
+
+  const refreshCounts = useCallback(async () => {
     try {
-      const [listRes, countsRes] = await Promise.allSettled([
-        listNotificationsApi({ page: 1, limit: 100 }),
+      const [countRes, unreadRes] = await Promise.all([
         getNotificationCategoryCountsApi(),
+        getUnreadNotificationCountApi()
       ]);
+      const countsData = countRes.data;
+      setCounts(prev => ({
+        ...prev,
+        critical: countsData.critical || 0,
+        medication: countsData.medication || 0,
+        doctor: countsData.doctors || 0,
+        vitals: countsData.vitals || 0,
+        patient: countsData.updates || 0,
+        tasks: countsData.tasks || 0,
+        system: countsData.system || 0,
+        unread: countsData.unread || 0,
+        completed: countsData.completed || 0,
+      }));
+      setUnreadCount(unreadRes.data.unread_count || 0);
+    } catch (e) {
+      console.error('Failed to load counts:', e);
+    }
+  }, []);
 
-      if (listRes.status === 'fulfilled' && listRes.value) {
-        const rawObj: any = listRes.value.data ?? listRes.value;
-        const items: ApiNotificationItem[] = Array.isArray(rawObj)
-          ? rawObj
-          : Array.isArray(rawObj?.items)
-          ? rawObj.items
-          : Array.isArray(rawObj?.data)
-          ? rawObj.data
-          : [];
+  const loadData = useCallback(async (page: number = 1) => {
+    setIsLoading(true);
+    try {
+      const params: GetNotificationsParams = { page, limit: 20 };
 
-        if (items.length > 0) {
-          const mapped = items.map(mapApiNotificationToNurseNotification);
-          setNotifications(mapped);
-        }
+      if (activeTab === 'unread') params.is_read = false;
+      else if (activeTab === 'completed') params.category = 'completed';
+      else if (activeTab !== 'all') {
+        const catMap: Record<string, string> = { doctor: 'doctors', patient: 'updates' };
+        params.category = catMap[activeTab] || activeTab;
       }
 
-      if (countsRes.status === 'fulfilled' && countsRes.value) {
-        const cData: any = countsRes.value.data ?? countsRes.value;
-        if (cData && typeof cData === 'object') {
-          setServerCounts(cData);
-        }
+      const res = await getNotificationsApi(params);
+
+      setNotifications(mapApiToUi(res.data.items || []));
+      setTotalPages(res.data.pages || 1);
+      setTotalItems(res.data.total || 0);
+      setCurrentPage(res.data.page || 1);
+
+      if (activeTab === 'all') {
+        setCounts(prev => ({ ...prev, all: res.data.total || 0 }));
       }
-    } catch (err) {
-      console.error('Failed to load notifications:', err);
+
+      await refreshCounts();
+    } catch (e) {
+      console.error('Failed to load notifications:', e);
     } finally {
       setIsLoading(false);
-      setIsRefreshing(false);
     }
-  }, []);
+  }, [activeTab, mapApiToUi, refreshCounts]);
 
-  // Fetch once on mount - no continuous timer/interval
   useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
-
-  const handleMarkAllRead = useCallback(async () => {
-    setNotifications((prev) =>
-      prev.map((n) => ({
-        ...n,
-        status: n.status === 'unread' ? ('read' as NotificationStatus) : n.status,
-      }))
-    );
-    setServerCounts((prev) => (prev ? { ...prev, unread: 0 } : null));
-
-    if (hasApiAccessToken()) {
-      try {
-        await markAllNotificationsReadApi();
-      } catch (e) {
-        console.warn('Failed to mark all read on server:', e);
-      }
-    }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const timer = setTimeout(() => loadData(1), 0);
+    return () => clearTimeout(timer);
+  }, [activeTab, loadData]);
 
   const handleRefresh = useCallback(() => {
-    loadNotifications(true);
-  }, [loadNotifications]);
+    loadData(currentPage);
+  }, [loadData, currentPage]);
+
+  const handleMarkAllRead = useCallback(async () => {
+    try {
+      await markAllNotificationsAsReadApi();
+      setNotifications(prev => prev.map(n => ({ ...n, status: 'read' as NotificationStatus })));
+      await refreshCounts();
+    } catch (e) {
+      console.error(e);
+    }
+  }, [refreshCounts]);
 
   const handleSelect = useCallback(async (n: NurseNotification) => {
     setSelectedNotification(n);
     setShowMobileDetail(true);
     if (n.status === 'unread') {
-      setNotifications((prev) =>
-        prev.map((x) => (x.id === n.id ? { ...x, status: 'read' as NotificationStatus } : x))
-      );
-      setServerCounts((prev) => (prev ? { ...prev, unread: Math.max(0, (prev.unread || 1) - 1) } : null));
-
-      if (hasApiAccessToken() && !n.id.startsWith('NN-')) {
-        try {
-          await markNotificationReadApi(n.id);
-        } catch (e) {
-          console.warn('Failed to mark notification as read on server:', e);
-        }
+      try {
+        await markNotificationAsReadApi(Number(n.id));
+        setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, status: 'read' as NotificationStatus } : x));
+        await refreshCounts();
+      } catch (e) {
+        console.error(e);
       }
     }
-  }, []);
-
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { all: notifications.length };
-    for (const n of notifications) {
-      c[n.category] = (c[n.category] || 0) + 1;
-      if (n.status === 'unread') c['unread'] = (c['unread'] || 0) + 1;
-      if (n.status === 'completed') c['completed'] = (c['completed'] || 0) + 1;
-    }
-
-    if (serverCounts) {
-      if (serverCounts.all !== undefined) c['all'] = serverCounts.all;
-      if (serverCounts.critical !== undefined) c['critical'] = serverCounts.critical;
-      if (serverCounts.medication !== undefined) c['medication'] = serverCounts.medication;
-      if (serverCounts.doctors !== undefined || serverCounts.doctor !== undefined) {
-        c['doctor'] = serverCounts.doctors ?? serverCounts.doctor ?? c['doctor'] ?? 0;
-      }
-      if (serverCounts.vitals !== undefined) c['vitals'] = serverCounts.vitals;
-      if (serverCounts.updates !== undefined || serverCounts.patient !== undefined) {
-        c['patient'] = serverCounts.updates ?? serverCounts.patient ?? c['patient'] ?? 0;
-      }
-      if (serverCounts.tasks !== undefined) c['tasks'] = serverCounts.tasks;
-      if (serverCounts.system !== undefined) c['system'] = serverCounts.system;
-      if (serverCounts.unread !== undefined) c['unread'] = serverCounts.unread;
-      if (serverCounts.completed !== undefined) c['completed'] = serverCounts.completed;
-    }
-
-    return c;
-  }, [notifications, serverCounts]);
-
-  const unreadCount = counts['unread'] || 0;
+  }, [refreshCounts]);
 
   const filtered = useMemo(() => {
     let list = [...notifications];
-
-    if (activeTab === 'unread') list = list.filter((n) => n.status === 'unread');
-    else if (activeTab === 'completed') list = list.filter((n) => n.status === 'completed');
-    else if (activeTab !== 'all') list = list.filter((n) => n.category === activeTab);
 
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       list = list.filter((n) =>
         n.title.toLowerCase().includes(q) ||
-        n.description.toLowerCase().includes(q) ||
-        n.patient?.name.toLowerCase().includes(q) ||
-        n.patient?.id.toLowerCase().includes(q) ||
-        n.patient?.room.toLowerCase().includes(q)
+        n.description.toLowerCase().includes(q)
       );
     }
 
     list.sort((a, b) =>
       sortBy === 'priority'
-        ? PRIORITY_SORT[a.priority] - PRIORITY_SORT[b.priority]
+        ? (PRIORITY_SORT[a.priority] || 9) - (PRIORITY_SORT[b.priority] || 9)
         : new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
     );
 
     return list;
-  }, [notifications, activeTab, searchQuery, sortBy]);
+  }, [notifications, searchQuery, sortBy]);
 
   return (
     <ResponsiveLayout className="space-y-5 text-left" fullWidth padding="none" noOverflow>
@@ -618,9 +605,9 @@ export const NotificationsPage: React.FC = () => {
             >
               <CheckCheck size={13} />
               Mark All Read
-                        </button>
-                      )}
-                    </div>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ── Filter Tabs (mobile-friendly horizontal scroll) ── */}
@@ -629,11 +616,10 @@ export const NotificationsPage: React.FC = () => {
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-              activeTab === tab.id
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${activeTab === tab.id
                 ? 'bg-indigo-600 text-white'
                 : 'text-neutral-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
-            }`}
+              }`}
           >
             {tab.label}
             {(counts[tab.id] || 0) > 0 && (
@@ -672,10 +658,24 @@ export const NotificationsPage: React.FC = () => {
                     onSelect={handleSelect}
                   />
                 ))}
-            </AnimatePresence>
+              </AnimatePresence>
 
-              <div className="text-center py-4">
-                <p className="text-[10px] text-neutral-600">Showing {filtered.length} of {notifications.length} notifications</p>
+              <div className="flex items-center justify-between py-4 mt-2 border-t border-white/5">
+                <button
+                  onClick={() => loadData(currentPage - 1)}
+                  disabled={currentPage <= 1 || isLoading}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <ChevronLeft size={14} /> Previous
+                </button>
+                <p className="text-[10px] text-neutral-600">Showing page {currentPage} of {Math.max(totalPages, 1)} (Total: {totalItems})</p>
+                <button
+                  onClick={() => loadData(currentPage + 1)}
+                  disabled={currentPage >= totalPages || isLoading}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-neutral-400 disabled:opacity-50 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  Next <ChevronRight size={14} />
+                </button>
               </div>
             </div>
           )}
@@ -695,9 +695,9 @@ export const NotificationsPage: React.FC = () => {
                 <div className="flex flex-col items-center justify-center h-full text-center px-6">
                   <div className="h-14 w-14 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
                     <Bell size={24} className="text-neutral-600" />
-              </div>
+                  </div>
                   <p className="text-xs text-neutral-500">Select a notification to view details</p>
-          </div>
+                </div>
               )}
             </AnimatePresence>
           </div>

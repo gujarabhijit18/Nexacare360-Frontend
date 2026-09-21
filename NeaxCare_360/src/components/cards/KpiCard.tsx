@@ -46,7 +46,7 @@ export function KpiCard({ title, value, change, icon: Icon, color = 'blue', onCl
       <div className="flex justify-between items-start gap-2.5 min-w-0">
         <div className="flex-1 min-w-0 pr-0.5 space-y-1">
           <p
-            className="text-[11px] leading-tight font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate whitespace-nowrap"
+            className="text-[11px] leading-tight font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 truncate whitespace-nowrap"
             title={title}
           >
             {title}
@@ -55,7 +55,7 @@ export function KpiCard({ title, value, change, icon: Icon, color = 'blue', onCl
             {value}
           </h3>
           <span
-            className="text-[10px] leading-tight text-slate-500 dark:text-slate-400 font-semibold block truncate whitespace-nowrap min-h-[14px]"
+            className="text-[10px] leading-tight text-neutral-500 dark:text-neutral-400 font-semibold block truncate whitespace-nowrap min-h-[14px]"
             title={change || ''}
           >
             {change || '\u00A0'}

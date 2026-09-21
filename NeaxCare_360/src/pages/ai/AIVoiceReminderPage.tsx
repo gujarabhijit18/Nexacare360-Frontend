@@ -24,6 +24,7 @@ import {
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { Pagination } from '@/components/ui/Pagination';
 import { toast } from '@/hooks/useToast';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import {
   voiceReminderService,
   VoiceCallItem,
@@ -65,6 +66,14 @@ export function AIVoiceReminderPage() {
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isRescheduleModalOpen, setIsRescheduleModalOpen] = useState(false);
+
+  useOverlayScrollLockAny(
+    isScheduleModalOpen,
+    isDrawerOpen,
+    isConfirmModalOpen,
+    isCancelModalOpen,
+    isRescheduleModalOpen,
+  );
   const [actionCallItem, setActionCallItem] = useState<VoiceCallItem | null>(null);
 
   // Form states & Action loading

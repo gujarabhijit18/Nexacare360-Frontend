@@ -10,12 +10,12 @@ import {
   RotateCcw,
   Loader2,
   Calendar,
-  Download,
   ChevronDown,
   BarChart3,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { GlassCard } from '@/components/cards/GlassCard';
+import { StatCard } from '@/components/cards/StatCard';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import { RevenueForecastChart } from '@/components/charts/RevenueForecastChart';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
@@ -25,6 +25,7 @@ import { getInsightsForRole } from '@/utils/dataSelectors';
 import { getAccountantDashboardApi, listTransactionHistoriesApi } from '@/api/api';
 import type { AccountantDashboardData } from '@/api/api';
 import { cn } from '@/lib/utils';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 /* ────────────────────────── Helpers ────────────────────────── */
 
@@ -339,10 +340,10 @@ export function AccountantDashboard() {
   /* ────────────────────────── Render ────────────────────────── */
 
   return (
-    <div className="min-h-full space-y-6 p-4 md:p-6">
+    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800 p-4 md:p-6" fullWidth padding="none">
 
       {/* ═══════════ Header ═══════════ */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-200 dark:border-white/10 pb-5">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white tracking-tight">
             Finance Dashboard
@@ -351,98 +352,78 @@ export function AccountantDashboard() {
             Overview of billing, revenue, expenses and insurance claims
           </p>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-sm font-semibold text-neutral-700 dark:text-neutral-200 shadow-sm select-none">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <span className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-xs font-semibold text-neutral-700 dark:text-neutral-200 shadow-xs select-none">
             <Calendar size={16} className="text-neutral-500 dark:text-neutral-400" />
             {currentMonthYear}
             <ChevronDown size={14} className="text-neutral-400" />
           </span>
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-neutral-800 text-sm font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-neutral-700/70 transition-colors shadow-sm cursor-pointer"
-          >
-            <Download size={16} />
-            Export
-          </button>
         </div>
       </header>
 
       {/* ═══════════ Top KPI Row (4 cards) ═══════════ */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+        <StatCard
+          title="Total Billed"
+          value={renderKpiValue(formatValue('total_billed', d?.total_billed)) as any}
+          icon={FileText}
+          color="blue"
+          hint={`${d?.total_bills ?? 0} Total Bills`}
+        />
+        <StatCard
+          title="Total Revenue"
+          value={renderKpiValue(formatValue('total_revenue', d?.total_revenue)) as any}
+          icon={Coins}
+          color="emerald"
+          hint={`${d?.total_payments ?? 0} Payments Received`}
+        />
+        <StatCard
+          title="Pending Amount"
+          value={renderKpiValue(formatValue('pending_amount', d?.pending_amount)) as any}
+          icon={Clock}
+          color="amber"
+          hint={`${d?.pending_bills ?? 0} Pending | ${d?.overdue_bills ?? 0} Overdue`}
+        />
+        <StatCard
+          title="Today's Collection"
+          value={renderKpiValue(formatValue('today_collection', d?.today_collection)) as any}
+          icon={Wallet}
+          color="indigo"
+          hint="Collected Today"
+        />
+      </section>
 
-        {/* Total Billed */}
-        <GlassCard className="!p-5 overflow-hidden" hover={false}>
-          <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-500/10 shrink-0">
-              <FileText size={22} className="text-blue-600 dark:text-blue-400" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tracking-wide">Total Billed</p>
-              <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
-                {renderKpiValue(formatValue('total_billed', d?.total_billed))}
-              </h3>
-            </div>
-          </div>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-3 font-medium">
-            <span className="font-bold text-neutral-700 dark:text-neutral-300">{d?.total_bills ?? 0}</span> Total Bills
-          </p>
-        </GlassCard>
-
-        {/* Total Revenue */}
-        <GlassCard className="!p-5 overflow-hidden" hover={false}>
-          <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 shrink-0">
-              <Coins size={22} className="text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tracking-wide">Total Revenue</p>
-              <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
-                {renderKpiValue(formatValue('total_revenue', d?.total_revenue))}
-              </h3>
-            </div>
-          </div>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-3 font-medium">
-            <span className="font-bold text-neutral-700 dark:text-neutral-300">{d?.total_payments ?? 0}</span> Payments Received
-          </p>
-        </GlassCard>
-
-        {/* Pending Amount */}
-        <GlassCard className="!p-5 overflow-hidden" hover={false}>
-          <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 shrink-0">
-              <Clock size={22} className="text-amber-600 dark:text-amber-400" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tracking-wide">Pending Amount</p>
-              <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
-                {renderKpiValue(formatValue('pending_amount', d?.pending_amount))}
-              </h3>
-            </div>
-          </div>
-          <p className="text-xs mt-3 font-medium">
-            <span className="text-blue-600 dark:text-blue-400 font-bold">{d?.pending_bills ?? 0} Pending Bills</span>
-            <span className="mx-1.5 text-neutral-300 dark:text-neutral-600">|</span>
-            <span className="text-red-500 dark:text-red-400 font-bold">{d?.overdue_bills ?? 0} Overdue Bills</span>
-          </p>
-        </GlassCard>
-
-        {/* Today's Collection */}
-        <GlassCard className="!p-5 overflow-hidden" hover={false}>
-          <div className="flex items-start gap-4">
-            <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 shrink-0">
-              <Wallet size={22} className="text-indigo-600 dark:text-indigo-400" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 tracking-wide">Today&apos;s Collection</p>
-              <h3 className="text-2xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
-                {renderKpiValue(formatValue('today_collection', d?.today_collection))}
-              </h3>
-            </div>
-          </div>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-3 font-medium">
-            Collected Today
-          </p>
-        </GlassCard>
+      {/* ═══════════ Financial Summary ═══════════ */}
+      <section>
+        <h3 className="font-bold text-lg text-neutral-900 dark:text-white mb-3 tracking-tight">
+          Financial Summary
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
+          <StatCard
+            title="Monthly Revenue"
+            value={renderKpiValue(formatCurrency(d?.monthly_revenue ?? 0)) as any}
+            icon={BarChart3}
+            color="blue"
+          />
+          <StatCard
+            title="Yearly Revenue"
+            value={renderKpiValue(formatCurrency(d?.yearly_revenue ?? 0)) as any}
+            icon={Calendar}
+            color="emerald"
+          />
+          <StatCard
+            title="Total Refunds"
+            value={renderKpiValue(formatCurrency(d?.total_refunds ?? 0)) as any}
+            icon={RotateCcw}
+            color="rose"
+          />
+          <StatCard
+            title="Total Payments"
+            value={renderKpiValue(String(d?.total_payments ?? 0)) as any}
+            icon={CreditCard}
+            color="indigo"
+          />
+        </div>
       </section>
 
       {/* ═══════════ Middle Row: Billing Status | Revenue Overview | AI Forecast ═══════════ */}
@@ -462,7 +443,7 @@ export function AccountantDashboard() {
               <Loader2 className="animate-spin h-6 w-6 text-neutral-400" />
             </div>
           ) : (
-            <div className="flex items-center gap-5">
+            <div className="flex flex-col sm:flex-row items-center gap-5">
               {/* Donut with center label */}
               <div className="relative shrink-0" style={{ width: 160, height: 160 }}>
                 <PieAnalyticsChart data={billingPieData} variant="light" donut showLegend={false} />
@@ -587,76 +568,7 @@ export function AccountantDashboard() {
           />
         </ChartCardShell>
       </section>
-
-      {/* ═══════════ Financial Summary ═══════════ */}
-      <section>
-        <h3 className="font-bold text-lg text-neutral-900 dark:text-white mb-3 tracking-tight">
-          Financial Summary
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
-
-          {/* Monthly Revenue */}
-          <GlassCard className="!p-5" hover={false}>
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-blue-100 dark:bg-blue-500/10 shrink-0">
-                <BarChart3 size={22} className="text-blue-600 dark:text-blue-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Monthly Revenue</p>
-                <h4 className="text-xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
-                  {renderKpiValue(formatCurrency(d?.monthly_revenue ?? 0))}
-                </h4>
-              </div>
-            </div>
-          </GlassCard>
-
-          {/* Yearly Revenue */}
-          <GlassCard className="!p-5" hover={false}>
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-emerald-100 dark:bg-emerald-500/10 shrink-0">
-                <Calendar size={22} className="text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Yearly Revenue</p>
-                <h4 className="text-xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
-                  {renderKpiValue(formatCurrency(d?.yearly_revenue ?? 0))}
-                </h4>
-              </div>
-            </div>
-          </GlassCard>
-
-          {/* Total Refunds */}
-          <GlassCard className="!p-5" hover={false}>
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-rose-100 dark:bg-rose-500/10 shrink-0">
-                <RotateCcw size={22} className="text-rose-600 dark:text-rose-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Total Refunds</p>
-                <h4 className="text-xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
-                  {renderKpiValue(formatCurrency(d?.total_refunds ?? 0))}
-                </h4>
-              </div>
-            </div>
-          </GlassCard>
-
-          {/* Total Payments */}
-          <GlassCard className="!p-5" hover={false}>
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-xl bg-indigo-100 dark:bg-indigo-500/10 shrink-0">
-                <CreditCard size={22} className="text-indigo-600 dark:text-indigo-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Total Payments</p>
-                <h4 className="text-xl font-bold text-neutral-900 dark:text-white mt-0.5 truncate">
-                  {renderKpiValue(String(d?.total_payments ?? 0))}
-                </h4>
-              </div>
-            </div>
-          </GlassCard>
-        </div>
-      </section>
-    </div>
+    </ResponsiveLayout>
   );
 }
 

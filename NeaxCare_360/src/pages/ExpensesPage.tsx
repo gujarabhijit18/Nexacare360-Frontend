@@ -39,7 +39,9 @@ import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { KpiCard } from '@/components/cards/KpiCard';
+import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import {
     createExpenseApi,
@@ -199,6 +201,8 @@ export const ExpensesPage: React.FC = () => {
     const [showVendorModal, setShowVendorModal] = useState(false);
     const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
     const [expenseToDelete, setExpenseToDelete] = useState<string | null>(null);
+
+    useOverlayScrollLock(!!expenseToDelete);
 
     const { toast } = useToast();
 
@@ -1552,7 +1556,7 @@ export const ExpensesPage: React.FC = () => {
                     title="Expense Management"
                     subtitle="Track and manage institutional outgoings, vendors, and categorical expenses."
                 />
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <RefreshButton
                         onRefresh={handleManualRefresh}
                         loading={loadingExpenses || loadingPayments}
@@ -1587,37 +1591,70 @@ export const ExpensesPage: React.FC = () => {
                 {activeTab === 'dashboard' && (
                     <motion.div key="dashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                            <KpiCard
+                            <StatCard
                                 title="Total Expenses"
-                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-neutral-400" /> : formatCurrency(expensesSummary?.total_amount || 0)}
-                                change={summaryLoading ? undefined : `${expensesSummary?.total_count || 0} total records`}
+                                value={summaryLoading ? '...' : formatCurrency(expensesSummary?.total_amount || 0)}
+                                hint={summaryLoading ? undefined : `${expensesSummary?.total_count || 0} total records`}
                                 icon={Wallet}
                                 color="blue"
                             />
-                            <KpiCard
+                            <StatCard
                                 title="Total Paid"
-                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-neutral-400" /> : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Paid')?.total_amount || 0)}
-                                change={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Paid')?.count || 0} paid records`}
+                                value={summaryLoading ? '...' : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Paid')?.total_amount || 0)}
+                                hint={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Paid')?.count || 0} paid records`}
                                 icon={Check}
                                 color="emerald"
                             />
-                            <KpiCard
+                            <StatCard
                                 title="Pending Expenses"
-                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-neutral-400" /> : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Pending')?.total_amount || 0)}
-                                change={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Pending')?.count || 0} pending records`}
+                                value={summaryLoading ? '...' : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Pending')?.total_amount || 0)}
+                                hint={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Pending')?.count || 0} pending records`}
                                 icon={AlertCircle}
                                 color="amber"
                             />
-                            <KpiCard
+                            <StatCard
                                 title="Total Vendors"
-                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-neutral-400" /> : (expensesSummary?.by_vendor.length || vendors.length).toString()}
+                                value={summaryLoading ? '...' : (expensesSummary?.by_vendor.length || vendors.length).toString()}
                                 icon={Building}
                                 color="cyan"
                             />
                         </div>
 
                         {!summaryLoading && expensesSummary && (
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6 items-stretch">
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500 flex items-center gap-1.5">
+                                        <Calendar size={14} className="text-indigo-500" />
+                                        Monthly Summary
+                                    </h3>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                                    {expensesSummary.monthly_summary.map((month, idx) => {
+                                        const colors = ['violet', 'indigo', 'sky', 'teal'] as const;
+                                        const cardColor = colors[idx % colors.length];
+                                        const monthName = new Date(month.year, month.month - 1).toLocaleString('default', { month: 'short' }).toUpperCase();
+                                        return (
+                                            <StatCard
+                                                key={idx}
+                                                title={`${monthName} ${month.year}`}
+                                                value={formatCurrency(month.total_amount)}
+                                                hint={`${month.count} ${month.count === 1 ? 'record' : 'records'}`}
+                                                icon={Calendar}
+                                                color={cardColor}
+                                            />
+                                        );
+                                    })}
+                                    {expensesSummary.monthly_summary.length === 0 && (
+                                        <div className="col-span-full p-4 rounded-xl border border-dashed border-neutral-200 bg-white text-center text-xs text-neutral-400 italic">
+                                            No monthly summary data available
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {!summaryLoading && expensesSummary && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
                                 {/* Expenses by Category Card */}
                                 <div className="bg-white border border-neutral-200 rounded-xl p-5 shadow-sm flex flex-col h-[425px] max-h-[425px]">
                                     <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-neutral-100">
@@ -1639,7 +1676,7 @@ export const ExpensesPage: React.FC = () => {
                                         {sortedCategories.map((cat, idx) => (
                                             <div
                                                 key={idx}
-                                                className="flex justify-between items-center p-3 bg-neutral-50 hover:bg-neutral-100/80 transition-colors rounded-lg"
+                                                className="flex justify-between items-center p-3 bg-neutral-50 hover:bg-neutral-100/80 transition-colors rounded-lg border border-neutral-100/60"
                                             >
                                                 <div className="min-w-0 flex-1 pr-3">
                                                     <p className="text-sm font-semibold text-neutral-800 capitalize truncate">
@@ -1683,7 +1720,7 @@ export const ExpensesPage: React.FC = () => {
                                         {sortedVendors.map((ven, idx) => (
                                             <div
                                                 key={idx}
-                                                className="flex justify-between items-center p-3 bg-neutral-50 hover:bg-neutral-100/80 transition-colors rounded-lg"
+                                                className="flex justify-between items-center p-3 bg-neutral-50 hover:bg-neutral-100/80 transition-colors rounded-lg border border-neutral-100/60"
                                             >
                                                 <div className="min-w-0 flex-1 pr-3">
                                                     <p className="text-sm font-semibold text-neutral-800 truncate">
@@ -1703,24 +1740,6 @@ export const ExpensesPage: React.FC = () => {
                                                 No vendor data
                                             </p>
                                         )}
-                                    </div>
-                                </div>
-                                <div className="bg-white border border-neutral-200 rounded-xl p-5 shadow-sm lg:col-span-2">
-                                    <h3 className="text-sm font-semibold text-neutral-800 mb-4 flex items-center gap-2">
-                                        <Calendar size={16} className="text-indigo-500" />
-                                        Monthly Summary
-                                    </h3>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                                        {expensesSummary.monthly_summary.map((month, idx) => (
-                                            <div key={idx} className="flex flex-col p-4 bg-indigo-50/50 border border-indigo-100 rounded-xl">
-                                                <span className="text-xs font-semibold text-indigo-600 uppercase mb-1">
-                                                    {new Date(month.year, month.month - 1).toLocaleString('default', { month: 'short' })} {month.year}
-                                                </span>
-                                                <span className="text-lg font-bold text-neutral-900">{formatCurrency(month.total_amount)}</span>
-                                                <span className="text-xs text-neutral-500 mt-1">{month.count} records</span>
-                                            </div>
-                                        ))}
-                                        {expensesSummary.monthly_summary.length === 0 && <p className="text-xs text-neutral-500 italic col-span-full text-center py-2">No monthly data</p>}
                                     </div>
                                 </div>
                             </div>
@@ -1778,7 +1797,7 @@ export const ExpensesPage: React.FC = () => {
 
                         <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm">
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
+                                <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                     <thead>
                                         <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                             <th className="py-3 px-3">SR. NO.</th>
@@ -2140,7 +2159,7 @@ export const ExpensesPage: React.FC = () => {
                                         onChange={handleVendorBulkFileSelected}
                                     />
                                     <h4 className="font-bold text-xs uppercase tracking-wider text-neutral-500 mb-3">Bulk Actions</h4>
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                                         <button
                                             type="button"
                                             onClick={() => handleVendorBulkActionClick('download')}
@@ -2354,7 +2373,7 @@ export const ExpensesPage: React.FC = () => {
                                 </div>
                                 <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm">
                                     <div className="overflow-x-auto">
-                                        <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
+                                        <table className="w-full min-w-[850px] table-auto text-left text-xs text-neutral-700">
                                             <thead>
                                                 <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
                                                     <th className="py-3 px-3">SR. NO.</th>

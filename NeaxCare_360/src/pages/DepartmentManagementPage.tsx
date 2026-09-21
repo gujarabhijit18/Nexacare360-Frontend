@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { StatCard } from '@/components/cards/StatCard';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import {
   Sheet,
@@ -430,32 +431,22 @@ export function DepartmentManagementPage() {
 
       <BentoGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-3 sm:gap-4 lg:gap-5">
         <BentoCell className="min-w-0">
-          <div className="bg-white border border-neutral-200 rounded-xl sm:rounded-2xl p-4 sm:p-5 shadow-sm flex items-center gap-3 sm:gap-4 hover:border-cyan-500/20 transition duration-200 min-w-0 h-full">
-            <div className="p-2.5 sm:p-3 bg-purple-50 text-purple-600 rounded-xl shrink-0">
-              <Building size={20} className="w-5 h-5" aria-hidden />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] sm:text-[11px] text-neutral-400 font-bold uppercase tracking-wider break-words">
-                Total Departments
-              </p>
-              <h3 className="text-lg sm:text-xl font-bold text-neutral-900 mt-0.5 tabular-nums">
-                {departmentsTotal || allDepartments.length}
-              </h3>
-            </div>
-          </div>
+          <StatCard
+            title="Total Departments"
+            value={departmentsTotal || allDepartments.length}
+            icon={Building}
+            color="purple"
+            className="h-full"
+          />
         </BentoCell>
         <BentoCell className="min-w-0">
-          <div className="bg-white border border-neutral-200 rounded-xl sm:rounded-2xl p-4 sm:p-5 shadow-sm flex items-center gap-3 sm:gap-4 hover:border-cyan-500/20 transition duration-200 min-w-0 h-full">
-            <div className="p-2.5 sm:p-3 bg-emerald-50 text-emerald-600 rounded-xl shrink-0">
-              <Shield size={20} className="w-5 h-5" aria-hidden />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] sm:text-[11px] text-neutral-400 font-bold uppercase tracking-wider break-words">
-                Staff Linked
-              </p>
-              <h3 className="text-lg sm:text-xl font-bold text-neutral-900 mt-0.5 tabular-nums">{totalStaffLinked}</h3>
-            </div>
-          </div>
+          <StatCard
+            title="Staff Linked"
+            value={totalStaffLinked}
+            icon={Shield}
+            color="emerald"
+            className="h-full"
+          />
         </BentoCell>
       </BentoGrid>
 

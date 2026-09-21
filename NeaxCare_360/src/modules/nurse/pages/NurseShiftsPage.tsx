@@ -32,6 +32,7 @@ import {
 } from '../data';
 import { DataTable, StatusBadge, SearchFilterBar } from '@/modules/pharmacy/components';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { useToast } from '@/hooks/useToast';
 import {
   getNurseShiftDetailsApi,
@@ -89,6 +90,8 @@ export function NurseShiftsPage() {
 
   // Modal for new shift
   const [showAddShiftModal, setShowAddShiftModal] = useState<boolean>(false);
+
+  useOverlayScrollLock(showAddShiftModal);
   const [newShiftForm, setNewShiftForm] = useState({
     shift_name: 'Day Shift',
     shift_date: new Date().toISOString().split('T')[0],

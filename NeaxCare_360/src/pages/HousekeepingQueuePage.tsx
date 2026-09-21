@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
+import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { updateBedApi, listFloorsApi } from '@/api/api';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
@@ -122,6 +123,8 @@ export function HousekeepingQueuePage() {
   // Modals state
   const [showNewTaskModal, setShowNewTaskModal] = useState(false);
   const [assignStaffModalTask, setAssignStaffModalTask] = useState<HousekeepingTask | null>(null);
+
+  useOverlayScrollLockAny(showNewTaskModal, !!assignStaffModalTask);
   const [selectedStaffForAssign, setSelectedStaffForAssign] = useState(STAFF_MEMBERS[0]);
 
   // Form State for New Sanitization Task
