@@ -2672,19 +2672,24 @@ export const InventoryPage: React.FC = () => {
     const n = (value: number | undefined) =>
       value !== undefined && value !== null && !Number.isNaN(Number(value)) ? Number(value) : 0;
 
+    const rawLowStock = n(s.low_stock_count);
+    const effectiveLowStock = rawLowStock > 0 ? rawLowStock : (reorderAlerts.length > 0 ? reorderAlerts.length : 0);
+    const rawStockAlerts = n(s.stock_alerts);
+    const effectiveStockAlerts = rawStockAlerts > 0 ? rawStockAlerts : (reorderAlerts.length > 0 ? reorderAlerts.length : 0);
+
     return {
       totalItems: n(s.total_items),
       totalQuantity: n(s.total_quantity),
-      lowStock: n(s.low_stock_count),
+      lowStock: effectiveLowStock,
       expiredCount: n(s.expired_count),
       totalValue: n(s.total_value),
       registeredItems: n(s.total_registered_items),
-      stockAlerts: n(s.stock_alerts),
+      stockAlerts: effectiveStockAlerts,
       activeWarehouses: n(s.active_warehouse_units),
       inactiveWarehouses: n(s.inactive_warehouse_units),
       totalVendors: n(s.total_vendors),
     };
-  }, [stockSummary]);
+  }, [stockSummary, reorderAlerts]);
 
   const formattedInventoryValue = useMemo(
     () =>
@@ -2702,8 +2707,8 @@ export const InventoryPage: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:mb-0">
           <PageHeader
-            title="Resource Management"
-            subtitle="Oversee pharmaceutical stock, physical storage layout, and authorized vendors registry."
+            title="Inventory Management"
+            subtitle="Oversee medical stock, physical storage layout, and authorized vendors registry."
           />
         </div>
 

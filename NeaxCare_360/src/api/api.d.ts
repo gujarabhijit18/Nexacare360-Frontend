@@ -1417,14 +1417,13 @@ export declare const downloadPharmacyInvoiceApi: (
   id: number | string
 ) => Promise<Blob>;
 
-export declare const getLowStockAlertsApi: () => Promise<ApiResponse<any>>;
+export declare const getLowStockAlertsApi: (params?: any) => Promise<ApiResponse<any>>;
 
-export declare const getExpiryAlertsApi: (params?: {
-  days?: number | string;
-}) => Promise<ApiResponse<any>>;
+export declare const getExpiryAlertsApi: (params?: Record<string, any> | any) => Promise<ApiResponse<any>>;
 
 export declare const getSalesReportsApi: (params?: {
   period?: string;
+  [key: string]: any;
 }) => Promise<ApiResponse<any>>;
 
 export declare const getInventoryOverviewApi: (params?: any) => Promise<ApiResponse<any>>;

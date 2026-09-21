@@ -66,6 +66,7 @@ import {
   uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
   clearApiCache,
+  hasApiAccessToken,
 } from '@/api/api';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -90,6 +91,8 @@ export function PharmacyInventoryPage() {
     lowStockCount: contextLowStockCount,
     fetchLowStockAlerts,
     expiryAlerts,
+    expiryCount: contextExpiryCount,
+    totalMedicinesCount,
     fetchExpiryAlerts,
     salesReport,
     fetchSalesReport,
@@ -1177,8 +1180,12 @@ export function PharmacyInventoryPage() {
     }
   };
 
-  // Active low stock alerts dynamically computed from live medicines, reorder API, and context alerts
+  // Active low stock alerts dynamically computed from live medicines and context alerts
   const activeLowStockAlerts: LowStockAlertItem[] = useMemo(() => {
+    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      return lowStockAlerts;
+    }
+
     const uniqueMap = new Map<string, LowStockAlertItem>();
 
     const addAlert = (raw: any) => {
@@ -1192,8 +1199,9 @@ export function PharmacyInventoryPage() {
       const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
 
       const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.current_stock ?? raw.quantity ?? raw.stock ?? 0);
-      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? (raw.category === 'Antibiotics' ? 25 : 20));
-      const status = String(raw.status ?? (qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'active'));
+      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
+      const isOutOfStock = qty <= 0 || (raw.status && String(raw.status).toLowerCase().includes('out'));
+      const status = isOutOfStock ? 'Out of Stock' : 'Low Stock';
 
       if (!uniqueMap.has(key)) {
         uniqueMap.set(key, {
@@ -1226,37 +1234,8 @@ export function PharmacyInventoryPage() {
       });
     }
 
-    // 2. Direct Warehouse Inventory Items with low stock
-    if (Array.isArray(inventoryItems) && inventoryItems.length > 0) {
-      inventoryItems.forEach((it) => {
-        const qty = Number(it.quantity ?? it.stock_quantity ?? 0);
-        const reorder = Number(it.reorder_level ?? 10);
-        if (qty <= reorder || it.status === 'Low Stock' || it.status === 'Out of Stock' || it.is_low_stock === true || qty <= 0) {
-          addAlert(it);
-        }
-      });
-    }
-
-    // 3. Direct API Reorder Alerts
-    if (Array.isArray(apiReorderAlerts) && apiReorderAlerts.length > 0) {
-      apiReorderAlerts.forEach((it) => addAlert(it));
-    }
-
-    // 4. PharmacyContext low stock alerts
-    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      lowStockAlerts.forEach((it) => addAlert(it));
-    }
-
-    // 5. Stock summary low stock items
-    if (Array.isArray(apiStockSummary?.low_stock_items)) {
-      apiStockSummary.low_stock_items.forEach((it: any) => addAlert(it));
-    }
-    if (Array.isArray(apiStockSummary?.low_stock_medicines)) {
-      apiStockSummary.low_stock_medicines.forEach((it: any) => addAlert(it));
-    }
-
     return Array.from(uniqueMap.values());
-  }, [medicines, apiReorderAlerts, lowStockAlerts, inventoryItems, apiStockSummary]);
+  }, [medicines, lowStockAlerts]);
 
   // Unified inventory list combining items from listInventoryItemsApi and activeLowStockAlerts
   const combinedInventoryItems = useMemo(() => {
@@ -1727,7 +1706,7 @@ export function PharmacyInventoryPage() {
       });
     }
 
-    if (medicines && medicines.length > 0) {
+    if (!hasApiAccessToken() && medicines && medicines.length > 0) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
@@ -1882,7 +1861,9 @@ export function PharmacyInventoryPage() {
 
     // 4. Expiring Soon Count
     let expiringSoon = 0;
-    if (activeExpiryAlerts.length > 0) {
+    if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+      expiringSoon = contextExpiryCount;
+    } else if (activeExpiryAlerts.length > 0) {
       expiringSoon = activeExpiryAlerts.length;
     } else if (rawSum.expired_count != null && Number(rawSum.expired_count) > 0) {
       expiringSoon = Number(rawSum.expired_count);

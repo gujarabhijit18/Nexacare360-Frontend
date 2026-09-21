@@ -30,8 +30,14 @@ function getMedicineAlertStatus(row: Medicine) {
   const qty = Number(row.quantity ?? 0);
   const reorder = Number(row.reorderLevel ?? (row as any).reorder_level ?? 10);
 
-  let isOutOfStock = qty === 0;
-  let isLowStock = qty <= reorder;
+  const statusNorm = String(row.status || '').toLowerCase().replace(/[_-]/g, ' ').trim();
+  let isOutOfStock = qty <= 0 || statusNorm === 'out of stock';
+  let isLowStock =
+    qty <= reorder ||
+    statusNorm === 'low stock' ||
+    (row as any).is_low_stock === true ||
+    (row as any).low_stock === true ||
+    (row as any).needs_reorder === true;
 
   let isExpired = false;
   let isExpiringSoon = false;
@@ -53,10 +59,8 @@ function getMedicineAlertStatus(row: Medicine) {
     }
   }
 
-  if (row.status === 'Expired') isExpired = true;
-  if (row.status === 'Expiring Soon') isExpiringSoon = true;
-  if (row.status === 'Low Stock') isLowStock = true;
-  if (row.status === 'Out of Stock') isOutOfStock = true;
+  if (statusNorm === 'expired') isExpired = true;
+  if (statusNorm === 'expiring soon') isExpiringSoon = true;
 
   return { isOutOfStock, isLowStock, isExpired, isExpiringSoon, daysLeft, qty, reorder };
 }
@@ -145,7 +149,21 @@ function parseMedicineIntId(id?: string | number, dbId?: number): number | undef
 }
 
 export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
-  const { medicines, lowStockAlerts, lowStockCount: contextLowStockCount, expiryAlerts, loading, error, addMedicine, addBulkMedicines, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
+  const {
+    medicines,
+    lowStockAlerts,
+    lowStockCount: contextLowStockCount,
+    expiryAlerts,
+    expiryCount: contextExpiryCount,
+    totalMedicinesCount,
+    loading,
+    error,
+    addMedicine,
+    addBulkMedicines,
+    updateMedicine,
+    deleteMedicine,
+    loadAllData,
+  } = usePharmacy();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [alertFilter, setAlertFilter] = useState<'All' | 'Low Stock' | 'Expiry Alerts'>('All');
@@ -804,7 +822,15 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
             const lowStockNames = new Set(lowStockAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()));
             const lowStockIds = new Set(lowStockAlerts.map(a => String((a as any).item_id || (a as any).medicine_id || (a as any).id)));
-            matchesAlert = lowStockIds.has(String(m.dbId || m.id)) || lowStockNames.has(m.name.toLowerCase().trim()) || isLowStock || isOutOfStock;
+            const lowStockSkus = new Set(lowStockAlerts.map(a => String(a.sku || (a as any).barcode || '').toLowerCase().trim()).filter(Boolean));
+            matchesAlert =
+              lowStockIds.has(String(m.id)) ||
+              (m.dbId != null && lowStockIds.has(String(m.dbId))) ||
+              (m.barcode && lowStockSkus.has(m.barcode.toLowerCase().trim())) ||
+              (m.sku && lowStockSkus.has(m.sku.toLowerCase().trim())) ||
+              lowStockNames.has(m.name.toLowerCase().trim()) ||
+              isLowStock ||
+              isOutOfStock;
           } else {
             matchesAlert = isLowStock || isOutOfStock;
           }
@@ -823,29 +849,44 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     [medicines, search, categoryFilter, alertFilter, lowStockAlerts, expiryAlerts]
   );
 
+  const totalMedsCount = useMemo(() => {
+    if (typeof totalMedicinesCount === 'number' && totalMedicinesCount > 0) {
+      return totalMedicinesCount;
+    }
+    return medicines.length;
+  }, [totalMedicinesCount, medicines]);
+
   const lowStockCount = useMemo(() => {
     if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
       return contextLowStockCount;
     }
-    return Array.isArray(lowStockAlerts) ? lowStockAlerts.length : 0;
-  }, [contextLowStockCount, lowStockAlerts]);
+    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      return lowStockAlerts.length;
+    }
+    if (!hasApiAccessToken()) {
+      return medicines.filter((m) => {
+        const { isLowStock, isOutOfStock } = getMedicineAlertStatus(m);
+        return isLowStock || isOutOfStock;
+      }).length;
+    }
+    return 0;
+  }, [contextLowStockCount, lowStockAlerts, medicines]);
 
   const expiryAlertCount = useMemo(() => {
-    const expiryNames = Array.isArray(expiryAlerts) && expiryAlerts.length > 0
-      ? new Set(expiryAlerts.map(a => (a.name || (a as any).item_name || '').toLowerCase().trim()))
-      : null;
-    const expiryIds = Array.isArray(expiryAlerts) && expiryAlerts.length > 0
-      ? new Set(expiryAlerts.map(a => String((a as any).medicine_id || (a as any).item_id || (a as any).id)))
-      : null;
-
-    return medicines.filter((m) => {
-      const { isExpired, isExpiringSoon } = getMedicineAlertStatus(m);
-      if (expiryIds && expiryNames) {
-        return expiryIds.has(String(m.dbId || m.id)) || expiryNames.has(m.name.toLowerCase().trim()) || isExpired || isExpiringSoon;
-      }
-      return isExpired || isExpiringSoon;
-    }).length;
-  }, [expiryAlerts, medicines]);
+    if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+      return contextExpiryCount;
+    }
+    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
+      return expiryAlerts.length;
+    }
+    if (!hasApiAccessToken()) {
+      return medicines.filter((m) => {
+        const { isExpired, isExpiringSoon } = getMedicineAlertStatus(m);
+        return isExpired || isExpiringSoon;
+      }).length;
+    }
+    return 0;
+  }, [contextExpiryCount, expiryAlerts, medicines]);
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
@@ -888,7 +929,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
       {/* Summary KPI Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Medicines" value={medicines.length} hint="Current catalog count" icon={Layers} color="indigo" />
+        <StatCard title="Total Medicines" value={totalMedsCount} hint="Current catalog count" icon={Layers} color="indigo" />
         <StatCard title="In Stock" value={medicines.filter(m => m.status === 'In Stock').length} hint="Available for dispensing" icon={CheckCircle} color="emerald" />
         <StatCard title="Low Stock Alerts" value={lowStockCount} hint="Needs reorder attention" icon={AlertTriangle} color="amber" />
         <StatCard title="Expired / Expiring Soon" value={expiryAlertCount} hint="Check batch expiry dates" icon={Clock} color="rose" />
@@ -1067,7 +1108,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'
             }`}
         >
-          All Medicines ({medicines.length})
+          All Medicines ({totalMedsCount})
         </button>
         <button
           type="button"

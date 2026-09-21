@@ -2957,29 +2957,149 @@ export const downloadPharmacyInvoiceApi = async (id) => {
 export const getLowStockAlertsApi = async (params = {}) =>
   getReorderAlertsApi(params);
 
-export const getPharmacyExpiryAlertsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/pharmacy/expiry-alerts", { params }));
-
 export const getExpiryAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
+    const requestedSize = params.size != null ? Math.max(1, Math.floor(Number(params.size))) : (params.limit != null ? Math.max(1, Math.floor(Number(params.limit))) : 500);
+    const queryParams = {
+      ...params,
+      page: params.page != null ? Math.max(1, Math.floor(Number(params.page))) : 1,
+      size: requestedSize,
+      limit: requestedSize,
+      pageSize: requestedSize,
+      page_size: requestedSize,
+      per_page: requestedSize,
+      days: params.days != null ? Number(params.days) : 30,
+      threshold_days: params.threshold_days != null ? Number(params.threshold_days) : (params.days != null ? Number(params.days) : 30),
+    };
+
+    let res;
+    let usedUrl = "/pharmacy/expiry-alerts";
     const endpoints = [
       "/pharmacy/expiry-alerts",
       "/inventory/expiry-alerts",
       "/pharmacy/medicines/expiry-alerts",
-      "/inventory/reorder-alerts",
+      "/pharmacy/reports/expiry",
+      "/inventory/reports/expiry",
+      "/pharmacy/expiry",
     ];
     for (const url of endpoints) {
       try {
-        const res = await api.get(url, { params });
-        if (res && res.data) return res;
+        usedUrl = url;
+        res = await api.get(url, { params: queryParams });
+        if (res && res.data) break;
       } catch (err) {
-        if (err.response?.status !== 404 && err.response?.status !== 422) {
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
           console.warn(`[API] ${url} error:`, err.message);
         }
       }
     }
-    return { data: { items: [], total: 0 } };
+
+    if (!res) {
+      return { data: { items: [], total: 0, count: 0 }, total: 0, count: 0, items: [] };
+    }
+
+    const raw = res?.data ?? res;
+    const items = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.items)
+        ? raw.items
+        : Array.isArray(raw?.data)
+          ? raw.data
+          : Array.isArray(raw?.expiring_items)
+            ? raw.expiring_items
+            : Array.isArray(raw?.expired_items)
+              ? raw.expired_items
+              : [];
+
+    const total = Number(
+      raw?.total ??
+      raw?.total_count ??
+      raw?.totalCount ??
+      raw?.total_items ??
+      raw?.total_records ??
+      raw?.count ??
+      raw?.pagination?.total ??
+      raw?.meta?.total ??
+      res?.total ??
+      res?.total_count ??
+      items.length
+    );
+
+    const pageSize = Number(raw?.size ?? raw?.limit ?? raw?.page_size ?? items.length) || (items.length || 10);
+
+    // If there are more items across subsequent pages, fetch all remaining pages
+    if (total > items.length && pageSize > 0 && (!params.page || Number(params.page) === 1)) {
+      const totalPages = Math.ceil(total / pageSize);
+      const pagePromises = [];
+      for (let p = 2; p <= Math.min(totalPages, 50); p++) {
+        pagePromises.push(
+          api
+            .get(usedUrl, {
+              params: {
+                ...queryParams,
+                page: p,
+                size: pageSize,
+                limit: pageSize,
+              },
+            })
+            .then((r) => {
+              const rData = r?.data ?? r;
+              return Array.isArray(rData)
+                ? rData
+                : Array.isArray(rData?.items)
+                  ? rData.items
+                  : Array.isArray(rData?.data)
+                    ? rData.data
+                    : [];
+            })
+            .catch(() => [])
+        );
+      }
+      const otherPages = await Promise.all(pagePromises);
+      const allItems = [...items];
+      for (const pageItems of otherPages) {
+        allItems.push(...pageItems);
+      }
+      const effectiveTotal = Math.max(total, allItems.length);
+      return {
+        success: true,
+        data: {
+          items: allItems,
+          total: effectiveTotal,
+          total_count: effectiveTotal,
+          count: effectiveTotal,
+          page: 1,
+          size: allItems.length,
+          pages: totalPages,
+          ...(typeof raw === 'object' && !Array.isArray(raw) ? raw : {}),
+        },
+        total: effectiveTotal,
+        total_count: effectiveTotal,
+        count: effectiveTotal,
+        items: allItems,
+      };
+    }
+
+    const finalTotal = Math.max(total, items.length);
+    return {
+      success: true,
+      data: {
+        items,
+        total: finalTotal,
+        total_count: finalTotal,
+        count: finalTotal,
+        page: queryParams.page || 1,
+        size: items.length,
+        ...(typeof raw === 'object' && !Array.isArray(raw) ? raw : {}),
+      },
+      total: finalTotal,
+      total_count: finalTotal,
+      count: finalTotal,
+      items,
+    };
   });
+
+export const getPharmacyExpiryAlertsApi = getExpiryAlertsApi;
 
 export const getSalesReportsApi = (params) => getPharmacySalesReportApi(params);
 
@@ -3660,7 +3780,6 @@ export const deleteWarehouseApi = async (id) => {
   });
 };
 
-// INVENTORY - ALERTS & REPORTS
 export const getReorderAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const requestedSize = params.size != null ? Math.max(1, Math.floor(Number(params.size))) : (params.limit != null ? Math.max(1, Math.floor(Number(params.limit))) : 500);
@@ -3674,41 +3793,41 @@ export const getReorderAlertsApi = async (params = {}) =>
       per_page: requestedSize,
     };
 
-    let res;
+    let res = null;
     let usedUrl = "/inventory/reorder-alerts";
-    const possibleUrls = [
+    const endpoints = [
       "/inventory/reorder-alerts",
-      "/pharmacy/low-stock",
       "/pharmacy/reorder-alerts",
-      "/inventory/low-stock-alerts",
-      "/pharmacy/inventory/low-stock",
+      "/pharmacy/low-stock-alerts",
+      "/pharmacy/alerts/low-stock",
     ];
 
-    for (const url of possibleUrls) {
+    for (const url of endpoints) {
       try {
         usedUrl = url;
         res = await api.get(url, { params: queryParams });
         if (res && res.data) break;
       } catch (err) {
-        if (err.response?.status === 404 || err.response?.status === 405) {
-          continue;
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
         }
-        throw err;
       }
     }
 
     if (!res) {
-      return { data: { items: [], total: 0, count: 0 }, total: 0, count: 0, items: [] };
+      return { success: true, data: { items: [], total: 0, count: 0 }, total: 0, count: 0, items: [] };
     }
 
     const raw = res?.data ?? res;
-    const items = Array.isArray(raw)
+    let items = Array.isArray(raw)
       ? raw
       : Array.isArray(raw?.items)
         ? raw.items
         : Array.isArray(raw?.data)
           ? raw.data
-          : [];
+          : Array.isArray(raw?.alerts)
+            ? raw.alerts
+            : [];
 
     const total = Number(
       raw?.total ??
@@ -3716,24 +3835,17 @@ export const getReorderAlertsApi = async (params = {}) =>
       raw?.totalCount ??
       raw?.total_items ??
       raw?.total_records ??
-      raw?.totalRecords ??
       raw?.count ??
       raw?.pagination?.total ??
-      raw?.pagination?.total_count ??
       raw?.meta?.total ??
-      raw?.meta?.total_count ??
       res?.total ??
       res?.total_count ??
-      res?.totalCount ??
-      res?.total_items ??
-      res?.count ??
-      res?.pagination?.total ??
       items.length
     );
 
-    const pageSize = Number(raw?.size ?? raw?.limit ?? raw?.page_size ?? raw?.pageSize ?? raw?.per_page ?? items.length) || (items.length || 10);
+    const pageSize = Number(raw?.size ?? raw?.limit ?? raw?.page_size ?? items.length) || (items.length || 10);
 
-    // If there are more items across subsequent pages, fetch all remaining pages to assemble the full dataset (e.g. 33 items)
+    // If there are more items across subsequent pages, fetch all remaining pages so that ALL items are retrieved
     if (total > items.length && pageSize > 0 && (!params.page || Number(params.page) === 1)) {
       const totalPages = Math.ceil(total / pageSize);
       const pagePromises = [];
@@ -3759,7 +3871,9 @@ export const getReorderAlertsApi = async (params = {}) =>
                   ? rData.items
                   : Array.isArray(rData?.data)
                     ? rData.data
-                    : [];
+                    : Array.isArray(rData?.alerts)
+                      ? rData.alerts
+                      : [];
             })
             .catch(() => [])
         );
@@ -3767,28 +3881,15 @@ export const getReorderAlertsApi = async (params = {}) =>
       const otherPages = await Promise.all(pagePromises);
       const allItems = [...items];
       for (const pageItems of otherPages) {
-        allItems.push(...pageItems);
+        if (Array.isArray(pageItems)) {
+          allItems.push(...pageItems);
+        }
       }
-      const effectiveTotal = Math.max(total, allItems.length);
-      return {
-        success: true,
-        data: {
-          items: allItems,
-          total: effectiveTotal,
-          total_count: effectiveTotal,
-          count: effectiveTotal,
-          page: 1,
-          size: allItems.length,
-          pages: totalPages,
-        },
-        total: effectiveTotal,
-        total_count: effectiveTotal,
-        count: effectiveTotal,
-        items: allItems,
-      };
+      items = allItems;
     }
 
-    const finalTotal = Math.max(total, items.length);
+    const finalTotal = !isNaN(total) && total >= items.length ? total : items.length;
+
     return {
       success: true,
       data: {
@@ -3796,7 +3897,7 @@ export const getReorderAlertsApi = async (params = {}) =>
         total: finalTotal,
         total_count: finalTotal,
         count: finalTotal,
-        page: queryParams.page || 1,
+        page: Number(queryParams.page || 1),
         size: items.length,
         pages: 1,
       },
@@ -4665,7 +4766,26 @@ export const listNurseMedicationSchedulesApi = async () =>
 
 // PHARMACY REPORTS APIs
 export const getPharmacyInventoryReportApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/reports/pharmacy/inventory", { params }));
+  handleApiRequest(async () => {
+    const endpoints = [
+      "/reports/pharmacy/inventory",
+      "/pharmacy/reports/inventory",
+      "/inventory/stock-summary",
+      "/inventory/dashboard",
+      "/reports/inventory",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params });
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
+      }
+    }
+    return { data: {} };
+  });
 
 const sanitizePharmacySalesReportParams = (params = {}) => {
   const queryParams = {};
@@ -4735,7 +4855,26 @@ export const downloadPharmacySalesReportApi = async (params = {}) => {
 export const getPharmacyExpiryReportApi = async (params = {}) => {
   const queryParams = { ...params };
   if (queryParams.format === 'excel') queryParams.format = 'csv';
-  return handleApiRequest(() => api.get("/reports/pharmacy/expiry", { params: queryParams }));
+  return handleApiRequest(async () => {
+    const endpoints = [
+      "/reports/pharmacy/expiry",
+      "/pharmacy/reports/expiry",
+      "/pharmacy/expiry-alerts",
+      "/inventory/expiry-alerts",
+      "/reports/expiry",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params: queryParams });
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
+      }
+    }
+    return { data: { items: [], total: 0 } };
+  });
 };
 
 export const downloadPharmacyExpiryReportApi = async (params = {}) => {
@@ -4770,7 +4909,25 @@ export const downloadPharmacyExpiryReportApi = async (params = {}) => {
 };
 
 export const getPharmacyProfitLossReportApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/reports/pharmacy/profit-loss", { params }));
+  handleApiRequest(async () => {
+    const endpoints = [
+      "/reports/pharmacy/profit-loss",
+      "/pharmacy/reports/profit-loss",
+      "/pharmacy/reports/pnl",
+      "/reports/profit-loss",
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params });
+        if (res && res.data) return res;
+      } catch (err) {
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          console.warn(`[API] ${url} error:`, err.message);
+        }
+      }
+    }
+    return { data: {} };
+  });
 
 export const downloadPharmacyProfitLossReportApi = async (params = {}) => {
   const queryParams = { download: true };

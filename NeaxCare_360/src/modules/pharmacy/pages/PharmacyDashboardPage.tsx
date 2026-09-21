@@ -13,6 +13,7 @@ import {
   getLowStockAlertsApi,
   listInventoryItemsApi,
   clearApiCache,
+  hasApiAccessToken,
 } from '@/api/api';
 
 import {
@@ -28,7 +29,21 @@ import {
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PharmacyDashboardPage() {
-  const { medicines, invoices, prescriptions, purchases, suppliers, expiryAlerts, lowStockAlerts, lowStockCount: contextLowStockCount, fetchLowStockAlerts, fetchExpiryAlerts, loadAllData } = usePharmacy();
+  const {
+    medicines,
+    invoices,
+    prescriptions,
+    purchases,
+    suppliers,
+    expiryAlerts,
+    expiryCount: contextExpiryCount,
+    lowStockAlerts,
+    lowStockCount: contextLowStockCount,
+    totalMedicinesCount,
+    fetchLowStockAlerts,
+    fetchExpiryAlerts,
+    loadAllData,
+  } = usePharmacy();
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
   const [expiryApiList, setExpiryApiList] = useState<any[]>([]);
   const [lowStockApiList, setLowStockApiList] = useState<any[]>([]);
@@ -57,7 +72,7 @@ export function PharmacyDashboardPage() {
         getInventoryDashboardStatsApi(params),
         getInventoryOverviewApi(params),
         getExpiryAlertsApi({ days: 30 }),
-        getReorderAlertsApi({ page: 1, size: 500, limit: 500, pageSize: 500 }),
+        getReorderAlertsApi({ page: 1, size: 500, limit: 500, pageSize: 500, page_size: 500, per_page: 500 }),
         listInventoryItemsApi({ page: 1, size: 1000 }),
         fetchLowStockAlerts(),
         fetchExpiryAlerts(30),
@@ -364,140 +379,92 @@ export function PharmacyDashboardPage() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    // If API returned a dedicated expiry list, filter and map with proper expiry_date (never falling back to created_at)
-    if (Array.isArray(expiryApiList) && expiryApiList.length > 0) {
-      return expiryApiList
-        .filter((it: any) => {
-          if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 30) return true;
-          const expStr = it.expiry_date || it.expiryDate;
-          if (expStr && expStr !== '-' && expStr !== '—') {
-            const exp = new Date(expStr);
-            if (!isNaN(exp.getTime())) {
-              exp.setHours(0, 0, 0, 0);
-              const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-              return diffDays <= 30;
-            }
+    const sourceAlerts = (Array.isArray(expiryAlerts) && expiryAlerts.length > 0)
+      ? expiryAlerts
+      : (Array.isArray(expiryApiList) && expiryApiList.length > 0 ? expiryApiList : []);
+
+    if (sourceAlerts.length > 0) {
+      return sourceAlerts.map((it: any) => {
+        const medId = it.medicine_id || it.item_id || it.id;
+        const matchedMed = medicines.find(m => String(m.id) === String(medId) || String(m.dbId) === String(medId));
+        const name = it.name || it.item_name || it.medicine_name || matchedMed?.name || 'Medicine';
+        const rawSku = it.sku || it.barcode || it.batch_number || matchedMed?.barcode || matchedMed?.batchNumber;
+        const batchNumber = (rawSku && rawSku !== '-' && rawSku !== '—') ? rawSku : `MED-${medId || '001'}`;
+        const expStr = it.expiry_date || it.expiryDate || matchedMed?.expiryDate || null;
+
+        let isExpired = false;
+        if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 0) {
+          isExpired = true;
+        } else if (expStr && expStr !== '-' && expStr !== '—') {
+          const exp = new Date(expStr);
+          if (!isNaN(exp.getTime())) {
+            exp.setHours(0, 0, 0, 0);
+            isExpired = exp.getTime() <= today.getTime();
           }
-          const st = String(it.status || '').toLowerCase();
-          return st === 'expired' || st === 'expiring soon';
-        })
-        .map((it: any) => {
-          const medId = it.medicine_id || it.item_id || it.id;
-          const matchedMed = medicines.find(m => String(m.id) === String(medId) || String(m.dbId) === String(medId));
-          const name = it.name || it.item_name || it.medicine_name || matchedMed?.name || 'Medicine';
-          const rawSku = it.sku || it.barcode || it.batch_number || matchedMed?.barcode || matchedMed?.batchNumber;
-          const batchNumber = (rawSku && rawSku !== '-' && rawSku !== '—') ? rawSku : `MED-${medId || '001'}`;
-          const expStr = it.expiry_date || it.expiryDate || matchedMed?.expiryDate || null;
+        } else if (String(it.status || '').toLowerCase() === 'expired') {
+          isExpired = true;
+        }
 
-          let isExpired = false;
-          if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 0) {
-            isExpired = true;
-          } else if (expStr && expStr !== '-' && expStr !== '—') {
-            const exp = new Date(expStr);
-            if (!isNaN(exp.getTime())) {
-              exp.setHours(0, 0, 0, 0);
-              isExpired = exp.getTime() <= today.getTime();
-            }
-          } else if (String(it.status || '').toLowerCase() === 'expired') {
-            isExpired = true;
-          }
-
-          return {
-            id: medId,
-            name,
-            batchNumber,
-            expiryDate: expStr || 'N/A',
-            days_until_expiry: it.days_until_expiry,
-            isExpired,
-          };
-        });
-    }
-
-    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
-      return expiryAlerts
-        .filter((it: any) => {
-          if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 30) return true;
-          const expStr = it.expiry_date || it.expiryDate;
-          if (expStr && expStr !== '-' && expStr !== '—') {
-            const exp = new Date(expStr);
-            if (!isNaN(exp.getTime())) {
-              exp.setHours(0, 0, 0, 0);
-              const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-              return diffDays <= 30;
-            }
-          }
-          return false;
-        })
-        .map((it: any) => {
-          const medId = it.medicine_id || it.item_id || it.id;
-          const matchedMed = medicines.find(m => String(m.id) === String(medId) || String(m.dbId) === String(medId));
-          const name = it.name || it.item_name || matchedMed?.name || 'Medicine';
-          const rawSku = it.sku || it.barcode || matchedMed?.barcode || matchedMed?.batchNumber;
-          const batchNumber = (rawSku && rawSku !== '-' && rawSku !== '—') ? rawSku : `MED-${medId || '001'}`;
-          const expStr = it.expiry_date || it.expiryDate || matchedMed?.expiryDate || null;
-
-          let isExpired = false;
-          if (it.days_until_expiry != null && Number(it.days_until_expiry) <= 0) {
-            isExpired = true;
-          } else if (expStr && expStr !== '-' && expStr !== '—') {
-            const exp = new Date(expStr);
-            if (!isNaN(exp.getTime())) {
-              exp.setHours(0, 0, 0, 0);
-              isExpired = exp.getTime() <= today.getTime();
-            }
-          }
-
-          return {
-            id: medId,
-            name,
-            batchNumber,
-            expiryDate: expStr || 'N/A',
-            days_until_expiry: it.days_until_expiry,
-            isExpired,
-          };
-        });
-    }
-
-    return medicines
-      .filter((m) => {
-        if (m.status === 'Expired' || m.status === 'Expiring Soon') return true;
-        if (!m.expiryDate || m.expiryDate === '-' || m.expiryDate === '—') return false;
-        const expDate = new Date(m.expiryDate);
-        if (isNaN(expDate.getTime())) return false;
-        expDate.setHours(0, 0, 0, 0);
-        const diffDays = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-        return diffDays <= 30;
-      })
-      .map((m) => {
-        const expDate = m.expiryDate && m.expiryDate !== '-' && m.expiryDate !== '—' ? new Date(m.expiryDate) : null;
-        if (expDate) expDate.setHours(0, 0, 0, 0);
-        const isExpired = m.status === 'Expired' || (expDate ? expDate.getTime() <= today.getTime() : false);
-        const rawBatch = m.batchNumber || m.barcode;
-        const batchNumber = (rawBatch && rawBatch !== '-' && rawBatch !== '—') ? rawBatch : `MED-${m.id}`;
         return {
-          id: m.id,
-          name: m.name,
+          id: medId,
+          name,
           batchNumber,
-          expiryDate: m.expiryDate || 'N/A',
+          expiryDate: expStr || 'N/A',
+          days_until_expiry: it.days_until_expiry,
           isExpired,
         };
       });
-  }, [expiryApiList, expiryAlerts, medicines]);
+    }
 
-  // Active low stock alerts dynamically computed from live medicines, inventory items, reorder API, and context alerts
+    if (!hasApiAccessToken()) {
+      return medicines
+        .filter((m) => {
+          if (m.status === 'Expired' || m.status === 'Expiring Soon') return true;
+          if (!m.expiryDate || m.expiryDate === '-' || m.expiryDate === '—') return false;
+          const expDate = new Date(m.expiryDate);
+          if (isNaN(expDate.getTime())) return false;
+          expDate.setHours(0, 0, 0, 0);
+          const diffDays = Math.ceil((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          return diffDays <= 30;
+        })
+        .map((m) => {
+          const expDate = m.expiryDate && m.expiryDate !== '-' && m.expiryDate !== '—' ? new Date(m.expiryDate) : null;
+          if (expDate) expDate.setHours(0, 0, 0, 0);
+          const isExpired = m.status === 'Expired' || (expDate ? expDate.getTime() <= today.getTime() : false);
+          const rawBatch = m.batchNumber || m.barcode;
+          const batchNumber = (rawBatch && rawBatch !== '-' && rawBatch !== '—') ? rawBatch : `MED-${m.id}`;
+          return {
+            id: m.id,
+            name: m.name,
+            batchNumber,
+            expiryDate: m.expiryDate || 'N/A',
+            isExpired,
+          };
+        });
+    }
+
+    return [];
+  }, [expiryAlerts, expiryApiList, medicines]);
+
+  // Active low stock alerts dynamically computed from live medicines and context alerts
   const activeLowStockAlerts = useMemo(() => {
+    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      return lowStockAlerts;
+    }
+
     const uniqueMap = new Map<string, any>();
 
     const addAlert = (raw: any) => {
       if (!raw) return;
       const name = String(raw.name ?? raw.item_name ?? raw.medicine_name ?? '').trim();
       if (!name) return;
+      const rawIdStr = String(raw.id ?? raw.medicine_id ?? raw.item_id ?? raw.dbId ?? '').trim();
       const itemId = Number(raw.item_id ?? raw.medicine_id ?? raw.id ?? raw.dbId ?? 0);
       const rawSku = String(raw.sku ?? raw.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
-      const sku = rawSku || (itemId > 0 ? `MED-${itemId}` : `MED-${uniqueMap.size + 1}`);
+      const sku = rawSku || (itemId > 0 ? `MED-${itemId}` : (rawIdStr ? `MED-${rawIdStr}` : `MED-${uniqueMap.size + 1}`));
 
       // Normalized key prioritizing ID, then SKU, then lowercase name
-      const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
+      const key = rawIdStr ? `id-${rawIdStr}` : (itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`));
 
       const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.current_stock ?? raw.quantity ?? raw.stock ?? 0);
       const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
@@ -506,7 +473,7 @@ export function PharmacyDashboardPage() {
 
       if (!uniqueMap.has(key)) {
         uniqueMap.set(key, {
-          id: raw.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
+          id: raw.id || (itemId > 0 ? itemId : (rawIdStr || uniqueMap.size + 1)),
           medicine_id: itemId > 0 ? itemId : undefined,
           item_id: itemId > 0 ? itemId : undefined,
           name: name,
@@ -527,49 +494,27 @@ export function PharmacyDashboardPage() {
       }
     };
 
-    // 1. Live medicines list matching low stock / out of stock criteria
+    // Live medicines list matching low stock / out of stock criteria
     if (Array.isArray(medicines) && medicines.length > 0) {
       medicines.forEach((m) => {
         const qty = Number(m.quantity ?? m.stock_quantity ?? 0);
         const reorder = Number(m.reorderLevel ?? m.reorder_level ?? 10);
-        const isLow = qty <= reorder || m.status === 'Low Stock' || m.status === 'Out of Stock' || qty <= 0;
+        const isLow =
+          qty <= reorder ||
+          m.status === 'Low Stock' ||
+          m.status === 'Out of Stock' ||
+          (m as any).is_low_stock === true ||
+          (m as any).low_stock === true ||
+          (m as any).needs_reorder === true ||
+          qty <= 0;
         if (isLow) {
           addAlert(m);
         }
       });
     }
 
-    // 2. Direct Warehouse Inventory Items with low stock
-    if (Array.isArray(inventoryItems) && inventoryItems.length > 0) {
-      inventoryItems.forEach((it) => {
-        const qty = Number(it.quantity ?? it.stock_quantity ?? 0);
-        const reorder = Number(it.reorder_level ?? 10);
-        if (qty <= reorder || it.status === 'Low Stock' || it.status === 'Out of Stock' || it.is_low_stock === true || qty <= 0) {
-          addAlert(it);
-        }
-      });
-    }
-
-    // 3. Direct API Reorder Alerts
-    if (Array.isArray(lowStockApiList) && lowStockApiList.length > 0) {
-      lowStockApiList.forEach((it) => addAlert(it));
-    }
-
-    // 4. PharmacyContext low stock alerts
-    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      lowStockAlerts.forEach((it) => addAlert(it));
-    }
-
-    // 5. Dashboard summary low stock items
-    if (Array.isArray(dashboardSummary?.low_stock_items)) {
-      dashboardSummary.low_stock_items.forEach((it: any) => addAlert(it));
-    }
-    if (Array.isArray(dashboardSummary?.low_stock_medicines)) {
-      dashboardSummary.low_stock_medicines.forEach((it: any) => addAlert(it));
-    }
-
     return Array.from(uniqueMap.values());
-  }, [medicines, inventoryItems, lowStockApiList, lowStockAlerts, dashboardSummary]);
+  }, [medicines, lowStockAlerts]);
 
   const lowStockItemsList = activeLowStockAlerts;
 
@@ -636,10 +581,10 @@ export function PharmacyDashboardPage() {
     const apiPrescriptions = dashboardSummary?.prescriptions || dashboardSummary?.recent_prescriptions || dashboardSummary?.prescription_list;
     if (Array.isArray(apiPrescriptions) && apiPrescriptions.length > 0) {
       const mappedApi = apiPrescriptions.map((p: any) => ({
-        id: p.id || p.prescription_number || p.prescription_no || `RX-${p.id}`,
-        patientName: p.patientName || p.patient_name || p.patient || 'Patient',
-        doctorName: p.doctorName || p.doctor_name || p.doctor || 'Doctor',
-        status: p.status || 'Pending',
+        id: p.id || p.prescription_number || p.prescription_no || `PRSC-${p.id}`,
+        patientName: p.patientName || p.patient_name || p.patient || 'Walk-in Patient',
+        doctorName: p.doctorName || p.doctor_name || p.doctor || 'Attending Physician',
+        status: p.status || p.prescription_status || 'Approved',
         date: p.date || p.created_at || p.prescription_date,
       }));
       const map = new Map();
@@ -661,14 +606,28 @@ export function PharmacyDashboardPage() {
     if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
       return contextLowStockCount;
     }
+    const apiLow = dashboardSummary?.low_stock_alerts ??
+      dashboardSummary?.low_stock_medicines ??
+      dashboardSummary?.low_stock_count ??
+      dashboardSummary?.low_stock ??
+      dashboardSummary?.lowStock;
+    if (apiLow != null && !isNaN(Number(apiLow))) {
+      return Number(apiLow);
+    }
+    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      return lowStockAlerts.length;
+    }
     if (activeLowStockAlerts.length > 0) {
       return activeLowStockAlerts.length;
     }
     if (lowStockApiTotal > 0) {
       return lowStockApiTotal;
     }
-    return medicines.filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock' || m.quantity <= (m.reorderLevel || 10)).length;
-  }, [contextLowStockCount, activeLowStockAlerts, lowStockApiTotal, medicines]);
+    if (!hasApiAccessToken()) {
+      return medicines.filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock' || m.quantity <= (m.reorderLevel || 10)).length;
+    }
+    return 0;
+  }, [contextLowStockCount, dashboardSummary, lowStockAlerts, activeLowStockAlerts, lowStockApiTotal, medicines]);
 
   const statusMix = useMemo(() => {
     const apiMix = dashboardSummary?.inventory_status_mix;
@@ -755,6 +714,10 @@ export function PharmacyDashboardPage() {
       return Number(apiCount);
     }
 
+    if (typeof totalMedicinesCount === 'number' && totalMedicinesCount > 0) {
+      return totalMedicinesCount;
+    }
+
     // 2. Fallback to loaded medicines array length if no API summary is available
     if (medicines.length > 0) {
       return medicines.length;
@@ -765,9 +728,12 @@ export function PharmacyDashboardPage() {
     }
 
     return 0;
-  }, [dashboardSummary, medicines, inventoryItems]);
+  }, [dashboardSummary, totalMedicinesCount, medicines, inventoryItems]);
 
   const expiredCount = useMemo(() => {
+    if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+      return contextExpiryCount;
+    }
     const apiExpired = dashboardSummary?.expired_alerts ??
       dashboardSummary?.expired_medicines_alerts ??
       dashboardSummary?.expired_count ??
@@ -778,8 +744,16 @@ export function PharmacyDashboardPage() {
       return Number(apiExpired);
     }
 
-    return expiredList.length;
-  }, [dashboardSummary, expiredList]);
+    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
+      return expiryAlerts.length;
+    }
+
+    if (expiredList.length > 0) {
+      return expiredList.length;
+    }
+
+    return 0;
+  }, [contextExpiryCount, dashboardSummary, expiryAlerts, expiredList]);
 
   const displayedSalesTitle = timeFilter === 'today'
     ? 'Today Revenue'

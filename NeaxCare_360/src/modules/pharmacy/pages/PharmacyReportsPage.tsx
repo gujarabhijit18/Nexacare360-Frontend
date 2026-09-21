@@ -375,10 +375,10 @@ export function PharmacyReportsPage() {
       lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_alerts ?? inventoryApiData?.low_stock_count ?? inventoryApiData?.low_stock ?? (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : lowStock)),
       outOfStockMedicines: Number(inventoryApiData?.out_of_stock_medicines ?? inventoryApiData?.outOfStockMedicines ?? inventoryApiData?.out_of_stock_count ?? outOfStock),
       totalStockQuantity: Number(inventoryApiData?.total_stock_quantity ?? inventoryApiData?.totalStockQuantity ?? totalQty),
-      expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? expiringSoon),
-      expired: Number(inventoryApiData?.expired_count ?? expired),
+      expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? inventoryApiData?.expiring_soon ?? (expiryAlertsList && expiryAlertsList.length > 0 ? expiryAlertsList.length : expiringSoon)),
+      expired: Number(inventoryApiData?.expired_count ?? inventoryApiData?.expired ?? expired),
     };
-  }, [inventoryApiData, medicines, lowStockAlerts]);
+  }, [inventoryApiData, medicines, lowStockAlerts, expiryAlertsList]);
 
   // Expiry Pipeline & Expiration Risk (API > Alerts > Medicines)
   const liveExpiryRows = useMemo(() => {
