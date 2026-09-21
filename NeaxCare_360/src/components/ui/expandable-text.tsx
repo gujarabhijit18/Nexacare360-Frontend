@@ -54,7 +54,7 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
   popoverTitle,
 }) => {
   const instanceId = useId();
-  const anchorRef = useRef<HTMLSpanElement>(null);
+  const anchorRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number; maxWidth: number } | null>(
     null,
@@ -80,7 +80,8 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
 
     const rect = anchor.getBoundingClientRect();
     const popoverHeight = popover?.offsetHeight ?? 160;
-    const maxWidth = Math.min(360, window.innerWidth - 16);
+    const popoverWidth = popover?.offsetWidth ?? 360;
+    const maxWidth = Math.min(360, window.innerWidth - 32);
     const gap = 8;
 
     const spaceAbove = rect.top;
@@ -88,12 +89,16 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
     const placeAbove = spaceAbove >= popoverHeight + gap || spaceAbove >= spaceBelow;
 
     let top = placeAbove ? rect.top - popoverHeight - gap : rect.bottom + gap;
-    let left = rect.left;
+    
+    // Position the right side of the popover with the right side of the "more" button
+    let left = rect.right - popoverWidth;
 
-    if (left + maxWidth > window.innerWidth - gap) {
-      left = window.innerWidth - maxWidth - gap;
+    if (left < 16) {
+      left = 16;
     }
-    left = Math.max(gap, left);
+    if (left + maxWidth > window.innerWidth - 16) {
+      left = window.innerWidth - maxWidth - 16;
+    }
 
     if (placeAbove && top < gap) {
       top = gap;
@@ -166,13 +171,12 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
   return (
     <>
       <span
-        ref={anchorRef}
         className={cn('inline-flex min-w-0 max-w-full items-center', className)}
       >
         <span className="min-w-0 truncate text-sm leading-snug" title={str}>
           {collapsedText}
         </span>
-        <button type="button" onClick={handleOpen} className={buttonClassName} aria-expanded={isOpen}>
+        <button ref={anchorRef} type="button" onClick={handleOpen} className={buttonClassName} aria-expanded={isOpen}>
           more
         </button>
       </span>
@@ -191,8 +195,7 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
               aria-modal="true"
               aria-label={popoverTitle ?? 'Expanded text'}
               className={cn(
-                'fixed z-[9999] rounded-lg border border-[#E5E7EB] bg-white p-4 shadow-lg max-h-[min(70dvh,calc(100vh-2rem))] overflow-y-auto',
-                'animate-in fade-in zoom-in-95 duration-200',
+                'fixed z-[9999] rounded-xl border border-neutral-200 bg-white p-4 shadow-xl max-h-[min(70dvh,calc(100vh-2rem))] overflow-y-auto',
                 !position && 'invisible pointer-events-none',
               )}
               data-overlay-scrollable
@@ -219,7 +222,7 @@ export const ExpandableText: React.FC<ExpandableTextProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="mt-3 text-sm font-semibold text-[#6366F1] hover:text-indigo-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 focus-visible:ring-offset-1 rounded"
+                className="mt-3 text-sm font-semibold text-[#6366F1] hover:text-indigo-700 hover:underline focus:outline-none rounded"
               >
                 less
               </button>

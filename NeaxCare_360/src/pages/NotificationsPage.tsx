@@ -255,8 +255,8 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
 
         {/* Title */}
         <h2 className="text-lg font-bold text-white leading-tight">{n.title}</h2>
-        <p className="text-sm text-neutral-400 leading-relaxed">
-          <ExpandableText text={n.description} maxLength={100} />
+        <p className="text-sm text-neutral-400 leading-relaxed whitespace-pre-wrap break-words">
+          {n.description}
         </p>
 
         {/* Patient Info */}

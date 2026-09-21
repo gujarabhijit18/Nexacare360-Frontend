@@ -28,11 +28,10 @@ import {
   departments,
   hospitals as mockHospitals,
   ALL_LINKED_PATIENTS,
-  MOCK_VALID_PHONE,
-  MOCK_VALID_OTP,
   translations,
 } from '../data';
 import { computeDashboardStats } from '../data/dashboardData';
+import { sendOtpApi, loginApi, listPatientsApi } from '@/api/api';
 
 const SESSION_KEY = 'nexacare_patient_portal_session';
 
@@ -41,7 +40,7 @@ interface PatientPortalContextValue {
   isGuest: boolean;
   isLoading: boolean;
   authStep: AuthStep;
-  loggedInPhone: string;
+  loggedInIdentifier: string;
   patient: PatientProfile;
   appointments: Appointment[];
   records: MedicalRecord[];
@@ -70,8 +69,7 @@ interface PatientPortalContextValue {
 
   setAuthStep: (step: AuthStep) => void;
   setLanguage: (lang: PortalLanguage) => void;
-  sendOtp: (phone: string) => boolean;
-  verifyOtp: (phone: string, otp: string) => boolean;
+  commitLoginSession: (token: string, identifier: string) => Promise<void>;
   selectHospital: (hospitalId: string) => void;
   selectPatient: (patientId: string) => void;
   switchHospital: () => void;
@@ -105,7 +103,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   const [isGuest, setIsGuest] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [authStep, setAuthStep] = useState<AuthStep>('phone');
-  const [loggedInPhone, setLoggedInPhone] = useState<string>(MOCK_VALID_PHONE);
+  const [loggedInIdentifier, setLoggedInIdentifier] = useState<string>('');
+  const [apiPatients, setApiPatients] = useState<LinkedPatient[]>([]);
 
   const [selectedHospitalId, setSelectedHospitalId] = useState<string | null>(null);
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
@@ -129,8 +128,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       const authStored = sessionStorage.getItem('nexacare_patient_auth');
       if (authStored) {
         const parsed = JSON.parse(authStored);
-        if (parsed.phone) {
-          setLoggedInPhone(parsed.phone);
+        if (parsed.identifier || parsed.phone) {
+          setLoggedInIdentifier(parsed.identifier || parsed.phone);
           setIsLoggedIn(true);
         }
         if (parsed.hospitalId) {
@@ -160,28 +159,19 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     toast.success(message);
   }, []);
 
-  // Compute available hospitals for logged-in phone number
   const availableHospitalsForPhone = useMemo(() => {
-    const cleanedPhone = loggedInPhone.replace(/\D/g, '').slice(-10);
-    const linkedPatients = ALL_LINKED_PATIENTS.filter((p) => p.phone === cleanedPhone);
-    const hospitalIds = Array.from(new Set(linkedPatients.flatMap((p) => p.hospitalIds)));
-    const matchedHospitals = mockHospitals.filter((h) => hospitalIds.includes(h.id));
-    return matchedHospitals.length > 0 ? matchedHospitals : mockHospitals;
-  }, [loggedInPhone]);
+    return mockHospitals; // Assuming one or default hospitals, since we fetch real patients now
+  }, [loggedInIdentifier]);
 
   // Compute available patients for selected hospital and logged-in phone
   const availablePatientsForHospital = useMemo(() => {
-    if (!selectedHospitalId) return [];
-    const cleanedPhone = loggedInPhone.replace(/\D/g, '').slice(-10);
-    return ALL_LINKED_PATIENTS.filter(
-      (p) => p.phone === cleanedPhone && p.hospitalIds.includes(selectedHospitalId)
-    );
-  }, [loggedInPhone, selectedHospitalId]);
+    return apiPatients;
+  }, [apiPatients]);
 
   // Dynamic current patient profile
   const patient: PatientProfile = useMemo(() => {
     if (selectedPatientId) {
-      const found = ALL_LINKED_PATIENTS.find((p) => p.patientId === selectedPatientId);
+      const found = apiPatients.find((p) => p.patientId === selectedPatientId);
       if (found) {
         return {
           patientId: found.patientId,
@@ -256,24 +246,11 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     );
   }, [notifications, selectedHospitalId, selectedPatientId]);
 
-  const sendOtp = useCallback((phone: string): boolean => {
-    const cleaned = phone.replace(/\D/g, '').slice(-10);
-    if (cleaned.length !== 10) {
-      setAuthError('Please enter a valid 10-digit mobile number.');
-      return false;
-    }
-    setLoggedInPhone(cleaned);
-    setAuthError(null);
-    setAuthStep('otp');
-    setOtpHint(`Demo OTP: ${MOCK_VALID_OTP}`);
-    showToast(`OTP sent to +91 ${cleaned}. Demo OTP: ${MOCK_VALID_OTP}`);
-    return true;
-  }, [showToast]);
 
   const commitSession = useCallback(
     (hId: string, pId: string) => {
       const hospitalObj = mockHospitals.find((h) => h.id === hId);
-      const patientObj = ALL_LINKED_PATIENTS.find((p) => p.patientId === pId);
+      const patientObj = apiPatients.find((p) => p.patientId === pId);
 
       const sessionObj: PatientSession = {
         hospital_id: hId,
@@ -294,29 +271,48 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     [showToast]
   );
 
-  const verifyOtp = useCallback(
-    (phone: string, otp: string): boolean => {
-      const cleaned = phone.replace(/\D/g, '').slice(-10);
-      if (otp !== MOCK_VALID_OTP) {
-        setAuthError(`Invalid OTP. Use demo code ${MOCK_VALID_OTP}`);
-        return false;
+  const commitLoginSession = useCallback(
+    async (token: string, identifier: string): Promise<void> => {
+      if (token) {
+        localStorage.setItem('access_token', token);
+        
+        try {
+          const patientsRes = await listPatientsApi({ search: identifier } as any);
+          const patientsList = patientsRes?.data?.items || patientsRes?.items || patientsRes?.data || [];
+          const mappedPatients: LinkedPatient[] = patientsList.map((p: any) => ({
+            patientId: String(p.patient_id || p.id || ''),
+            patientName: p.first_name ? `${p.first_name} ${p.last_name || ''}`.trim() : (p.name || 'Unknown'),
+            firstName: p.first_name || '',
+            lastName: p.last_name || '',
+            uhid: p.uhid || p.patient_code || 'N/A',
+            gender: p.gender || 'Unknown',
+            age: p.age || 0,
+            dateOfBirth: p.date_of_birth || '',
+            bloodGroup: p.blood_group || 'Unknown',
+            relationship: p.relationship || 'Self',
+            phone: p.phone || identifier,
+            email: p.email || '',
+            photoUrl: p.photo_url || p.profile_image || null,
+            hospitalIds: ['HOSP-001']
+          }));
+          
+          setApiPatients(mappedPatients);
+        } catch (e) {
+          console.error("Failed to fetch patients", e);
+        }
       }
+      
       setAuthError(null);
-      setLoggedInPhone(cleaned);
+      setLoggedInIdentifier(identifier);
       setIsLoggedIn(true);
 
-      sessionStorage.setItem('nexacare_patient_auth', JSON.stringify({ phone: cleaned }));
+      sessionStorage.setItem('nexacare_patient_auth', JSON.stringify({ identifier }));
 
-      // Reset selection steps for a fresh session
       setSelectedHospitalId(null);
       setSelectedPatientId(null);
       setActiveSession(null);
 
-      // Hospital selection page removed - auto-select first hospital for this phone
-      const linkedForPhone = ALL_LINKED_PATIENTS.filter((p) => p.phone === cleaned);
-      const hospitalIds = Array.from(new Set(linkedForPhone.flatMap((p) => p.hospitalIds)));
-      const hospitalsForPhone = hospitalIds.length > 0 ? mockHospitals.filter((h) => hospitalIds.includes(h.id)) : mockHospitals;
-      const autoHospitalId = hospitalsForPhone[0]?.id || mockHospitals[0]?.id;
+      const autoHospitalId = mockHospitals[0]?.id;
       if (autoHospitalId) {
         setSelectedHospitalId(autoHospitalId);
         try {
@@ -327,22 +323,15 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
             sessionStorage.setItem('nexacare_patient_auth', JSON.stringify(parsed));
           }
         } catch {}
-        const patientsForHospital = ALL_LINKED_PATIENTS.filter((p) => p.phone === cleaned && p.hospitalIds.includes(autoHospitalId));
-        if (patientsForHospital.length === 1) {
-          commitSession(autoHospitalId, patientsForHospital[0].patientId);
-          setAuthStep('select-patient');
-          navigate('/patient/dashboard', { replace: true });
-          return true;
-        }
+        
         setAuthStep('select-patient');
         navigate('/patient/select-patient', { replace: true });
-        return true;
+        return;
       }
       setAuthStep('select-patient');
       navigate('/patient/select-patient');
-      return true;
     },
-    [navigate, commitSession]
+    [navigate]
   );
 
   const selectHospital = useCallback(
@@ -535,7 +524,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     isGuest,
     isLoading,
     authStep,
-    loggedInPhone,
+    loggedInIdentifier,
     patient,
     appointments: filteredAppointments,
     records: filteredRecords,
@@ -561,8 +550,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     availablePatientsForHospital,
     setAuthStep,
     setLanguage,
-    sendOtp,
-    verifyOtp,
+    commitLoginSession,
     selectHospital,
     selectPatient,
     switchHospital,

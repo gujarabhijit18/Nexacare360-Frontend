@@ -129,7 +129,7 @@ const LABELS: Record<PageId, string> = {
   'admissions-new': 'New IPD Admission',
   ipd: 'IPD Treatment Chart',
   discharge: 'Discharge Management',
-  'discharge-clearances': 'Discharge Clearances',
+  'discharge-clearances': 'Discharge & Clearances',
   housekeeping: 'Housekeeping Queue',
   emergency: 'ED Emergency Triage',
   'radiology-orders': 'Radiology Orders',
@@ -141,10 +141,10 @@ const LABELS: Record<PageId, string> = {
   expenses: 'Expense Management',
   insurance: 'Insurance Management',
   'transaction-history': 'Transaction Management',
-  inventory: 'Resource Management',
+  inventory: 'Resources',
   reports: 'Analytics & Reports',
   notifications: 'Notifications',
-  profile: 'Profile',
+  profile: 'My Profile',
   settings: 'Settings',
   'nurse-vitals': 'Vitals Monitoring',
   'nurse-medications': 'Medications',
@@ -437,21 +437,10 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
                   <span className="shrink-0 relative">
                     <Icon size={18} />
-                    {id === 'notifications' && unread > 0 && isCollapsedState && (
-                      <span className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-neutral-900">
-                        {unread}
-                      </span>
-                    )}
                   </span>
 
                   {!isCollapsedState && (
                     <span className="truncate flex-1 text-left">{getPageLabel(id)}</span>
-                  )}
-
-                  {id === 'notifications' && unread > 0 && !isCollapsedState && (
-                    <span className="shrink-0 h-5 min-w-5 px-1.5 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center shadow-xs">
-                      {unread}
-                    </span>
                   )}
                 </button>
               );
