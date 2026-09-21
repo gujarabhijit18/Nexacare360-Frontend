@@ -51,9 +51,11 @@ export function PharmacyDashboardPage() {
       if (filter === 'custom' && sDate) params.start_date = sDate;
       if (filter === 'custom' && eDate) params.end_date = eDate;
 
-      const [res, invStatsRes, expiryRes, lowStockRes, invItemsRes]: any[] = await Promise.allSettled([
+      const [res, summaryRes, invStatsRes, invOverviewRes, expiryRes, lowStockRes, invItemsRes]: any[] = await Promise.allSettled([
         getPharmacyDashboardApi(params),
+        getPharmacyDashboardSummaryApi(params),
         getInventoryDashboardStatsApi(params),
+        getInventoryOverviewApi(params),
         getExpiryAlertsApi({ days: 30 }),
         getReorderAlertsApi({ page: 1, size: 500, limit: 500, pageSize: 500 }),
         listInventoryItemsApi({ page: 1, size: 1000 }),
@@ -62,19 +64,49 @@ export function PharmacyDashboardPage() {
         loadAllData(),
       ]);
 
+      const unwrapSummary = (raw: any) => {
+        if (!raw) return {};
+        let d = raw?.data ?? raw;
+        if (d && typeof d === 'object' && !Array.isArray(d)) {
+          let merged = { ...d };
+          if (d.data && typeof d.data === 'object' && !Array.isArray(d.data)) {
+            merged = { ...merged, ...d.data };
+          }
+          if (d.summary && typeof d.summary === 'object' && !Array.isArray(d.summary)) {
+            merged = { ...merged, ...d.summary };
+          }
+          return merged;
+        }
+        return {};
+      };
+
       let mergedSummary: any = {};
 
-      if (res.status === 'fulfilled') {
-        const data = res.value?.data ?? res.value;
-        if (data && typeof data === 'object') {
+      if (summaryRes && summaryRes.status === 'fulfilled') {
+        const sumData = unwrapSummary(summaryRes.value);
+        if (Object.keys(sumData).length > 0) {
+          mergedSummary = { ...mergedSummary, ...sumData };
+        }
+      }
+
+      if (res && res.status === 'fulfilled') {
+        const data = unwrapSummary(res.value);
+        if (Object.keys(data).length > 0) {
           mergedSummary = { ...mergedSummary, ...data };
         }
       }
 
       if (invStatsRes && invStatsRes.status === 'fulfilled') {
-        const invStatsData = invStatsRes.value?.data ?? invStatsRes.value;
-        if (invStatsData && typeof invStatsData === 'object') {
+        const invStatsData = unwrapSummary(invStatsRes.value);
+        if (Object.keys(invStatsData).length > 0) {
           mergedSummary = { ...mergedSummary, ...invStatsData };
+        }
+      }
+
+      if (invOverviewRes && invOverviewRes.status === 'fulfilled') {
+        const invOverviewData = unwrapSummary(invOverviewRes.value);
+        if (Object.keys(invOverviewData).length > 0) {
+          mergedSummary = { ...mergedSummary, ...invOverviewData };
         }
       }
 
@@ -133,7 +165,7 @@ export function PharmacyDashboardPage() {
     } finally {
       setLoadingSummary(false);
     }
-  }, [timeFilter, startDate, endDate]);
+  }, [timeFilter, startDate, endDate, fetchLowStockAlerts, fetchExpiryAlerts, loadAllData]);
 
   useEffect(() => {
     loadDashboardSummary(timeFilter, startDate, endDate);
@@ -706,17 +738,48 @@ export function PharmacyDashboardPage() {
 
   const pendingPO = filteredPurchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
 
-  const totalMedsCount = medicines.length > 0
-    ? medicines.length
-    : (dashboardSummary?.total_medicines != null
-      ? Number(dashboardSummary.total_medicines)
-      : (dashboardSummary?.total_medicines_count != null ? Number(dashboardSummary.total_medicines_count) : 0));
+  const totalMedsCount = useMemo(() => {
+    // 1. Direct summary metrics from backend API
+    const apiCount = dashboardSummary?.total_medicines ??
+      dashboardSummary?.total_medicines_count ??
+      dashboardSummary?.totalMedicines ??
+      dashboardSummary?.total_items ??
+      dashboardSummary?.total_items_count ??
+      dashboardSummary?.total_count ??
+      dashboardSummary?.totalCount ??
+      dashboardSummary?.total_products ??
+      dashboardSummary?.totalStock ??
+      dashboardSummary?.total;
 
-  const expiredCount = dashboardSummary?.expired_alerts != null
-    ? Number(dashboardSummary.expired_alerts)
-    : (dashboardSummary?.expired_medicines_alerts != null
-      ? Number(dashboardSummary.expired_medicines_alerts)
-      : (dashboardSummary?.expired_count != null ? Number(dashboardSummary.expired_count) : expiredList.length));
+    if (apiCount != null && !isNaN(Number(apiCount)) && Number(apiCount) > 0) {
+      return Number(apiCount);
+    }
+
+    // 2. Fallback to loaded medicines array length if no API summary is available
+    if (medicines.length > 0) {
+      return medicines.length;
+    }
+
+    if (inventoryItems.length > 0) {
+      return inventoryItems.length;
+    }
+
+    return 0;
+  }, [dashboardSummary, medicines, inventoryItems]);
+
+  const expiredCount = useMemo(() => {
+    const apiExpired = dashboardSummary?.expired_alerts ??
+      dashboardSummary?.expired_medicines_alerts ??
+      dashboardSummary?.expired_count ??
+      dashboardSummary?.expired_medicines ??
+      dashboardSummary?.expiredMedicines;
+
+    if (apiExpired != null && !isNaN(Number(apiExpired))) {
+      return Number(apiExpired);
+    }
+
+    return expiredList.length;
+  }, [dashboardSummary, expiredList]);
 
   const displayedSalesTitle = timeFilter === 'today'
     ? 'Today Revenue'
@@ -762,20 +825,46 @@ export function PharmacyDashboardPage() {
   }, [dashboardSummary, timeFilter, filteredInvoicesTotal]);
 
   const prescriptionsCount = useMemo(() => {
-    if (dashboardSummary?.prescriptions_count != null) return Number(dashboardSummary.prescriptions_count);
-    if (dashboardSummary?.prescriptions != null && !Array.isArray(dashboardSummary.prescriptions)) return Number(dashboardSummary.prescriptions);
-    if (dashboardSummary?.filtered_prescriptions != null) return Number(dashboardSummary.filtered_prescriptions);
-    if (Array.isArray(dashboardSummary?.prescriptions)) return dashboardSummary.prescriptions.length;
-    return prescriptions.length;
-  }, [dashboardSummary, prescriptions]);
+    if (dashboardSummary?.prescriptions_count != null && !isNaN(Number(dashboardSummary.prescriptions_count))) {
+      return Number(dashboardSummary.prescriptions_count);
+    }
+    if (dashboardSummary?.prescriptions != null && !Array.isArray(dashboardSummary.prescriptions) && !isNaN(Number(dashboardSummary.prescriptions))) {
+      return Number(dashboardSummary.prescriptions);
+    }
+    if (dashboardSummary?.filtered_prescriptions != null && !isNaN(Number(dashboardSummary.filtered_prescriptions))) {
+      return Number(dashboardSummary.filtered_prescriptions);
+    }
+    if (Array.isArray(dashboardSummary?.prescriptions)) {
+      return dashboardSummary.prescriptions.length;
+    }
+    return filteredPrescriptions.length;
+  }, [dashboardSummary, filteredPrescriptions]);
 
   const pendingPOCount = useMemo(() => {
-    if (dashboardSummary?.pending_purchases != null) return Number(dashboardSummary.pending_purchases);
-    if (dashboardSummary?.filtered_pending_purchases != null) return Number(dashboardSummary.filtered_pending_purchases);
+    if (dashboardSummary?.pending_purchases != null && !isNaN(Number(dashboardSummary.pending_purchases))) {
+      return Number(dashboardSummary.pending_purchases);
+    }
+    if (dashboardSummary?.pending_purchases_count != null && !isNaN(Number(dashboardSummary.pending_purchases_count))) {
+      return Number(dashboardSummary.pending_purchases_count);
+    }
+    if (dashboardSummary?.filtered_pending_purchases != null && !isNaN(Number(dashboardSummary.filtered_pending_purchases))) {
+      return Number(dashboardSummary.filtered_pending_purchases);
+    }
     return purchases.filter((p) => p.deliveryStatus !== 'Delivered').length;
   }, [dashboardSummary, purchases]);
 
-  const suppliersCount = dashboardSummary?.total_suppliers != null ? Number(dashboardSummary.total_suppliers) : (suppliers.length > 0 ? suppliers.length : 0);
+  const suppliersCount = useMemo(() => {
+    const apiSuppliers = dashboardSummary?.total_suppliers ??
+      dashboardSummary?.total_suppliers_count ??
+      dashboardSummary?.suppliers_count ??
+      dashboardSummary?.totalSuppliers;
+
+    if (apiSuppliers != null && !isNaN(Number(apiSuppliers))) {
+      return Number(apiSuppliers);
+    }
+
+    return suppliers.length > 0 ? suppliers.length : 0;
+  }, [dashboardSummary, suppliers]);
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>

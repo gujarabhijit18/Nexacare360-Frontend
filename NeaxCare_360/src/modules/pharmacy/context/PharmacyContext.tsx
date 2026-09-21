@@ -205,36 +205,47 @@ async function fetchAllPaginatedItems(
   baseParams: any = {}
 ): Promise<any[]> {
   try {
-    const firstRes = await apiCallWithTimeout(fetchFn({ ...baseParams, page: 1, size: 500 }), 15000);
+    const firstRes = await apiCallWithTimeout(fetchFn({ ...baseParams, page: 1, size: 500, limit: 500 }), 15000);
     const firstData = (firstRes as any)?.data ?? firstRes;
     const items = unwrapItems(firstRes);
 
     const total = Number(
       firstData?.total ??
       firstData?.total_items ??
+      firstData?.total_count ??
+      firstData?.totalCount ??
+      firstData?.pagination?.total ??
+      firstData?.pagination?.total_items ??
+      firstData?.pagination?.total_count ??
       firstData?.count ??
       (firstRes as any)?.total ??
       (firstRes as any)?.total_items ??
+      (firstRes as any)?.total_count ??
+      (firstRes as any)?.totalCount ??
       (firstRes as any)?.count ??
       0
     );
 
-    if (total <= items.length || items.length === 0) {
+    if (items.length === 0) {
+      return [];
+    }
+
+    if (total <= items.length && total > 0) {
       return items;
     }
 
     const pageSize = Number(firstData?.size ?? firstData?.limit ?? firstData?.page_size ?? items.length) || items.length;
-    if (pageSize >= items.length && items.length > 0 && Math.ceil(total / pageSize) <= 1) {
+    if (total > 0 && pageSize > 0 && Math.ceil(total / pageSize) <= 1) {
       return items;
     }
 
     if (total > items.length && pageSize > 0) {
       const totalPages = Math.ceil(total / pageSize);
-      const maxPagesToFetch = Math.min(totalPages, 5);
+      const maxPagesToFetch = Math.min(totalPages, 20);
       const pagePromises = [];
       for (let p = 2; p <= maxPagesToFetch; p++) {
         pagePromises.push(
-          fetchFn({ ...baseParams, page: p, size: pageSize })
+          fetchFn({ ...baseParams, page: p, size: pageSize, limit: pageSize })
             .then((res) => unwrapItems(res))
             .catch((e) => {
               console.warn(`Failed to fetch page ${p}:`, e);
@@ -244,14 +255,42 @@ async function fetchAllPaginatedItems(
       }
       const restResults = await Promise.all(pagePromises);
       const allItems = [...items];
-      const seenIds = new Set(items.map((i: any) => String(i.id || i.medicine_id || i.invoice_id || i.prescription_id || i.name || '')));
+      const seenIds = new Set(items.map((i: any) => String(i.id || i.medicine_id || i.item_id || i.invoice_id || i.prescription_id || i.name || '')));
       for (const chunk of restResults) {
         for (const item of chunk) {
-          const idKey = String(item.id || item.medicine_id || item.invoice_id || item.prescription_id || item.name || '');
+          const idKey = String(item.id || item.medicine_id || item.item_id || item.invoice_id || item.prescription_id || item.name || '');
           if (!seenIds.has(idKey)) {
             seenIds.add(idKey);
             allItems.push(item);
           }
+        }
+      }
+      return allItems;
+    }
+
+    // Fallback: If total metadata was not provided (total === 0) but first page returned full batch (>= 50 items), fetch subsequent pages sequentially
+    if (total === 0 && items.length >= 50) {
+      let p = 2;
+      const allItems = [...items];
+      const seenIds = new Set(items.map((i: any) => String(i.id || i.medicine_id || i.item_id || i.invoice_id || i.prescription_id || i.name || '')));
+      while (p <= 20) {
+        try {
+          const nextRes = await fetchFn({ ...baseParams, page: p, size: pageSize || 100, limit: pageSize || 100 });
+          const nextItems = unwrapItems(nextRes);
+          if (!nextItems || nextItems.length === 0) break;
+          let addedCount = 0;
+          for (const item of nextItems) {
+            const idKey = String(item.id || item.medicine_id || item.item_id || item.invoice_id || item.prescription_id || item.name || '');
+            if (!seenIds.has(idKey)) {
+              seenIds.add(idKey);
+              allItems.push(item);
+              addedCount++;
+            }
+          }
+          if (addedCount === 0 || nextItems.length < 50) break;
+          p++;
+        } catch {
+          break;
         }
       }
       return allItems;
@@ -1339,7 +1378,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Helper functions to fetch and map each resource safely
       const fetchMedicines = async () => {
         try {
-          const apiParams: any = { size: 100 };
+          const apiParams: any = { size: 500, limit: 500 };
           if (filterParams?.category && filterParams.category !== 'All') {
             apiParams.category = filterParams.category;
           }

@@ -1427,7 +1427,7 @@ export declare const getSalesReportsApi: (params?: {
   period?: string;
 }) => Promise<ApiResponse<any>>;
 
-export declare const getInventoryOverviewApi: () => Promise<ApiResponse<any>>;
+export declare const getInventoryOverviewApi: (params?: any) => Promise<ApiResponse<any>>;
 export declare const getInventoryDashboardStatsApi: (params?: any) => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
