@@ -694,7 +694,24 @@ export function PharmacySuppliersPage() {
         }
 
         const fileName = `suppliers_export_${todayStr}.xlsx`;
-        XLSX.writeFile(workbook, fileName);
+        try {
+          const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+          const blob = new Blob([excelBuffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8',
+          });
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+          }, 300);
+        } catch {
+          XLSX.writeFile(workbook, fileName);
+        }
         setSuccessMsg('Suppliers list exported successfully as Excel (.xlsx)!');
       }
     } catch (err) {

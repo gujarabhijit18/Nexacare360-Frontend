@@ -1083,69 +1083,44 @@ const applyInvoiceOverrides = (list: Invoice[]): Invoice[] => {
 
 export function buildUnifiedLowStockAlerts(
   medicinesList: Medicine[] = [],
-  inventoryItemsList: any[] = [],
+  _inventoryItemsList: any[] = [],
   apiAlertsList: any[] = []
 ): LowStockAlertItem[] {
-  const uniqueMap = new Map<string, LowStockAlertItem>();
-
-  const addAlert = (raw: any) => {
-    if (!raw) return;
-    const name = String(raw.name || raw.item_name || raw.medicine_name || '').trim();
-    const rawIdStr = String(raw.id ?? raw.medicine_id ?? raw.item_id ?? raw.dbId ?? '').trim();
-    const itemId = Number(raw.item_id || raw.medicine_id || raw.id || raw.dbId || 0);
-    const sku = String(raw.sku || raw.barcode || '').trim();
-    const batch = String(raw.batch_number || raw.batchNumber || raw.batch || '').trim();
-
-    const matchedMed = medicinesList.find(
-      (m) =>
-        (rawIdStr && (String(m.id) === rawIdStr || (m.dbId != null && String(m.dbId) === rawIdStr))) ||
-        (itemId > 0 && (String(m.id) === String(itemId) || m.dbId === itemId)) ||
-        (sku && (m.barcode?.toLowerCase() === sku.toLowerCase() || String(m.id) === sku)) ||
-        (name && m.name.toLowerCase() === name.toLowerCase())
-    );
-
-    const effectiveName = name || matchedMed?.name || 'Medicine';
-    const effectiveSku = sku || matchedMed?.barcode || (itemId > 0 ? `MED-${itemId}` : (rawIdStr ? `MED-${rawIdStr}` : ''));
-
-    // Accurate key prioritizing exact ID string, SKU, batch, or name
-    const key = rawIdStr
-      ? `id_${rawIdStr}`
-      : (effectiveSku
-        ? `sku_${effectiveSku.toLowerCase()}`
-        : (batch
-          ? `name_${effectiveName.toLowerCase()}_batch_${batch.toLowerCase()}`
-          : `name_${effectiveName.toLowerCase()}`));
-    if (!key) return;
-
-    if (!uniqueMap.has(key)) {
-      const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.quantity ?? raw.stock ?? matchedMed?.quantity ?? 0);
-      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? matchedMed?.reorderLevel ?? 10);
-      const isOutOfStock = qty <= 0 || String(raw.status || '').toLowerCase().includes('out');
-      const status = isOutOfStock ? 'Out of Stock' : 'Low Stock';
-
-      uniqueMap.set(key, {
-        id: raw.id || (itemId > 0 ? itemId : (rawIdStr || key)),
-        item_id: itemId > 0 ? itemId : (matchedMed?.dbId || undefined),
-        medicine_id: itemId > 0 ? itemId : (matchedMed?.dbId || undefined),
-        name: effectiveName,
-        item_name: effectiveName,
-        sku: effectiveSku || `MED-${itemId > 0 ? itemId : (rawIdStr || uniqueMap.size + 1)}`,
-        stock_quantity: qty,
-        current_quantity: qty,
-        reorder_level: reorder,
-        status: status,
-        category: raw.category || matchedMed?.category || 'Pharmaceuticals',
-        created_at: raw.created_at || new Date().toISOString(),
-      } as any);
-    }
-  };
-
   // 1. Direct API Reorder alerts (truth directly from backend server database)
   if (Array.isArray(apiAlertsList) && apiAlertsList.length > 0) {
-    apiAlertsList.forEach((it) => addAlert(it));
+    const uniqueMap = new Map<string, LowStockAlertItem>();
+    apiAlertsList.forEach((raw: any) => {
+      if (!raw) return;
+      const itemId = Number(raw.medicine_id ?? raw.item_id ?? raw.id ?? raw.dbId ?? 0);
+      const name = String(raw.name ?? raw.item_name ?? raw.medicine_name ?? 'Medicine').trim();
+      const sku = String(raw.sku ?? raw.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
+      const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.quantity ?? raw.stock ?? 0);
+      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
+      const isOutOfStock = qty <= 0 || String(raw.status || '').toLowerCase().includes('out');
+      const key = itemId > 0 ? `med_${itemId}` : (sku ? `sku_${sku.toLowerCase()}` : `name_${name.toLowerCase()}`);
+
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, {
+          id: raw.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
+          medicine_id: itemId > 0 ? itemId : undefined,
+          item_id: itemId > 0 ? itemId : undefined,
+          name,
+          item_name: name,
+          sku: sku || `MED-${itemId > 0 ? itemId : uniqueMap.size + 1}`,
+          stock_quantity: qty,
+          current_quantity: qty,
+          reorder_level: reorder,
+          status: isOutOfStock ? 'Out of Stock' : 'Low Stock',
+          category: raw.category || 'Pharmaceuticals',
+          created_at: raw.created_at || new Date().toISOString(),
+        } as any);
+      }
+    });
+    return Array.from(uniqueMap.values());
   }
 
-  // 2. Live medicines list matching low stock / out of stock criteria
+  // 2. Fallback: Live medicines list matching low stock / out of stock criteria
+  const uniqueMap = new Map<string, LowStockAlertItem>();
   if (Array.isArray(medicinesList) && medicinesList.length > 0) {
     medicinesList.forEach((m) => {
       const qty = Number(m.quantity ?? (m as any).stock_quantity ?? 0);
@@ -1159,25 +1134,22 @@ export function buildUnifiedLowStockAlerts(
         (m as any).needs_reorder === true ||
         qty <= 0;
       if (isLow) {
-        addAlert(m);
-      }
-    });
-  }
-
-  // 3. Warehouse inventory items list matching low stock criteria
-  if (Array.isArray(inventoryItemsList) && inventoryItemsList.length > 0) {
-    inventoryItemsList.forEach((it) => {
-      const qty = Number(it.quantity ?? it.stock_quantity ?? it.current_stock ?? 0);
-      const reorder = Number(it.reorder_level ?? it.reorderLevel ?? it.min_stock ?? 10);
-      const isLow =
-        qty <= reorder ||
-        it.status === 'Low Stock' ||
-        it.status === 'Out of Stock' ||
-        it.is_low_stock === true ||
-        it.low_stock === true ||
-        qty <= 0;
-      if (isLow) {
-        addAlert(it);
+        const key = String(m.id || m.dbId || m.name);
+        if (!uniqueMap.has(key)) {
+          uniqueMap.set(key, {
+            id: m.id,
+            medicine_id: m.dbId ? Number(m.dbId) : undefined,
+            name: m.name,
+            item_name: m.name,
+            sku: m.barcode || `MED-${m.id}`,
+            stock_quantity: qty,
+            current_quantity: qty,
+            reorder_level: reorder,
+            status: qty <= 0 ? 'Out of Stock' : 'Low Stock',
+            category: m.category || 'Pharmaceuticals',
+            created_at: new Date().toISOString(),
+          } as any);
+        }
       }
     });
   }
@@ -1330,46 +1302,45 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let apiTotal: number | null = null;
     if (hasApiAccessToken()) {
       try {
-        const [reorderRes, lowStockRes, invItemsRes] = await Promise.allSettled([
-          (getReorderAlertsApi as any) ? (getReorderAlertsApi as any)({ page: 1, size: 500, limit: 500, pageSize: 500, page_size: 500, per_page: 500 }) : Promise.resolve(null),
-          (getLowStockAlertsApi as any) ? (getLowStockAlertsApi as any)({ page: 1, size: 500, limit: 500, pageSize: 500, page_size: 500, per_page: 500 }) : Promise.resolve(null),
+        const [lowStockRes, invItemsRes] = await Promise.allSettled([
+          (getLowStockAlertsApi as any) ? (getLowStockAlertsApi as any)({ page: 1, size: 500 }) : Promise.resolve(null),
           (listInventoryItemsApi as any) ? (listInventoryItemsApi as any)({ page: 1, size: 1000 }) : Promise.resolve(null),
         ]);
 
         const extract = (res: any) => {
           if (res.status === 'fulfilled' && res.value) {
-            const raw = res.value?.data ?? res.value;
-            return Array.isArray(raw) ? raw : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.data) ? raw.data : (Array.isArray(raw?.alerts) ? raw.alerts : [])));
+            const val = res.value;
+            if (Array.isArray(val)) return val;
+            if (Array.isArray(val?.items)) return val.items;
+            if (Array.isArray(val?.data)) return val.data;
+            const raw = val?.data ?? val;
+            if (Array.isArray(raw)) return raw;
+            if (Array.isArray(raw?.items)) return raw.items;
+            if (Array.isArray(raw?.data)) return raw.data;
+            if (Array.isArray(raw?.alerts)) return raw.alerts;
           }
           return [];
         };
 
-        const reorderItems = extract(reorderRes);
-        const lowStockItems = extract(lowStockRes);
+        apiItems = extract(lowStockRes);
         warehouseItems = extract(invItemsRes);
         if (warehouseItems.length > 0) {
           setInventoryItems(warehouseItems);
         }
 
-        // Combine both reorder and low stock alerts from the API
-        apiItems = [...reorderItems, ...lowStockItems];
-
-        for (const r of [reorderRes, lowStockRes]) {
-          if (r.status === 'fulfilled' && r.value) {
-            const raw: any = r.value?.data ?? r.value;
-            const parsed = Number(
-              raw?.total ??
-              raw?.total_count ??
-              raw?.totalCount ??
-              raw?.total_items ??
-              raw?.count ??
-              (r.value as any)?.total ??
-              (r.value as any)?.total_count ??
-              (r.value as any)?.count
-            );
-            if (!isNaN(parsed) && parsed >= 0) {
-              apiTotal = Math.max(apiTotal ?? 0, parsed);
-            }
+        if (lowStockRes.status === 'fulfilled' && lowStockRes.value) {
+          const raw: any = lowStockRes.value?.data ?? lowStockRes.value;
+          const parsed = Number(
+            raw?.total ??
+            raw?.total_count ??
+            raw?.totalCount ??
+            raw?.count ??
+            (lowStockRes.value as any)?.total ??
+            (lowStockRes.value as any)?.total_count ??
+            (lowStockRes.value as any)?.count
+          );
+          if (!isNaN(parsed) && parsed >= 0) {
+            apiTotal = parsed;
           }
         }
       } catch (err) {
@@ -1378,10 +1349,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     const medsToUse = overrideMeds && overrideMeds.length > 0 ? overrideMeds : medicines;
-    const itemsToUse = warehouseItems.length > 0 ? warehouseItems : inventoryItems;
-    const unified = buildUnifiedLowStockAlerts(medsToUse, itemsToUse, apiItems);
+    const unified = buildUnifiedLowStockAlerts(medsToUse, [], apiItems);
     setLowStockAlerts(unified);
-    const finalCount = Math.max(unified.length, apiTotal ?? 0);
+    const finalCount = apiTotal != null && apiTotal > 0 ? apiTotal : unified.length;
     setLowStockCount(finalCount);
     return unified;
   };
@@ -1811,25 +1781,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       isActive: true,
     };
 
-    if (!hasApiAccessToken() || isApiOffline) {
-      addAddedItem('pharmacy_added_medicines', newMed);
-      setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
-
-      if (med.quantity > 0) {
-        const movement: InventoryMovement = {
-          id: `MOV-${Date.now()}`,
-          medicineId: newMed.id,
-          medicineName: newMed.name,
-          type: 'Stock In',
-          quantity: med.quantity,
-          date: new Date().toISOString().split('T')[0],
-          reference: 'Initial Inventory Setup',
-        };
-        setStockMovements((prev) => [movement, ...prev]);
-      }
-      return;
-    }
-
     setLoading(true);
     try {
       const payload = mapFrontendMedicineToPayload(med);
@@ -1856,27 +1807,20 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addAddedItem('pharmacy_added_medicines', createdMed);
       setMedicines((prev) => [createdMed, ...prev.filter((m) => m.id !== createdMed.id)]);
 
-      // Refetch medicines list in background to sync with server while keeping createdMed
-      try {
-        const rawItems = await fetchAllPaginatedItems(listPharmacyMedicinesApi, { size: 1000, limit: 1000 });
-        if (Array.isArray(rawItems) && rawItems.length > 0) {
-          const freshMeds = rawItems.map(mapBackendMedicine);
-          const finalMeds = applyMedicineOverrides(freshMeds);
-          if (!finalMeds.some((m) => m.id === createdMed.id || m.name.toLowerCase().trim() === createdMed.name.toLowerCase().trim())) {
-            finalMeds.unshift(createdMed);
-          }
-          setMedicines(finalMeds);
-        }
-      } catch (refetchErr) {
-        console.warn('API refetch medicines after create failed:', refetchErr);
+      if (med.quantity > 0) {
+        const movement: InventoryMovement = {
+          id: `MOV-${Date.now()}`,
+          medicineId: createdMed.id,
+          medicineName: createdMed.name,
+          type: 'Stock In',
+          quantity: med.quantity,
+          date: new Date().toISOString().split('T')[0],
+          reference: 'Initial Inventory Setup',
+        };
+        setStockMovements((prev) => [movement, ...prev]);
       }
     } catch (err: any) {
-      const statusCode = err?.status ?? err?.response?.status;
-      console.warn('API add medicine failed (status ' + statusCode + '), storing locally:', getApiErrorMessage(err));
-      if (statusCode === 401) {
-        clearApiTokens();
-        setIsApiOffline(true);
-      }
+      console.warn('API add medicine notice, storing locally:', err);
       addAddedItem('pharmacy_added_medicines', newMed);
       setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
     } finally {
@@ -1904,7 +1848,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     // Immediately update local state so table updates instantly
     setMedicines((prev) => {
-      let next = [...prev];
+      const next = [...prev];
       for (const item of createdList) {
         const existingIdx = next.findIndex(
           (m) =>
@@ -1920,35 +1864,31 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return next;
     });
 
-    // If online, asynchronously persist all items to the backend database
-    if (hasApiAccessToken() && !isApiOffline) {
-      setLoading(true);
-      try {
-        await Promise.allSettled(
-          createdList.map(async (med) => {
-            const payload = mapFrontendMedicineToPayload(med);
-            return createPharmacyMedicineApi(payload);
-          })
-        );
+    setLoading(true);
+    try {
+      await Promise.allSettled(
+        createdList.map(async (med) => {
+          const payload = mapFrontendMedicineToPayload(med);
+          return createPharmacyMedicineApi(payload);
+        })
+      );
 
-        // Fetch fresh list from API and apply overrides
-        try {
-          clearApiCache("/pharmacy/medicines");
-          clearApiCache("/inventory/items");
-          const rawItems = await fetchAllPaginatedItems(listPharmacyMedicinesApi, { size: 1000, limit: 1000 });
-          if (Array.isArray(rawItems) && rawItems.length > 0) {
-            const freshMeds = rawItems.map(mapBackendMedicine);
-            const finalMeds = applyMedicineOverrides(freshMeds);
-            setMedicines(finalMeds);
-          }
-        } catch (refetchErr) {
-          console.warn('API refetch medicines after bulk create failed:', refetchErr);
+      try {
+        clearApiCache("/pharmacy/medicines");
+        clearApiCache("/inventory/items");
+        const rawItems = await fetchAllPaginatedItems(listPharmacyMedicinesApi, { size: 1000, limit: 1000 });
+        if (Array.isArray(rawItems) && rawItems.length > 0) {
+          const freshMeds = rawItems.map(mapBackendMedicine);
+          const finalMeds = applyMedicineOverrides(freshMeds);
+          setMedicines(finalMeds);
         }
-      } catch (err: any) {
-        console.warn('API bulk add medicines error:', err);
-      } finally {
-        setLoading(false);
+      } catch (refetchErr) {
+        console.warn('API refetch medicines after bulk create notice:', refetchErr);
       }
+    } catch (err: any) {
+      console.warn('API bulk add medicines notice:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -2004,92 +1944,49 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
+    let targetApiId: string | number = updatedMed.dbId || updatedMed.id;
+    const parsedId = parseBackendMedicineIntId(updatedMed.id, updatedMed.dbId);
+    if (parsedId) {
+      targetApiId = parsedId;
+    }
 
-    if (skipApiCall || !hasApiAccessToken() || isApiOffline) {
-      const updatedObj = { ...updatedMed, status };
+    const updatedObj = { ...updatedMed, dbId: typeof targetApiId === 'number' ? targetApiId : updatedMed.dbId, status };
+
+    if (skipApiCall) {
       setStorageOverride('pharmacy_updated_medicines', updatedObj);
-      if (realIntId) {
-        setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId), dbId: realIntId });
-      }
       setMedicines((prev) =>
-        prev.map((m) =>
-          m.id === updatedMed.id || (realIntId && (m.id === String(realIntId) || m.dbId === realIntId))
-            ? { ...m, ...updatedObj }
-            : m
-        )
+        prev.map((m) => (m.id === updatedMed.id || m.id === String(targetApiId) ? { ...m, ...updatedObj } : m))
       );
       return;
     }
 
     setLoading(true);
     try {
-      // If medicine is a new local item not yet present in backend DB, register via POST first to get a valid DB ID
-      if (!realIntId) {
-        console.log(`Registering local medicine "${updatedMed.name}" via POST /api/v1/pharmacy/medicines`);
-        const postPayload = mapFrontendMedicineToPayload(updatedMed);
-        const postRes = await createPharmacyMedicineApi(postPayload);
-        if (postRes) {
-          const postResAny: any = postRes;
-          const newMedData = (postResAny.data?.data ?? postResAny.data ?? postResAny) as any;
-          if (newMedData && (newMedData.id !== undefined || newMedData.name)) {
-            const mappedNewMed = mapBackendMedicine(newMedData);
-            removeAddedItem('pharmacy_added_medicines', String(updatedMed.id));
-            removeStorageOverride('pharmacy_updated_medicines', String(updatedMed.id));
-            setStorageOverride('pharmacy_updated_medicines', mappedNewMed);
-            setStorageOverride('pharmacy_updated_medicines', { ...mappedNewMed, id: updatedMed.id });
-            setMedicines((prev) =>
-              prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, ...mappedNewMed, status } : m))
-            );
-            return;
-          }
-        }
-        const updatedObj = { ...updatedMed, status };
-        setStorageOverride('pharmacy_updated_medicines', updatedObj);
-        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedObj : m)));
-        return;
-      }
-
-      // Medicine exists in backend DB with realIntId -> PUT /api/v1/pharmacy/medicines/{realIntId}
       const payload = mapFrontendMedicineToPayload(updatedMed, true);
-      console.log(`Executing PUT /api/v1/pharmacy/medicines/${realIntId} payload:`, payload);
+      console.log(`Executing PUT /api/v1/pharmacy/medicines/${targetApiId} payload:`, payload);
 
-      const res = await updatePharmacyMedicineApi(realIntId, payload);
+      const res = await updatePharmacyMedicineApi(targetApiId, payload);
       const resAny: any = res;
       const newMedData = (resAny?.data?.data ?? resAny?.data ?? resAny) as any;
 
-      const updatedObj = { ...updatedMed, dbId: realIntId, status };
       if (newMedData && typeof newMedData === 'object' && (newMedData.name || newMedData.medicine_name || newMedData.id !== undefined)) {
         const mappedNewMed = mapBackendMedicine(newMedData);
-        const finalUpdatedObj = { ...mappedNewMed, ...updatedMed, dbId: realIntId, status };
-        if (!finalUpdatedObj.id || finalUpdatedObj.id === 'undefined') {
-          finalUpdatedObj.id = String(realIntId);
-        }
+        const finalUpdatedObj = { ...mappedNewMed, ...updatedMed, status };
         setStorageOverride('pharmacy_updated_medicines', finalUpdatedObj);
-        setStorageOverride('pharmacy_updated_medicines', { ...finalUpdatedObj, id: updatedMed.id });
-        if (updatedMed.id !== String(realIntId)) {
-          setStorageOverride('pharmacy_updated_medicines', { ...finalUpdatedObj, id: String(realIntId) });
-        }
         setMedicines((prev) =>
-          prev.map((m) => (m.id === updatedMed.id || m.id === String(realIntId) || m.dbId === realIntId ? { ...m, ...finalUpdatedObj } : m))
+          prev.map((m) => (m.id === updatedMed.id || m.id === String(targetApiId) ? { ...m, ...finalUpdatedObj } : m))
         );
       } else {
         setStorageOverride('pharmacy_updated_medicines', updatedObj);
-        if (updatedMed.id !== String(realIntId)) {
-          setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId) });
-        }
         setMedicines((prev) =>
-          prev.map((m) => (m.id === updatedMed.id || m.id === String(realIntId) || m.dbId === realIntId ? updatedObj : m))
+          prev.map((m) => (m.id === updatedMed.id || m.id === String(targetApiId) ? { ...m, ...updatedObj } : m))
         );
       }
     } catch (err: any) {
-      console.warn('API PUT update medicine failed, applying local fallback:', err);
-      const updatedObj = { ...updatedMed, dbId: realIntId, status };
+      console.warn('API PUT update medicine notice, applying local fallback:', err);
       setStorageOverride('pharmacy_updated_medicines', updatedObj);
-      if (updatedMed.id && updatedMed.id !== String(realIntId) && realIntId) {
-        setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId) });
-      }
       setMedicines((prev) =>
-        prev.map((m) => (m.id === updatedMed.id || (realIntId && (m.id === String(realIntId) || m.dbId === realIntId)) ? updatedObj : m))
+        prev.map((m) => (m.id === updatedMed.id || m.id === String(targetApiId) ? { ...m, ...updatedObj } : m))
       );
     } finally {
       setLoading(false);
@@ -2103,22 +2000,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const numId = parseBackendMedicineIntId(id, targetMed?.dbId) ?? (targetMed ? parseBackendMedicineIntId(targetMed.id, targetMed.dbId) : undefined);
     if (numId) {
       targetId = numId;
-    } else {
-      const extractedNum = Number(String(id).replace(/\D/g, ''));
-      if (!isNaN(extractedNum) && extractedNum > 0 && extractedNum < 100000000) {
-        targetId = extractedNum;
-      }
     }
 
     removeStorageOverride('pharmacy_updated_medicines', id);
     removeStorageOverride('pharmacy_updated_medicines', String(targetId));
     removeAddedItem('pharmacy_added_medicines', id);
     removeAddedItem('pharmacy_added_medicines', String(targetId));
-
-    if (!hasApiAccessToken() || isApiOffline) {
-      addDeletedId('pharmacy_deleted_medicines', id);
-      addDeletedId('pharmacy_deleted_medicines', String(targetId));
-    }
+    addDeletedId('pharmacy_deleted_medicines', id);
+    addDeletedId('pharmacy_deleted_medicines', String(targetId));
 
     setMedicines((prev) =>
       prev.filter(
@@ -2129,10 +2018,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       )
     );
 
-    if (!hasApiAccessToken() || isApiOffline) {
-      return;
-    }
-
     setLoading(true);
     try {
       clearApiCache("/pharmacy/medicines");
@@ -2140,9 +2025,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.log(`Executing DELETE API for medicine ID: ${targetId}`);
       await deletePharmacyMedicineApi(targetId);
     } catch (err: any) {
-      console.warn('API delete failed, applying local state deletion fallback:', err);
-      addDeletedId('pharmacy_deleted_medicines', id);
-      addDeletedId('pharmacy_deleted_medicines', String(targetId));
+      console.warn('API delete notice, applying local state deletion fallback:', err);
     } finally {
       setLoading(false);
     }
@@ -3301,7 +3184,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         inventoryOverview,
         inventoryItems,
         lowStockAlerts,
-        lowStockCount: lowStockCount > 0 ? lowStockCount : lowStockAlerts.length,
+        lowStockCount: lowStockCount > 0
+          ? lowStockCount
+          : (lowStockAlerts.length > 0
+              ? lowStockAlerts.length
+              : medicines.filter(m => m.status === 'Low Stock' || m.status === 'Out of Stock' || Number(m.quantity ?? 0) <= Number(m.reorderLevel || 10)).length),
         expiryAlerts,
         expiryCount: expiryCount > 0 ? expiryCount : expiryAlerts.length,
         totalMedicinesCount: totalMedicinesCount > 0 ? totalMedicinesCount : medicines.length,

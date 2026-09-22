@@ -57,6 +57,7 @@ import {
   createStockTransactionApi,
   updateStockTransactionApi,
   deleteStockTransactionApi,
+  getLowStockAlertsApi,
   getReorderAlertsApi,
   getStockSummaryApi,
   getConsumptionReportsApi,
@@ -831,56 +832,118 @@ export function PharmacyInventoryPage() {
     try {
       const todayStr = new Date().toISOString().split('T')[0];
 
-      if (format === 'excel') {
-        let backendWorkbook: XLSX.WorkBook | null = null;
-        try {
-          const result = await exportInventoryItemsApi({ format: 'excel' });
-          if (result && result instanceof Blob && result.size > 0) {
-            const arrayBuffer = await result.arrayBuffer();
-            const bytes = new Uint8Array(arrayBuffer);
-            if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+      // Yield briefly to let UI render spinner and close export dropdown
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      // 1. Live API Refetch: Refetch live inventory items and related dashboards immediately
+      clearApiCache();
+      let refetchedItems: any[] = [];
+
+      try {
+        const [apiRes] = await Promise.allSettled([
+          exportInventoryItemsApi({ format }),
+          loadInventoryItems(),
+          loadStockSummary(),
+          fetchLowStockAlerts(),
+          fetchInventoryOverview(),
+          loadDashboardStats(),
+          typeof loadAllData === 'function' ? loadAllData() : Promise.resolve(),
+        ]);
+
+        if (apiRes.status === 'fulfilled' && apiRes.value) {
+          const val = apiRes.value;
+          // If backend provided a direct Blob stream, download directly
+          if (val instanceof Blob && val.size > 0 && !val.type?.includes('json')) {
+            const isPdf = format === 'pdf' || (val.type && val.type.includes('pdf'));
+            const ext = isPdf ? 'pdf' : (format === 'csv' ? 'csv' : 'xlsx');
+            const url = window.URL.createObjectURL(val);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `inventory_items_${todayStr}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
               try {
-                backendWorkbook = XLSX.read(arrayBuffer, { type: 'array' });
-              } catch (e) {
-                console.warn('Failed to parse backend binary workbook:', e);
-              }
-            }
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(url);
+              } catch { }
+            }, 500);
+            toast.success(`Inventory exported successfully as ${ext.toUpperCase()}!`);
+            return;
           }
-        } catch (e) {
-          console.warn('Backend export failed, generating local export:', e);
-        }
 
-        if (backendWorkbook) {
-          XLSX.writeFile(backendWorkbook, `inventory_items_${todayStr}.xlsx`);
-          return;
+          const rawList = Array.isArray(val)
+            ? val
+            : (Array.isArray((val as any)?.items)
+              ? (val as any).items
+              : (Array.isArray((val as any)?.data)
+                ? (val as any).data
+                : (Array.isArray((val as any)?.data?.items) ? (val as any).data.items : [])));
+          if (rawList.length > 0) {
+            refetchedItems = rawList;
+            setInventoryItems(rawList);
+          }
         }
+      } catch (refetchErr) {
+        console.warn('Live API inventory refetch warning during export:', refetchErr);
+      }
 
+      // 2. Base list prioritizing refetched items, then state inventory, then combined items, then context medicines
+      const baseList = refetchedItems.length > 0
+        ? refetchedItems
+        : (inventoryItems.length > 0
+          ? inventoryItems
+          : (combinedInventoryItems.length > 0
+            ? combinedInventoryItems
+            : medicines));
+
+      const itemsToExport = baseList.map((item: any, idx: number) => ({
+        id: item.id || item.item_id || item.medicine_id || item.dbId || idx + 1,
+        sku: item.sku || item.barcode || item.batch_number || (item.id ? `ITEM-${item.id}` : `MED-${idx + 1}`),
+        name: item.name || item.item_name || item.medicine_name || 'Unnamed Item',
+        category: item.category || 'General',
+        quantity: Number(item.quantity ?? item.stock_quantity ?? item.current_stock ?? item.stock ?? 0),
+        unit_cost: Number(item.unit_cost ?? item.unitPrice ?? item.unit_price ?? item.price ?? 0),
+        unit: item.unit || item.dosage_form || 'units',
+        vendor_name: item.vendor_name || item.supplier_name || item.supplier || item.vendor || item.manufacturer || '-',
+        reorder_level: Number(item.reorder_level ?? item.reorderLevel ?? item.min_stock ?? 10),
+        expiry_date: item.expiry_date || item.expiryDate || '-',
+        status: Number(item.quantity ?? item.stock_quantity ?? item.current_stock ?? item.stock ?? 0) > 0 ? 'In Stock' : 'Out of Stock',
+      }));
+
+      if (itemsToExport.length === 0) {
+        toast.error('No inventory items available to export.');
+        return;
+      }
+
+      // 3. Format Excel (.xlsx)
+      if (format === 'excel') {
         const exportData = [
-          ['ID', 'SKU/Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
-          ...inventoryItems.map((item) => [
-            item.id || '-',
-            item.sku || '-',
-            item.name || '-',
-            item.category || '-',
-            item.quantity || 0,
-            item.unit_cost || item.unitPrice || 0,
-            item.unit || '-',
-            item.vendor_name || item.supplier || '-',
-            item.reorder_level || 0,
-            item.expiry_date || '-',
-            Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'
+          ['#', 'SKU / Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
+          ...itemsToExport.map((item, idx) => [
+            idx + 1,
+            item.sku,
+            item.name,
+            item.category,
+            item.quantity,
+            item.unit_cost,
+            item.unit,
+            item.vendor_name,
+            item.reorder_level,
+            item.expiry_date,
+            item.status,
           ])
         ];
 
         const ws = XLSX.utils.aoa_to_sheet(exportData);
         ws['!cols'] = [
-          { wch: 10 },
+          { wch: 6 },
           { wch: 18 },
           { wch: 28 },
           { wch: 20 },
           { wch: 12 },
           { wch: 14 },
-          { wch: 12 },
+          { wch: 10 },
           { wch: 26 },
           { wch: 14 },
           { wch: 15 },
@@ -889,13 +952,36 @@ export function PharmacyInventoryPage() {
 
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Inventory_Export');
-        XLSX.writeFile(wb, `inventory_items_${todayStr}.xlsx`);
-      } else if (format === 'csv') {
+        const fileName = `inventory_items_${todayStr}.xlsx`;
+        try {
+          const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+          const blob = new Blob([excelBuffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8',
+          });
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            try {
+              document.body.removeChild(a);
+              window.URL.revokeObjectURL(url);
+            } catch { }
+          }, 500);
+        } catch {
+          XLSX.writeFile(wb, fileName);
+        }
+        toast.success(`Successfully exported ${itemsToExport.length} inventory items as Excel (.xlsx)!`);
+        return;
+      }
+
+      // 4. Format CSV (.csv)
+      if (format === 'csv') {
         const headers = "ID,SKU/Code,Item Name,Category,Quantity,Unit Cost (Rs),Unit,Vendor,Reorder Level,Expiry Date,Status\n";
-        const rows = inventoryItems.map((item) => {
-          const vName = item.vendor_name || item.supplier || 'N/A';
-          const status = Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock';
-          return `"${item.id}","${item.sku || ''}","${(item.name || '').replace(/"/g, '""')}","${item.category || ''}",${item.quantity || 0},${item.unit_cost || item.unitPrice || 0},"${item.unit || ''}","${vName.replace(/"/g, '""')}",${item.reorder_level || 0},"${item.expiry_date || ''}","${status}"`;
+        const rows = itemsToExport.map((item, idx) => {
+          return `${idx + 1},"${item.sku}","${(item.name || '').replace(/"/g, '""')}","${item.category}",${item.quantity},${item.unit_cost},"${item.unit}","${(item.vendor_name || '').replace(/"/g, '""')}",${item.reorder_level},"${item.expiry_date}","${item.status}"`;
         }).join('\n');
 
         const bom = "\uFEFF";
@@ -906,40 +992,24 @@ export function PharmacyInventoryPage() {
         a.download = `inventory_items_${todayStr}.csv`;
         document.body.appendChild(a);
         a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-      } else if (format === 'pdf') {
-        let pdfBlob: Blob | null = null;
-        try {
-          const result = await exportInventoryItemsApi({ format: 'pdf' });
-          if (result && result instanceof Blob && result.size > 0 && result.type.includes('pdf')) {
-            pdfBlob = result;
-          }
-        } catch (e) {
-          console.warn('Backend PDF export failed:', e);
-        }
+        setTimeout(() => {
+          try {
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+          } catch { }
+        }, 500);
+        toast.success(`Successfully exported ${itemsToExport.length} inventory items as CSV!`);
+        return;
+      }
 
-        if (pdfBlob) {
-          const url = window.URL.createObjectURL(pdfBlob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `inventory_items_${todayStr}.pdf`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          window.URL.revokeObjectURL(url);
-          return;
-        }
+      // 5. Format PDF (.pdf)
+      if (format === 'pdf') {
+        const totalItemsCount = itemsToExport.length;
+        const inStockCount = itemsToExport.filter((i) => Number(i.quantity || 0) > 0).length;
+        const lowStockCount = itemsToExport.filter((i) => Number(i.quantity || 0) <= Number(i.reorder_level || 10)).length;
+        const totalValuation = itemsToExport.reduce((acc, it) => acc + (Number(it.quantity || 0) * Number(it.unit_cost || 0)), 0);
 
-        // High quality printable HTML dialog for PDF print
-        const totalItemsCount = inventoryItems.length;
-        const inStockCount = inventoryItems.filter((i) => Number(i.quantity || 0) > 0).length;
-        const lowStockCount = inventoryItems.filter((i) => Number(i.quantity || 0) <= Number(i.reorder_level || 10)).length;
-        const totalValuation = inventoryItems.reduce((acc, it) => acc + (Number(it.quantity || 0) * Number(it.unit_cost || it.unitPrice || 0)), 0);
-
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.document.write(`
+        const printHtml = `
             <!DOCTYPE html>
             <html>
               <head>
@@ -1013,12 +1083,12 @@ export function PharmacyInventoryPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    ${inventoryItems.map((item, idx) => {
+                    ${itemsToExport.map((item, idx) => {
             const qty = Number(item.quantity || 0);
             const reorder = Number(item.reorder_level || 10);
             const statusClass = qty <= 0 ? 'badge-out' : qty <= reorder ? 'badge-low' : 'badge-in';
             const statusLabel = qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'In Stock';
-            const cost = Number(item.unit_cost || item.unitPrice || 0);
+            const cost = Number(item.unit_cost || 0);
             return `
                         <tr>
                           <td>${idx + 1}</td>
@@ -1027,7 +1097,7 @@ export function PharmacyInventoryPage() {
                           <td>${item.category || '-'}</td>
                           <td>${qty} ${item.unit || ''}</td>
                           <td>Rs. ${cost.toFixed(2)}</td>
-                          <td>${item.vendor_name || item.supplier || '-'}</td>
+                          <td>${item.vendor_name || '-'}</td>
                           <td>${item.expiry_date || '-'}</td>
                           <td class="${statusClass}">${statusLabel}</td>
                         </tr>
@@ -1037,18 +1107,52 @@ export function PharmacyInventoryPage() {
                 </table>
               </body>
             </html>
-          `);
+        `;
+
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(printHtml);
           printWindow.document.close();
           setTimeout(() => {
             try {
+              printWindow.focus();
               printWindow.print();
             } catch { }
           }, 350);
+          toast.success(`Prepared ${itemsToExport.length} inventory items for print/PDF!`);
+        } else {
+          // Fallback if browser blocks pop-up
+          const iframe = document.createElement('iframe');
+          iframe.style.position = 'fixed';
+          iframe.style.right = '0';
+          iframe.style.bottom = '0';
+          iframe.style.width = '0';
+          iframe.style.height = '0';
+          iframe.style.border = '0';
+          document.body.appendChild(iframe);
+          const doc = iframe.contentWindow?.document || iframe.contentDocument;
+          if (doc) {
+            doc.open();
+            doc.write(printHtml);
+            doc.close();
+            setTimeout(() => {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+              setTimeout(() => {
+                try {
+                  document.body.removeChild(iframe);
+                } catch { }
+              }, 2000);
+            }, 400);
+            toast.success(`Prepared ${itemsToExport.length} inventory items for print/PDF!`);
+          } else {
+            toast.error('Pop-up was blocked. Please enable pop-ups for PDF report print.');
+          }
         }
       }
     } catch (err) {
       console.error('Failed to export inventory items:', err);
-      alert('Failed to export inventory. Please try again.');
+      toast.error('Failed to export inventory. Please try again.');
     } finally {
       setExportingInventory(false);
     }
@@ -1182,27 +1286,59 @@ export function PharmacyInventoryPage() {
 
   // Active low stock alerts dynamically computed from live medicines and context alerts
   const activeLowStockAlerts: LowStockAlertItem[] = useMemo(() => {
+    // 1. Primary truth: Context low stock alerts (from /pharmacy/low-stock, 31 items)
     if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
       return lowStockAlerts;
     }
 
-    const uniqueMap = new Map<string, LowStockAlertItem>();
+    // 2. Direct API reorder alerts (if lowStockAlerts not populated yet)
+    if (Array.isArray(apiReorderAlerts) && apiReorderAlerts.length > 0) {
+      const uniqueMap = new Map<string, LowStockAlertItem>();
+      apiReorderAlerts.forEach((it) => {
+        if (!it) return;
+        const name = String(it.name ?? it.item_name ?? it.medicine_name ?? '').trim();
+        if (!name) return;
+        const itemId = Number(it.item_id ?? it.medicine_id ?? it.id ?? it.dbId ?? 0);
+        const sku = String(it.sku ?? it.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
+        const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
+        const qty = Number(it.stock_quantity ?? it.current_quantity ?? it.current_stock ?? it.quantity ?? it.stock ?? 0);
+        const reorder = Number(it.reorder_level ?? it.reorderLevel ?? it.min_stock ?? 10);
+        const isOutOfStock = qty <= 0 || (it.status && String(it.status).toLowerCase().includes('out'));
+        const status = isOutOfStock ? 'Out of Stock' : 'Low Stock';
+        if (!uniqueMap.has(key)) {
+          uniqueMap.set(key, {
+            id: it.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
+            medicine_id: itemId > 0 ? itemId : undefined,
+            item_id: itemId > 0 ? itemId : undefined,
+            name: name,
+            item_name: name,
+            sku: sku || `MED-${itemId > 0 ? itemId : uniqueMap.size + 1}`,
+            stock_quantity: qty,
+            current_quantity: qty,
+            reorder_level: reorder,
+            status: status,
+            category: it.category || 'Pharmaceuticals',
+            vendor_name: it.vendor_name || it.supplier_name || it.supplier || it.vendor || it.manufacturer || 'Primary Distributor',
+            created_at: it.created_at || new Date().toISOString(),
+          } as any);
+        }
+      });
+      return Array.from(uniqueMap.values());
+    }
 
+    // 3. Fallback: Live medicines list matching low stock / out of stock criteria
+    const uniqueMap = new Map<string, LowStockAlertItem>();
     const addAlert = (raw: any) => {
       if (!raw) return;
       const name = String(raw.name ?? raw.item_name ?? raw.medicine_name ?? '').trim();
       if (!name) return;
       const itemId = Number(raw.item_id ?? raw.medicine_id ?? raw.id ?? raw.dbId ?? 0);
       const sku = String(raw.sku ?? raw.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
-
-      // Normalized key prioritizing ID, then SKU, then lowercase name
       const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
-
       const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.current_stock ?? raw.quantity ?? raw.stock ?? 0);
       const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
       const isOutOfStock = qty <= 0 || (raw.status && String(raw.status).toLowerCase().includes('out'));
       const status = isOutOfStock ? 'Out of Stock' : 'Low Stock';
-
       if (!uniqueMap.has(key)) {
         uniqueMap.set(key, {
           id: raw.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
@@ -1222,7 +1358,6 @@ export function PharmacyInventoryPage() {
       }
     };
 
-    // 1. Live medicines list matching low stock / out of stock criteria
     if (Array.isArray(medicines) && medicines.length > 0) {
       medicines.forEach((m) => {
         const qty = Number(m.quantity ?? m.stock_quantity ?? 0);
@@ -1235,7 +1370,7 @@ export function PharmacyInventoryPage() {
     }
 
     return Array.from(uniqueMap.values());
-  }, [medicines, lowStockAlerts]);
+  }, [medicines, lowStockAlerts, apiReorderAlerts]);
 
   // Unified inventory list combining items from listInventoryItemsApi and activeLowStockAlerts
   const combinedInventoryItems = useMemo(() => {
@@ -1565,7 +1700,7 @@ export function PharmacyInventoryPage() {
 
   const loadReorderAlerts = async () => {
     try {
-      const res: any = await getReorderAlertsApi({ page: 1, size: 500, limit: 500 });
+      const res: any = await getLowStockAlertsApi({ page: 1, size: 500 });
       const raw = res?.data ?? res;
       const items = Array.isArray(raw)
         ? raw
@@ -1574,7 +1709,7 @@ export function PharmacyInventoryPage() {
           : (Array.isArray(raw?.data) ? raw.data : []));
       setApiReorderAlerts(items);
     } catch (err) {
-      console.warn('Failed to load reorder alerts from API:', err);
+      console.warn('Failed to load pharmacy low stock alerts from API:', err);
     }
   };
 
@@ -1817,8 +1952,10 @@ export function PharmacyInventoryPage() {
 
     // 2. Low Stock Count
     let lowStock = 0;
-    if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
+    if (typeof contextLowStockCount === 'number' && contextLowStockCount > 0) {
       lowStock = contextLowStockCount;
+    } else if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      lowStock = lowStockAlerts.length;
     } else if (activeLowStockAlerts.length > 0) {
       lowStock = activeLowStockAlerts.length;
     } else if (rawSum.low_stock_count != null && Number(rawSum.low_stock_count) > 0) {
@@ -1833,12 +1970,14 @@ export function PharmacyInventoryPage() {
       lowStock = Number(dash.low_stock);
     } else if (dash.low_stock_alerts != null && Number(dash.low_stock_alerts) > 0) {
       lowStock = Number(dash.low_stock_alerts);
-    } else if ((apiReorderAlerts as any)?.total != null && Number((apiReorderAlerts as any).total) > 0) {
-      lowStock = Number((apiReorderAlerts as any).total);
-    } else if (liveMedsLowStock > 0) {
-      lowStock = liveMedsLowStock;
+    } else if (dash.stock_alerts != null && Number(dash.stock_alerts) > 0) {
+      lowStock = Number(dash.stock_alerts);
+    } else if ((Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any)?.total || 0)) > 0) {
+      lowStock = Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any).total);
     } else if (liveItemsLowStock > 0) {
       lowStock = liveItemsLowStock;
+    } else if (liveMedsLowStock > 0) {
+      lowStock = liveMedsLowStock;
     } else {
       lowStock = 0;
     }

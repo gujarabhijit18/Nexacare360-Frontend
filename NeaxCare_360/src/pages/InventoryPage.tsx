@@ -1471,57 +1471,94 @@ export const InventoryPage: React.FC = () => {
     try {
       const todayStr = new Date().toISOString().split('T')[0];
 
-      if (format === 'excel') {
-        let backendWorkbook: XLSX.WorkBook | null = null;
-        try {
-          const res = await exportInventoryItemsApi({ format: 'excel' });
-          if (res && res instanceof Blob && res.size > 0) {
-            const arrayBuffer = await res.arrayBuffer();
-            const bytes = new Uint8Array(arrayBuffer);
-            if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-              try {
-                backendWorkbook = XLSX.read(arrayBuffer, { type: 'array' });
-              } catch (e) {
-                console.warn('Failed to parse backend binary workbook:', e);
-              }
-            }
-          }
-        } catch (e) {
-          console.warn('Backend export failed, generating local export:', e);
-        }
-
-        if (backendWorkbook) {
-          XLSX.writeFile(backendWorkbook, `inventory_items_${todayStr}.xlsx`);
-          toast.success('Inventory items exported as EXCEL successfully!');
+      // 1. Refetch live inventory items directly from backend API
+      let refetchedItems: any[] = [];
+      try {
+        const res = await exportInventoryItemsApi({ format });
+        if (res && res instanceof Blob && res.size > 0 && !res.type?.includes('json')) {
+          const isPdf = format === 'pdf' || (res.type && res.type.includes('pdf'));
+          const ext = isPdf ? 'pdf' : 'xlsx';
+          const url = window.URL.createObjectURL(res);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `inventory_items_${todayStr}.${ext}`;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+          }, 300);
+          toast.success(`Inventory exported successfully as ${ext.toUpperCase()}!`);
+          loadItemsOnly();
           return;
         }
 
+        const rawList = Array.isArray(res)
+          ? res
+          : (Array.isArray((res as any)?.items)
+            ? (res as any).items
+            : (Array.isArray((res as any)?.data)
+              ? (res as any).data
+              : (Array.isArray((res as any)?.data?.items) ? (res as any).data.items : [])));
+        if (rawList.length > 0) {
+          refetchedItems = rawList;
+        }
+      } catch (e) {
+        console.warn('Backend inventory export refetch warning:', e);
+      }
+
+      // Trigger background sync so inventory list stays refreshed
+      loadItemsOnly();
+
+      // 2. Base list prioritizing refetched items, then state items
+      const baseList = refetchedItems.length > 0 ? refetchedItems : items;
+
+      const itemsToExport = baseList.map((item: any, idx: number) => ({
+        id: item.id || item.item_id || item.medicine_id || item.dbId || idx + 1,
+        sku: item.sku || item.barcode || item.batch_number || (item.id ? `ITEM-${item.id}` : `MED-${idx + 1}`),
+        name: item.name || item.item_name || item.medicine_name || 'Unnamed Item',
+        category: item.category || 'General',
+        quantity: Number(item.quantity ?? item.stock_quantity ?? item.current_stock ?? item.stock ?? 0),
+        unit_cost: Number(item.unit_cost ?? item.unitPrice ?? item.pricePerUnit ?? item.unit_price ?? item.price ?? 0),
+        unit: item.unit || item.dosage_form || 'units',
+        vendor_name: item.vendor_name || item.supplier_name || item.supplier || item.vendor || item.manufacturer || '-',
+        reorder_level: Number(item.reorder_level ?? item.minRequired ?? item.reorderLevel ?? item.min_stock ?? 10),
+        expiry_date: item.expiry_date || item.expiryDate || '-',
+        status: Number(item.quantity ?? item.stock_quantity ?? item.current_stock ?? item.stock ?? 0) > 0 ? 'In Stock' : 'Out of Stock',
+      }));
+
+      if (itemsToExport.length === 0) {
+        toast.error('No inventory items available to export.');
+        return;
+      }
+
+      if (format === 'excel') {
         const exportData = [
-          ['ID', 'SKU/Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
-          ...items.map((item: any) => [
-            item.id || '-',
-            item.sku || '-',
-            item.name || '-',
-            item.category || '-',
-            item.quantity || 0,
-            item.unit_cost || item.unitPrice || 0,
-            item.unit || '-',
-            item.vendor_name || item.supplier || '-',
-            item.reorder_level || 0,
-            item.expiry_date || '-',
-            Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'
+          ['#', 'SKU / Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
+          ...itemsToExport.map((item, idx) => [
+            idx + 1,
+            item.sku,
+            item.name,
+            item.category,
+            item.quantity,
+            item.unit_cost,
+            item.unit,
+            item.vendor_name,
+            item.reorder_level,
+            item.expiry_date,
+            item.status,
           ])
         ];
 
         const ws = XLSX.utils.aoa_to_sheet(exportData);
         ws['!cols'] = [
-          { wch: 10 },
+          { wch: 6 },
           { wch: 18 },
           { wch: 28 },
           { wch: 20 },
           { wch: 12 },
           { wch: 14 },
-          { wch: 12 },
+          { wch: 10 },
           { wch: 26 },
           { wch: 14 },
           { wch: 15 },
@@ -1530,34 +1567,34 @@ export const InventoryPage: React.FC = () => {
 
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, ws, 'Inventory_Export');
-        XLSX.writeFile(workbook, `inventory_items_${todayStr}.xlsx`);
-        toast.success('Inventory items exported as EXCEL (.xlsx) successfully!');
-      } else {
-        // PDF format
-        let pdfBlob: Blob | null = null;
+        const fileName = `inventory_items_${todayStr}.xlsx`;
         try {
-          const res = await exportInventoryItemsApi({ format: 'pdf' });
-          if (res && res instanceof Blob && res.size > 0 && res.type.includes('pdf')) {
-            pdfBlob = res;
-          }
-        } catch (e) {
-          console.warn('Backend PDF export failed:', e);
-        }
-
-        if (pdfBlob) {
-          const url = window.URL.createObjectURL(pdfBlob);
+          const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+          const blob = new Blob([excelBuffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8',
+          });
+          const url = window.URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `inventory_items_${todayStr}.pdf`;
+          a.download = fileName;
           document.body.appendChild(a);
           a.click();
-          a.remove();
-          window.URL.revokeObjectURL(url);
-          toast.success('Inventory items exported as PDF successfully!');
-          return;
+          setTimeout(() => {
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+          }, 300);
+        } catch {
+          XLSX.writeFile(workbook, fileName);
         }
+        toast.success(`Successfully exported ${itemsToExport.length} inventory items as Excel (.xlsx)!`);
+        return;
+      } else {
+        // High quality printable HTML dialog for PDF print
+        const totalItemsCount = itemsToExport.length;
+        const inStockCount = itemsToExport.filter((i) => Number(i.quantity || 0) > 0).length;
+        const lowStockCount = itemsToExport.filter((i) => Number(i.quantity || 0) <= Number(i.reorder_level || 10)).length;
+        const totalValuation = itemsToExport.reduce((acc, it) => acc + (Number(it.quantity || 0) * Number(it.unit_cost || 0)), 0);
 
-        // Printable HTML / Print dialog
         const printWindow = window.open('', '_blank');
         if (printWindow) {
           printWindow.document.write(`
@@ -1566,50 +1603,94 @@ export const InventoryPage: React.FC = () => {
               <head>
                 <title>NexaCare 360 - Inventory Stock Report</title>
                 <style>
-                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #1e293b; }
-                  .header { border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
-                  h1 { margin: 0 0 4px 0; color: #4338ca; font-size: 20px; }
-                  p { margin: 2px 0; font-size: 12px; color: #64748b; }
-                  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 11px; }
-                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: bold; }
-                  td { padding: 6px; border: 1px solid #e2e8f0; }
-                  tr:nth-child(even) { background: #f8fafc; }
+                  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 28px; color: #1e293b; }
+                  .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
+                  .title { font-size: 22px; font-weight: bold; color: #4338ca; margin: 0 0 4px 0; }
+                  .subtitle { font-size: 12px; color: #64748b; margin: 0; }
+                  .meta { text-align: right; font-size: 11px; color: #64748b; }
+                  .kpi-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 20px 0; }
+                  .kpi-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+                  .kpi-label { font-size: 10px; color: #64748b; text-transform: uppercase; font-weight: bold; }
+                  .kpi-val { font-size: 16px; font-weight: bold; color: #1e293b; margin-top: 2px; }
+                  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+                  th { background: #f1f5f9; padding: 8px 6px; border: 1px solid #cbd5e1; text-align: left; font-weight: 600; color: #334155; }
+                  td { padding: 6px; border: 1px solid #e2e8f0; color: #334155; }
+                  tr:nth-child(even) { background: #fafafa; }
+                  .badge-in { color: #15803d; font-weight: 600; }
+                  .badge-low { color: #b45309; font-weight: 600; }
+                  .badge-out { color: #b91c1c; font-weight: 600; }
+                  @media print {
+                    body { padding: 10px; }
+                    .no-print { display: none; }
+                  }
                 </style>
               </head>
               <body>
                 <div class="header">
-                  <h1>NexaCare 360 - Inventory Stock Report</h1>
-                  <p>Generated on: ${new Date().toLocaleString()}</p>
-                  <p>Total Catalog Items: ${items.length}</p>
+                  <div>
+                    <div class="title">NexaCare 360 Healthcare OS</div>
+                    <div class="subtitle">Pharmacy Inventory Stock Report</div>
+                  </div>
+                  <div class="meta">
+                    <div><strong>Date:</strong> ${new Date().toLocaleDateString()}</div>
+                    <div><strong>Time:</strong> ${new Date().toLocaleTimeString()}</div>
+                  </div>
                 </div>
+
+                <div class="kpi-container">
+                  <div class="kpi-card">
+                    <div class="kpi-label">Total Catalog Items</div>
+                    <div class="kpi-val">${totalItemsCount}</div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">In Stock</div>
+                    <div class="kpi-val" style="color: #16a34a;">${inStockCount}</div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">Low Stock Alerts</div>
+                    <div class="kpi-val" style="color: #d97706;">${lowStockCount}</div>
+                  </div>
+                  <div class="kpi-card">
+                    <div class="kpi-label">Total Inventory Valuation</div>
+                    <div class="kpi-val" style="color: #4f46e5;">Rs. ${totalValuation.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                  </div>
+                </div>
+
                 <table>
                   <thead>
                     <tr>
-                      <th>#</th>
-                      <th>SKU</th>
+                      <th style="width: 35px;">#</th>
+                      <th>SKU / Code</th>
                       <th>Item Name</th>
                       <th>Category</th>
-                      <th>Qty</th>
+                      <th>Stock Qty</th>
                       <th>Unit Cost</th>
-                      <th>Vendor</th>
+                      <th>Supplier / Vendor</th>
                       <th>Expiry</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    ${items.map((it: any, idx: number) => `
-                      <tr>
-                        <td>${idx + 1}</td>
-                        <td>${it.sku || '-'}</td>
-                        <td><strong>${it.name || '-'}</strong></td>
-                        <td>${it.category || '-'}</td>
-                        <td>${it.quantity || 0} ${it.unit || ''}</td>
-                        <td>Rs. ${it.unit_cost || 0}</td>
-                        <td>${it.vendor_name || it.supplier || '-'}</td>
-                        <td>${it.expiry_date || '-'}</td>
-                        <td>${Number(it.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'}</td>
-                      </tr>
-                    `).join('')}
+                    ${itemsToExport.map((it: any, idx: number) => {
+            const qty = Number(it.quantity || 0);
+            const reorder = Number(it.reorder_level || 10);
+            const statusClass = qty <= 0 ? 'badge-out' : qty <= reorder ? 'badge-low' : 'badge-in';
+            const statusLabel = qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'In Stock';
+            const cost = Number(it.unit_cost || 0);
+            return `
+                        <tr>
+                          <td>${idx + 1}</td>
+                          <td>${it.sku || '-'}</td>
+                          <td><strong>${it.name || '-'}</strong></td>
+                          <td>${it.category || '-'}</td>
+                          <td>${qty} ${it.unit || ''}</td>
+                          <td>Rs. ${cost.toFixed(2)}</td>
+                          <td>${it.vendor_name || '-'}</td>
+                          <td>${it.expiry_date || '-'}</td>
+                          <td class="${statusClass}">${statusLabel}</td>
+                        </tr>
+                      `;
+          }).join('')}
                   </tbody>
                 </table>
               </body>
@@ -1620,13 +1701,13 @@ export const InventoryPage: React.FC = () => {
             try {
               printWindow.print();
             } catch { }
-          }, 300);
-          toast.success('Inventory report print preview opened successfully!');
+          }, 350);
+          toast.success(`Prepared ${itemsToExport.length} inventory items for print/PDF!`);
         }
       }
     } catch (error: any) {
       console.error('Failed to export inventory items:', error);
-      showApiError(error, 'Failed to export inventory. Please try again.');
+      toast.error('Failed to export inventory. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -2666,30 +2747,44 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  /** KPI cards: values from GET /inventory/stock-summary `data` only (no list/dashboard fallbacks). */
+  /** KPI cards: values from GET /inventory/stock-summary with robust fallbacks to reorderAlerts, dashboardData, and live items */
   const inventorySummaryMetrics = useMemo(() => {
     const s = stockSummary ?? EMPTY_STOCK_SUMMARY;
     const n = (value: number | undefined) =>
       value !== undefined && value !== null && !Number.isNaN(Number(value)) ? Number(value) : 0;
 
     const rawLowStock = n(s.low_stock_count);
-    const effectiveLowStock = rawLowStock > 0 ? rawLowStock : (reorderAlerts.length > 0 ? reorderAlerts.length : 0);
     const rawStockAlerts = n(s.stock_alerts);
-    const effectiveStockAlerts = rawStockAlerts > 0 ? rawStockAlerts : (reorderAlerts.length > 0 ? reorderAlerts.length : 0);
+    const dashAlerts = n(dashboardData.stock_alerts ?? dashboardData.low_stock_count ?? dashboardData.low_stock);
+    const liveLowStock = items.filter(
+      (item) => item.status === 'Low Stock' || (Number(item.quantity ?? 0) <= Number(item.minRequired ?? 10) && Number(item.quantity ?? 0) > 0)
+    ).length;
+
+    const effectiveLowStock = rawLowStock > 0
+      ? rawLowStock
+      : (reorderAlerts.length > 0
+          ? reorderAlerts.length
+          : (dashAlerts > 0 ? dashAlerts : (liveLowStock > 0 ? liveLowStock : 0)));
+
+    const effectiveStockAlerts = rawStockAlerts > 0
+      ? rawStockAlerts
+      : (dashAlerts > 0
+          ? dashAlerts
+          : (reorderAlerts.length > 0 ? reorderAlerts.length : (liveLowStock > 0 ? liveLowStock : 0)));
 
     return {
-      totalItems: n(s.total_items),
+      totalItems: n(s.total_items) > 0 ? n(s.total_items) : (items.length > 0 ? total : n(dashboardData.total_registered_items)),
       totalQuantity: n(s.total_quantity),
       lowStock: effectiveLowStock,
       expiredCount: n(s.expired_count),
       totalValue: n(s.total_value),
-      registeredItems: n(s.total_registered_items),
+      registeredItems: n(s.total_registered_items) > 0 ? n(s.total_registered_items) : (n(dashboardData.total_registered_items) > 0 ? n(dashboardData.total_registered_items) : (items.length > 0 ? total : 0)),
       stockAlerts: effectiveStockAlerts,
-      activeWarehouses: n(s.active_warehouse_units),
+      activeWarehouses: n(s.active_warehouse_units) > 0 ? n(s.active_warehouse_units) : n(dashboardData.active_warehouse_units),
       inactiveWarehouses: n(s.inactive_warehouse_units),
-      totalVendors: n(s.total_vendors),
+      totalVendors: n(s.total_vendors) > 0 ? n(s.total_vendors) : (n(dashboardData.total_vendors) > 0 ? n(dashboardData.total_vendors) : vendors.length),
     };
-  }, [stockSummary, reorderAlerts]);
+  }, [stockSummary, reorderAlerts, items, dashboardData, total, vendors.length]);
 
   const formattedInventoryValue = useMemo(
     () =>
