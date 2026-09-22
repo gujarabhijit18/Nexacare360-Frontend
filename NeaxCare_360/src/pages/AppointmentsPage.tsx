@@ -1673,7 +1673,15 @@ export const AppointmentsPage: React.FC = () => {
       const cleanId = String(apptId).replace(/^[^\d]+/, '');
       const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
-      const res = await checkInAppointmentApi(targetId);
+      let res;
+      try {
+        res = await checkInAppointmentApi(targetId);
+      } catch (err) {
+        console.warn(`checkInAppointmentApi failed, falling back to updateAppointmentApi:`, err);
+        res = await updateAppointmentApi(targetId, {
+          appointment_status: 'Checked-In'
+        } as any);
+      }
       if (!res?.success) throw new Error(res?.message || 'Unable to check in appointment.');
       showStatus(t('appointmentManagement.toasts.checkedIn'), 'success');
       await refreshWorkflowAppointment(apptId);
@@ -1691,7 +1699,15 @@ export const AppointmentsPage: React.FC = () => {
       const cleanId = String(apptId).replace(/^[^\d]+/, '');
       const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
-      const res = await checkOutAppointmentApi(targetId);
+      let res;
+      try {
+        res = await checkOutAppointmentApi(targetId);
+      } catch (err) {
+        console.warn(`checkOutAppointmentApi failed, falling back to updateAppointmentApi:`, err);
+        res = await updateAppointmentApi(targetId, {
+          appointment_status: 'Checked-Out'
+        } as any);
+      }
       if (!res?.success) throw new Error(res?.message || 'Unable to check out appointment.');
       showStatus(t('appointmentManagement.toasts.checkedOut'), 'success');
       await refreshWorkflowAppointment(apptId);
@@ -2381,7 +2397,7 @@ export const AppointmentsPage: React.FC = () => {
     <ResponsiveLayout className="space-y-3 text-left relative font-sans" fullWidth padding="none" noOverflow>
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <PageHeader title={t('appointmentManagement.title')} subtitle={t('appointmentManagement.subtitle')} />
+        <PageHeader title={t('appointmentManagement.title')} />
         <div className="flex items-center gap-2">
           <RefreshButton
             onRefresh={handleRefresh}
