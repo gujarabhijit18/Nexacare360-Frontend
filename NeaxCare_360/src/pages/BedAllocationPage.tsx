@@ -1384,8 +1384,10 @@ export function BedAllocationPage() {
       const admissionIso = admissionDate
         ? new Date(`${admissionDate}T00:00:00`).toISOString()
         : new Date().toISOString();
+      const admission = awaitingAdmissions.find((item) => item.patientId === selectedPatientId);
       const payload = {
         patientId: Number(selectedPatientId),
+        appointmentId: admission?.id ? Number(admission.id) : undefined,
         admissionDate: admissionIso,
         notes: allocationNotes.trim() || undefined,
       };
