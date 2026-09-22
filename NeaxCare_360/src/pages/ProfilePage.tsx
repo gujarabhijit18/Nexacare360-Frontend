@@ -66,6 +66,16 @@ interface FallbackProfileDetails {
   keySkills: string[];
 }
 
+const getFullImageUrl = (url: string | null | undefined): string => {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? '' : 'https://api-testing.nexacare360.com');
+  const cleanBaseUrl = baseUrl.replace(/\/api\/v1\/?$/, '');
+  return `${cleanBaseUrl.replace(/\/$/, '')}/${url.replace(/^\//, '')}`;
+};
+
 const getFallbackProfileDetails = (role: string, specialty?: string): FallbackProfileDetails => {
   const normalized = (role || '').toLowerCase();
   if (normalized === 'admin') {
