@@ -44,6 +44,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
@@ -2033,13 +2034,10 @@ const DischargeClearancesPage: React.FC = () => {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
-          <button
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="p-2 hover:bg-neutral-100 rounded-lg transition-colors disabled:opacity-50 border border-transparent hover:border-neutral-200 bg-white shadow-xs"
-          >
-            <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin text-blue-600' : 'text-neutral-500'}`} />
-          </button>
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={refreshing}
+          />
           <div className="relative min-w-0 w-full sm:w-auto">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input

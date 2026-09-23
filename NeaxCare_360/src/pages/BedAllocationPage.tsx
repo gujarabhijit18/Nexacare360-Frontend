@@ -1384,8 +1384,10 @@ export function BedAllocationPage() {
       const admissionIso = admissionDate
         ? new Date(`${admissionDate}T00:00:00`).toISOString()
         : new Date().toISOString();
+      const admission = awaitingAdmissions.find((item) => item.patientId === selectedPatientId);
       const payload = {
         patientId: Number(selectedPatientId),
+        appointmentId: admission?.id ? Number(admission.id) : undefined,
         admissionDate: admissionIso,
         notes: allocationNotes.trim() || undefined,
       };
@@ -1790,130 +1792,130 @@ export function BedAllocationPage() {
       )}
 
       {/* --- KPI STAT CARDS --- */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-4 min-w-0">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 sm:gap-3 lg:gap-4 xl:gap-1.5 2xl:gap-3 min-w-0">
         {/* Floors */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-[#5B2D6E]" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-purple-50 text-[#5B2D6E] rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Layers className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-[#5B2D6E]" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-purple-50 text-[#5B2D6E] rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Layers className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-neutral-900 leading-none tabular-nums">{kpis.totalFloors}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalFloors}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Floors">
               Total Floors
             </span>
           </div>
         </div>
 
         {/* Rooms */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-blue-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-blue-50 text-blue-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Home className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-blue-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-blue-50 text-blue-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Home className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-neutral-900 leading-none tabular-nums">{kpis.totalRooms}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalRooms}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Rooms">
               Total Rooms
             </span>
           </div>
         </div>
 
         {/* Beds */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-indigo-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-indigo-50 text-indigo-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Bed className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-indigo-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-indigo-50 text-indigo-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Bed className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-neutral-900 leading-none tabular-nums">{kpis.totalBeds}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalBeds}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Beds">
               Total Beds
             </span>
           </div>
         </div>
 
         {/* Occupied */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-rose-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-rose-50 text-rose-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Activity className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-rose-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-rose-50 text-rose-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Activity className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-rose-600 leading-none tabular-nums">{kpis.occupied}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-rose-600 leading-none tabular-nums truncate">{kpis.occupied}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Occupied">
               Occupied
             </span>
           </div>
         </div>
 
         {/* Available */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-emerald-50 text-emerald-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-emerald-50 text-emerald-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <CheckCircle2 className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-emerald-600 leading-none tabular-nums">{kpis.available}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-emerald-600 leading-none tabular-nums truncate">{kpis.available}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Available">
               Available
             </span>
           </div>
         </div>
 
         {/* Reserved */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-amber-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-amber-50 text-amber-500 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-amber-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-amber-50 text-amber-500 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Clock className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-amber-600 leading-none tabular-nums">{kpis.reserved}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-amber-600 leading-none tabular-nums truncate">{kpis.reserved}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Reserved">
               Reserved
             </span>
           </div>
         </div>
 
         {/* Maintenance / Cleaning */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-neutral-400" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-neutral-50 text-neutral-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Wrench className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-neutral-400" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-neutral-50 text-neutral-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Wrench className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-neutral-700 leading-none tabular-nums">{kpis.maintClean}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-700 leading-none tabular-nums truncate">{kpis.maintClean}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Maint / Clean">
               Maint / Clean
             </span>
           </div>
         </div>
 
         {/* Utilization Percentage */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-teal-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-teal-50 text-teal-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <TrendingUp className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-teal-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-teal-50 text-teal-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <TrendingUp className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-teal-600 leading-none tabular-nums">{kpis.utilizationPercentage}%</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-teal-600 leading-none tabular-nums truncate">{kpis.utilizationPercentage}%</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Utilization">
               Utilization
             </span>
           </div>

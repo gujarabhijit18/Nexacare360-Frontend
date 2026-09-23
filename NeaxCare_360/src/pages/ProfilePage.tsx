@@ -44,6 +44,7 @@ interface ProfileData {
   profile_image: string;
   gender: string;
   date_of_birth: string;
+  address?: string;
   is_active: boolean;
   is_verified: boolean;
   last_login: string;
@@ -64,6 +65,16 @@ interface FallbackProfileDetails {
   languages: string;
   keySkills: string[];
 }
+
+const getFullImageUrl = (url: string | null | undefined): string => {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
+  }
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? '' : 'https://api-testing.nexacare360.com');
+  const cleanBaseUrl = baseUrl.replace(/\/api\/v1\/?$/, '');
+  return `${cleanBaseUrl.replace(/\/$/, '')}/${url.replace(/^\//, '')}`;
+};
 
 const getFallbackProfileDetails = (role: string, specialty?: string): FallbackProfileDetails => {
   const normalized = (role || '').toLowerCase();
@@ -288,8 +299,12 @@ export const ProfilePage: React.FC = () => {
   const [showSaved, setShowSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
 
   const [customAvatar, setCustomAvatar] = useState(() => getInitialVal('avatar', ''));
+  const [avatarBlob, setAvatarBlob] = useState<Blob | null>(null);
+  const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
 
   const [profileData, setProfileData] = useState<ProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -379,6 +394,7 @@ export const ProfilePage: React.FC = () => {
 
   const handleRemovePhoto = async () => {
     setCustomAvatar('removed');
+    setAvatarBlob(null);
 
     try {
       const saved = localStorage.getItem(userKey);
@@ -416,7 +432,7 @@ export const ProfilePage: React.FC = () => {
           try {
             const saved = localStorage.getItem(userKey);
             if (saved) localOverrides = JSON.parse(saved);
-          } catch {}
+          } catch { }
 
           const resolvedName = localOverrides?.displayName || (data as any).full_name || (data as any).name || `${(data as any).first_name || ''} ${(data as any).last_name || ''}`.trim();
           if (resolvedName && resolvedName !== 'string') setDisplayName(resolvedName);
@@ -460,6 +476,27 @@ export const ProfilePage: React.FC = () => {
   }, [userKey]);
 
   const handleSave = async () => {
+    let hasError = false;
+
+    // Validate Email
+    if (!displayEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(displayEmail)) {
+      setEmailError('Please enter a valid email address');
+      hasError = true;
+    } else {
+      setEmailError(null);
+    }
+
+    // Validate Phone (10 digit only start with 6 to 9)
+    const rawPhone = phone.replace(/^\+91\s*/, '').replace(/\D/g, '');
+    if (!rawPhone || !/^[6-9]\d{9}$/.test(rawPhone)) {
+      setPhoneError('Please enter a 10-digit mobile number starting with 6-9');
+      hasError = true;
+    } else {
+      setPhoneError(null);
+    }
+
+    if (hasError) return;
+
     setIsSaving(true);
     setApiError(null);
 
@@ -600,7 +637,8 @@ export const ProfilePage: React.FC = () => {
   const cleanProfile = profileData?.profile_image && profileData.profile_image !== 'string' && profileData.profile_image !== 'null' && !profileData.profile_image.includes('/media/null') ? profileData.profile_image : '';
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
 
-  const avatarSrc = cleanCustom === 'removed' ? '' : (cleanCustom || cleanProfile || cleanUser);
+  const rawAvatarSrc = cleanCustom === 'removed' ? '' : (cleanCustom || cleanProfile || cleanUser);
+  const avatarSrc = getFullImageUrl(rawAvatarSrc);
 
   return (
     <ResponsiveLayout fullWidth padding="none" className="space-y-8 text-left">
@@ -758,12 +796,18 @@ export const ProfilePage: React.FC = () => {
             <div className="space-y-1.5">
               <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5"><Mail size={10} /> {t('profilePage.fields.email')}</label>
               {isEditing ? (
-                <input
-                  type="email"
-                  value={displayEmail}
-                  onChange={(e) => setDisplayEmail(e.target.value)}
-                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none focus:border-indigo-500"
-                />
+                <>
+                  <input
+                    type="email"
+                    value={displayEmail}
+                    onChange={(e) => {
+                      setDisplayEmail(e.target.value);
+                      if (emailError) setEmailError(null);
+                    }}
+                    className={`w-full bg-[#030712] border ${emailError ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/5 focus:border-indigo-500'} rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none`}
+                  />
+                  {emailError && <p className="text-[10px] text-rose-500 font-medium">{emailError}</p>}
+                </>
               ) : (
                 <p className="text-sm text-neutral-300">{displayEmail}</p>
               )}
