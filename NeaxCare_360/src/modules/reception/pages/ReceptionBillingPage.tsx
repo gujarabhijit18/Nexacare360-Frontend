@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
-import { AlertCircle, CheckCircle2, Clock, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, User, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, Clock, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
@@ -10,7 +10,7 @@ import { StatCard } from '@/components/cards/StatCard';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
 import { BillSummaryModal } from '../components';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -20,6 +20,7 @@ import {
   computeBillingStatsFromBills,
   deleteReceptionBill,
   fetchBillSummary,
+  fetchDailyCollectionReport,
   fetchReceptionBills,
   generateBillSummary,
   isPharmacyBill,
@@ -312,6 +313,7 @@ export function ReceptionBillingPage() {
       }
       setBillToDelete(null);
       await loadBills(false);
+      loadDailyReport(dailyReportDate);
     } catch (err: any) {
       const msg = getApiErrorMessage(err) || 'Failed to delete bill.';
       setError(msg);
@@ -496,6 +498,7 @@ export function ReceptionBillingPage() {
         setEditModalOpen(false);
         setEditingBill(null);
         await loadBills(false);
+        loadDailyReport(dailyReportDate);
       } else {
         setError('Failed to update bill. Please try again.');
       }
@@ -527,6 +530,7 @@ export function ReceptionBillingPage() {
       if (ok) {
         showSuccess(`Overdue bill #${bill.billNumber || bill.billId} has been cancelled.`);
         await loadBills(false);
+        loadDailyReport(dailyReportDate);
       } else {
         setError('Failed to cancel overdue bill. Please try again.');
       }
@@ -970,6 +974,55 @@ export function ReceptionBillingPage() {
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
   }, [allActivePatients]);
 
+  const getTodayDateStr = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  };
+
+  const [dailyReportDate, setDailyReportDate] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  });
+  const [dailyReport, setDailyReport] = useState<any>(null);
+  const [dailyReportLoading, setDailyReportLoading] = useState<boolean>(false);
+
+  const loadDailyReport = useCallback(async (targetDate?: string) => {
+    const dateToFetch = targetDate || dailyReportDate || getTodayDateStr();
+    setDailyReportLoading(true);
+    try {
+      const res: any = await getDailyReportApi({ target_date: dateToFetch });
+      const rawData = res?.data ?? res;
+      const inner = (rawData && typeof rawData === 'object' && 'data' in rawData && (rawData as any).data)
+        ? (rawData as any).data
+        : rawData;
+      setDailyReport(inner || null);
+    } catch (err) {
+      console.warn('Failed to fetch daily collection report from billing API:', err);
+    } finally {
+      setDailyReportLoading(false);
+    }
+  }, [dailyReportDate]);
+
+  useEffect(() => {
+    loadDailyReport(dailyReportDate);
+  }, [dailyReportDate, loadDailyReport]);
+
+  // Synchronize daily report target date when page date filter changes
+  useEffect(() => {
+    if (dateFilter === 'Yesterday') {
+      const y = new Date();
+      y.setDate(y.getDate() - 1);
+      const yStr = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+      setDailyReportDate(yStr);
+    } else if (dateFilter === 'Today') {
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      setDailyReportDate(todayStr);
+    } else if ((dateFilter === 'Custom' || dateFilter === 'Custom range') && startDate) {
+      setDailyReportDate(startDate);
+    }
+  }, [dateFilter, startDate]);
+
   const loadBills = useCallback(async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
     setError(null);
@@ -991,8 +1044,67 @@ export function ReceptionBillingPage() {
     const validBills = bills
       .filter((b) => !isPharmacyBill(b) && !b.is_pharmacy)
       .filter(isBillForExistingPatient);
-    return computeBillingStatsFromBills(validBills);
-  }, [bills, isBillForExistingPatient]);
+    return computeBillingStatsFromBills(validBills, dailyReportDate);
+  }, [bills, isBillForExistingPatient, dailyReportDate]);
+
+  const activeReportDate = dailyReport?.date || dailyReport?.target_date || dailyReportDate;
+
+  const formattedReportDate = useMemo(() => {
+    if (!activeReportDate) return '';
+    try {
+      const parts = activeReportDate.split('-');
+      if (parts.length === 3) {
+        const y = parseInt(parts[0], 10);
+        const m = parseInt(parts[1], 10) - 1;
+        const d = parseInt(parts[2], 10);
+        const obj = new Date(y, m, d);
+        if (!isNaN(obj.getTime())) {
+          return obj.toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' });
+        }
+      }
+      const parsed = new Date(activeReportDate);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' });
+      }
+    } catch {}
+    return activeReportDate;
+  }, [activeReportDate, dateLocale]);
+
+  const isTodayReport = activeReportDate === getTodayDateStr();
+
+  // Metrics prioritizing backend daily collection report API, fallback to computed bills stats
+  const reportRevenue = useMemo(() => {
+    if (dailyReport?.total_collected != null) return Number(dailyReport.total_collected);
+    if (dailyReport?.totalCollected != null) return Number(dailyReport.totalCollected);
+    if (dailyReport?.collected_amount != null) return Number(dailyReport.collected_amount);
+    if (dailyReport?.revenue != null) return Number(dailyReport.revenue);
+    if (dailyReport?.totalRevenue != null) return Number(dailyReport.totalRevenue);
+    return stats.todayRevenue;
+  }, [dailyReport, stats.todayRevenue]);
+
+  const reportPaidBills = useMemo(() => {
+    if (dailyReport?.payment_count != null) return Number(dailyReport.payment_count);
+    if (dailyReport?.paymentCount != null) return Number(dailyReport.paymentCount);
+    if (dailyReport?.paid_count != null) return Number(dailyReport.paid_count);
+    if (dailyReport?.paid_bills != null) return Number(dailyReport.paid_bills);
+    if (dailyReport?.paidBills != null) return Number(dailyReport.paidBills);
+    return stats.paidBills;
+  }, [dailyReport, stats.paidBills]);
+
+  const reportTotalBills = useMemo(() => {
+    if (dailyReport?.total_bills != null) return Number(dailyReport.total_bills);
+    if (dailyReport?.totalBills != null) return Number(dailyReport.totalBills);
+    if (dailyReport?.bill_count != null) return Number(dailyReport.bill_count);
+    if (dailyReport?.billCount != null) return Number(dailyReport.billCount);
+    return stats.totalBills;
+  }, [dailyReport, stats.totalBills]);
+
+  const reportPendingPayments = useMemo(() => {
+    if (dailyReport?.pending_payments != null) return Number(dailyReport.pending_payments);
+    if (dailyReport?.pendingPayments != null) return Number(dailyReport.pendingPayments);
+    if (dailyReport?.pending_count != null) return Number(dailyReport.pending_count);
+    return stats.pendingPayments;
+  }, [dailyReport, stats.pendingPayments]);
 
   const resolvePatientName = useCallback((b: Partial<ReceptionBill> & { patientName?: string; patientId?: string; appointmentId?: string }): string => {
     const bPatientId = String(b.patientId || '').trim();
@@ -1474,6 +1586,7 @@ export function ReceptionBillingPage() {
         showSuccess(`Bill summary generated for ${created.patientName}`);
         handleCloseGenerateModal();
         await loadBills(false);
+        loadDailyReport(dailyReportDate);
       }
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -1497,6 +1610,7 @@ export function ReceptionBillingPage() {
           prev.map((b) => (b.billId === billIdKey || String(b.id) === billIdKey || b.billNumber === billIdKey ? { ...b, sentToBilling: true } : b))
         );
         showSuccess('Bill sent to Billing Department');
+        loadDailyReport(dailyReportDate);
       } else {
         setError('Failed to update bill status on the backend. Please verify database schema and try again.');
       }
@@ -1518,8 +1632,10 @@ export function ReceptionBillingPage() {
         subtitle={t('receptionBilling.subtitle', 'View consultation charges and forward bill information to the Billing Department')}
         action={
           <RefreshButton
-            onRefresh={() => loadBills()}
-            loading={loading}
+            onRefresh={async () => {
+              await Promise.all([loadBills(), loadDailyReport(dailyReportDate)]);
+            }}
+            loading={loading || dailyReportLoading}
             showText
           />
         }
@@ -1544,15 +1660,91 @@ export function ReceptionBillingPage() {
         </div>
       )}
 
+      {/* Daily Collection Report Summary & Proper Date Controller */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-[#0b0f19]/70 rounded-2xl border border-neutral-200/80 dark:border-white/5 p-4 shadow-sm">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+            <Receipt size={20} strokeWidth={2.2} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
+                {t('receptionBilling.dailyReport.title', 'Daily Collection Report')}
+              </h3>
+              <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200/80 dark:border-emerald-500/20">
+                <Calendar size={12} className="shrink-0" />
+                {formattedReportDate}
+                {isTodayReport ? ` (${t('receptionBilling.filters.today', 'Today')})` : ''}
+              </span>
+              {dailyReportLoading && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-neutral-400 font-medium">
+                  <Loader2 size={12} className="animate-spin" />
+                  {t('common.updating', 'Updating...')}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+              {t('receptionBilling.dailyReport.subtitle', 'Live collection metrics from Billing API for')} {formattedReportDate}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+          <label htmlFor="daily-report-date-picker" className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">
+            {t('receptionBilling.dailyReport.reportDate', 'Report Date:')}
+          </label>
+          <input
+            id="daily-report-date-picker"
+            type="date"
+            value={dailyReportDate}
+            onChange={(e) => {
+              if (e.target.value) {
+                setDailyReportDate(e.target.value);
+              }
+            }}
+            className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg px-2.5 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-sm"
+          />
+          {dailyReportDate !== getTodayDateStr() && (
+            <button
+              type="button"
+              onClick={() => setDailyReportDate(getTodayDateStr())}
+              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 hover:underline px-2 py-1 rounded bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 transition-colors"
+            >
+              {t('receptionBilling.dailyReport.resetToday', 'Today')}
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title={t('receptionBilling.stats.todayBills', "Today's Total Bills")} value={`${stats.totalBills}`} hint={t('receptionBilling.stats.todayBillsHint', 'Bills created today')} icon={Receipt} />
-        <StatCard title={t('receptionBilling.stats.todayPending', "Today's Pending Payments")} value={`${stats.pendingPayments}`} hint={t('receptionBilling.stats.todayPendingHint', 'Awaiting payment today')} icon={Clock} />
-        <StatCard title={t('receptionBilling.stats.todayPaid', "Today's Paid Bills")} value={`${stats.paidBills}`} hint={t('receptionBilling.stats.todayPaidHint', 'Fully paid today')} icon={CheckCircle2} />
         <StatCard
-          title={t('receptionBilling.stats.todayRevenue', "Today's Revenue")}
-          value={`Rs. ${Math.max(0, Math.abs(stats.todayRevenue || 0)).toLocaleString()}`}
-          hint={t('receptionBilling.stats.todayRevenueHint', 'Paid revenue today')}
+          title={isTodayReport ? t('receptionBilling.stats.todayBills', "Today's Total Bills") : `${t('receptionBilling.stats.totalBills', 'Total Bills')} (${formattedReportDate})`}
+          value={`${reportTotalBills}`}
+          hint={`${t('receptionBilling.stats.todayBillsHint', 'Bills recorded for')} ${formattedReportDate}`}
+          icon={Receipt}
+          color="indigo"
+        />
+        <StatCard
+          title={isTodayReport ? t('receptionBilling.stats.todayPending', "Today's Pending Payments") : `${t('receptionBilling.stats.todayPending', 'Pending Payments')} (${formattedReportDate})`}
+          value={`${reportPendingPayments}`}
+          hint={`${t('receptionBilling.stats.todayPendingHint', 'Awaiting payment for')} ${formattedReportDate}`}
+          icon={Clock}
+          color="amber"
+          showAlertDot={reportPendingPayments > 0}
+        />
+        <StatCard
+          title={isTodayReport ? t('receptionBilling.stats.todayPaid', "Today's Paid Bills") : `${t('receptionBilling.stats.todayPaid', 'Paid Bills')} (${formattedReportDate})`}
+          value={`${reportPaidBills}`}
+          hint={`${t('receptionBilling.stats.todayPaidHint', 'Fully paid transactions for')} ${formattedReportDate}`}
+          icon={CheckCircle2}
+          color="teal"
+        />
+        <StatCard
+          title={isTodayReport ? t('receptionBilling.stats.todayRevenue', "Today's Revenue") : `${t('receptionBilling.stats.todayRevenue', 'Revenue')} (${formattedReportDate})`}
+          value={`Rs. ${Math.max(0, Math.abs(reportRevenue || 0)).toLocaleString()}`}
+          hint={`${t('receptionBilling.stats.todayRevenueHint', 'Paid collection for')} ${formattedReportDate}`}
           icon={IndianRupee}
+          color="emerald"
         />
       </div>
 

@@ -16,12 +16,69 @@ import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 
 export function NurseVitalsPage() {
-  const { patients, triggerEmergencyAlert, vitalsReadings, addVitalsReading, fetchPatientVitals } = useApp();
+  const {
+    patients,
+    triggerEmergencyAlert,
+    vitalsReadings,
+    addVitalsReading,
+    fetchPatientVitals,
+    currentUser,
+    currentNurseId,
+    resolveNurseId,
+  } = useApp();
   const { toast } = useToast();
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
-  const [form, setForm] = useState({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '', notes: '' });
+  const [form, setForm] = useState({
+    nurseId: '',
+    temperature: '',
+    bloodPressure: '',
+    heartRate: '',
+    oxygenLevel: '',
+    notes: '',
+  });
   const [alerts, setAlerts] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    const initDefaultNurseId = async () => {
+      // 1. Direct candidate from currentUser or currentNurseId
+      const candidate = currentNurseId || (currentUser as any)?.nurseId || (currentUser as any)?.userCode || currentUser?.dbId;
+      if (candidate) {
+        if (isMounted) {
+          setForm(f => ({ ...f, nurseId: String(candidate) }));
+        }
+        return;
+      }
+
+      // 2. Local storage persistence
+      const saved = localStorage.getItem('nexacare_current_nurse_id');
+      if (saved) {
+        if (isMounted) {
+          setForm(f => ({ ...f, nurseId: saved }));
+        }
+        return;
+      }
+
+      // 3. Resolve via API lookup for this nurse
+      try {
+        const resolved = await resolveNurseId();
+        if (resolved && isMounted) {
+          setForm(f => ({ ...f, nurseId: String(resolved) }));
+        }
+      } catch (err) {
+        if (isMounted) {
+          const fallback = currentUser?.id || 'NUR-101';
+          setForm(f => ({ ...f, nurseId: String(fallback) }));
+        }
+      }
+    };
+
+    initDefaultNurseId();
+    return () => {
+      isMounted = false;
+    };
+  }, [currentNurseId, currentUser, resolveNurseId]);
 
   useEffect(() => {
     if (patients.length > 0) {
@@ -48,7 +105,12 @@ export function NurseVitalsPage() {
   }));
 
   const handleSave = async () => {
+    if (!form.nurseId.trim()) {
+      toast.error('Nurse ID is required to record vitals.');
+      return;
+    }
     const reading: VitalsReading = {
+      nurseId: form.nurseId.trim(),
       time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }),
       heartRate: Number(form.heartRate),
       bloodPressure: form.bloodPressure,
@@ -66,7 +128,7 @@ export function NurseVitalsPage() {
     try {
       await addVitalsReading(selectedId, reading);
       toast.success('Vitals successfully recorded on backend!');
-      setForm({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '', notes: '' });
+      setForm(f => ({ ...f, temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '', notes: '' }));
     } catch (err) {
       console.error(err);
       showApiError(err, 'Failed to save vitals to backend. Saved locally.');
@@ -135,6 +197,19 @@ export function NurseVitalsPage() {
               />
             </div>
             <div>
+              <label className="text-[10px] uppercase text-neutral-500 font-bold flex items-center justify-between">
+                <span>Nurse ID</span>
+                <span className="text-rose-400 font-semibold text-[9px] lowercase">*required</span>
+              </label>
+              <Input
+                placeholder="e.g. 1 or NUR-101"
+                value={form.nurseId}
+                onChange={e => setForm(f => ({ ...f, nurseId: e.target.value }))}
+                className="mt-1 font-mono text-cyan-400 font-semibold border-cyan-500/20"
+                required
+              />
+            </div>
+            <div>
               <label className="text-[10px] uppercase text-neutral-500 font-bold">Temperature (°F)</label>
               <Input placeholder="98.6" value={form.temperature} onChange={e => setForm(f => ({ ...f, temperature: e.target.value }))} className="mt-1" />
             </div>
@@ -158,7 +233,7 @@ export function NurseVitalsPage() {
           <Button 
             className="w-full mt-4 flex items-center justify-center gap-1.5" 
             onClick={handleSave} 
-            disabled={!form.heartRate || !form.bloodPressure || !form.temperature || !form.oxygenLevel || isSaving}
+            disabled={!form.nurseId.trim() || !form.heartRate || !form.bloodPressure || !form.temperature || !form.oxygenLevel || isSaving}
           >
             {isSaving && <Loader2 size={14} className="animate-spin" />}
             Save Vitals
@@ -192,6 +267,18 @@ export function NurseVitalsPage() {
         rows={vitalsReadings[selectedId] || []}
         columns={[
           { key: 'patientId', header: 'Patient ID', render: () => `#${patient?.dbId || patient?.id}` },
+          {
+            key: 'nurseId',
+            header: 'Nurse Id',
+            render: r => {
+              const displayId = r.nurseId || form.nurseId || currentNurseId || currentUser?.dbId || currentUser?.id || '1';
+              return (
+                <span className="font-mono text-cyan-400 font-bold">
+                  {String(displayId).startsWith('#') ? displayId : `#${displayId}`}
+                </span>
+              );
+            },
+          },
           { key: 'time', header: 'Time', render: r => r.time },
           { key: 'temp', header: 'Temp (°F)', render: r => r.temperature },
           { key: 'bp', header: 'Blood Pressure', render: r => r.bloodPressure },

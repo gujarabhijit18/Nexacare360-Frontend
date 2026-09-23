@@ -115,6 +115,8 @@ interface AppContextType {
 
   // Nurse Station state
   nurseTasks: NurseTask[];
+  currentNurseId: number | string | null;
+  resolveNurseId: () => Promise<number>;
   nurseMeds: MedicationSchedule[];
   doctorInstructions: DoctorInstruction[];
   doctorChatMessages: ChatMessage[];
@@ -230,7 +232,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Nurse Station states
   const [nurseTasks, setNurseTasks] = useState<NurseTask[]>(initialNurseTasks);
-  const [currentNurseId, setCurrentNurseId] = useState<number | null>(null);
+  const [currentNurseId, setCurrentNurseId] = useState<number | string | null>(() => {
+    return localStorage.getItem('nexacare_current_nurse_id') || null;
+  });
   const [nurseMeds, setNurseMeds] = useState<MedicationSchedule[]>(initialNurseMeds);
   const [doctorInstructions, setDoctorInstructions] = useState<DoctorInstruction[]>(initialDoctorInstructions);
   const [doctorChatMessages, setDoctorChatMessages] = useState<ChatMessage[]>(initialDoctorChatMessages);
@@ -384,12 +388,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const resolveNurseId = async (): Promise<number> => {
-    if (currentNurseId) return currentNurseId;
-    if (currentUser?.dbId) {
+    if (currentNurseId) {
+      const parsed = typeof currentNurseId === 'number' ? currentNurseId : Number(String(currentNurseId).replace(/\D/g, ''));
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    if ((currentUser as any)?.nurseId) {
+      const parsed = Number(String((currentUser as any).nurseId).replace(/\D/g, ''));
+      if (!isNaN(parsed) && parsed > 0) {
+        const code = String((currentUser as any).nurseId);
+        setCurrentNurseId(code);
+        localStorage.setItem('nexacare_current_nurse_id', code);
+        return parsed;
+      }
+    }
+    if (currentUser?.dbId && currentUser.role === 'nurse') {
       const dbIdNum = Number(currentUser.dbId);
       if (!isNaN(dbIdNum) && dbIdNum > 0) {
         setCurrentNurseId(dbIdNum);
-        return dbIdNum;
+        localStorage.setItem('nexacare_current_nurse_id', String(dbIdNum));
       }
     }
 
@@ -407,12 +423,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               (currentUser?.email && n.email?.toLowerCase() === currentUser.email.toLowerCase()) ||
               (currentUser?.id && (n.user_id === Number(currentUser.id) || n.id === Number(currentUser.id)))
           );
-          if (!matched) {
+          if (!matched && currentUser?.role === 'nurse') {
             matched = items[0];
           }
           if (matched && matched.id) {
             const foundId = Number(matched.id);
-            setCurrentNurseId(foundId);
+            const code = matched.user_code || matched.nurse_code || matched.code || String(foundId);
+            setCurrentNurseId(code);
+            localStorage.setItem('nexacare_current_nurse_id', String(code));
             return foundId;
           }
         }
@@ -421,7 +439,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
 
-    return 1;
+    const fallback = (currentUser as any)?.nurseId || '1';
+    setCurrentNurseId(fallback);
+    localStorage.setItem('nexacare_current_nurse_id', String(fallback));
+    return Number(String(fallback).replace(/\D/g, '')) || 1;
   };
 
   const refreshNurseTasks = async (patientsList?: Patient[]) => {
@@ -429,16 +450,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   useEffect(() => {
-    setCurrentNurseId(null);
     if (hasApiAccessToken()) {
       refreshPatients();
       if (currentUser && ['admin', 'doctor', 'reception'].includes(currentUser.role)) {
         refreshAppointments();
       }
+      if (currentUser?.role === 'nurse') {
+        resolveNurseId();
+      }
     } else {
       setAppointments([]);
       setPatients(demoPatients);
       setNurseTasks(initialNurseTasks);
+      if (currentUser?.role === 'nurse') {
+        const nurseVal = (currentUser as any)?.nurseId || (currentUser as any)?.dbId || 'NUR-101';
+        setCurrentNurseId(nurseVal);
+        localStorage.setItem('nexacare_current_nurse_id', String(nurseVal));
+      }
     }
   }, [currentUser]);
 
@@ -500,6 +528,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         persistSession(matchingUser);
         setTheme('light');
         localStorage.setItem(THEME_KEY, 'light');
+        if (matchingUser.role === 'nurse') {
+          const nurseVal = matchingUser.nurseId || matchingUser.dbId || 'NUR-101';
+          setCurrentNurseId(nurseVal);
+          localStorage.setItem('nexacare_current_nurse_id', String(nurseVal));
+        }
         return true;
       }
     }
@@ -512,12 +545,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     full_name: string;
     role_name: string;
     profile_image?: string | null;
+    user_code?: string;
+    nurse_id?: number | string;
   }): boolean => {
     resetSessionExpiredFlag();
     const role = mapApiRoleToUserRole(profile.role_name);
 
     const apiUser: User = {
       id: String(profile.id),
+      dbId: profile.id,
       email: profile.email,
       name: profile.full_name,
       role,
@@ -526,7 +562,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         demoUsers.find((u) => u.role === role)?.avatar ??
         demoUsers[0].avatar,
       status: 'active',
+      userCode: profile.user_code,
+      nurseId: profile.nurse_id || profile.user_code || (role === 'nurse' ? profile.id : undefined),
     };
+
+    if (role === 'nurse') {
+      const nurseVal = profile.nurse_id || profile.user_code || profile.id;
+      setCurrentNurseId(nurseVal);
+      localStorage.setItem('nexacare_current_nurse_id', String(nurseVal));
+    }
 
     setCurrentUser(apiUser);
     setActiveRole(role);
@@ -542,6 +586,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     clearSession();
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
+    localStorage.removeItem('nexacare_current_nurse_id');
+    setCurrentNurseId(null);
     // Reset React state
     setCurrentUser(null);
     setCurrentPage('dashboard');
@@ -556,6 +602,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const matchingUser = demoUsers.find(u => u.role === role);
     if (matchingUser) {
       setCurrentUser(matchingUser);
+      if (role === 'nurse') {
+        const nurseVal = matchingUser.nurseId || matchingUser.dbId || 'NUR-101';
+        setCurrentNurseId(nurseVal);
+        localStorage.setItem('nexacare_current_nurse_id', String(nurseVal));
+      }
     }
   };
 
@@ -810,6 +861,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           oxygenLevel: item.oxygen_saturation || item.oxygen_level || item.spo2 || 98,
           temperature: item.temperature || 98.6,
           notes: item.notes || '',
+          nurseId: item.nurse_id || item.nurseId || item.recorded_by_nurse_id || undefined,
         }));
 
         setVitalsReadings(prev => ({
@@ -827,9 +879,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addVitalsReading = async (patientId: string, reading: VitalsReading): Promise<boolean> => {
     let success = true;
+    let actualNurseId: number | string = reading.nurseId || '';
     if (hasApiAccessToken()) {
       try {
-        let nurseId = await resolveNurseId();
+        let nurseId: number;
+        if (reading.nurseId) {
+          const parsed = typeof reading.nurseId === 'number' ? reading.nurseId : Number(String(reading.nurseId).replace(/\D/g, ''));
+          nurseId = !isNaN(parsed) && parsed > 0 ? parsed : await resolveNurseId();
+        } else {
+          nurseId = await resolveNurseId();
+        }
+        actualNurseId = nurseId;
         let patientObj = patients.find(p => p.id === patientId);
         let dbPatientId: number | undefined;
 
@@ -945,7 +1005,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setVitalsReadings(prev => ({
       ...prev,
-      [patientId]: [...(prev[patientId] || []), reading],
+      [patientId]: [...(prev[patientId] || []), { ...reading, nurseId: reading.nurseId || actualNurseId || '1' }],
     }));
 
     setPatients(prev => prev.map(p => {
@@ -1008,6 +1068,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       inventory,
       notifications,
       nurseTasks,
+      currentNurseId,
+      resolveNurseId,
       nurseMeds,
       doctorInstructions,
       doctorChatMessages,

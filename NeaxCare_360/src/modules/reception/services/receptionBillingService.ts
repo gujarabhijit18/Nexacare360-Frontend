@@ -1069,28 +1069,47 @@ export interface BillingStats {
   pendingPayments: number;
   paidBills: number;
   todayRevenue: number;
+  date?: string;
+  targetDate?: string;
+  paymentCount?: number;
+  byMethod?: Record<string, number>;
 }
 
-export function computeBillingStatsFromBills(bills: ReceptionBill[]): BillingStats {
+export async function fetchDailyCollectionReport(targetDate?: string): Promise<any> {
+  try {
+    const res: any = await getDailyReportApi({ target_date: targetDate });
+    const rawData = res?.data ?? res;
+    const inner = (rawData && typeof rawData === 'object' && 'data' in rawData && (rawData as any).data)
+      ? (rawData as any).data
+      : rawData;
+    return inner || null;
+  } catch (err) {
+    console.warn('Failed to fetch daily collection report from billing API:', err);
+    return null;
+  }
+}
+
+export function computeBillingStatsFromBills(bills: ReceptionBill[], targetDate?: string): BillingStats {
   const d = new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   const today = `${year}-${month}-${day}`;
+  const matchDate = targetDate || today;
 
   // Filter out any pharmacy or deleted bills
   const receptionBills = bills.filter((b) => !b.is_deleted && !(b as any).deleted && !isPharmacyBill(b) && !b.is_pharmacy);
 
-  // Filter all bills generated/created TODAY
+  // Filter all bills generated/created on targetDate
   const todayGeneratedBills = receptionBills.filter((b) => {
     const createdYmd = b.createdAt ? b.createdAt.split('T')[0] : ((b as any).created_at ? (b as any).created_at.split('T')[0] : '');
     const updatedYmd = b.updatedAt ? b.updatedAt.split('T')[0] : ((b as any).updated_at ? (b as any).updated_at.split('T')[0] : '');
     const billYmd = (b as any).billDate ? String((b as any).billDate).split('T')[0] : ((b as any).bill_date ? String((b as any).bill_date).split('T')[0] : '');
 
-    return createdYmd === today || updatedYmd === today || billYmd === today || isToday(b.createdAt) || isToday(b.updatedAt);
+    return createdYmd === matchDate || updatedYmd === matchDate || billYmd === matchDate || (matchDate === today && (isToday(b.createdAt) || isToday(b.updatedAt)));
   });
 
-  // Today's total bills, pending payments, paid bills, and revenue
+  // Target date's total bills, pending payments, paid bills, and revenue
   const totalBills = todayGeneratedBills.length;
 
   const pendingPayments = todayGeneratedBills.filter(
@@ -1113,11 +1132,37 @@ export function computeBillingStatsFromBills(bills: ReceptionBill[]): BillingSta
     pendingPayments,
     paidBills,
     todayRevenue: Math.max(0, Math.abs(Math.round(todayRevenue * 100) / 100)),
+    date: matchDate,
+    targetDate: matchDate,
   };
 }
 
-export async function fetchBillingStats(bills: ReceptionBill[]): Promise<BillingStats> {
-  return computeBillingStatsFromBills(bills);
+export async function fetchBillingStats(bills: ReceptionBill[], targetDate?: string): Promise<BillingStats> {
+  const localStats = computeBillingStatsFromBills(bills, targetDate);
+  try {
+    const report = await fetchDailyCollectionReport(targetDate);
+    if (report) {
+      const totalCollected = Number(report.total_collected ?? report.totalCollected ?? report.collected_amount ?? report.revenue ?? report.totalRevenue ?? localStats.todayRevenue);
+      const paymentCount = Number(report.payment_count ?? report.paymentCount ?? report.paid_count ?? report.paidBills ?? localStats.paidBills);
+      const totalBills = Number(report.total_bills ?? report.totalBills ?? report.bill_count ?? report.billCount ?? localStats.totalBills);
+      const pendingPayments = Number(report.pending_payments ?? report.pendingPayments ?? report.pending_count ?? localStats.pendingPayments);
+      const date = String(report.date || report.target_date || report.report_date || targetDate || localStats.date);
+
+      return {
+        totalBills: isNaN(totalBills) ? localStats.totalBills : totalBills,
+        pendingPayments: isNaN(pendingPayments) ? localStats.pendingPayments : pendingPayments,
+        paidBills: isNaN(paymentCount) ? localStats.paidBills : paymentCount,
+        todayRevenue: isNaN(totalCollected) ? localStats.todayRevenue : Math.max(0, Math.abs(totalCollected)),
+        date,
+        targetDate: date,
+        paymentCount: isNaN(paymentCount) ? localStats.paidBills : paymentCount,
+        byMethod: report.by_method || report.byMethod || report.payment_methods || {},
+      };
+    }
+  } catch (err) {
+    console.warn('Error fetching billing stats via daily report API:', err);
+  }
+  return localStats;
 }
 
 export async function deleteReceptionBill(bill: ReceptionBill | string | number, internalId?: number | string): Promise<void> {
