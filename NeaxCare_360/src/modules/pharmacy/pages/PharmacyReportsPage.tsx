@@ -199,17 +199,15 @@ export function PharmacyReportsPage() {
       const finalSales = rawSales > 0 ? rawSales : (itemsRev > 0 ? itemsRev : 0);
       const finalCount = rawCount > 0 ? rawCount : (topMeds.length > 0 ? topMeds.length : 0);
 
-      if (finalSales > 0 || topMeds.length > 0 || finalCount > 0) {
-        return {
-          period: salesApiData.period || selectedPeriod,
-          total_sales: finalSales,
-          invoice_count: finalCount,
-          top_medicines: topMeds,
-        };
-      }
+      return {
+        period: salesApiData.period || selectedPeriod,
+        total_sales: finalSales,
+        invoice_count: finalCount,
+        top_medicines: topMeds,
+      };
     }
 
-    if (salesReport && (salesReport.total_sales > 0 || (salesReport.top_medicines && salesReport.top_medicines.length > 0))) {
+    if (salesReport && (salesReport.period === selectedPeriod || selectedPeriod === 'all' || !salesReport.period)) {
       return salesReport;
     }
 

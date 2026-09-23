@@ -150,26 +150,17 @@ const getFallbackProfileDetails = (role: string, specialty?: string): FallbackPr
     };
   } else if (normalized === 'pharmacy') {
     return {
-      phone: '+1 (555) 839-2049',
-      address: 'Ground Floor Pharmacy Dispensation Block, Counter A',
-      bio: 'Chief Clinical Pharmacist with 8+ years of expertise in hospital pharmacotherapy, high-risk medication dispensation, and inpatient drug therapy management. Dedicated to zero-error prescription audits, strict adherence to FDA & Good Pharmacy Practice (GPP) standards, cold-chain medication integrity, and automated pharmaceutical inventory controls. Experienced in clinical consultations with multidisciplinary medical teams and direct patient pharmacotherapy counseling.',
-      qualification: 'Pharm.D / M.Pharm (Clinical Pharmacy)',
-      licenseNumber: 'R.Ph #PH-8942-IN (Pharmacy Council Verified)',
-      experience: '8+ Years Hospital Practice',
-      specialization: 'Clinical Dispensation & Drug Therapy Management',
-      certifications: 'BCPS, Good Pharmacy Practice (GPP), BLS Certified',
-      scheduleShift: 'Mon - Sat: 08:00 AM - 08:00 PM (Emergency 24/7)',
-      languages: 'English, Hindi, Marathi',
-      keySkills: [
-        'Prescription Verification & Dispensation',
-        'Drug Interaction & Allergy Screening',
-        'Medication Therapy Management (MTM)',
-        'Narcotics & Controlled Substances Custody',
-        'Cold-Chain Logistics & Storage Integrity',
-        'Automated Dispensing Systems (ADS)',
-        'Batch & Expiry Surveillance',
-        'Patient Medication Counseling',
-      ],
+      phone: '',
+      address: '',
+      bio: '',
+      qualification: '',
+      licenseNumber: '',
+      experience: '',
+      specialization: '',
+      certifications: '',
+      scheduleShift: '',
+      languages: '',
+      keySkills: [],
     };
   } else if (normalized === 'lab') {
     return {
@@ -276,24 +267,62 @@ export const ProfilePage: React.FC = () => {
     return defaultVal;
   };
 
+  const isPharmacyRole = (activeRole || '').toLowerCase() === 'pharmacy';
+
   const [isEditing, setIsEditing] = useState(false);
   const [displayName, setDisplayName] = useState(() => getInitialVal('displayName', currentUser?.name || ''));
   const [displayEmail, setDisplayEmail] = useState(() => getInitialVal('email', currentUser?.email || ''));
-  const [phone, setPhone] = useState(() => getInitialVal('phone', fallback.phone));
-  const [address, setAddress] = useState(() => getInitialVal('address', fallback.address));
+  const [phone, setPhone] = useState(() => {
+    const val = getInitialVal('phone', fallback.phone);
+    if (isPharmacyRole && val === '+1 (555) 839-2049') return '';
+    return val;
+  });
+  const [address, setAddress] = useState(() => {
+    const val = getInitialVal('address', fallback.address);
+    if (isPharmacyRole && val === 'Ground Floor Pharmacy Dispensation Block, Counter A') return '';
+    return val;
+  });
   const [bio, setBio] = useState(() => {
     const val = getInitialVal('bio', fallback.bio);
-    if (!val || val === 'Licensed Pharmacist responsible for medication dispensation, inventory control, prescription verification, and drug interactions audit.') {
-      return fallback.bio;
+    if (
+      !val ||
+      val.includes('Chief Clinical Pharmacist with 8+ years') ||
+      val.includes('Licensed Pharmacist responsible for medication dispensation')
+    ) {
+      return '';
     }
     return val;
   });
-  const [qualification, setQualification] = useState(() => getInitialVal('qualification', fallback.qualification));
-  const [licenseNumber, setLicenseNumber] = useState(() => getInitialVal('licenseNumber', fallback.licenseNumber));
-  const [experience, setExperience] = useState(() => getInitialVal('experience', fallback.experience));
-  const [specialization, setSpecialization] = useState(() => getInitialVal('specialization', fallback.specialization));
-  const [certifications, setCertifications] = useState(() => getInitialVal('certifications', fallback.certifications));
-  const [scheduleShift, setScheduleShift] = useState(() => getInitialVal('scheduleShift', fallback.scheduleShift));
+  const [qualification, setQualification] = useState(() => {
+    const val = getInitialVal('qualification', fallback.qualification);
+    if (isPharmacyRole && (val === 'Pharm.D / M.Pharm (Clinical Pharmacy)' || val.includes('Pharm.D'))) return '';
+    return val;
+  });
+  const [licenseNumber, setLicenseNumber] = useState(() => {
+    const val = getInitialVal('licenseNumber', fallback.licenseNumber);
+    if (isPharmacyRole && val.includes('PH-8942-IN')) return '';
+    return val;
+  });
+  const [experience, setExperience] = useState(() => {
+    const val = getInitialVal('experience', fallback.experience);
+    if (isPharmacyRole && val === '8+ Years Hospital Practice') return '';
+    return val;
+  });
+  const [specialization, setSpecialization] = useState(() => {
+    const val = getInitialVal('specialization', fallback.specialization);
+    if (isPharmacyRole && val === 'Clinical Dispensation & Drug Therapy Management') return '';
+    return val;
+  });
+  const [certifications, setCertifications] = useState(() => {
+    const val = getInitialVal('certifications', fallback.certifications);
+    if (isPharmacyRole && val.includes('Good Pharmacy Practice (GPP)')) return '';
+    return val;
+  });
+  const [scheduleShift, setScheduleShift] = useState(() => {
+    const val = getInitialVal('scheduleShift', fallback.scheduleShift);
+    if (isPharmacyRole && val.includes('Mon - Sat: 08:00 AM')) return '';
+    return val;
+  });
   const [gender, setGender] = useState(() => getInitialVal('gender', ''));
   const [dateOfBirth, setDateOfBirth] = useState(() => getInitialVal('dateOfBirth', ''));
   const [showSaved, setShowSaved] = useState(false);
@@ -444,6 +473,38 @@ export const ProfilePage: React.FC = () => {
           if (resolvedGender && resolvedGender !== 'string') setGender(resolvedGender);
           const resolvedDob = localOverrides?.dateOfBirth || (data as any).date_of_birth || (data as any).dob;
           if (resolvedDob && resolvedDob !== 'string') setDateOfBirth(resolvedDob);
+          const resolvedAddress = localOverrides?.address || (data as any).address;
+          if (resolvedAddress && resolvedAddress !== 'string' && (!isPharmacyRole || resolvedAddress !== 'Ground Floor Pharmacy Dispensation Block, Counter A')) {
+            setAddress(resolvedAddress);
+          }
+          const resolvedBio = localOverrides?.bio || (data as any).bio || (data as any).biography;
+          if (resolvedBio && resolvedBio !== 'string' && !resolvedBio.includes('Chief Clinical Pharmacist with 8+ years') && !resolvedBio.includes('Licensed Pharmacist responsible')) {
+            setBio(resolvedBio);
+          }
+          const resolvedQual = localOverrides?.qualification || (data as any).qualification || (data as any).degree;
+          if (resolvedQual && resolvedQual !== 'string' && (!isPharmacyRole || !resolvedQual.includes('Pharm.D'))) {
+            setQualification(resolvedQual);
+          }
+          const resolvedLicense = localOverrides?.licenseNumber || (data as any).license_number || (data as any).licenseNumber;
+          if (resolvedLicense && resolvedLicense !== 'string' && (!isPharmacyRole || !resolvedLicense.includes('PH-8942-IN'))) {
+            setLicenseNumber(resolvedLicense);
+          }
+          const resolvedExp = localOverrides?.experience || (data as any).experience || (data as any).years_of_experience;
+          if (resolvedExp && resolvedExp !== 'string' && (!isPharmacyRole || resolvedExp !== '8+ Years Hospital Practice')) {
+            setExperience(resolvedExp);
+          }
+          const resolvedSpec = localOverrides?.specialization || (data as any).specialization || (data as any).specialty;
+          if (resolvedSpec && resolvedSpec !== 'string' && (!isPharmacyRole || resolvedSpec !== 'Clinical Dispensation & Drug Therapy Management')) {
+            setSpecialization(resolvedSpec);
+          }
+          const resolvedCert = localOverrides?.certifications || (data as any).certifications;
+          if (resolvedCert && resolvedCert !== 'string' && (!isPharmacyRole || !resolvedCert.includes('Good Pharmacy Practice'))) {
+            setCertifications(resolvedCert);
+          }
+          const resolvedShift = localOverrides?.scheduleShift || (data as any).scheduleShift || (data as any).shift;
+          if (resolvedShift && resolvedShift !== 'string' && (!isPharmacyRole || !resolvedShift.includes('Mon - Sat: 08:00 AM'))) {
+            setScheduleShift(resolvedShift);
+          }
           const resolvedImg = (data as any).profile_image || (data as any).profile_picture || (data as any).avatar;
           if (resolvedImg && resolvedImg !== 'string' && resolvedImg !== 'null' && !resolvedImg.includes('/media/null')) {
             try {
@@ -905,146 +966,44 @@ export const ProfilePage: React.FC = () => {
                 <textarea
                   rows={5}
                   value={bio}
-                  placeholder={t('profilePage.fields.bioPlaceholder')}
+                  placeholder={t('profilePage.fields.bioPlaceholder') || 'Enter your professional biography and clinical background...'}
                   onChange={(e) => setBio(e.target.value)}
                   className="w-full bg-[#030712] border border-white/10 rounded-xl p-3 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500 leading-relaxed transition-colors"
                 />
               ) : (
                 <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 text-xs text-neutral-300 leading-relaxed relative overflow-hidden">
                   <div className="absolute top-0 left-0 w-1 h-full bg-indigo-500/50" />
-                  <p className="pl-1 text-[13px] leading-relaxed text-neutral-200">{bio}</p>
+                  {bio ? (
+                    <p className="pl-1 text-[13px] leading-relaxed text-neutral-200">{bio}</p>
+                  ) : (
+                    <p className="pl-1 text-xs italic text-neutral-400">
+                      No professional biography provided yet. Click &quot;Edit Profile&quot; to add your clinical summary.
+                    </p>
+                  )}
                 </div>
               )}
             </div>
 
-            {/* Professional Credentials & Practice Details */}
-            <div className="space-y-3 pt-2">
-              <h5 className="text-[10px] uppercase font-bold text-neutral-400 tracking-wider flex items-center gap-1.5">
-                <Briefcase size={11} className="text-indigo-400" /> Professional Credentials & Authorizations
-              </h5>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Qualification */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-                  <span className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-                    <GraduationCap size={11} className="text-indigo-400" /> Qualification / Degree
-                  </span>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={qualification}
-                      onChange={(e) => setQualification(e.target.value)}
-                      className="w-full bg-[#030712] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                    />
-                  ) : (
-                    <p className="text-xs font-semibold text-white">{qualification || fallback.qualification}</p>
-                  )}
-                </div>
-
-                {/* License Number */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-                  <span className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-                    <BadgeCheck size={11} className="text-emerald-400" /> License & Registration
-                  </span>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={licenseNumber}
-                      onChange={(e) => setLicenseNumber(e.target.value)}
-                      className="w-full bg-[#030712] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                    />
-                  ) : (
-                    <p className="text-xs font-semibold text-emerald-400 font-mono">{licenseNumber || fallback.licenseNumber}</p>
-                  )}
-                </div>
-
-                {/* Experience */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-                  <span className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-                    <Clock size={11} className="text-amber-400" /> Clinical Experience
-                  </span>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={experience}
-                      onChange={(e) => setExperience(e.target.value)}
-                      className="w-full bg-[#030712] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                    />
-                  ) : (
-                    <p className="text-xs font-semibold text-neutral-200">{experience || fallback.experience}</p>
-                  )}
-                </div>
-
-                {/* Specialization */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-                  <span className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-                    <Shield size={11} className="text-purple-400" /> Specialization / Domain
-                  </span>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={specialization}
-                      onChange={(e) => setSpecialization(e.target.value)}
-                      className="w-full bg-[#030712] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                    />
-                  ) : (
-                    <p className="text-xs font-semibold text-neutral-200">{specialization || fallback.specialization}</p>
-                  )}
-                </div>
-
-                {/* Certifications */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-                  <span className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-                    <Award size={11} className="text-blue-400" /> Board Certifications
-                  </span>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={certifications}
-                      onChange={(e) => setCertifications(e.target.value)}
-                      className="w-full bg-[#030712] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                    />
-                  ) : (
-                    <p className="text-xs font-semibold text-neutral-200">{certifications || fallback.certifications}</p>
-                  )}
-                </div>
-
-                {/* Shift / Coverage */}
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-1">
-                  <span className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
-                    <Calendar size={11} className="text-rose-400" /> Coverage / Duty Shift
-                  </span>
-                  {isEditing ? (
-                    <input
-                      type="text"
-                      value={scheduleShift}
-                      onChange={(e) => setScheduleShift(e.target.value)}
-                      className="w-full bg-[#030712] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-                    />
-                  ) : (
-                    <p className="text-xs font-semibold text-neutral-200">{scheduleShift || fallback.scheduleShift}</p>
-                  )}
-                </div>
-              </div>
-            </div>
 
             {/* Core Competencies & Clinical Authorizations */}
-            <div className="space-y-2.5 pt-2 border-t border-white/5">
-              <span className="text-[10px] uppercase font-bold text-neutral-400 tracking-wider flex items-center gap-1.5">
-                <Sparkles size={11} className="text-amber-400" /> Core Competencies & Clinical Authorizations
-              </span>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {(fallback.keySkills || []).map((skill, idx) => (
-                  <span
-                    key={idx}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 text-neutral-300 text-[11px] font-medium transition-colors"
-                  >
-                    <CheckCircle2 size={12} className="text-emerald-400 shrink-0" />
-                    {skill}
-                  </span>
-                ))}
+            {(fallback.keySkills && fallback.keySkills.length > 0) ? (
+              <div className="space-y-2.5 pt-2 border-t border-white/5">
+                <span className="text-[10px] uppercase font-bold text-neutral-400 tracking-wider flex items-center gap-1.5">
+                  <Sparkles size={11} className="text-amber-400" /> Core Competencies &amp; Clinical Authorizations
+                </span>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {fallback.keySkills.map((skill, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/5 text-neutral-300 text-[11px] font-medium transition-colors"
+                    >
+                      <CheckCircle2 size={12} className="text-emerald-400 shrink-0" />
+                      {skill}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : null}
           </div>
         </div>
       </div>

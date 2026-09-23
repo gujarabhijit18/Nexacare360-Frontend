@@ -1485,8 +1485,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? providedInvoices
         : (invoices && invoices.length > 0 ? invoices : applyInvoiceOverrides(initialInvoices));
 
-      // If backend returns 0 and local invoices exist, compute from live invoices for the selected period
-      if (finalSales === 0 && finalTopMedicines.length === 0 && invoicesSource && invoicesSource.length > 0) {
+      // Only fallback to computing from local invoices if backend API response was missing or invalid
+      const isBackendResponseValid = Boolean(
+        rawObj &&
+        typeof rawObj === 'object' &&
+        (rawObj.period !== undefined || rawObj.total_sales !== undefined || rawObj.totalSales !== undefined || rawObj.invoice_count !== undefined)
+      );
+
+      if (!isBackendResponseValid && finalSales === 0 && finalTopMedicines.length === 0 && invoicesSource && invoicesSource.length > 0) {
         const now = new Date();
         let filteredInvoices = invoicesSource.filter((inv) => {
           if (!inv.date) return true;

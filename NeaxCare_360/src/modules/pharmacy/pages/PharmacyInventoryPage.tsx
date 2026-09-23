@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Plus,
@@ -33,6 +33,9 @@ import {
   FileJson,
   PackageOpen,
   ArrowDownLeft,
+  ArrowDownUp,
+  Info,
+  HelpCircle,
 } from 'lucide-react';
 import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -66,6 +69,7 @@ import {
   downloadInventoryBulkTemplateApi,
   uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
+  getPharmacySalesReportApi,
   clearApiCache,
   hasApiAccessToken,
 } from '@/api/api';
@@ -102,7 +106,10 @@ export function PharmacyInventoryPage() {
   } = usePharmacy();
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'inventory-items' | 'stock-transactions' | 'low-stock' | 'expiry-alerts' | 'sales-report' | 'movements' | 'warehouses'>('dashboard');
-  const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
+  const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'>('monthly');
+  const [salesReportData, setSalesReportData] = useState<SalesReportData | null>(null);
+  const [loadingSalesReport, setLoadingSalesReport] = useState<boolean>(false);
+  const [salesReportError, setSalesReportError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedMedId, setSelectedMedId] = useState(medicines[0]?.id ?? '');
   const [movementType, setMovementType] = useState<'Stock In' | 'Stock Out'>('Stock In');
@@ -1781,6 +1788,75 @@ export function PharmacyInventoryPage() {
     loadDashboardStats();
   }, []);
 
+  const fetchSalesReportDirect = useCallback(async (periodToFetch: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all' = selectedPeriod) => {
+    setLoadingSalesReport(true);
+    setSalesReportError(null);
+    try {
+      const res = await getPharmacySalesReportApi({ period: periodToFetch });
+      const raw = (res as any)?.data ?? res;
+      let rawObj = raw;
+      if (rawObj && typeof rawObj === 'object' && 'data' in rawObj && rawObj.data && !Array.isArray(rawObj.data) && typeof rawObj.data === 'object') {
+        rawObj = rawObj.data;
+      }
+
+      if (rawObj && typeof rawObj === 'object') {
+        let itemsList: any[] = [];
+        if (Array.isArray(rawObj.top_medicines)) {
+          itemsList = rawObj.top_medicines;
+        } else if (Array.isArray(rawObj.topMedicines)) {
+          itemsList = rawObj.topMedicines;
+        } else if (Array.isArray(rawObj.items)) {
+          itemsList = rawObj.items;
+        } else if (Array.isArray(rawObj.sales_by_medicine)) {
+          itemsList = rawObj.sales_by_medicine;
+        } else if (Array.isArray(rawObj)) {
+          itemsList = rawObj;
+        }
+
+        const mappedTopMeds = itemsList.map((it: any, idx: number) => ({
+          medicine_name: String(it.medicine_name || it.medicineName || it.name || it.item_name || `Medicine #${idx + 1}`),
+          quantity_sold: Number(it.quantity_sold ?? it.quantitySold ?? it.total_quantity ?? it.quantity ?? it.qty ?? 0),
+          total_revenue: Number(it.total_revenue ?? it.totalRevenue ?? it.total_sales ?? it.totalSales ?? it.revenue ?? it.amount ?? 0),
+        }));
+
+        const parsedSales = Number(
+          rawObj.total_sales ??
+          rawObj.totalSales ??
+          rawObj.total_revenue ??
+          rawObj.totalRevenue ??
+          rawObj.sales ??
+          rawObj.amount ??
+          0
+        );
+
+        const parsedInvoices = Number(
+          rawObj.invoice_count ??
+          rawObj.invoiceCount ??
+          rawObj.total_invoices ??
+          rawObj.totalInvoices ??
+          rawObj.invoices_count ??
+          0
+        );
+
+        const reportResult: SalesReportData = {
+          period: String(rawObj.period || periodToFetch),
+          total_sales: parsedSales,
+          invoice_count: parsedInvoices,
+          top_medicines: mappedTopMeds,
+        };
+
+        setSalesReportData(reportResult);
+        return reportResult;
+      }
+    } catch (err: any) {
+      console.error('[PharmacyInventoryPage] Error fetching sales report:', err);
+      setSalesReportError(err?.message || 'Failed to fetch sales report from API');
+    } finally {
+      setLoadingSalesReport(false);
+    }
+    return null;
+  }, [selectedPeriod]);
+
   useEffect(() => {
     if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
       setActiveTab('inventory-items');
@@ -1789,9 +1865,12 @@ export function PharmacyInventoryPage() {
       }
     }
     if (activeTab === 'sales-report') {
-      fetchSalesReport(selectedPeriod);
+      fetchSalesReportDirect(selectedPeriod);
+      if (typeof fetchSalesReport === 'function') {
+        fetchSalesReport(selectedPeriod);
+      }
     }
-  }, [activeTab, selectedPeriod]);
+  }, [activeTab, selectedPeriod, fetchSalesReportDirect, fetchSalesReport]);
 
   const handleRefreshOverview = async () => {
     setIsRefreshing(true);
@@ -1801,7 +1880,8 @@ export function PharmacyInventoryPage() {
         fetchInventoryOverview(),
         fetchLowStockAlerts(),
         fetchExpiryAlerts(30),
-        fetchSalesReport(selectedPeriod),
+        fetchSalesReportDirect(selectedPeriod),
+        typeof fetchSalesReport === 'function' ? fetchSalesReport(selectedPeriod) : Promise.resolve(),
         loadWarehouses(),
         loadVendors(),
         loadDepartments(),
@@ -2100,7 +2180,20 @@ export function PharmacyInventoryPage() {
 
   // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {
-    if (salesReport && (salesReport.total_sales > 0 || (salesReport.top_medicines && salesReport.top_medicines.length > 0))) {
+    // 1. Prioritize direct sales report fetched from API for the selected period
+    if (salesReportData && (salesReportData.period === selectedPeriod || selectedPeriod === 'all')) {
+      return salesReportData;
+    }
+    // 2. Any direct sales report data if available
+    if (salesReportData) {
+      return salesReportData;
+    }
+    // 3. Next check context sales report if it matches the selected period
+    if (salesReport && (salesReport.period === selectedPeriod || selectedPeriod === 'all' || !salesReport.period)) {
+      return salesReport;
+    }
+    // 4. Any context sales report
+    if (salesReport) {
       return salesReport;
     }
 
@@ -2192,7 +2285,7 @@ export function PharmacyInventoryPage() {
       invoice_count: transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').length,
       top_medicines: topMeds,
     };
-  }, [apiConsumptionReport, salesReport, invoices, transactions, inventoryItems, selectedPeriod]);
+  }, [apiConsumptionReport, salesReportData, salesReport, invoices, transactions, inventoryItems, selectedPeriod]);
 
   // Dynamic Most Selling Medicines derived from API or transactions
   const dynamicMostSellingMedicines: MostSellingMedicine[] = useMemo(() => {
@@ -2752,117 +2845,64 @@ export function PharmacyInventoryPage() {
         </div>
       )}
 
-      {/* TAB 2: INVENTORY ITEMS */}
+      {/* TAB 2: INVENTORY & STOCK MOVEMENT HUB */}
       {activeTab === 'inventory-items' && (
-        <div className="space-y-5">
-          {/* Top Summary Metrics Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider">Total Items</p>
-                <h4 className="text-2xl font-extrabold text-neutral-900 mt-1 font-mono">{combinedInventoryItems.length || inventoryItems.length}</h4>
-                <p className="text-[10px] text-neutral-400 mt-0.5 font-medium">Catalog products</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
-                <Package size={20} />
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-emerald-100 bg-emerald-50/20 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">In Stock</p>
-                <h4 className="text-2xl font-extrabold text-emerald-600 mt-1 font-mono">
-                  {Math.max(0, (combinedInventoryItems.length || inventoryItems.length) - activeLowStockAlerts.length)}
-                </h4>
-                <p className="text-[10px] text-emerald-600 font-medium">Healthy stock levels</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700">
-                <PackageCheck size={20} />
-              </div>
-            </div>
-
-            <div
-              onClick={() => {
-                setInventorySubView('alerts');
-              }}
-              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${inventorySubView === 'alerts' ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/50' : 'border-amber-100 bg-amber-50/20'
-                }`}
-              title="Click to view low stock alerts"
-            >
-              <div>
-                <p className="text-[10px] text-amber-700 font-bold uppercase tracking-wider flex items-center gap-1">
-                  Low Stock
-                  {inventorySubView === 'alerts' && <span className="text-[9px] bg-amber-500 text-white px-1.5 py-0.2 rounded font-bold">SELECTED</span>}
-                </p>
-                <h4 className="text-2xl font-extrabold text-amber-600 mt-1 font-mono">
-                  {activeLowStockAlerts.length}
-                </h4>
-                <p className="text-[10px] text-amber-600 font-medium">Needs replenishment</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700">
-                <AlertTriangle size={20} />
-              </div>
-            </div>
-
-            <div
-              onClick={() => {
-                setInventorySubView('movements');
-                setTxTypeFilter('INWARD');
-                setSelectedItemTxFilter(null);
-              }}
-              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-purple-300 ${inventorySubView === 'movements' ? 'border-purple-300 ring-2 ring-purple-500/30 bg-purple-50/40' : 'border-purple-100 bg-purple-50/20'
-                }`}
-              title="Click to view Inward Stock Transactions"
-            >
-              <div>
-                <p className="text-[10px] text-purple-700 font-bold uppercase tracking-wider">Inward Movements</p>
-                <h4 className="text-2xl font-extrabold text-purple-700 mt-1 font-mono">
-                  {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
-                </h4>
-                <p className="text-[10px] text-purple-600 font-medium">Units restocked</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-purple-100 text-purple-700">
-                <ArrowUpRight size={20} />
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/20 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-indigo-700 font-bold uppercase tracking-wider">Total Value</p>
-                <h4 className="text-xl font-extrabold text-indigo-700 mt-1 font-mono truncate max-w-[140px]" title={`Rs. ${inventoryItems.reduce((acc, i) => acc + (Number(i.quantity ?? 0) * Number(i.unit_cost ?? i.unitPrice ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}>
-                  Rs. {inventoryItems.reduce((acc, i) => acc + (Number(i.quantity ?? 0) * Number(i.unit_cost ?? i.unitPrice ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                </h4>
-                <p className="text-[10px] text-indigo-600 font-medium">Inventory worth</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700">
-                <Receipt size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Bulk Actions Ribbon (Matching exact API specification) */}
-          <div className="bg-white rounded-2xl border border-neutral-200 p-4 shadow-xs space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-700">Bulk Actions & Data Exchange</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              {/* 1. Download Template Card */}
-              <button
-                type="button"
-                onClick={handleDownloadTemplate}
-                disabled={downloadingTemplate}
-                className="flex items-center gap-3 p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
-              >
-                <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
-                  {downloadingTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
+        <div className="space-y-6">
+          {/* Section 1: Page Header & Quick Actions */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-neutral-200 shadow-2xs">
+            <div className="space-y-1">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-teal-600 text-white shadow-xs">
+                  <Package size={22} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-neutral-900 group-hover:text-emerald-700 transition-colors">
-                    Download Template
-                  </h4>
-                  <p className="text-[11px] text-neutral-500 font-medium">Get the bulk upload Excel template (.xlsx)</p>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-extrabold text-neutral-900">
+                      Inventory Catalog & Stock Movement Hub
+                    </h2>
+                    <span className="text-[10px] px-2.5 py-0.5 rounded-full font-mono bg-teal-50 text-teal-700 border border-teal-200 font-bold">
+                      {combinedInventoryItems.length || inventoryItems.length} Products
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    Clear separation of real-time on-hand stock, inward/outward audit movement ledgers, and threshold reorder alerts.
+                  </p>
                 </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Quick Restock / Movement Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  resetTxForm();
+                  setTxModalMode('add');
+                  setShowTxModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+                title="Record new stock receipt, dispensation, or adjustment"
+              >
+                <ArrowUpRight size={14} />
+                Log Stock Movement
               </button>
 
-              {/* 2. Upload Items Card (Primary Blue Button) */}
+              {/* Add Item Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setItemModalMode('add');
+                  resetItemForm();
+                  loadVendors();
+                  setShowItemModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+              >
+                <Plus size={14} />
+                Add New Product
+              </button>
+
+              {/* Compact Data Exchange Menu */}
               <div className="relative">
                 <input
                   type="file"
@@ -2873,42 +2913,13 @@ export function PharmacyInventoryPage() {
                 />
                 <button
                   type="button"
-                  onClick={handleTriggerFileUpload}
-                  disabled={uploadingBulkFile}
-                  className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer text-left shadow-xs group"
-                >
-                  <div className="p-2.5 rounded-xl bg-white/20 text-white shrink-0">
-                    {uploadingBulkFile ? <RefreshCw size={18} className="animate-spin" /> : <Upload size={18} />}
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-white">Upload Items</h4>
-                    <p className="text-[11px] text-blue-100 font-medium">Upload filled Excel / CSV file</p>
-                  </div>
-                </button>
-              </div>
-
-              {/* 3. Export Inventory Card (With Dropdown) */}
-              <div className="relative">
-                <button
-                  type="button"
                   onClick={() => setShowExportDropdown((prev) => !prev)}
-                  disabled={exportingInventory}
-                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs cursor-pointer transition-all"
+                  title="Import, Export, and Download Templates"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
-                      {exportingInventory ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1">
-                        <h4 className="text-xs font-bold text-neutral-900 group-hover:text-indigo-700 transition-colors">
-                          Export Inventory
-                        </h4>
-                        <ChevronDown size={14} className="text-neutral-400" />
-                      </div>
-                      <p className="text-[11px] text-neutral-500 font-medium">Export inventory items</p>
-                    </div>
-                  </div>
+                  <Download size={14} className="text-neutral-500" />
+                  <span>Import / Export</span>
+                  <ChevronDown size={13} className="text-neutral-400" />
                 </button>
 
                 {showExportDropdown && (
@@ -2917,30 +2928,85 @@ export function PharmacyInventoryPage() {
                       className="fixed inset-0 z-30"
                       onClick={() => setShowExportDropdown(false)}
                     />
-                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs">
+                    <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-2 space-y-1 text-xs">
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                        Bulk Data Operations
+                      </div>
                       <button
                         type="button"
-                        onClick={() => handleExportInventory('excel')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleDownloadTemplate();
+                        }}
+                        disabled={downloadingTemplate}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
-                        <span>Export as Excel (.xlsx)</span>
-                        <FileSpreadsheet size={14} className="text-emerald-600" />
+                        <div className="flex items-center gap-2">
+                          <Download size={14} className="text-emerald-600" />
+                          <span>Download Excel Template</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">.xlsx</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleExportInventory('csv')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleTriggerFileUpload();
+                        }}
+                        disabled={uploadingBulkFile}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
-                        <span>Export as CSV (.csv)</span>
-                        <FileSpreadsheet size={14} className="text-blue-600" />
+                        <div className="flex items-center gap-2">
+                          <Upload size={14} className="text-blue-600" />
+                          <span>Upload Filled Excel / CSV</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">Import</span>
+                      </button>
+                      <div className="border-t border-neutral-100 my-1" />
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                        Export Current Stock
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('excel');
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <FileSpreadsheet size={14} className="text-emerald-600" />
+                          <span>Export as Excel</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">.xlsx</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleExportInventory('pdf')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('csv');
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
-                        <span>Export / Print PDF (.pdf)</span>
-                        <Receipt size={14} className="text-rose-600" />
+                        <div className="flex items-center gap-2">
+                          <FileSpreadsheet size={14} className="text-blue-600" />
+                          <span>Export as CSV</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">.csv</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('pdf');
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Receipt size={14} className="text-rose-600" />
+                          <span>Export / Print PDF</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">.pdf</span>
                       </button>
                     </div>
                   </>
@@ -2949,92 +3015,263 @@ export function PharmacyInventoryPage() {
             </div>
           </div>
 
-          {/* Sub-view Segmented Header & Action Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-neutral-200 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setInventorySubView('items');
-                  setShowLowStockOnly(false);
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && !showLowStockOnly
-                  ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                  }`}
-              >
-                <Package size={14} />
-                Items Catalog & Restock ({combinedInventoryItems.length || inventoryItems.length})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setInventorySubView('movements');
-                  setSelectedItemTxFilter(null);
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'movements' || inventorySubView === 'transactions'
-                  ? 'bg-purple-600 text-white shadow-xs'
-                  : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
-                  }`}
-              >
-                <Receipt size={14} />
-                Stock Movement Ledger ({transactions.length})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setInventorySubView('alerts');
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'alerts'
-                  ? 'bg-amber-500 text-white shadow-xs'
-                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
-                  }`}
-              >
-                <AlertTriangle size={14} />
-                Low Stock Alerts ({activeLowStockAlerts.length})
-              </button>
+          {/* Section 2: Core Inventory & Flow Metrics */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            {/* 1. Total Catalog Items */}
+            <div className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-2xs flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider block">
+                  Catalog Products
+                </span>
+                <h4 className="text-2xl font-extrabold text-neutral-900 mt-1 font-mono">
+                  {combinedInventoryItems.length || inventoryItems.length}
+                </h4>
+                <p className="text-[11px] text-neutral-400 mt-0.5 font-medium">Registered medicine SKUs</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
+                <Package size={20} />
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {inventorySubView === 'items' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setItemModalMode('add');
-                    resetItemForm();
-                    loadVendors();
-                    setShowItemModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
-                >
-                  <Plus size={14} />
-                  Add Inventory Item
-                </button>
-              )}
+            {/* 2. Physical Stock on Hand */}
+            <div className="p-4 rounded-2xl border border-emerald-100 bg-emerald-50/20 shadow-2xs flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider block">
+                  Stock on Hand
+                </span>
+                <h4 className="text-2xl font-extrabold text-emerald-600 mt-1 font-mono">
+                  {computedMetrics.totalQuantity.toLocaleString()}
+                </h4>
+                <p className="text-[11px] text-emerald-600/80 mt-0.5 font-medium">Total physical units</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700">
+                <PackageCheck size={20} />
+              </div>
+            </div>
 
-              {inventorySubView === 'alerts' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setItemModalMode('add');
-                    resetItemForm();
-                    loadVendors();
-                    setShowItemModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
-                >
-                  <Plus size={14} />
-                  Add Inventory Item
-                </button>
-              )}
+            {/* 3. Inward Restocked Units */}
+            <div
+              onClick={() => {
+                setInventorySubView('movements');
+                setTxTypeFilter('INWARD');
+                setSelectedItemTxFilter(null);
+              }}
+              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-purple-300 ${
+                inventorySubView === 'movements' && txTypeFilter === 'INWARD'
+                  ? 'border-purple-300 ring-2 ring-purple-500/30 bg-purple-50/50'
+                  : 'border-purple-100 bg-purple-50/20'
+              }`}
+              title="Click to view Inward Restock movements"
+            >
+              <div>
+                <span className="text-[10px] text-purple-700 font-bold uppercase tracking-wider block">
+                  Inward Restocks (+)
+                </span>
+                <h4 className="text-2xl font-extrabold text-purple-700 mt-1 font-mono">
+                  +{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
+                </h4>
+                <p className="text-[11px] text-purple-600 mt-0.5 font-medium">Units received from vendors</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-purple-100 text-purple-700">
+                <ArrowUpRight size={20} />
+              </div>
+            </div>
+
+            {/* 4. Outward Issued Units */}
+            <div
+              onClick={() => {
+                setInventorySubView('movements');
+                setTxTypeFilter('OUTWARD');
+                setSelectedItemTxFilter(null);
+              }}
+              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-rose-300 ${
+                inventorySubView === 'movements' && txTypeFilter === 'OUTWARD'
+                  ? 'border-rose-300 ring-2 ring-rose-500/30 bg-rose-50/50'
+                  : 'border-rose-100 bg-rose-50/20'
+              }`}
+              title="Click to view Outward Issues"
+            >
+              <div>
+                <span className="text-[10px] text-rose-700 font-bold uppercase tracking-wider block">
+                  Outward Issued (-)
+                </span>
+                <h4 className="text-2xl font-extrabold text-rose-700 mt-1 font-mono">
+                  -{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
+                </h4>
+                <p className="text-[11px] text-rose-600 mt-0.5 font-medium">Units dispensed / issued</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-rose-100 text-rose-700">
+                <ArrowDownLeft size={20} />
+              </div>
+            </div>
+
+            {/* 5. Reorder Alerts */}
+            <div
+              onClick={() => {
+                setInventorySubView('alerts');
+              }}
+              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${
+                inventorySubView === 'alerts'
+                  ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/60'
+                  : 'border-amber-200 bg-amber-50/20'
+              }`}
+              title="Click to view low stock reorder alerts"
+            >
+              <div>
+                <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider flex items-center gap-1">
+                  Reorder Alerts
+                  {activeLowStockAlerts.length > 0 && (
+                    <span className="text-[9px] bg-amber-500 text-white px-1.5 py-0.2 rounded-full font-bold">
+                      ACTION
+                    </span>
+                  )}
+                </span>
+                <h4 className="text-2xl font-extrabold text-amber-600 mt-1 font-mono">
+                  {activeLowStockAlerts.length}
+                </h4>
+                <p className="text-[11px] text-amber-600 mt-0.5 font-medium">At or below safety limit</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700">
+                <AlertTriangle size={20} />
+              </div>
             </div>
           </div>
 
-          {/* SUB-VIEW 1: ITEMS CATALOG */}
+          {/* Section 3: High-Contrast Navigation Tabs for the 3 Key Functions */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-1.5 bg-neutral-100/80 rounded-2xl border border-neutral-200">
+            {/* View 1: Current Stock Catalog */}
+            <button
+              type="button"
+              onClick={() => {
+                setInventorySubView('items');
+                setShowLowStockOnly(false);
+              }}
+              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
+                inventorySubView === 'items' && !showLowStockOnly
+                  ? 'bg-white shadow-sm border border-teal-200 ring-2 ring-teal-500/20'
+                  : 'hover:bg-white/60 text-neutral-600'
+              }`}
+            >
+              <div
+                className={`p-2 rounded-lg shrink-0 ${
+                  inventorySubView === 'items' && !showLowStockOnly
+                    ? 'bg-teal-600 text-white'
+                    : 'bg-neutral-200/80 text-neutral-600'
+                }`}
+              >
+                <Package size={18} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-neutral-900">
+                    1. Current Stock Catalog
+                  </span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    {combinedInventoryItems.length || inventoryItems.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
+                  On-hand quantities, unit costs & instant restock
+                </p>
+              </div>
+            </button>
+
+            {/* View 2: Stock Movement Ledger */}
+            <button
+              type="button"
+              onClick={() => {
+                setInventorySubView('movements');
+                setSelectedItemTxFilter(null);
+              }}
+              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
+                inventorySubView === 'movements' || inventorySubView === 'transactions'
+                  ? 'bg-white shadow-sm border border-purple-200 ring-2 ring-purple-500/20'
+                  : 'hover:bg-white/60 text-neutral-600'
+              }`}
+            >
+              <div
+                className={`p-2 rounded-lg shrink-0 ${
+                  inventorySubView === 'movements' || inventorySubView === 'transactions'
+                    ? 'bg-purple-600 text-white'
+                    : 'bg-neutral-200/80 text-neutral-600'
+                }`}
+              >
+                <ArrowUpRight size={18} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-neutral-900">
+                    2. Stock Movement Ledger
+                  </span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                    {transactions.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
+                  Chronological audit of Inward (+) and Outward (-) stock
+                </p>
+              </div>
+            </button>
+
+            {/* View 3: Low Stock Alerts */}
+            <button
+              type="button"
+              onClick={() => {
+                setInventorySubView('alerts');
+              }}
+              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
+                inventorySubView === 'alerts'
+                  ? 'bg-white shadow-sm border border-amber-300 ring-2 ring-amber-500/20'
+                  : 'hover:bg-white/60 text-neutral-600'
+              }`}
+            >
+              <div
+                className={`p-2 rounded-lg shrink-0 ${
+                  inventorySubView === 'alerts'
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-neutral-200/80 text-neutral-600'
+                }`}
+              >
+                <AlertTriangle size={18} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-neutral-900">
+                    3. Low Stock & Reorder Alerts
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                      activeLowStockAlerts.length > 0
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300 font-bold'
+                        : 'bg-neutral-100 text-neutral-600'
+                    }`}
+                  >
+                    {activeLowStockAlerts.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
+                  Items below threshold requiring immediate supplier reorder
+                </p>
+              </div>
+            </button>
+          </div>
+
+          {/* SUB-VIEW 1: CURRENT STOCK CATALOG */}
           {inventorySubView === 'items' && (
             <div className="space-y-4">
+              {/* Context Banner */}
+              <div className="p-3.5 rounded-xl bg-teal-50/50 border border-teal-100 text-xs text-neutral-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <PackageCheck size={16} className="text-teal-600 shrink-0" />
+                  <span>
+                    <strong>Current On-Hand Catalog:</strong> Real-time snapshot of stock quantities and valuations. Click <strong>Restock</strong> to add units or <strong>Movements</strong> to audit transaction history.
+                  </span>
+                </div>
+                <span className="text-[11px] text-neutral-500 font-mono whitespace-nowrap">
+                  Showing {filteredInventoryItems.length} of {combinedInventoryItems.length || inventoryItems.length} items
+                </span>
+              </div>
+
               {/* Empty Inventory Step-by-Step Guidance Banner */}
               {inventoryItems.length === 0 && !loadingItems && (
                 <div className="rounded-2xl border-2 border-dashed border-teal-200 bg-teal-50/40 p-6 sm:p-8 text-center space-y-4">
@@ -3044,7 +3281,7 @@ export function PharmacyInventoryPage() {
                   <div className="max-w-xl mx-auto space-y-1.5">
                     <h3 className="text-base font-bold text-neutral-900">Your Inventory is Currently Empty</h3>
                     <p className="text-xs text-neutral-600 leading-relaxed">
-                      You cannot restock items until they are registered in the system. Follow the 2-step API flow:
+                      You cannot restock items until they are registered in the system. Follow the 2-step flow:
                     </p>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto text-left">
@@ -3178,7 +3415,7 @@ export function PharmacyInventoryPage() {
                     },
                     {
                       key: 'name',
-                      header: 'Item Name',
+                      header: 'Item Name & Details',
                       className: 'min-w-[220px]',
                       render: (row) => (
                         <div>
@@ -3205,7 +3442,7 @@ export function PharmacyInventoryPage() {
                     },
                     {
                       key: 'vendor',
-                      header: 'Vendor',
+                      header: 'Vendor / Supplier',
                       className: 'w-44',
                       render: (row, idx) => {
                         const directVendor =
@@ -3234,7 +3471,7 @@ export function PharmacyInventoryPage() {
                         const isLow = qty <= reorder;
                         let badgeColor = 'bg-emerald-100 text-emerald-800 border border-emerald-200';
                         if (qty === 0) badgeColor = 'bg-rose-100 text-rose-800 border border-rose-200';
-                        else if (isLow) badgeColor = 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse';
+                        else if (isLow) badgeColor = 'bg-amber-100 text-amber-800 border border-amber-300';
                         return (
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
@@ -3263,19 +3500,19 @@ export function PharmacyInventoryPage() {
                     {
                       key: 'actions',
                       header: 'Actions',
-                      className: 'w-48 text-right',
+                      className: 'w-56 text-right',
                       render: (row: any) => {
                         return (
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => {
                                 openRestockModal(row);
                               }}
-                              title="Restock Item"
-                              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 shrink-0"
+                              title="Restock Item (Inward Movement)"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white text-[11px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-emerald-600 hover:bg-emerald-700 shrink-0"
                             >
-                              <RefreshCw size={10} />
+                              <Plus size={11} />
                               Restock
                             </button>
                             <button
@@ -3285,15 +3522,16 @@ export function PharmacyInventoryPage() {
                                 setInventorySubView('movements');
                               }}
                               title="View Stock Movement Ledger for this item"
-                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-purple-50 text-purple-600 transition-colors cursor-pointer shrink-0"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 text-[11px] font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
                             >
-                              <History size={13} />
+                              <History size={11} />
+                              Movements
                             </button>
                             <button
                               type="button"
                               onClick={() => openViewItem(row.id)}
-                              title="View Item"
-                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 transition-colors cursor-pointer shrink-0"
+                              title="View Item Specifications"
+                              className="p-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Eye size={13} />
                             </button>
@@ -3301,7 +3539,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => openEditItem(row)}
                               title="Edit Item"
-                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
+                              className="p-1 rounded-lg border border-neutral-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Edit2 size={13} />
                             </button>
@@ -3309,7 +3547,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => handleDeleteItem(row.id, row.name)}
                               title="Delete Item"
-                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
+                              className="p-1 rounded-lg border border-neutral-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Trash2 size={13} />
                             </button>
@@ -3327,15 +3565,28 @@ export function PharmacyInventoryPage() {
           {/* SUB-VIEW 2: STOCK MOVEMENT LEDGER */}
           {(inventorySubView === 'movements' || inventorySubView === 'transactions') && (
             <div className="space-y-4">
+              {/* Context Banner */}
+              <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-100 text-xs text-neutral-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <ArrowUpRight size={16} className="text-purple-600 shrink-0" />
+                  <span>
+                    <strong>Stock Movement Ledger:</strong> Complete audit trail of physical inventory flow. <strong>INWARD (+)</strong> = Vendor restocks. <strong>OUTWARD (-)</strong> = Patient dispensations & ward allocations. <strong>ADJUSTMENT</strong> = Physical count reconciliations.
+                  </span>
+                </div>
+                <span className="text-[11px] text-purple-700 font-mono font-bold whitespace-nowrap">
+                  {transactions.length} Total Audit Records
+                </span>
+              </div>
+
               {/* Selected Item Filter Chip */}
               {selectedItemTxFilter && (
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs shadow-2xs">
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-purple-100/60 border border-purple-200 text-purple-900 text-xs shadow-2xs">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold">Filtered by Item:</span>
+                    <span className="font-bold">Currently Viewing Movement History For:</span>
                     <span className="font-mono font-bold bg-white px-2.5 py-1 rounded-lg border border-purple-200 text-purple-800">
                       {(() => {
                         const it = inventoryItems.find((i) => String(i.id) === String(selectedItemTxFilter));
-                        return it ? `${it.name} (#${selectedItemTxFilter})` : `Item #${selectedItemTxFilter}`;
+                        return it ? `${it.name} (SKU: ${it.sku || it.id})` : `Item #${selectedItemTxFilter}`;
                       })()}
                     </span>
                   </div>
@@ -3344,21 +3595,25 @@ export function PharmacyInventoryPage() {
                     onClick={() => setSelectedItemTxFilter(null)}
                     className="inline-flex items-center gap-1.5 font-bold text-purple-700 hover:text-purple-900 cursor-pointer bg-white px-3 py-1 rounded-lg border border-purple-200 shadow-2xs transition-all hover:bg-purple-100"
                   >
-                    <span>Clear Item Filter</span>
+                    <span>Show All Movements (Clear Filter)</span>
                     <X size={13} />
                   </button>
                 </div>
               )}
 
-              {/* Transactions Summary KPIs */}
+              {/* Movement Summary KPIs */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div className="rounded-2xl border border-emerald-100 bg-emerald-50/30 p-4 shadow-2xs flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Inward Movements (+)</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                      Inward Movements (+)
+                    </span>
                     <div className="text-2xl font-extrabold text-emerald-700 font-mono mt-1">
-                      {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
+                      +{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
                     </div>
-                    <div className="text-[10px] font-medium text-emerald-600 mt-0.5">Restocked into inventory</div>
+                    <div className="text-[10px] font-medium text-emerald-600 mt-0.5">
+                      Restocked into inventory
+                    </div>
                   </div>
                   <div className="p-3 rounded-xl bg-emerald-100 text-emerald-700">
                     <ArrowUpRight size={20} />
@@ -3367,11 +3622,15 @@ export function PharmacyInventoryPage() {
 
                 <div className="rounded-2xl border border-rose-100 bg-rose-50/30 p-4 shadow-2xs flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Outward Movements (-)</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                      Outward Movements (-)
+                    </span>
                     <div className="text-2xl font-extrabold text-rose-700 font-mono mt-1">
-                      {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
+                      -{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
                     </div>
-                    <div className="text-[10px] font-medium text-rose-600 mt-0.5">Dispensed / Deducted stock</div>
+                    <div className="text-[10px] font-medium text-rose-600 mt-0.5">
+                      Dispensed / Deducted stock
+                    </div>
                   </div>
                   <div className="p-3 rounded-xl bg-rose-100 text-rose-700">
                     <ArrowDownLeft size={20} />
@@ -3380,11 +3639,15 @@ export function PharmacyInventoryPage() {
 
                 <div className="rounded-2xl border border-purple-100 bg-purple-50/30 p-4 shadow-2xs flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700">Total Transaction Entries</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700">
+                      Total Movement Records
+                    </span>
                     <div className="text-2xl font-extrabold text-purple-700 font-mono mt-1">
                       {transactions.length}
                     </div>
-                    <div className="text-[10px] font-medium text-purple-600 mt-0.5">Logged in movement ledger</div>
+                    <div className="text-[10px] font-medium text-purple-600 mt-0.5">
+                      Logged in movement ledger
+                    </div>
                   </div>
                   <div className="p-3 rounded-xl bg-purple-100 text-purple-700">
                     <Receipt size={20} />
@@ -3414,9 +3677,9 @@ export function PharmacyInventoryPage() {
                     <option value="All">All Movement Types</option>
                     <option value="INWARD">INWARD (+ Restocks)</option>
                     <option value="OUTWARD">OUTWARD (- Issues)</option>
-                    <option value="ADJUSTMENT">ADJUSTMENT</option>
-                    <option value="TRANSFER">TRANSFER</option>
-                    <option value="RETURN">RETURN</option>
+                    <option value="ADJUSTMENT">ADJUSTMENT (~ Audits)</option>
+                    <option value="TRANSFER">TRANSFER (⇄ Warehouse)</option>
+                    <option value="RETURN">RETURN (↩ Returns)</option>
                   </select>
                 </div>
 
@@ -3459,7 +3722,7 @@ export function PharmacyInventoryPage() {
                       },
                       {
                         key: 'item_id',
-                        header: 'Item Name',
+                        header: 'Item Name & SKU',
                         render: (row: any) => {
                           const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
                           return (
@@ -3572,20 +3835,22 @@ export function PharmacyInventoryPage() {
           {/* SUB-VIEW 3: LOW STOCK ALERTS */}
           {inventorySubView === 'alerts' && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700">
                     <AlertTriangle size={20} />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-amber-900">Critical Stock Replenishment Needed</h4>
+                    <h4 className="text-xs font-bold text-amber-900">
+                      Critical Stock Threshold Warnings
+                    </h4>
                     <p className="text-[11px] text-amber-700 font-medium">
-                      The following items are at or below their configured safety reorder thresholds.
+                      These medications and supplies are at or below their configured minimum reorder limit. Click <strong>Restock Now</strong> on any row to immediately replenish inventory.
                     </p>
                   </div>
                 </div>
                 <div className="text-xs font-bold font-mono text-amber-800 bg-white px-3 py-1.5 rounded-xl border border-amber-200 shadow-2xs">
-                  {activeLowStockAlerts.length} Items Alerted
+                  {activeLowStockAlerts.length} Critical Alert(s)
                 </div>
               </div>
 
@@ -3605,7 +3870,7 @@ export function PharmacyInventoryPage() {
                     },
                     {
                       key: 'name',
-                      header: 'Item Name',
+                      header: 'Item Name & Category',
                       className: 'min-w-[200px]',
                       render: (row: any) => (
                         <div>
@@ -3621,8 +3886,9 @@ export function PharmacyInventoryPage() {
                       render: (row: any) => {
                         const qty = Number(row.stock_quantity ?? row.current_quantity ?? row.quantity ?? 0);
                         return (
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${qty === 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300'
-                            }`}>
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${
+                            qty === 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300'
+                          }`}>
                             <AlertTriangle size={11} />
                             {qty} units
                           </span>
@@ -3673,26 +3939,81 @@ export function PharmacyInventoryPage() {
       )}
       {activeTab === 'sales-report' && (
         <div className="space-y-6">
-          <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
+          <div className="rounded-2xl border border-emerald-200 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+            {/* Header with Title and Period Filter Controls */}
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-neutral-100 pb-5">
               <div>
-                <h3 className="text-base font-bold text-neutral-900">Sales Report Analytics</h3>
-                <p className="text-xs text-neutral-500 mt-0.5">
-                  Report period:{' '}
-                  <span className="font-semibold text-emerald-600 capitalize">{activeSalesReport.period || selectedPeriod}</span>
-                </p>
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 shadow-2xs">
+                    <Receipt size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-bold text-neutral-900">Sales Report Analytics</h3>
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      Live report data fetched directly from pharmacy sales endpoint
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-neutral-100 text-neutral-700 border border-neutral-200 shadow-2xs">
+                    <span className={`w-2 h-2 rounded-full ${loadingSalesReport ? 'bg-amber-400 animate-ping' : 'bg-emerald-500'}`} />
+                    GET /api/v1/pharmacy/sales-reports?period={selectedPeriod}
+                  </span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 capitalize">
+                    Period: {activeSalesReport.period || selectedPeriod}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <label htmlFor="inventory-period-select" className="text-xs text-neutral-600 font-semibold">
-                  Period:
-                </label>
+
+              {/* Filter controls */}
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                {/* Quick Period Pill Buttons */}
+                <div className="flex items-center bg-neutral-100 p-1 rounded-xl border border-neutral-200 shadow-2xs">
+                  {(
+                    [
+                      { id: 'daily', label: 'Daily' },
+                      { id: 'weekly', label: 'Weekly' },
+                      { id: 'monthly', label: 'Monthly' },
+                      { id: 'yearly', label: 'Yearly' },
+                      { id: 'all', label: 'All Time' },
+                    ] as const
+                  ).map((p) => {
+                    const isActive = selectedPeriod === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPeriod(p.id);
+                          fetchSalesReportDirect(p.id);
+                          if (typeof fetchSalesReport === 'function') {
+                            fetchSalesReport(p.id);
+                          }
+                        }}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Period Select Dropdown */}
                 <select
                   id="inventory-period-select"
                   value={selectedPeriod}
                   onChange={(e) => {
                     const newPeriod = e.target.value as any;
                     setSelectedPeriod(newPeriod);
-                    fetchSalesReport(newPeriod);
+                    fetchSalesReportDirect(newPeriod);
+                    if (typeof fetchSalesReport === 'function') {
+                      fetchSalesReport(newPeriod);
+                    }
                   }}
                   className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-semibold outline-none focus:border-emerald-500 shadow-2xs cursor-pointer"
                 >
@@ -3700,44 +4021,143 @@ export function PharmacyInventoryPage() {
                   <option value="weekly">Weekly</option>
                   <option value="monthly">Monthly</option>
                   <option value="yearly">Yearly</option>
+                  <option value="all">All Time</option>
                 </select>
+
+                {/* Refresh Button */}
+                <button
+                  type="button"
+                  title="Refetch sales report API"
+                  disabled={loadingSalesReport}
+                  onClick={async () => {
+                    await fetchSalesReportDirect(selectedPeriod);
+                    if (typeof fetchSalesReport === 'function') {
+                      await fetchSalesReport(selectedPeriod);
+                    }
+                    toast.success(`Sales report refreshed for ${selectedPeriod}`);
+                  }}
+                  className="p-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw size={15} className={loadingSalesReport ? 'animate-spin text-emerald-600' : ''} />
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Error state alert if any */}
+            {salesReportError && (
+              <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle size={16} className="text-rose-600 shrink-0" />
+                  <span>{salesReportError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fetchSalesReportDirect(selectedPeriod)}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* Live Loading Indicator */}
+            {loadingSalesReport && (
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex items-center gap-2.5 text-xs text-emerald-800 font-medium">
+                <RefreshCw size={14} className="animate-spin text-emerald-600" />
+                <span>Loading latest sales report for <strong className="capitalize">{selectedPeriod}</strong> from server...</span>
+              </div>
+            )}
+
+            {/* Metric KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Total Sales */}
               <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 flex items-center justify-between shadow-2xs">
                 <div>
                   <p className="text-[11px] uppercase text-emerald-700 font-bold tracking-wider">Total Sales ({selectedPeriod})</p>
                   <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                     Rs. {Number(activeSalesReport.total_sales ?? 0).toLocaleString()}
                   </h4>
+                  <p className="text-[10px] text-emerald-600 mt-1">
+                    {Number(activeSalesReport.total_sales ?? 0) === 0 ? 'No revenue recorded' : 'Gross sales volume'}
+                  </p>
                 </div>
                 <div className="p-3 rounded-xl bg-emerald-600 text-white shadow-xs">
                   <TrendingUp size={20} />
                 </div>
               </div>
+
+              {/* Invoice Count */}
               <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 flex items-center justify-between shadow-2xs">
                 <div>
                   <p className="text-[11px] uppercase text-indigo-700 font-bold tracking-wider">Invoice Count</p>
                   <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                     {activeSalesReport.invoice_count ?? 0} Invoices
                   </h4>
+                  <p className="text-[10px] text-indigo-600 mt-1">
+                    Total billing transactions
+                  </p>
                 </div>
                 <div className="p-3 rounded-xl bg-indigo-600 text-white shadow-xs">
                   <Receipt size={20} />
+                </div>
+              </div>
+
+              {/* Average Invoice Value */}
+              <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-4 flex items-center justify-between shadow-2xs">
+                <div>
+                  <p className="text-[11px] uppercase text-amber-700 font-bold tracking-wider">Avg Ticket Size</p>
+                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
+                    Rs. {Math.round(
+                      (activeSalesReport.invoice_count ?? 0) > 0
+                        ? Number(activeSalesReport.total_sales ?? 0) / Number(activeSalesReport.invoice_count)
+                        : 0
+                    ).toLocaleString()}
+                  </h4>
+                  <p className="text-[10px] text-amber-600 mt-1">Average per invoice</p>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-500 text-white shadow-xs">
+                  <Award size={20} />
+                </div>
+              </div>
+
+              {/* Top Medicines Count */}
+              <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-4 flex items-center justify-between shadow-2xs">
+                <div>
+                  <p className="text-[11px] uppercase text-sky-700 font-bold tracking-wider">Top Medicines</p>
+                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
+                    {activeSalesReport.top_medicines?.length || 0} Ranked
+                  </h4>
+                  <p className="text-[10px] text-sky-600 mt-1">Leading sales items</p>
+                </div>
+                <div className="p-3 rounded-xl bg-sky-600 text-white shadow-xs">
+                  <PackageCheck size={20} />
                 </div>
               </div>
             </div>
 
             {/* Top Selling Medicines */}
             <div className="space-y-3 pt-2">
-              <div className="flex items-center gap-2">
-                <Award size={16} className="text-amber-500" />
-                <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Top Medicines by Revenue & Volume</h4>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Award size={16} className="text-amber-500" />
+                  <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Top Medicines by Revenue & Volume</h4>
+                </div>
+                <span className="text-[11px] text-neutral-500 font-medium">
+                  {activeSalesReport.top_medicines?.length || 0} items for {selectedPeriod}
+                </span>
               </div>
               <DataTable
                 rows={activeSalesReport.top_medicines || []}
                 columns={[
+                  {
+                    key: 'rank',
+                    header: '#',
+                    render: (_: any, idx?: number) => (
+                      <span className="w-5 h-5 flex items-center justify-center rounded-full bg-neutral-100 text-[11px] font-bold text-neutral-700">
+                        {(idx ?? 0) + 1}
+                      </span>
+                    ),
+                  },
                   {
                     key: 'medicine_name',
                     header: 'Medicine Name',
@@ -3761,8 +4181,18 @@ export function PharmacyInventoryPage() {
                       </span>
                     ),
                   },
+                  {
+                    key: 'avg_price',
+                    header: 'Avg Price / Unit',
+                    render: (row: any) => {
+                      const q = Number(row.quantity_sold ?? row.quantity ?? 1) || 1;
+                      const r = Number(row.total_revenue ?? row.revenue ?? 0);
+                      const avg = Math.round(r / q);
+                      return <span className="text-neutral-500 font-mono text-xs">Rs. {avg.toLocaleString()}</span>;
+                    },
+                  },
                 ]}
-                emptyText="No medicine sales recorded for this period."
+                emptyText={`No medicine sales recorded for the ${selectedPeriod} period.`}
               />
             </div>
           </div>

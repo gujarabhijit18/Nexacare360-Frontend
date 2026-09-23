@@ -4377,8 +4377,20 @@ export const exportLabOrdersApi = async (params = {}) =>
     return response.data;
   });
 // LAB SAMPLES
-export const collectSampleApi = async (payload) =>
-  handleApiRequest(() => api.post("/lab/samples", payload));
+export const collectSampleApi = async (payload) => {
+  const formatted = {
+    test_order_id:
+      typeof payload.test_order_id === "number"
+        ? payload.test_order_id
+        : parseInt(String(payload.test_order_id || payload.orderId || payload.id).replace(/\D/g, ""), 10) || 1,
+    sample_type: payload.sample_type || payload.sampleType || "Blood",
+    collection_date: payload.collection_date || payload.collectionDate || new Date().toISOString(),
+    status: payload.status || "collected",
+    volume: payload.volume || payload.quantity || "5ml",
+    notes: payload.notes || null,
+  };
+  return handleApiRequest(() => api.post("/lab/samples", formatted));
+};
 
 export const listLabSamplesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/samples", { params }));
@@ -4451,7 +4463,10 @@ export const listLabReportsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/reports", { params }));
 
 export const getLabReportByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/lab/reports/${id}`));
+  handleApiRequest(() => {
+    const reportId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || 1;
+    return api.get(`/lab/reports/${reportId}`);
+  });
 
 export const deleteLabReportApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/reports/${id}`));
@@ -4582,19 +4597,32 @@ export const getNurseDashboardApi = async (params = {}) =>
   });
 
 export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
-  handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));
+  handleApiRequest(async () => {
+    const nId = parseNurseId(nurseId);
+    const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
+    return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, payload);
+  });
 
 export const listPatientVitalsApi = async (patientId, params = {}) =>
-  handleApiRequest(() => api.get(`/nurses/patients/${patientId}/vitals`, { params }));
+  handleApiRequest(async () => {
+    const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
+    return await api.get(`/nurses/patients/${pId}/vitals`, { params });
+  });
 
 export const listNursesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/nurses", { params }));
 
 export const assignPatientToNurseApi = async (nurseId, payload) =>
-  handleApiRequest(() => api.post(`/nurses/${nurseId}/assignments`, payload));
+  handleApiRequest(async () => {
+    const nId = parseNurseId(nurseId);
+    return await api.post(`/nurses/${nId}/assignments`, payload);
+  });
 
 export const listNursePatientsApi = async (nurseId, params = {}) =>
-  handleApiRequest(() => api.get(`/nurses/${nurseId}/patients`, { params }));
+  handleApiRequest(async () => {
+    const nId = parseNurseId(nurseId);
+    return await api.get(`/nurses/${nId}/patients`, { params });
+  });
 
 export const searchNursesApi = async (params = {}) => {
   const { _retried, ...clean } = params;
@@ -4620,8 +4648,94 @@ export const searchNursesApi = async (params = {}) => {
 export const createNurseApi = async (payload) =>
   handleApiRequest(() => api.post("/nurses", payload));
 
-export const listNurseTasksApi = async (nurseId) =>
-  handleApiRequest(() => api.get(`/nurses/${nurseId}/tasks`));
+export const parseNurseId = (nurseId) => {
+  if (typeof nurseId === "number" && Number.isInteger(nurseId) && nurseId > 0) {
+    return nurseId;
+  }
+  if (typeof nurseId === "string" && nurseId.trim()) {
+    const rawNum = Number(nurseId.trim());
+    if (Number.isInteger(rawNum) && rawNum > 0) {
+      return rawNum;
+    }
+    const digits = nurseId.replace(/\D/g, "");
+    if (digits) {
+      const num = parseInt(digits, 10);
+      if (!isNaN(num) && num > 0) return num;
+    }
+  }
+  try {
+    const fromStorage =
+      localStorage.getItem("nexacare_current_nurse_id") ||
+      localStorage.getItem("user_id") ||
+      localStorage.getItem("db_id");
+    if (fromStorage) {
+      const digits = String(fromStorage).replace(/\D/g, "");
+      if (digits) {
+        const num = parseInt(digits, 10);
+        if (!isNaN(num) && num > 0) return num;
+      }
+    }
+  } catch (_) {}
+  return 1;
+};
+
+// GET /api/v1/nurses/{nurse_id}/tasks (Swagger: List Nurse Daily Tasks)
+export const listNurseTasksApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const id = parseNurseId(nurseId);
+    const queryParams = {};
+    if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
+    if (params.patient_id !== undefined && params.patient_id !== null && params.patient_id !== "") {
+      queryParams.patient_id = Number(params.patient_id);
+    }
+    if (params.status && params.status !== "All") queryParams.status = params.status;
+    if (params.priority && params.priority !== "All") queryParams.priority = params.priority;
+    if (params.sort_by) queryParams.sort_by = params.sort_by;
+    if (params.sort_order) queryParams.sort_order = params.sort_order;
+
+    return await api.get(`/nurses/${id}/tasks`, { params: queryParams });
+  });
+
+// PUT /api/v1/nurses/{nurse_id}/tasks/{task_id}/status (Swagger: Update Nurse Task Status)
+export const updateNurseTaskStatusApi = async (nurseId, taskId, status) =>
+  handleApiRequest(async () => {
+    const id = parseNurseId(nurseId);
+    const tId = typeof taskId === "number" ? taskId : parseInt(String(taskId).replace(/\D/g, ""), 10) || 1;
+    const body = { status };
+    try {
+      return await api.put(`/nurses/${id}/tasks/${tId}/status`, body);
+    } catch (err) {
+      if (err.response?.status === 405 || err.response?.status === 404) {
+        try {
+          return await api.patch(`/nurses/${id}/tasks/${tId}`, body);
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
+
+// POST /api/v1/nurses/{nurse_id}/tasks (Swagger: Create Nurse Task)
+export const createNurseTaskApi = async (nurseId, payload = {}) =>
+  handleApiRequest(async () => {
+    const id = parseNurseId(nurseId);
+    const formattedPayload = {
+      title: payload.title || payload.task_type || payload.type || "Daily Nursing Task",
+      description: payload.description || payload.notes || null,
+      patient_id: Number(payload.patient_id || payload.patientId || 1),
+      due_date: payload.due_date || new Date().toISOString().split("T")[0],
+      priority: payload.priority || "Medium",
+    };
+    return await api.post(`/nurses/${id}/tasks`, formattedPayload);
+  });
+
+// DELETE /api/v1/nurses/{nurse_id}/tasks/{task_id} (Swagger: Delete Nurse Task)
+export const deleteNurseTaskApi = async (nurseId, taskId) =>
+  handleApiRequest(async () => {
+    const id = parseNurseId(nurseId);
+    const tId = typeof taskId === "number" ? taskId : parseInt(String(taskId).replace(/\D/g, ""), 10) || 1;
+    return await api.delete(`/nurses/${id}/tasks/${tId}`);
+  });
 
 // NURSE SHIFTS & SHIFT DETAILS
 export const getNurseShiftDetailsApi = async (nurseId, params = {}) =>
@@ -4765,6 +4879,29 @@ export const createNurseHandoverNoteApi = async (nurseId, payload) =>
       throw err;
     }
   });
+
+// GET /api/v1/nurses/{nurse_id}/notifications
+export const listNurseNotificationsApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const id = parseNurseId(nurseId);
+    return await api.get(`/nurses/${id}/notifications`, { params });
+  });
+
+// POST /api/v1/nurse/patient-updates
+export const createPatientUpdateApi = async (payload) =>
+  handleApiRequest(() => api.post('/nurse/patient-updates', payload));
+
+// GET /api/v1/nurse/patient-updates/{patient_id}
+export const getPatientUpdatesApi = async (patientId) =>
+  handleApiRequest(() => {
+    const pId = typeof patientId === 'number' ? patientId : parseInt(String(patientId).replace(/\D/g, ''), 10) || 1;
+    return api.get(`/nurse/patient-updates/${pId}`);
+  });
+
+// POST /api/v1/nurse/emergency-alert
+export const createEmergencyAlertApi = async (payload) =>
+  handleApiRequest(() => api.post('/nurse/emergency-alert', payload));
+
 
 
 // TRANSACTION HISTORY

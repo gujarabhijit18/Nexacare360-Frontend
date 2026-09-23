@@ -2000,11 +2000,21 @@ export interface LabReport {
   status: string;
   summary: string;
   remarks?: string | null;
-  report_path: string | null;
-  approved_by: number | null;
-  approved_at: string | null;
-  generated_at: string;
-  created_at: string;
+  report_path?: string | null;
+  technician_verified_by?: number | null;
+  technician_verified_at?: string | null;
+  technician_remarks?: string | null;
+  doctor_verified_by?: number | null;
+  doctor_verified_at?: string | null;
+  doctor_remarks?: string | null;
+  approved_by?: number | null;
+  approved_at?: string | null;
+  generated_at?: string;
+  created_at?: string;
+  patient_id?: number | null;
+  patient_name?: string | null;
+  test_name?: string | null;
+  doctor_name?: string | null;
 }
 
 export declare const createLabReportApi: (payload: {
@@ -2210,11 +2220,16 @@ export interface PaginatedNurseTasks {
   page: number;
   size: number;
   pages: number;
+  total_tasks?: number;
+  pending_tasks?: number;
+  completed_tasks?: number;
+  delayed_tasks?: number;
 }
 
 export declare const listNurseTasksApi: (
-  nurseId: number | string
-) => Promise<ApiResponse<PaginatedNurseTasks>>;
+  nurseId?: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<PaginatedNurseTasks & NurseTaskListWithCountsResponse>>;
 
 export interface Nurse {
   id: number;
@@ -2417,6 +2432,85 @@ export declare const createNurseHandoverNoteApi: (
   nurseId: number | string,
   payload: NurseHandoverNoteCreate
 ) => Promise<ApiResponse<NurseHandoverNoteResponse>>;
+
+export interface NurseNotificationItem {
+  id: number;
+  nurse_id: number;
+  title: string;
+  message: string;
+  notification_type?: string;
+  priority?: string;
+  status?: string;
+  is_read?: boolean;
+  created_at: string;
+}
+
+export declare const listNurseNotificationsApi: (
+  nurseId?: number | string,
+  params?: {
+    page?: number;
+    size?: number;
+    status?: string;
+    notification_type?: string;
+    priority?: string;
+    sort_by?: string;
+    sort_order?: 'asc' | 'desc';
+  }
+) => Promise<ApiResponse<{ items: NurseNotificationItem[]; total?: number; page?: number; size?: number } | NurseNotificationItem[]>>;
+
+export interface PatientUpdatePayload {
+  patient_id: number;
+  update_type: string;
+  message: string;
+  severity?: string;
+}
+
+export declare const createPatientUpdateApi: (
+  payload: PatientUpdatePayload
+) => Promise<ApiResponse<any>>;
+
+export declare const getPatientUpdatesApi: (
+  patientId: number | string
+) => Promise<ApiResponse<any>>;
+
+export interface EmergencyAlertPayload {
+  patient_id?: number;
+  emergency_type: string;
+  message: string;
+}
+
+export declare const createEmergencyAlertApi: (
+  payload: EmergencyAlertPayload
+) => Promise<ApiResponse<any>>;
+
+export declare const listNursePrescriptionsApi: (
+  params?: { patient_id?: number | string; page?: number; size?: number }
+) => Promise<ApiResponse<any>>;
+
+export declare const createNursePrescriptionApi: (
+  payload: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
+export declare const deleteNursePrescriptionApi: (
+  id: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const logNurseMedicationApi: (
+  prescriptionId: number | string,
+  payload: {
+    status?: string;
+    time_of_day_slot?: string;
+    notes?: string;
+    timestamp?: string;
+  }
+) => Promise<ApiResponse<any>>;
+
+export declare const deleteNurseMedicationLogApi: (
+  prescriptionId: number | string,
+  logId: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<any>>;
 
 
 export interface Staff {
@@ -3167,6 +3261,7 @@ export interface NurseShiftResponseItem {
   start_time: string;
   end_time: string;
   status: string;
+  ward?: string;
   notes?: string | null;
   created_at: string;
   updated_at: string;
@@ -3191,6 +3286,68 @@ export interface NurseDashboardData {
 export type NurseDashboardResponse = NurseDashboardData;
 
 export declare const getNurseDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<NurseDashboardData>>;
+
+export interface NurseTaskResponse {
+  id: number;
+  title: string;
+  description?: string | null;
+  patient_id: number;
+  due_date: string;
+  priority: 'Low' | 'Medium' | 'High' | string;
+  status: 'Pending' | 'Completed' | 'Delayed' | string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NurseTaskListWithCountsResponse {
+  items: NurseTaskResponse[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+  total_tasks: number;
+  pending_tasks: number;
+  completed_tasks: number;
+  delayed_tasks: number;
+}
+
+export interface NurseTaskCreatePayload {
+  title: string;
+  description?: string | null;
+  patient_id: number;
+  due_date: string;
+  priority?: 'Low' | 'Medium' | 'High';
+}
+
+export interface NurseTaskStatusUpdatePayload {
+  status: 'Pending' | 'Completed' | 'Delayed';
+}
+
+export declare const parseNurseId: (nurseId: any) => number;
+
+export declare const updateNurseTaskStatusApi: (
+  nurseId: number | string,
+  taskId: number | string,
+  status: 'Pending' | 'Completed' | 'Delayed'
+) => Promise<ApiResponse<NurseTaskResponse>>;
+
+export declare const createNurseTaskApi: (
+  nurseId: number | string,
+  payload: NurseTaskCreatePayload | Record<string, any>
+) => Promise<ApiResponse<NurseTaskResponse>>;
+
+export declare const deleteNurseTaskApi: (
+  nurseId: number | string,
+  taskId: number | string
+) => Promise<ApiResponse<{ message?: string }>>;
+
+export declare const listNursesApi: (
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
+export declare const createNurseApi: (
+  payload: Record<string, any>
+) => Promise<ApiResponse<any>>;
 
 // ─── NOTIFICATIONS ──────────────────────────────────────────────
 export interface ApiNotificationItem {

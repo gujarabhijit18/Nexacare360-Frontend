@@ -24,11 +24,16 @@ import { AIPredictionChart } from '@/components/ai/AIPredictionChart';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { getInsightsForRole } from '@/utils/dataSelectors';
-import { bedMonitoring } from '@/data/vitals';
 import { getPatientNurseStatus } from '@/modules/nurse/data';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { getNurseDashboardApi, NurseDashboardResponse } from '@/api/api';
+import {
+  getNurseDashboardApi,
+  getBedAnalyticsSummaryApi,
+  listNursePatientsApi,
+  parseNurseId,
+  type NurseDashboardResponse,
+} from '@/api/api';
 
 const STATUS_COLORS: Record<string, string> = {
   Critical: 'bg-rose-500/10 border-rose-500/30 text-rose-400',
@@ -39,27 +44,57 @@ const STATUS_COLORS: Record<string, string> = {
 export function NurseDashboard() {
   const {
     patients,
-    triggerEmergencyAlert,
     currentUser,
-    notifications,
-    nurseTasks,
-    nurseMeds,
-    doctorInstructions,
+    currentNurseId,
+    triggerEmergencyAlert,
   } = useApp();
   const { goTo } = useRoleNav();
 
+  const nurseId = parseNurseId(
+    currentNurseId ||
+    (currentUser as any)?.nurseId ||
+    (currentUser as any)?.nurse_id ||
+    currentUser?.dbId ||
+    currentUser?.id
+  );
+
   const [dashboardData, setDashboardData] = useState<NurseDashboardResponse | null>(null);
+  const [bedSummary, setBedSummary] = useState<any | null>(null);
+  const [liveAssignedPatients, setLiveAssignedPatients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
 
   useEffect(() => {
     let isMounted = true;
-    async function fetchNurseDashboard() {
+    async function fetchAllDashboardData() {
       try {
         setLoading(true);
-        const res = await getNurseDashboardApi();
-        if (isMounted && res?.data) {
-          setDashboardData(res.data);
+        const [dashRes, bedRes, patRes] = await Promise.allSettled([
+          getNurseDashboardApi(),
+          getBedAnalyticsSummaryApi(),
+          listNursePatientsApi(nurseId),
+        ]);
+
+        if (!isMounted) return;
+
+        if (dashRes.status === 'fulfilled' && dashRes.value?.data) {
+          setDashboardData(dashRes.value.data);
+        }
+
+        if (bedRes.status === 'fulfilled' && bedRes.value?.data) {
+          setBedSummary(bedRes.value.data);
+        }
+
+        if (patRes.status === 'fulfilled') {
+          const rawPat: any = (patRes.value as any)?.data ?? patRes.value;
+          const patItems = Array.isArray(rawPat?.items)
+            ? rawPat.items
+            : Array.isArray(rawPat)
+            ? rawPat
+            : [];
+          if (patItems.length > 0) {
+            setLiveAssignedPatients(patItems);
+          }
         }
       } catch (err) {
         console.error('Failed to fetch nurse dashboard API data:', err);
@@ -67,68 +102,43 @@ export function NurseDashboard() {
         if (isMounted) setLoading(false);
       }
     }
-    fetchNurseDashboard();
+    fetchAllDashboardData();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [nurseId]);
 
   const patient = patients.find(p => p.id === selectedId) || patients[0];
   const assignedPatients = patients.filter(p => p.status !== 'Discharged');
   const insights = getInsightsForRole('nurse');
 
-  const localCriticalCount = assignedPatients.filter(p => getPatientNurseStatus(p.status, p.aiRiskLevel) === 'Critical').length;
-  const localMedsDue = nurseMeds.filter(m => !m.administered && !m.missed).length;
-  const localPendingTasks = nurseTasks.filter(t => t.status === 'Pending').length;
-  const localUnreadAlerts = notifications.filter(n => !n.read && (!n.roleScope || n.roleScope.includes('nurse'))).length;
-  const localPendingInstructions = doctorInstructions.filter(i => !i.acknowledged).length;
+  // Dynamic values using live API responses without hardcoded numbers
+  const assignedCount = dashboardData?.assigned_patients ?? liveAssignedPatients.length;
+  const todayPatientsCount = dashboardData?.today_patients ?? assignedCount;
+  const medsDueCount = dashboardData?.pending_medications ?? 0;
+  const criticalCount = dashboardData?.critical_patients ?? 0;
+  const pendingTasksCount = dashboardData?.doctor_instructions ?? 0;
+  const occupiedBedsCount = bedSummary?.occupied_beds ?? (dashboardData?.occupied_beds ?? 0);
+  const availableBedsCount = bedSummary?.available_beds ?? (dashboardData?.available_beds ?? 0);
+  const totalBedsCount = bedSummary?.total_beds ?? (occupiedBedsCount + availableBedsCount);
 
-  // Dynamic values using API response with local fallback
-  const assignedCount = dashboardData?.assigned_patients ?? assignedPatients.length;
-  const todayPatientsCount = dashboardData?.today_patients ?? assignedPatients.length;
-  const medsDueCount = dashboardData?.pending_medications ?? localMedsDue;
-  const criticalCount = dashboardData?.critical_patients ?? localCriticalCount;
-  const pendingTasksCount = dashboardData?.doctor_instructions ?? localPendingTasks;
-  const unreadAlertsCount = dashboardData?.critical_alerts?.length ?? (dashboardData?.alerts?.length ?? localUnreadAlerts);
-  const occupiedBedsCount = dashboardData?.occupied_beds ?? 18;
-  const availableBedsCount = dashboardData?.available_beds ?? 4;
-
-  // Lists from backend with local fallbacks
+  // Lists strictly from backend
   const apiAssignedPatients = dashboardData?.assigned_patients_list && dashboardData.assigned_patients_list.length > 0
     ? dashboardData.assigned_patients_list
-    : null;
+    : (liveAssignedPatients.length > 0 ? liveAssignedPatients : null);
 
-  const upcomingMeds = dashboardData?.upcoming_medications && dashboardData.upcoming_medications.length > 0
-    ? dashboardData.upcoming_medications
-    : nurseMeds.filter(m => !m.administered).slice(0, 4).map((m, idx) => ({
-        patient_id: 1000 + idx,
-        patient_name: m.patientName,
-        medicine_name: `${m.medicineName} (${m.dosage})`,
-        scheduled_time: m.time,
-      }));
+  const upcomingMeds = dashboardData?.upcoming_medications || [];
+  const recentActivities = dashboardData?.recent_activities || [];
 
-  const recentActivities = dashboardData?.recent_activities && dashboardData.recent_activities.length > 0
-    ? dashboardData.recent_activities
-    : [
-        { id: 1, action: 'Vitals Recorded', resource: 'Patient Surveillance', details: 'Normal vitals logged for Eleanor Vance', created_at: new Date(Date.now() - 12 * 60 * 1000).toISOString() },
-        { id: 2, action: 'Medication Administered', resource: 'Bedside Dispense', details: 'Metoprolol 25mg administered on schedule', created_at: new Date(Date.now() - 35 * 60 * 1000).toISOString() },
-        { id: 3, action: 'Shift Check-In', resource: 'Attendance Record', details: 'Checked in on-time for ICU & General Ward', created_at: new Date(Date.now() - 110 * 60 * 1000).toISOString() },
-      ];
-
-  // Alerts logic
+  // Alerts logic from backend
   const apiAlerts = dashboardData?.critical_alerts || dashboardData?.alerts || [];
-  const alerts = apiAlerts.length > 0
-    ? apiAlerts.map((a, idx) => ({
-      id: `api-alert-${idx}`,
-      title: a.alert_type || 'Critical Alert',
-      message: `${a.patient_name ? a.patient_name + ': ' : ''}${a.priority || 'High'} priority alert`,
-      severity: (a.priority?.toLowerCase() === 'high' || a.priority?.toLowerCase() === 'critical' ? 'critical' : 'warning') as 'critical' | 'warning',
-    }))
-    : [
-      ...(criticalCount > 0 ? [{ id: 'a1', title: 'Critical Patients', message: `${criticalCount} patient(s) require immediate attention`, severity: 'critical' as const }] : []),
-      ...(medsDueCount > 0 ? [{ id: 'a2', title: 'Medication Due', message: `${medsDueCount} doses due soon`, severity: 'warning' as const }] : []),
-      ...(localPendingInstructions > 0 ? [{ id: 'a3', title: 'Doctor Instructions', message: `${localPendingInstructions} unacknowledged instruction(s)`, severity: 'warning' as const }] : []),
-    ];
+  const alerts = apiAlerts.map((a, idx) => ({
+    id: `api-alert-${idx}`,
+    title: a.alert_type || 'Critical Alert',
+    message: `${a.patient_name ? a.patient_name + ': ' : ''}${a.priority || 'High'} priority alert`,
+    severity: (a.priority?.toLowerCase() === 'high' || a.priority?.toLowerCase() === 'critical' ? 'critical' : 'warning') as 'critical' | 'warning',
+  }));
+  const unreadAlertsCount = alerts.length;
 
   const quickLinks = [
     { label: 'Medications', page: 'nurse-medications' as const, icon: Pill },
@@ -142,18 +152,13 @@ export function NurseDashboard() {
   const activeShiftItem = dashboardData?.shift_details?.[0];
   const shiftText = activeShiftItem
     ? `${activeShiftItem.shift_name} (${activeShiftItem.start_time} - ${activeShiftItem.end_time})`
-    : (currentUser?.shift || 'Day Shift (07:00 AM - 07:00 PM)');
+    : (currentUser?.shift || 'On Duty');
 
-  // Bed monitoring data logic
-  const occupiedBeds = dashboardData?.occupied_beds;
-  const availableBeds = dashboardData?.available_beds;
-  const chartBedData = (occupiedBeds != null && availableBeds != null)
-    ? [
-      { label: 'Occupied Beds', actual: occupiedBeds, predicted: occupiedBeds + availableBeds },
-      { label: 'Available Beds', actual: availableBeds, predicted: occupiedBeds + availableBeds },
-      ...bedMonitoring.map(b => ({ label: b.ward, actual: b.occupied, predicted: b.total }))
-    ]
-    : bedMonitoring.map(b => ({ label: b.ward, actual: b.occupied, predicted: b.total }));
+  // Live Bed monitoring chart data
+  const chartBedData = [
+    { label: 'Occupied Beds', actual: occupiedBedsCount, predicted: totalBedsCount },
+    { label: 'Available Beds', actual: availableBedsCount, predicted: totalBedsCount },
+  ];
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
@@ -342,17 +347,21 @@ export function NurseDashboard() {
               <span className="text-[10px] text-neutral-400">Live Feed</span>
             </h4>
             <ul className="space-y-2 max-h-48 overflow-y-auto">
-              {recentActivities.map((act, idx) => (
-                <li key={`act-${idx}`} className="flex justify-between items-center p-2 rounded-xl border border-white/5 bg-white/[0.02]">
-                  <div className="min-w-0 pr-2">
-                    <p className="text-xs font-semibold text-white truncate">{act.action} · <span className="text-neutral-400 font-normal">{act.resource}</span></p>
-                    {act.details && <p className="text-[10px] text-neutral-500 truncate">{act.details}</p>}
-                  </div>
-                  <span className="text-[10px] text-neutral-400 whitespace-nowrap">
-                    {act.created_at ? new Date(act.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
-                  </span>
-                </li>
-              ))}
+              {recentActivities.length > 0 ? (
+                recentActivities.map((act, idx) => (
+                  <li key={`act-${idx}`} className="flex justify-between items-center p-2 rounded-xl border border-white/5 bg-white/[0.02]">
+                    <div className="min-w-0 pr-2">
+                      <p className="text-xs font-semibold text-white truncate">{act.action} · <span className="text-neutral-400 font-normal">{act.resource}</span></p>
+                      {act.details && <p className="text-[10px] text-neutral-500 truncate">{act.details}</p>}
+                    </div>
+                    <span className="text-[10px] text-neutral-400 whitespace-nowrap">
+                      {act.created_at ? new Date(act.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                    </span>
+                  </li>
+                ))
+              ) : (
+                <p className="text-xs text-neutral-500 py-6 text-center">No recent station activities recorded on server.</p>
+              )}
             </ul>
             <Button size="sm" variant="secondary" className="mt-3" onClick={() => goTo('nurse-tasks')}>View Activity Stream</Button>
           </GlassCard>

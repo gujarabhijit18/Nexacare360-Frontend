@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { AlertTriangle, Activity, Loader2 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -7,27 +7,32 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
-import { type VitalsReading } from '@/data/vitals';
 import { checkVitalsAbnormal } from '../data';
 import { DataTable } from '@/modules/pharmacy/components/DataTable';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import {
+  listPatientsApi,
+  listPatientVitalsApi,
+  recordPatientVitalsApi,
+} from '@/api/api';
 
 export function NurseVitalsPage() {
   const {
-    patients,
-    triggerEmergencyAlert,
-    vitalsReadings,
-    addVitalsReading,
-    fetchPatientVitals,
     currentUser,
     currentNurseId,
     resolveNurseId,
+    triggerEmergencyAlert,
   } = useApp();
   const { toast } = useToast();
-  const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
+
+  const [patients, setPatients] = useState<any[]>([]);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [vitalsList, setVitalsList] = useState<any[]>([]);
+  const [loadingVitals, setLoadingVitals] = useState<boolean>(false);
+
   const [form, setForm] = useState({
     nurseId: '',
     temperature: '',
@@ -39,28 +44,20 @@ export function NurseVitalsPage() {
   const [alerts, setAlerts] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Initialize nurse ID
   useEffect(() => {
     let isMounted = true;
     const initDefaultNurseId = async () => {
-      // 1. Direct candidate from currentUser or currentNurseId
       const candidate = currentNurseId || (currentUser as any)?.nurseId || (currentUser as any)?.userCode || currentUser?.dbId;
       if (candidate) {
-        if (isMounted) {
-          setForm(f => ({ ...f, nurseId: String(candidate) }));
-        }
+        if (isMounted) setForm(f => ({ ...f, nurseId: String(candidate) }));
         return;
       }
-
-      // 2. Local storage persistence
       const saved = localStorage.getItem('nexacare_current_nurse_id');
       if (saved) {
-        if (isMounted) {
-          setForm(f => ({ ...f, nurseId: saved }));
-        }
+        if (isMounted) setForm(f => ({ ...f, nurseId: saved }));
         return;
       }
-
-      // 3. Resolve via API lookup for this nurse
       try {
         const resolved = await resolveNurseId();
         if (resolved && isMounted) {
@@ -68,8 +65,7 @@ export function NurseVitalsPage() {
         }
       } catch (err) {
         if (isMounted) {
-          const fallback = currentUser?.id || 'NUR-101';
-          setForm(f => ({ ...f, nurseId: String(fallback) }));
+          setForm(f => ({ ...f, nurseId: '1' }));
         }
       }
     };
@@ -80,24 +76,89 @@ export function NurseVitalsPage() {
     };
   }, [currentNurseId, currentUser, resolveNurseId]);
 
+  // Fetch live patients from backend
   useEffect(() => {
-    if (patients.length > 0) {
-      const realPatient = patients.find(p => p.dbId || (!isNaN(Number(p.id)) && Number(p.id) < 900));
-      const exists = patients.some(p => p.id === selectedId);
-      if ((!exists || selectedId.startsWith('P-')) && realPatient) {
-        setSelectedId(realPatient.id);
+    let isMounted = true;
+    async function loadPatients() {
+      try {
+        const res = await listPatientsApi({ page: 1, size: 100 });
+        const dataObj: any = (res as any)?.data ?? res;
+        const items: any[] = Array.isArray(dataObj?.items)
+          ? dataObj.items
+          : Array.isArray(dataObj)
+          ? dataObj
+          : [];
+
+        if (isMounted && items.length > 0) {
+          const mapped = items.map((item: any) => ({
+            id: String(item.id),
+            dbId: item.id,
+            name: `${item.first_name || ''} ${item.last_name || ''}`.trim() || item.name || `Patient #${item.id}`,
+            room: item.room || item.ward || 'Ward-A1',
+            status: item.status || 'Inpatient',
+          }));
+          setPatients(mapped);
+          setSelectedId(mapped[0]?.id || '');
+        }
+      } catch (err) {
+        console.warn('Failed to fetch patients for vitals:', err);
       }
     }
-  }, [patients, selectedId]);
+    loadPatients();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Fetch live vitals for the selected patient from GET /api/v1/nurses/patients/{patient_id}/vitals
+  const fetchVitals = useCallback(async (pId: string | number) => {
+    if (!pId) return;
+    const cleanId = typeof pId === 'number' ? pId : parseInt(String(pId).replace(/\D/g, ''), 10);
+    if (!cleanId) return;
+
+    setLoadingVitals(true);
+    try {
+      const res = await listPatientVitalsApi(cleanId);
+      const rawData: any = (res as any)?.data ?? res;
+      const items: any[] = Array.isArray(rawData?.items)
+        ? rawData.items
+        : Array.isArray(rawData)
+        ? rawData
+        : [];
+
+      const mapped = items.map((r: any, idx: number) => ({
+        id: r.id || idx + 1,
+        nurseId: r.nurse_id || form.nurseId || '1',
+        patientId: r.patient_id || cleanId,
+        time: r.recorded_at
+          ? new Date(r.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+          : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+        heartRate: Number(r.pulse_rate || r.heart_rate || r.heartRate || 0),
+        bloodPressure: r.blood_pressure || r.bloodPressure || '',
+        oxygenLevel: Number(r.oxygen_saturation || r.oxygen_level || r.oxygenLevel || 0),
+        temperature: Number(r.temperature || 0),
+        notes: r.notes || '',
+        recordedAt: r.recorded_at || r.created_at,
+      }));
+
+      setVitalsList(mapped);
+    } catch (err: any) {
+      console.warn('Backend list patient vitals API note:', err?.message || err);
+      setVitalsList([]);
+    } finally {
+      setLoadingVitals(false);
+    }
+  }, [form.nurseId]);
 
   useEffect(() => {
     if (selectedId) {
-      fetchPatientVitals(selectedId);
+      fetchVitals(selectedId);
     }
-  }, [selectedId]);
+  }, [selectedId, fetchVitals]);
 
   const patient = patients.find(p => p.id === selectedId) || patients[0];
-  const chartData = (vitalsReadings[selectedId] || []).map(r => ({
+
+  const chartData = vitalsList.map(r => ({
     time: r.time,
     'Heart Rate': r.heartRate,
     'SpO2': r.oxygenLevel,
@@ -109,29 +170,36 @@ export function NurseVitalsPage() {
       toast.error('Nurse ID is required to record vitals.');
       return;
     }
-    const reading: VitalsReading = {
-      nurseId: form.nurseId.trim(),
-      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }),
+    const cleanPatientId = Number(String(selectedId).replace(/\D/g, '')) || 1;
+
+    const payload = {
+      temperature: Number(form.temperature),
+      blood_pressure: form.bloodPressure,
+      pulse_rate: Number(form.heartRate),
+      oxygen_saturation: Number(form.oxygenLevel),
+      recorded_at: new Date().toISOString(),
+    };
+
+    const abnormal = checkVitalsAbnormal({
       heartRate: Number(form.heartRate),
       bloodPressure: form.bloodPressure,
       oxygenLevel: Number(form.oxygenLevel),
       temperature: Number(form.temperature),
-      notes: form.notes.trim() || undefined,
-    };
-    const abnormal = checkVitalsAbnormal(reading);
+    });
     setAlerts(abnormal);
     if (abnormal.length > 0) {
-      triggerEmergencyAlert(`${patient?.name}: ${abnormal.join(', ')}`);
+      triggerEmergencyAlert(`${patient?.name || 'Patient'}: ${abnormal.join(', ')}`);
     }
-    
+
     setIsSaving(true);
     try {
-      await addVitalsReading(selectedId, reading);
+      await recordPatientVitalsApi(form.nurseId, cleanPatientId, payload);
       toast.success('Vitals successfully recorded on backend!');
       setForm(f => ({ ...f, temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '', notes: '' }));
+      await fetchVitals(selectedId);
     } catch (err) {
       console.error(err);
-      showApiError(err, 'Failed to save vitals to backend. Saved locally.');
+      showApiError(err, 'Failed to save vitals to backend.');
     } finally {
       setIsSaving(false);
     }
@@ -264,7 +332,7 @@ export function NurseVitalsPage() {
       </div>
 
       <DataTable
-        rows={vitalsReadings[selectedId] || []}
+        rows={vitalsList}
         columns={[
           { key: 'patientId', header: 'Patient ID', render: () => `#${patient?.dbId || patient?.id}` },
           {
@@ -294,7 +362,7 @@ export function NurseVitalsPage() {
             },
           },
         ]}
-        emptyText="No vitals history for this patient."
+        emptyText="No vitals history recorded for this patient on the server."
       />
     </ResponsiveLayout>
   );

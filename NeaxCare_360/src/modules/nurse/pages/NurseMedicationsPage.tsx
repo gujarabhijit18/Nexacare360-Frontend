@@ -28,54 +28,17 @@ import {
   DetailViewField,
   DetailViewGrid,
 } from '@/components/ui/detail-view';
-import axios from 'axios';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
-
-const localApi = axios.create({
-  baseURL: 'https://api-testing.nexacare360.com/api/v1',
-  timeout: 20000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
-
-localApi.interceptors.request.use((config) => {
-  const token = localStorage.getItem('access_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-const handleLocalApiRequest = async (requestFn: () => Promise<any>) => {
-  try {
-    const response = await requestFn();
-    return response.data;
-  } catch (error: any) {
-    const data = error.response?.data;
-    throw data || { message: error.message || 'Something went wrong' };
-  }
-};
-
-const listNursePrescriptionsApi = async (params = {}) =>
-  handleLocalApiRequest(() => localApi.get('/nurses/prescriptions', { params }));
-
-const createNursePrescriptionApi = async (payload: any) =>
-  handleLocalApiRequest(() => localApi.post('/nurses/prescriptions', payload));
-
-const deleteNursePrescriptionApi = async (id: number) =>
-  handleLocalApiRequest(() => localApi.delete(`/nurses/prescriptions/${id}`));
-
-const logNurseMedicationApi = async (prescriptionId: any, payload: any) =>
-  handleLocalApiRequest(() => localApi.post(`/nurses/prescriptions/${prescriptionId}/logs`, payload));
-
-const deleteNurseMedicationLogApi = async (prescriptionId: any, logId: any) =>
-  handleLocalApiRequest(() => localApi.delete(`/nurses/prescriptions/${prescriptionId}/logs/${logId}`));
-
-const listNurseMedicationSchedulesApi = async () =>
-  handleLocalApiRequest(() => localApi.get('/nurses/medication-schedules'));
+import {
+  listNursePrescriptionsApi,
+  createNursePrescriptionApi,
+  deleteNursePrescriptionApi,
+  logNurseMedicationApi,
+  deleteNurseMedicationLogApi,
+  listNurseMedicationSchedulesApi,
+} from '@/api/api';
 
 interface Medication {
   medication_id: string;
@@ -104,80 +67,6 @@ interface MedicationAdmin {
   status: 'Administered' | 'Due' | 'Missed';
 }
 
-const initialMedications: Medication[] = [
-  {
-    medication_id: 'MED-101',
-    patient_id: 'P-1001',
-    patient_name: 'Eleanor Vance',
-    doctor_id: 'DOC-201',
-    doctor_name: 'Dr. Alexander Ross',
-    medicine_name: 'Metoprolol',
-    dosage: '25mg',
-    frequency: 'Once Daily',
-    start_date: '2026-06-25',
-    end_date: '2026-07-10',
-  },
-  {
-    medication_id: 'MED-102',
-    patient_id: 'P-1001',
-    patient_name: 'Eleanor Vance',
-    doctor_id: 'DOC-201',
-    doctor_name: 'Dr. Alexander Ross',
-    medicine_name: 'Aspirin',
-    dosage: '81mg',
-    frequency: 'Twice Daily',
-    start_date: '2026-06-20',
-    end_date: '2026-07-20',
-  },
-  {
-    medication_id: 'MED-103',
-    patient_id: 'P-1002',
-    patient_name: 'Arthur Dent',
-    doctor_id: 'DOC-202',
-    doctor_name: 'Dr. Sarah Vance',
-    medicine_name: 'Saline IV',
-    dosage: '500ml',
-    frequency: 'Continuous',
-    start_date: '2026-06-28',
-    end_date: '2026-07-02',
-  },
-  {
-    medication_id: 'MED-104',
-    patient_id: 'P-1003',
-    patient_name: 'Sarah Connor',
-    doctor_id: 'DOC-201',
-    doctor_name: 'Dr. Alexander Ross',
-    medicine_name: 'Lisinopril',
-    dosage: '10mg',
-    frequency: 'Once Daily',
-    start_date: '2026-06-15',
-    end_date: '2026-07-15',
-  },
-  {
-    medication_id: 'MED-105',
-    patient_id: 'P-1004',
-    patient_name: 'Peter Parker',
-    doctor_id: 'DOC-203',
-    doctor_name: 'Dr. Bruce Banner',
-    medicine_name: 'Ibuprofen',
-    dosage: '400mg',
-    frequency: 'As Needed (PRN)',
-    start_date: '2026-06-29',
-    end_date: '2026-07-05',
-  },
-  {
-    medication_id: 'MED-106',
-    patient_id: 'P-1005',
-    patient_name: 'Tony Stark',
-    doctor_id: 'DOC-204',
-    doctor_name: 'Dr. Stephen Strange',
-    medicine_name: 'Heparin',
-    dosage: '5000 units',
-    frequency: 'Every 12 Hours',
-    start_date: '2026-06-26',
-    end_date: '2026-07-06',
-  },
-];
 
 export function NurseMedicationsPage() {
   const { patients, nurseMeds, markMedicationGiven, currentUser } = useApp();
