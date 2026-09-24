@@ -17,7 +17,10 @@ import {
   FinalBillsParams,
 } from '@/types/discharge';
 
-const API_BASE_URL = 'https://api-testing.nexacare360.com/api/v1';
+/** Match `api.js` so dev traffic uses the Vite `/api` proxy (same as Swagger via backend). */
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1');
 
 // Create axios instance with auth
 const createDischargeApi = () => {
@@ -52,13 +55,24 @@ const handleApiResponse = async <T>(
     }
     return response;
   } catch (error: any) {
+    const status = error.response?.status as number | undefined;
     const data = error.response?.data;
-    const message = data?.message || getApiErrorMessage(error);
+
+    if (data && typeof data === 'object') {
+      const message =
+        (typeof data.message === 'string' && data.message) || getApiErrorMessage(error);
+      throw {
+        ...data,
+        success: false,
+        message,
+        status,
+      };
+    }
+
     throw {
       success: false,
-      message,
-      status: error.response?.status,
-      detail: data?.detail,
+      message: getApiErrorMessage(error),
+      status,
     };
   }
 };
