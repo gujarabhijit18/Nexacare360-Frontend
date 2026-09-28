@@ -44,6 +44,7 @@ import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 interface PrescriptionItemSummary {
   name: string;
@@ -131,6 +132,7 @@ export function PrescriptionManagementPage() {
   const { theme, currentUser } = useApp();
   const [rawPrescriptions, setRawPrescriptions] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [filterStatus, setFilterStatus] = useState('all');
 
   // API option states
   const [patientsList, setPatientsList] = useState<any[]>([]);
@@ -224,6 +226,41 @@ export function PrescriptionManagementPage() {
     return false;
   }, [currentUser, loggedInDoctorId]);
 
+  const isPrescriptionForDoctor = useCallback((p: any, resolvedDocName?: string) => {
+    if (!currentUser || currentUser.role !== 'doctor') return true;
+
+    const docId = String(p.doctor_id ?? p.doctorId ?? p.doctor?.id ?? p.prescribed_by ?? '').trim();
+    if (loggedInDoctorId && docId && docId === String(loggedInDoctorId)) return true;
+    if (currentUser.id && docId === String(currentUser.id)) return true;
+    if ((currentUser as any).doctor_id && docId === String((currentUser as any).doctor_id)) return true;
+
+    const curEmail = (currentUser.email || '').toLowerCase().trim();
+    if (curEmail && p.doctor?.email && String(p.doctor.email).toLowerCase().trim() === curEmail) return true;
+
+    const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+
+    const rawDocName = String(
+      p.doctor_name ||
+      p.doctorName ||
+      p.doctor_full_name ||
+      p.prescribed_by_name ||
+      p.prescribed_by_doctor ||
+      p.doctor?.name ||
+      p.doctor?.full_name ||
+      (p.doctor?.first_name ? `Dr. ${p.doctor.first_name} ${p.doctor.last_name || ''}`.trim() : '') ||
+      resolvedDocName ||
+      ''
+    ).toLowerCase().replace(/^dr\.\s*/i, '').trim();
+
+    if (curNameClean && rawDocName && !rawDocName.startsWith('doctor #')) {
+      if (rawDocName === curNameClean || rawDocName.includes(curNameClean) || curNameClean.includes(rawDocName)) {
+        return true;
+      }
+    }
+
+    return false;
+  }, [currentUser, loggedInDoctorId]);
+
   const isAppointmentToday = useCallback((a: any): boolean => {
     if (!a) return false;
     const rawDate = a.appointment_date || a.date || a.created_at || '';
@@ -259,24 +296,25 @@ export function PrescriptionManagementPage() {
   }, []);
 
   // Dynamic patient list filtering for doctor role:
-  // Show ONLY patients who have a Completed appointment TODAY with the currently logged-in doctor.
+  // Show ONLY patients who have a Completed queue or appointment status dynamically from backend.
   const filteredPatientsList = useMemo(() => {
-    if (currentUser?.role !== 'doctor') {
-      return patientsList;
-    }
-
-    const completedDoctorPatientIds = new Set<string>();
-    const completedDoctorPatientNames = new Set<string>();
+    const completedPatientIds = new Set<string>();
+    const completedPatientNames = new Set<string>();
+    const dynamicPatientsFromAppts: any[] = [];
 
     appointmentsList.forEach((a: any) => {
-      if (!isAppointmentForDoctor(a)) return;
+      if (currentUser?.role === 'doctor' && !isAppointmentForDoctor(a)) return;
 
       const frontendAppt = mapApiAppointmentToFrontend(a);
       const st = String(frontendAppt.status || a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+      const qSt = String(a.queue_status || a.queueStatus || a.token_status || a.tokenStatus || '').trim().toLowerCase();
       const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
 
-      // STRICTLY INCLUDE COMPLETED APPOINTMENTS ONLY: Exclude cancelled, pending, scheduled, etc.
+      // STRICTLY INCLUDE COMPLETED QUEUE/APPOINTMENT STATUS ONLY: Exclude cancelled, pending, scheduled, etc.
       const isCompleted =
+        qSt === 'completed' ||
+        qSt === 'done' ||
+        qSt.includes('completed') ||
         st === 'completed' ||
         st === 'done' ||
         st === 'attended' ||
@@ -289,12 +327,9 @@ export function PrescriptionManagementPage() {
 
       if (!isCompleted) return;
 
-      const isToday = isAppointmentToday(a) || isAppointmentToday(frontendAppt);
-      if (!isToday) return;
-
       const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
       if (patId) {
-        completedDoctorPatientIds.add(patId);
+        completedPatientIds.add(patId);
       }
 
       const patName = String(
@@ -305,11 +340,26 @@ export function PrescriptionManagementPage() {
       ).toLowerCase().replace(/^patient\s*#/i, '').trim();
 
       if (patName) {
-        completedDoctorPatientNames.add(patName);
+        completedPatientNames.add(patName);
+      }
+
+      if (patId && !dynamicPatientsFromAppts.some((p: any) => String(p.id) === patId)) {
+        const rawPatName =
+          a.patient_name ||
+          a.patientName ||
+          (a.patient ? `${a.patient.first_name || ''} ${a.patient.last_name || ''}`.trim() || a.patient.name : '') ||
+          `Patient #${patId}`;
+        const parts = rawPatName.split(' ');
+        dynamicPatientsFromAppts.push({
+          id: patId,
+          first_name: parts[0] || rawPatName,
+          last_name: parts.slice(1).join(' ') || '',
+          name: rawPatName,
+        });
       }
     });
 
-    return patientsList.filter((p: any) => {
+    const matchedFromMain = patientsList.filter((p: any) => {
       const pId = String(p.id);
 
       // Preserve selected patient when editing an existing prescription
@@ -317,28 +367,43 @@ export function PrescriptionManagementPage() {
         return true;
       }
 
-      if (completedDoctorPatientIds.has(pId)) {
+      if (completedPatientIds.has(pId)) {
         return true;
       }
 
       const pFullName = `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().trim();
       const pName = (p.name || '').toLowerCase().trim();
 
-      if (pFullName && completedDoctorPatientNames.has(pFullName)) {
+      if (pFullName && completedPatientNames.has(pFullName)) {
         return true;
       }
-      if (pName && completedDoctorPatientNames.has(pName)) {
+      if (pName && completedPatientNames.has(pName)) {
         return true;
       }
 
-      for (const name of completedDoctorPatientNames) {
+      for (const name of completedPatientNames) {
         if (pFullName && (pFullName.includes(name) || name.includes(pFullName))) return true;
         if (pName && (pName.includes(name) || name.includes(pName))) return true;
       }
 
       return false;
     });
+
+    const existingIds = new Set(matchedFromMain.map((p: any) => String(p.id)));
+    const extraPatients = dynamicPatientsFromAppts.filter((p: any) => !existingIds.has(String(p.id)));
+
+    return [...matchedFromMain, ...extraPatients];
   }, [currentUser, isAppointmentForDoctor, isAppointmentToday, patientsList, appointmentsList, selectedPatientId, modalMode]);
+
+  const patientSelectOptions = useMemo(() => {
+    return filteredPatientsList.map((p: any) => {
+      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`;
+      return {
+        value: String(p.id),
+        label: name,
+      };
+    });
+  }, [filteredPatientsList]);
 
   // Auto-select logged-in doctor if role is doctor
   useEffect(() => {
@@ -408,10 +473,14 @@ export function PrescriptionManagementPage() {
 
       const frontendAppt = mapApiAppointmentToFrontend(a);
       const st = String(frontendAppt.status || a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+      const qSt = String(a.queue_status || a.queueStatus || a.token_status || a.tokenStatus || '').trim().toLowerCase();
       const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
 
-      // STRICTLY INCLUDE COMPLETED APPOINTMENTS ONLY
+      // STRICTLY INCLUDE COMPLETED APPOINTMENTS / QUEUE STATUS ONLY
       const isCompleted =
+        qSt === 'completed' ||
+        qSt === 'done' ||
+        qSt.includes('completed') ||
         st === 'completed' ||
         st === 'done' ||
         st === 'attended' ||
@@ -422,12 +491,9 @@ export function PrescriptionManagementPage() {
         notes.includes('visit_status:completed') ||
         notes.includes('completed');
 
-      if (!isCompleted) return false;
-
-      const isToday = isAppointmentToday(a) || isAppointmentToday(frontendAppt);
-      return isToday;
+      return isCompleted;
     });
-  }, [selectedPatientId, appointmentsList, appointmentsListForPatient, currentUser, loggedInDoctorId, isAppointmentForDoctor, isAppointmentToday, patientsList]);
+  }, [selectedPatientId, appointmentsList, appointmentsListForPatient, currentUser, loggedInDoctorId, isAppointmentForDoctor, patientsList]);
 
   // Dialog state
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
@@ -557,10 +623,17 @@ export function PrescriptionManagementPage() {
   const fetchPrescriptions = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listPrescriptionsApi({
+      const params: any = {
         page: pagination.page,
         size: pagination.size,
-      });
+      };
+      if (filterStatus && filterStatus !== 'all') {
+        params.status = filterStatus;
+      }
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        params.doctor_id = Number(loggedInDoctorId);
+      }
+      const res = await listPrescriptionsApi(params);
       const raw: any = res?.data ?? res;
       const items = Array.isArray(raw) ? raw : (raw?.items || raw?.data || raw?.prescriptions || []);
       setRawPrescriptions(items);
@@ -579,14 +652,29 @@ export function PrescriptionManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size]);
+  }, [pagination.page, pagination.size, filterStatus, currentUser, loggedInDoctorId]);
 
   useEffect(() => {
     fetchPrescriptions();
   }, [fetchPrescriptions]);
 
   const prescriptions: Prescription[] = useMemo(() => {
-    return rawPrescriptions.map((p: any) => {
+    const listToMap = rawPrescriptions.filter((p: any) => {
+      if (currentUser?.role === 'doctor') {
+        const docIdStr = String(p.doctor_id ?? p.doctorId ?? p.doctor?.id ?? p.prescribed_by ?? '').trim();
+        const docNum = docIdStr ? Number(docIdStr.replace(/\D/g, '')) : NaN;
+        const cleanDocId = docIdStr.replace(/^DOC-?/i, '').trim();
+
+        const docNameInMap = (docIdStr ? doctorsMap[docIdStr] : '') ||
+          (cleanDocId ? doctorsMap[cleanDocId] : '') ||
+          (!isNaN(docNum) ? doctorsMap[String(docNum)] : '');
+
+        return isPrescriptionForDoctor(p, docNameInMap);
+      }
+      return true;
+    });
+
+    return listToMap.map((p: any) => {
       const firstItem = Array.isArray(p.items) && p.items.length > 0 ? p.items[0] : {};
       const medicineNames = Array.isArray(p.items) && p.items.length > 0
         ? p.items.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ')
@@ -597,17 +685,17 @@ export function PrescriptionManagementPage() {
 
       const itemsList: PrescriptionItemSummary[] = p.items && p.items.length > 0
         ? p.items.map((item: any) => ({
-            name: medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`,
-            dosage: item.dosage || '—',
-            duration: item.duration_days ? `${item.duration_days} Days` : '—',
-            frequency: item.frequency || '',
-          }))
+          name: medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`,
+          dosage: item.dosage || '—',
+          duration: item.duration_days ? `${item.duration_days} Days` : '—',
+          frequency: item.frequency || '',
+        }))
         : medicineNames.split(',').map((name: string, idx: number) => ({
-            name: name.trim(),
-            dosage: (dosages.split(',')[idx] || dosages).trim() || '—',
-            duration: (durations.split(',')[idx] || durations).trim() || '—',
-            frequency: '',
-          }));
+          name: name.trim(),
+          dosage: (dosages.split(',')[idx] || dosages).trim() || '—',
+          duration: (durations.split(',')[idx] || durations).trim() || '—',
+          frequency: '',
+        }));
 
       const patIdStr = String(p.patient_id ?? p.patientId ?? p.patient?.id ?? '').trim();
       const patNum = patIdStr ? Number(patIdStr.replace(/\D/g, '')) : NaN;
@@ -678,19 +766,33 @@ export function PrescriptionManagementPage() {
         itemsList,
       };
     });
-  }, [rawPrescriptions, patientsMap, doctorsMap, medicinesMap]);
+  }, [rawPrescriptions, patientsMap, doctorsMap, medicinesMap, currentUser, isPrescriptionForDoctor]);
 
   const filteredPrescriptions = useMemo(() => {
     return prescriptions.filter(p => {
+      // 1. Search Query filter
       const q = searchQuery.toLowerCase().trim();
-      if (!q) return true;
-      return (
-        p.patientName.toLowerCase().includes(q) ||
-        p.medicine.toLowerCase().includes(q) ||
-        (p.itemsList && p.itemsList.some((item: any) => item.name.toLowerCase().includes(q)))
-      );
+      if (q) {
+        const matchesQuery = (
+          p.patientName.toLowerCase().includes(q) ||
+          p.medicine.toLowerCase().includes(q) ||
+          (p.itemsList && p.itemsList.some((item: any) => item.name.toLowerCase().includes(q)))
+        );
+        if (!matchesQuery) return false;
+      }
+
+      // 2. Status Filter
+      if (filterStatus && filterStatus !== 'all') {
+        const pStatus = (p.status || '').toLowerCase().trim();
+        const fStatus = filterStatus.toLowerCase().trim();
+        if (pStatus !== fStatus && !pStatus.includes(fStatus)) {
+          return false;
+        }
+      }
+
+      return true;
     });
-  }, [prescriptions, searchQuery]);
+  }, [prescriptions, searchQuery, filterStatus]);
 
   const resetForm = () => {
     setPatientName('');
@@ -1173,23 +1275,56 @@ export function PrescriptionManagementPage() {
         />
       </div>
 
-      {/* Toolbar */}
-      <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
-          <Input
-            className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400"
-            placeholder="Search by patient name or medicine..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+      {/* Toolbar & Filters */}
+      <div className="bg-white border border-neutral-200 p-4 rounded-2xl shadow-xs space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Search Bar */}
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+            <Input
+              className="pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 text-xs h-10"
+              placeholder="Search by patient name or medicine..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+
+          {/* Status Filter */}
+          <div className="w-40 min-w-[130px]">
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+              className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs text-neutral-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+            >
+              <option value="all">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </div>
+
+          {/* Clear Filters Button */}
+          {(filterStatus !== 'all' || searchQuery) && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setFilterStatus('all');
+                setSearchQuery('');
+              }}
+              className="h-10 text-xs px-3 border-neutral-200 text-neutral-600 hover:bg-neutral-100"
+              title="Reset Filters"
+            >
+              <X className="h-3.5 w-3.5 mr-1" /> Clear
+            </Button>
+          )}
+
+          {/* Create Prescription Button */}
+          <Button
+            onClick={openAddModal}
+            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto h-10"
+          >
+            <Plus size={14} className="mr-1" /> Create Prescription
+          </Button>
         </div>
-        <Button
-          onClick={openAddModal}
-          className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
-        >
-          <Plus size={14} className="mr-1" /> Create Prescription
-        </Button>
       </div>
 
       {/* List/Table */}
@@ -1374,19 +1509,14 @@ export function PrescriptionManagementPage() {
                       <label className="font-semibold text-neutral-500 block mb-1">
                         Patient <span className="text-rose-600">*</span>
                       </label>
-                      <select
+                      <SearchableSelect
+                        options={patientSelectOptions}
                         value={selectedPatientId}
-                        onChange={(e) => setSelectedPatientId(e.target.value)}
-                        className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
-                        required
-                      >
-                        <option value="">Select Patient</option>
-                        {filteredPatientsList.map((p: any) => (
-                          <option key={p.id} value={p.id}>
-                            {`${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => setSelectedPatientId(val)}
+                        placeholder="Select Patient"
+                        searchPlaceholder="Search patient by name..."
+                        className="w-full text-xs"
+                      />
                       {formErrors.selectedPatientId && (
                         <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedPatientId}</p>
                       )}

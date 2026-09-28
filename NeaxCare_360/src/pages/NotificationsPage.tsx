@@ -4,7 +4,7 @@ import {
   Bell, BellOff, Search, RefreshCw, CheckCheck,
   Siren, Pill, Stethoscope, HeartPulse, User, ClipboardList, Server,
   Clock, Check, ChevronRight, X, AlertTriangle, ArrowUpDown, Volume2, VolumeX,
-  Timer, CircleDot, Inbox, ChevronLeft
+  Timer, CircleDot, Inbox, ChevronLeft, Loader2, Smartphone, Trash2
 } from 'lucide-react';
 import {
   CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
@@ -17,11 +17,81 @@ import {
   getUnreadNotificationCountApi,
   markNotificationAsReadApi,
   markAllNotificationsAsReadApi,
+  subscribePushNotificationApi,
+  unsubscribePushNotificationApi,
 } from '@/services/notificationService';
 import type { NotificationItem, GetNotificationsParams } from '@/types/notification';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
+import { useToast } from '@/hooks/useToast';
+
+const PUSH_SUBSCRIPTION_STORAGE_KEY = 'nexacare_web_push_subscription';
+const PUSH_SW_URL = '/push-sw.js';
+
+type StoredPushSubscription = {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+};
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+function readStoredPushSubscription(): StoredPushSubscription | null {
+  try {
+    const raw = localStorage.getItem(PUSH_SUBSCRIPTION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredPushSubscription;
+    if (parsed?.endpoint && parsed?.p256dh && parsed?.auth) return parsed;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function writeStoredPushSubscription(payload: StoredPushSubscription | null) {
+  if (!payload) {
+    localStorage.removeItem(PUSH_SUBSCRIPTION_STORAGE_KEY);
+    return;
+  }
+  localStorage.setItem(PUSH_SUBSCRIPTION_STORAGE_KEY, JSON.stringify(payload));
+}
+
+function pushSubscriptionToPayload(subscription: PushSubscription): StoredPushSubscription {
+  const json = subscription.toJSON();
+  return {
+    endpoint: subscription.endpoint,
+    p256dh: json.keys?.p256dh ?? '',
+    auth: json.keys?.auth ?? '',
+  };
+}
+
+async function getPushServiceWorkerRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (!('serviceWorker' in navigator)) return null;
+  const existing = await navigator.serviceWorker.getRegistration('/');
+  if (existing) return existing;
+  try {
+    return await navigator.serviceWorker.register(PUSH_SW_URL, { scope: '/' });
+  } catch {
+    return null;
+  }
+}
+
+async function getActiveBrowserPushSubscription(): Promise<PushSubscription | null> {
+  const registration = await getPushServiceWorkerRegistration();
+  if (!registration) return null;
+  await navigator.serviceWorker.ready;
+  return registration.pushManager.getSubscription();
+}
 
 type FilterTab = 'all' | NotificationCategory | 'completed' | 'unread';
 
@@ -378,6 +448,94 @@ function SkeletonCard() {
   );
 }
 
+// ─── Browser Push Settings ─────────────────────────────────────────
+function BrowserPushCard({
+  pushEnabled,
+  canUnsubscribe,
+  pushPermission,
+  pushSupported,
+  pushBusy,
+  vapidConfigured,
+  onEnable,
+  onUnsubscribe,
+}: {
+  pushEnabled: boolean;
+  canUnsubscribe: boolean;
+  pushPermission: NotificationPermission | 'unsupported';
+  pushSupported: boolean;
+  pushBusy: boolean;
+  vapidConfigured: boolean;
+  onEnable: () => void;
+  onUnsubscribe: () => void;
+}) {
+  const statusLabel =
+    !pushSupported ? 'Not supported in this browser' :
+      pushPermission === 'denied' ? 'Blocked in browser settings' :
+        pushEnabled ? 'Subscribed — alerts on this device' :
+          pushPermission === 'granted' ? 'Permission granted — not subscribed' :
+            'Off — enable for real-time alerts';
+
+  const statusTone =
+    pushEnabled ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25' :
+      pushPermission === 'denied' ? 'text-rose-400 bg-rose-500/10 border-rose-500/25' :
+        'text-neutral-400 bg-white/[0.03] border-white/10';
+
+  return (
+    <div className="rounded-xl border border-white/5 bg-gradient-to-br from-indigo-500/[0.07] via-white/[0.02] to-transparent p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+      <div className="flex items-start gap-3 flex-1 min-w-0">
+        <div className={`shrink-0 h-11 w-11 rounded-xl border flex items-center justify-center ${pushEnabled ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400'}`}>
+          {pushEnabled ? <Bell size={20} /> : <Smartphone size={20} />}
+        </div>
+        <div className="min-w-0 space-y-1">
+          <h2 className="text-sm font-bold text-white">Browser push notifications</h2>
+          <p className="text-xs text-neutral-400 leading-relaxed">
+            Get critical alerts and updates on this device even when NexaCare is in the background.
+          </p>
+          <span className={`inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-lg border text-[10px] font-semibold ${statusTone}`}>
+            <CircleDot size={10} className={pushEnabled ? 'text-emerald-400' : ''} />
+            {statusLabel}
+          </span>
+          {pushSupported && !vapidConfigured && !pushEnabled && (
+            <p className="text-[10px] text-amber-400/90 mt-1">
+              Server VAPID key is not set in the app environment (VITE_VAPID_PUBLIC_KEY).
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-col sm:items-end gap-2 shrink-0">
+        {canUnsubscribe ? (
+          <>
+            <button
+              type="button"
+              onClick={onUnsubscribe}
+              disabled={pushBusy}
+              title="DELETE /notifications/push/unsubscribe — remove this device from push alerts"
+              className="flex items-center justify-center gap-2 min-w-[11rem] px-4 py-2.5 rounded-xl border border-rose-500/50 bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-rose-950/30"
+            >
+              {pushBusy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+              Unsubscribe push
+            </button>
+            <p className="text-[10px] text-neutral-500 text-center sm:text-right max-w-[11rem]">
+              Stops browser push on this device
+            </p>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={onEnable}
+            disabled={pushBusy || !pushSupported || !vapidConfigured || pushPermission === 'denied'}
+            className="flex items-center justify-center gap-2 min-w-[11rem] px-4 py-2.5 rounded-xl border border-indigo-500/40 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-900/20"
+          >
+            {pushBusy ? <Loader2 size={14} className="animate-spin" /> : <Bell size={14} />}
+            Enable push
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Empty State ───────────────────────────────────────────────────
 function EmptyState() {
   return (
@@ -393,6 +551,7 @@ function EmptyState() {
 
 // ─── Main Page ─────────────────────────────────────────────────────
 export const NotificationsPage: React.FC = () => {
+  const { toast } = useToast();
   const [notifications, setNotifications] = useState<NurseNotification[]>([]);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -410,6 +569,152 @@ export const NotificationsPage: React.FC = () => {
   const [totalItems, setTotalItems] = useState(0);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [unreadCount, setUnreadCount] = useState(0);
+
+  const pushSupported =
+    typeof window !== 'undefined' &&
+    'Notification' in window &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window;
+
+  const vapidConfigured = Boolean((import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined)?.trim());
+
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [canUnsubscribePush, setCanUnsubscribePush] = useState(false);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(
+    pushSupported ? Notification.permission : 'unsupported'
+  );
+  const [pushBusy, setPushBusy] = useState(false);
+
+  const syncPushState = useCallback(async () => {
+    if (!pushSupported) {
+      setPushEnabled(false);
+      setCanUnsubscribePush(false);
+      setPushPermission('unsupported');
+      return;
+    }
+    setPushPermission(Notification.permission);
+    const stored = readStoredPushSubscription();
+    try {
+      const browserSub = await getActiveBrowserPushSubscription();
+      if (browserSub) {
+        const payload = pushSubscriptionToPayload(browserSub);
+        writeStoredPushSubscription(payload);
+        setPushEnabled(true);
+        setCanUnsubscribePush(true);
+        return;
+      }
+    } catch {
+      /* fall through to stored */
+    }
+    const hasStored = !!stored?.endpoint;
+    setPushEnabled(hasStored);
+    setCanUnsubscribePush(hasStored);
+  }, [pushSupported]);
+
+  useEffect(() => {
+    void syncPushState();
+  }, [syncPushState]);
+
+  const handleEnablePush = useCallback(async () => {
+    if (!pushSupported) {
+      toast.error('Browser push is not supported on this device.');
+      return;
+    }
+    const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
+    if (!vapidPublicKey?.trim()) {
+      toast.error('Push is not configured. Set VITE_VAPID_PUBLIC_KEY for this environment.');
+      return;
+    }
+
+    setPushBusy(true);
+    try {
+      const permission = await Notification.requestPermission();
+      setPushPermission(permission);
+      if (permission !== 'granted') {
+        toast.warning('Notification permission was not granted.');
+        return;
+      }
+
+      const registration = await getPushServiceWorkerRegistration();
+      if (!registration) {
+        toast.error(
+          'Could not register the push service worker. Add push-sw.js to the public folder and reload.'
+        );
+        return;
+      }
+
+      await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey.trim()) as any,
+        });
+      }
+
+      const payload = pushSubscriptionToPayload(subscription);
+      if (!payload.p256dh || !payload.auth) {
+        toast.error('Could not read push encryption keys from this browser.');
+        return;
+      }
+
+      await subscribePushNotificationApi(payload);
+      writeStoredPushSubscription(payload);
+      setPushEnabled(true);
+      setCanUnsubscribePush(true);
+      toast.success('Browser push notifications enabled.');
+    } catch (e) {
+      console.error(e);
+      const message = e instanceof Error ? e.message : 'Failed to enable push notifications.';
+      toast.error(message);
+    } finally {
+      setPushBusy(false);
+    }
+  }, [pushSupported, toast]);
+
+  const handleUnsubscribePush = useCallback(async () => {
+    if (!window.confirm('Unsubscribe this device from browser push notifications?')) {
+      return;
+    }
+
+    setPushBusy(true);
+    try {
+      const stored = readStoredPushSubscription();
+      let endpoint = stored?.endpoint;
+
+      try {
+        const browserSub = await getActiveBrowserPushSubscription();
+        if (browserSub) {
+          const payload = pushSubscriptionToPayload(browserSub);
+          endpoint = payload.endpoint;
+          await browserSub.unsubscribe();
+        }
+      } catch (e) {
+        console.error(e);
+      }
+
+      if (!endpoint) {
+        toast.warning('No push subscription found on this device.');
+        writeStoredPushSubscription(null);
+        setPushEnabled(false);
+        setCanUnsubscribePush(false);
+        return;
+      }
+
+      await unsubscribePushNotificationApi({ endpoint });
+
+      writeStoredPushSubscription(null);
+      setPushEnabled(false);
+      setCanUnsubscribePush(false);
+      toast.success('Unsubscribed from push notifications.');
+    } catch (e) {
+      console.error(e);
+      const message = e instanceof Error ? e.message : 'Failed to unsubscribe from push notifications.';
+      toast.error(message);
+    } finally {
+      setPushBusy(false);
+    }
+  }, [toast]);
 
   const mapApiToUi = useCallback((apiItems: NotificationItem[]): NurseNotification[] => {
     return apiItems.map(api => {
@@ -598,6 +903,19 @@ export const NotificationsPage: React.FC = () => {
             <RefreshCw size={14} />
           </button>
 
+          {canUnsubscribePush && (
+            <button
+              type="button"
+              onClick={handleUnsubscribePush}
+              disabled={pushBusy}
+              title="Unsubscribe browser push (DELETE)"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/35 font-bold text-xs cursor-pointer transition-colors disabled:opacity-50"
+            >
+              {pushBusy ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+              Unsubscribe push
+            </button>
+          )}
+
           {unreadCount > 0 && (
             <button
               onClick={handleMarkAllRead}
@@ -609,6 +927,17 @@ export const NotificationsPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <BrowserPushCard
+        pushEnabled={pushEnabled}
+        canUnsubscribe={canUnsubscribePush}
+        pushPermission={pushPermission}
+        pushSupported={pushSupported}
+        pushBusy={pushBusy}
+        vapidConfigured={vapidConfigured}
+        onEnable={handleEnablePush}
+        onUnsubscribe={handleUnsubscribePush}
+      />
 
       {/* ── Filter Tabs (mobile-friendly horizontal scroll) ── */}
       <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">

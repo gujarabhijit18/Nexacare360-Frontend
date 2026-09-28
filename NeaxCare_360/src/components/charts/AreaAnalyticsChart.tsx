@@ -28,6 +28,8 @@ interface AreaAnalyticsChartProps {
   variant?: ChartThemeVariant;
   showLegend?: boolean;
   gradientIdPrefix?: string;
+  yTickFormatter?: (value: number) => string;
+  yAxisWidth?: number;
 }
 
 export function AreaAnalyticsChart({
@@ -37,6 +39,8 @@ export function AreaAnalyticsChart({
   variant = 'light',
   showLegend = true,
   gradientIdPrefix = 'area',
+  yTickFormatter,
+  yAxisWidth = 65,
 }: AreaAnalyticsChartProps) {
   const theme = getChartTheme(variant);
   const TooltipContent = createChartTooltipContent(variant);
@@ -59,7 +63,13 @@ export function AreaAnalyticsChart({
         </defs>
         <CartesianGrid strokeDasharray="3 3" stroke={theme.colors.grid} />
         <XAxis dataKey={xKey} stroke={theme.colors.text} fontSize={11} tickLine={false} />
-        <YAxis stroke={theme.colors.text} fontSize={11} tickLine={false} />
+        <YAxis
+          stroke={theme.colors.text}
+          fontSize={11}
+          tickLine={false}
+          tickFormatter={yTickFormatter}
+          width={yAxisWidth}
+        />
         <Tooltip content={<TooltipContent />} animationDuration={CHART_ANIMATION_DURATION} />
         {showLegend && (
           <Legend wrapperStyle={{ fontSize: 11, fontWeight: 600 }} iconType="circle" />

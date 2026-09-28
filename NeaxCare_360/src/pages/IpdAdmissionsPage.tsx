@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useApp } from '@/context/AppContext';
 import { StatCard } from '@/components/cards/StatCard';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   listAppointmentsApi,
   listFloorsApi,
@@ -32,7 +31,6 @@ import {
   RefreshCw,
   Filter,
   ArrowLeftRight,
-  Printer,
   X,
   Sparkles,
   Phone,
@@ -43,7 +41,6 @@ import {
   Stethoscope,
   ShieldAlert,
   ClipboardList,
-  Eye,
   Edit3,
   Layers,
   Wrench,
@@ -958,13 +955,6 @@ const WARD_BED_STRUCTURE: any[] = [];
 
 export function IpdAdmissionsPage() {
   const { t } = useTranslation();
-  const { currentUser } = useApp();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-
-  // Active user role matching ProtectedRoute requirements
-  const userRole = currentUser?.role || 'admin';
 
   const [admissions, setAdmissions] = useState<AdmissionRecord[]>(INITIAL_ADMISSIONS);
   const [searchTerm, setSearchTerm] = useState('');
@@ -989,12 +979,9 @@ export function IpdAdmissionsPage() {
   const [transferNewBed, setTransferNewBed] = useState('Bed-101A');
   const [transferReason, setTransferReason] = useState('Post-op recovery step-down');
 
-  const [slipModalAdmission, setSlipModalAdmission] = useState<AdmissionRecord | null>(null);
-
   useOverlayScrollLockAny(
     showBedPickerModal,
     !!transferModalAdmission,
-    !!slipModalAdmission,
   );
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -1467,7 +1454,14 @@ export function IpdAdmissionsPage() {
             </p>
           </div>
         </div>
-
+        <RefreshButton
+          onRefresh={loadAdmissions}
+          loading={loading}
+          title={t('common.refresh')}
+          text={t('common.refresh')}
+          refreshingText={t('common.refreshing')}
+          className="w-full sm:w-auto shrink-0 self-start xl:self-center"
+        />
       </div>
 
       {message && (
@@ -1605,9 +1599,6 @@ export function IpdAdmissionsPage() {
                     <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">{t('ipdAdmissionsPage.table.bedInfo', 'Bed Info')}</th>
                     <th className="p-2 sm:p-3 md:p-3.5 whitespace-nowrap min-w-[5.5rem]">{t('ipdAdmissionsPage.table.admitDate', 'Admit Date')}</th>
                     <th className="p-2 sm:p-3 md:p-3.5 whitespace-nowrap">{t('ipdAdmissionsPage.table.los', 'LOS')}</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 text-right pr-3 sm:pr-5 sticky right-0 z-[1] bg-neutral-50 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.35)] min-w-[9rem]">
-                      {t('ipdAdmissionsPage.table.actions', 'Actions')}
-                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
@@ -1667,30 +1658,11 @@ export function IpdAdmissionsPage() {
                           ? `${adm.expectedLos} ${adm.expectedLos === 1 ? t('ipdAdmissionsPage.table.day', 'day') : t('ipdAdmissionsPage.table.days', 'days')}`
                           : '—'}
                       </td>
-                      <td className="p-2 sm:p-3 md:p-3.5 text-right pr-3 sm:pr-5 sticky right-0 z-[1] bg-white group-hover:bg-neutral-50/80 shadow-[-6px_0_10px_-8px_rgba(15,23,42,0.2)]">
-                        <div className="flex flex-row flex-wrap sm:flex-nowrap justify-end gap-1 sm:gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/${userRole}/ipd/${adm.admissionId}`)}
-                          className="px-2 sm:px-2.5 md:px-3 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-[10px] font-bold shadow-sm transition cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
-                        >
-                          <Eye className="h-3 w-3 shrink-0" aria-hidden /> {t('ipdAdmissionsPage.table.ipdChart', 'IPD Chart')}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setSlipModalAdmission(adm)}
-                          className="px-2 sm:px-2.5 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-[10px] font-bold transition cursor-pointer inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
-                        >
-                          <Printer className="h-3 w-3 shrink-0" aria-hidden /> {t('ipdAdmissionsPage.table.slip', 'Slip')}
-                        </button>
-                        </div>
-                      </td>
                     </tr>
                   ))}
                   {!loading && filteredAdmissions.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="p-12 text-center">
+                      <td colSpan={7} className="p-12 text-center">
                         <Bed className="mx-auto h-8 w-8 text-neutral-300" />
                         <p className="mt-2 text-sm font-bold text-neutral-600">{t('ipdAdmissionsPage.table.noRecords', 'No IPD appointments with an allocated bed')}</p>
                         <p className="mt-1 text-xs text-neutral-400">{t('ipdAdmissionsPage.table.noRecordsHint', 'Only admitted IPD patients that already have a bed assigned appear in this list.')}</p>
@@ -1723,16 +1695,15 @@ export function IpdAdmissionsPage() {
                 </div>
               </div>
               <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={fetchFloors}
-                  disabled={loadingFloors}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                <RefreshButton
+                  onRefresh={fetchFloors}
+                  isRefreshing={loadingFloors}
                   title={t('ipdAdmissionsPage.bedPicker.refreshTitle', 'Refresh live bed status from API')}
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${loadingFloors ? 'animate-spin text-cyan-600' : ''}`} />
-                  <span className="hidden sm:inline">{loadingFloors ? t('ipdAdmissionsPage.bedPicker.fetching', 'Fetching...') : t('ipdAdmissionsPage.bedPicker.refresh', 'Refresh')}</span>
-                </button>
+                  text={t('ipdAdmissionsPage.bedPicker.refresh', 'Refresh')}
+                  refreshingText={t('ipdAdmissionsPage.bedPicker.fetching', 'Fetching...')}
+                  size={14}
+                  className="!min-h-0 py-1.5 px-3"
+                />
                 <button
                   type="button"
                   onClick={() => setShowBedPickerModal(false)}
@@ -2109,119 +2080,6 @@ export function IpdAdmissionsPage() {
         )
       }
 
-      {/* Inpatient Admission Slip Modal */}
-      {
-        slipModalAdmission && (
-          <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-hidden overscroll-contain">
-            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,44rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto" data-overlay-scrollable>
-              <div className="flex items-start justify-between gap-2 border-b border-neutral-100 pb-3 min-w-0">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 flex items-start gap-2 break-words min-w-0 pr-2">
-                  <Printer className="h-5 w-5 text-cyan-600 shrink-0" aria-hidden />
-                  {t('ipdAdmissionsPage.slipModal.title', 'Inpatient Admission Slip')}
-                </h3>
-                <button type="button" onClick={() => setSlipModalAdmission(null)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer">
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="p-3 sm:p-4 border border-neutral-200 rounded-xl space-y-3.5 text-xs bg-neutral-50 min-w-0">
-                <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-start font-bold min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="text-cyan-600 font-mono break-all">{t('ipdAdmissionsPage.slipModal.admNo', 'Adm #:')} {slipModalAdmission.admissionNumber || slipModalAdmission.admissionId}</span>
-                    {slipModalAdmission.status && (
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase bg-cyan-50 text-cyan-700 border border-cyan-200">
-                        {slipModalAdmission.status}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-neutral-400 font-mono shrink-0">{slipModalAdmission.admissionDate}</span>
-                </div>
-
-                <div className="min-w-0">
-                  <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.patientName', 'Patient Name')}</span>
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="text-base font-extrabold text-neutral-900 break-words">{slipModalAdmission.patientName}</span>
-                    {slipModalAdmission.bloodGroup && (
-                      <span className="px-2 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs font-bold font-mono">
-                        {t('ipdAdmissionsPage.slipModal.blood', 'Blood:')} {slipModalAdmission.bloodGroup}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] text-neutral-500 font-mono block">{t('ipdAdmissionsPage.slipModal.uhid', 'UHID:')} {slipModalAdmission.uhid}</span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-b border-neutral-200 py-3 min-w-0">
-                  <div>
-                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.admittingDoctor', 'Admitting Doctor')}</span>
-                    <span className="font-bold text-neutral-800">{slipModalAdmission.doctorName}</span>
-                  </div>
-                  <div>
-                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.department', 'Department')}</span>
-                    <span className="font-semibold text-neutral-700">{slipModalAdmission.department}</span>
-                  </div>
-                  <div>
-                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.wardBed', 'Ward / Bed')}</span>
-                    <span className="font-extrabold text-cyan-600">{slipModalAdmission.ward} ({slipModalAdmission.bed})</span>
-                    {slipModalAdmission.recommendedWard && (
-                      <span className="text-[10px] text-neutral-400 block mt-0.5">{t('ipdAdmissionsPage.slipModal.rec', 'Rec:')} {slipModalAdmission.recommendedWard}</span>
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.triageLevel', 'Triage Level & Condition')}</span>
-                    {(() => {
-                      const triage = normalizeTriageLevel(slipModalAdmission.triageLevel || slipModalAdmission.condition);
-                      return (
-                        <div className="mt-1 space-y-0.5">
-                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${triage.badgeClass}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${triage.dotClass}`} />
-                            {t('ipdAdmissionsPage.slipModal.level', 'Level')} {triage.level} · {triage.label}
-                          </span>
-                          <span className="text-[10px] text-neutral-500 block leading-tight">{triage.meaning}</span>
-                        </div>
-                      );
-                    })()}
-                    {slipModalAdmission.disposition && (
-                      <span className="text-[10px] text-cyan-600 font-semibold block mt-1.5">{slipModalAdmission.disposition}</span>
-                    )}
-                  </div>
-                </div>
-
-                {slipModalAdmission.triageNotes && (
-                  <div className="p-2.5 bg-white rounded-lg border border-neutral-200">
-                    <span className="text-neutral-400 text-[10px] uppercase font-bold block mb-0.5">{t('ipdAdmissionsPage.slipModal.triageNotes', 'Triage Notes')}</span>
-                    <p className="text-neutral-700 text-xs italic">{slipModalAdmission.triageNotes}</p>
-                  </div>
-                )}
-
-                {Boolean(slipModalAdmission.attendantName || slipModalAdmission.attendantPhone) && (
-                  <div>
-                    <span className="text-neutral-400 text-[10px] uppercase font-bold block">{t('ipdAdmissionsPage.slipModal.attendantDetails', 'Attendant Details')}</span>
-                    <span className="font-bold text-neutral-800">{slipModalAdmission.attendantName || t('ipdAdmissionsPage.slipModal.notSpecified', 'Not specified')}</span>
-                    {slipModalAdmission.attendantPhone && <span className="text-neutral-500 font-mono block">{slipModalAdmission.attendantPhone}</span>}
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSlipModalAdmission(null)}
-                  className="w-full sm:w-auto px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
-                >
-                  {t('ipdAdmissionsPage.slipModal.close', 'Close')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="w-full sm:w-auto px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
-                >
-                  <Printer className="h-4 w-4 shrink-0" aria-hidden /> {t('ipdAdmissionsPage.slipModal.print', 'Print Slip')}
-                </button>
-              </div>
-            </div>
-          </div>
-        )
-      }
     </div >
   );
 }

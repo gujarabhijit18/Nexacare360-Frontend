@@ -38,6 +38,7 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 interface MedicalRecord {
   id: string;
@@ -176,30 +177,105 @@ export function MedicalRecordsPage() {
     }
 
     const doctorCompletedPatientIds = new Set<string>();
+    const doctorCompletedPatientNames = new Set<string>();
+    const dynamicPatientsFromAppts: any[] = [];
+
     allAppointmentsList.forEach((a: any) => {
       if (!isAppointmentForDoctor(a)) return;
 
-      const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
-      // Require Completed (or confirmed/in-progress) appointment status. Exclude cancelled, pending, scheduled.
-      const isCompleted = st === 'completed' || st === 'confirmed' || st === 'in-progress' || st === 'in_progress';
+      const st = String(a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+      const qSt = String(a.queue_status || a.queueStatus || a.token_status || a.tokenStatus || '').trim().toLowerCase();
+      const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
+
+      // STRICTLY INCLUDE COMPLETED QUEUE/APPOINTMENT STATUS ONLY
+      const isCompleted =
+        qSt === 'completed' ||
+        qSt === 'done' ||
+        qSt.includes('completed') ||
+        st === 'completed' ||
+        st === 'done' ||
+        st === 'attended' ||
+        st === 'visited' ||
+        st === 'fulfilled' ||
+        st === 'served' ||
+        st.includes('completed') ||
+        notes.includes('visit_status:completed') ||
+        notes.includes('completed');
+
       if (!isCompleted) return;
 
       const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
       if (patId) {
         doctorCompletedPatientIds.add(patId);
       }
+
+      const patName = String(
+        a.patient_name ||
+        a.patientName ||
+        (a.patient ? `${a.patient.first_name || ''} ${a.patient.last_name || ''}`.trim() || a.patient.name : '') ||
+        ''
+      ).toLowerCase().replace(/^patient\s*#/i, '').trim();
+
+      if (patName) {
+        doctorCompletedPatientNames.add(patName);
+      }
+
+      if (patId && !dynamicPatientsFromAppts.some((p: any) => String(p.id) === patId)) {
+        const rawPatName =
+          a.patient_name ||
+          a.patientName ||
+          (a.patient ? `${a.patient.first_name || ''} ${a.patient.last_name || ''}`.trim() || a.patient.name : '') ||
+          `Patient #${patId}`;
+        const parts = rawPatName.split(' ');
+        dynamicPatientsFromAppts.push({
+          id: patId,
+          first_name: parts[0] || rawPatName,
+          last_name: parts.slice(1).join(' ') || '',
+          name: rawPatName,
+        });
+      }
     });
 
-    return patientsList.filter((p: any) => {
+    const matchedFromMain = patientsList.filter((p: any) => {
       const pId = String(p.id);
 
       if (modalMode === 'edit' && selectedPatientId && String(selectedPatientId) === pId) {
         return true;
       }
 
-      return doctorCompletedPatientIds.has(pId);
+      if (doctorCompletedPatientIds.has(pId)) {
+        return true;
+      }
+
+      const pFullName = `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().trim();
+      const pName = (p.name || '').toLowerCase().trim();
+
+      if (pFullName && doctorCompletedPatientNames.has(pFullName)) return true;
+      if (pName && doctorCompletedPatientNames.has(pName)) return true;
+
+      for (const name of doctorCompletedPatientNames) {
+        if (pFullName && (pFullName.includes(name) || name.includes(pFullName))) return true;
+        if (pName && (pName.includes(name) || name.includes(pName))) return true;
+      }
+
+      return false;
     });
+
+    const existingIds = new Set(matchedFromMain.map((p: any) => String(p.id)));
+    const extraPatients = dynamicPatientsFromAppts.filter((p: any) => !existingIds.has(String(p.id)));
+
+    return [...matchedFromMain, ...extraPatients];
   }, [currentUser, isAppointmentForDoctor, patientsList, allAppointmentsList, selectedPatientId, modalMode]);
+
+  const patientSelectOptions = useMemo(() => {
+    return filteredPatientsList.map((p: any) => {
+      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`;
+      return {
+        value: String(p.id),
+        label: name,
+      };
+    });
+  }, [filteredPatientsList]);
 
   // Pre-fill doctor ID
   useEffect(() => {
@@ -242,8 +318,24 @@ export function MedicalRecordsPage() {
             return false;
           }
 
-          const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
-          const isCompleted = st === 'completed' || st === 'confirmed' || st === 'in-progress' || st === 'in_progress';
+          const st = String(a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+          const qSt = String(a.queue_status || a.queueStatus || a.token_status || a.tokenStatus || '').trim().toLowerCase();
+          const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
+
+          const isCompleted =
+            qSt === 'completed' ||
+            qSt === 'done' ||
+            qSt.includes('completed') ||
+            st === 'completed' ||
+            st === 'done' ||
+            st === 'attended' ||
+            st === 'visited' ||
+            st === 'fulfilled' ||
+            st === 'served' ||
+            st.includes('completed') ||
+            notes.includes('visit_status:completed') ||
+            notes.includes('completed');
+
           return isCompleted;
         });
 
@@ -329,7 +421,7 @@ export function MedicalRecordsPage() {
           if (fallbackRes?.success && fallbackRes?.data) {
             appts = parseListItems(fallbackRes.data);
           }
-        } catch (e) {}
+        } catch (e) { }
       }
       setAllAppointmentsList(appts);
     } catch (err) {
@@ -446,7 +538,7 @@ export function MedicalRecordsPage() {
     setSelectedDoctorId(r.doctorId ? String(r.doctorId) : '');
     setSelectedAppointmentId(r.appointmentId ? String(r.appointmentId) : '');
     setReportTitle(r.reportTitle || '');
-    
+
     const rType = r.reportType || 'Medical Report';
     if (PREDEFINED_REPORT_TYPES.includes(rType)) {
       setReportType(rType);
@@ -455,7 +547,7 @@ export function MedicalRecordsPage() {
       setReportType('Other');
       setCustomReportType(rType);
     }
-    
+
     setSelectedFile(null);
     setFormErrors({});
     setShowFormModal(true);
@@ -815,298 +907,294 @@ export function MedicalRecordsPage() {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-              <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-                {modalMode === 'add' ? (
-                  <>
+            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              {modalMode === 'add' ? (
+                <>
+                  <div>
+                    <label className="font-semibold text-neutral-500 block mb-1">
+                      Patient Name <span className="text-rose-600">*</span>
+                    </label>
+                    <SearchableSelect
+                      options={patientSelectOptions}
+                      value={selectedPatientId}
+                      onChange={(val) => {
+                        setSelectedPatientId(val);
+                        const pat = filteredPatientsList.find(p => String(p.id) === val);
+                        if (pat) {
+                          setPatientName(`${pat.first_name || ''} ${pat.last_name || ''}`.trim() || pat.name || '');
+                        } else {
+                          setPatientName('');
+                        }
+                      }}
+                      placeholder="Select Patient"
+                      searchPlaceholder="Search patient by name..."
+                      className="w-full text-xs"
+                    />
+                    {formErrors.patientName && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="font-semibold text-neutral-500 block mb-1">
-                        Patient Name <span className="text-rose-600">*</span>
+                        Appointment <span className="text-rose-600">*</span>
                       </label>
                       <select
-                        value={selectedPatientId}
-                        onChange={(e) => {
-                          setSelectedPatientId(e.target.value);
-                          const pat = filteredPatientsList.find(p => String(p.id) === e.target.value);
-                          if (pat) {
-                            setPatientName(`${pat.first_name || ''} ${pat.last_name || ''}`.trim());
-                          }
-                        }}
-                        className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 ${formErrors.patientName ? 'border-rose-400' : 'border-neutral-200'
+                        value={selectedAppointmentId}
+                        onChange={(e) => setSelectedAppointmentId(e.target.value)}
+                        className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 ${formErrors.appointment ? 'border-rose-400' : 'border-neutral-200'
                           }`}
                         required
                       >
-                        <option value="">Select Patient</option>
-                        {filteredPatientsList.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
-                          </option>
-                        ))}
+                        <option value="">Select Appointment</option>
+                        {appointmentsList.map((a) => {
+                          const datePart = a.appointment_date ? a.appointment_date.split('T')[0] : a.date || '';
+                          const timePart = a.appointment_time || a.time || '';
+                          const displayLabel = timePart ? `${datePart} - ${timePart}` : datePart;
+                          return (
+                            <option key={a.id} value={a.id}>
+                              {displayLabel || 'N/A'}
+                            </option>
+                          );
+                        })}
                       </select>
-                      {formErrors.patientName && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
+                      {formErrors.appointment && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.appointment}</p>
+                      )}
+                      {selectedPatientId && appointmentsList.length === 0 && (
+                        <p className="text-amber-600 text-[10px] mt-0.5">No appointments found for this patient.</p>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="font-semibold text-neutral-500 block mb-1">
-                          Appointment <span className="text-rose-600">*</span>
-                        </label>
-                        <select
-                          value={selectedAppointmentId}
-                          onChange={(e) => setSelectedAppointmentId(e.target.value)}
-                          className={`w-full h-10 rounded-xl bg-neutral-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800 ${formErrors.appointment ? 'border-rose-400' : 'border-neutral-200'
-                            }`}
-                          required
-                        >
-                          <option value="">Select Appointment</option>
-                          {appointmentsList.map((a) => {
-                            const datePart = a.appointment_date ? a.appointment_date.split('T')[0] : a.date || '';
-                            const timePart = a.appointment_time || a.time || '';
-                            const displayLabel = timePart ? `${datePart} - ${timePart}` : datePart;
-                            return (
-                              <option key={a.id} value={a.id}>
-                                {displayLabel || 'N/A'}
-                              </option>
-                            );
-                          })}
-                        </select>
-                        {formErrors.appointment && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.appointment}</p>
-                        )}
-                        {selectedPatientId && appointmentsList.length === 0 && (
-                          <p className="text-amber-600 text-[10px] mt-0.5">No appointments found for this patient.</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="font-semibold text-neutral-500 block mb-1">
-                          Doctor <span className="text-rose-600">*</span>
-                        </label>
-                        <Input
-                          type="text"
-                          value={(() => {
-                            const doc = doctorsList.find(d => String(d.id) === String(selectedDoctorId));
-                            if (doc) {
-                              return `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() || doc.name;
-                            }
-                            return currentUser?.name ? `Dr. ${currentUser.name}` : '';
-                          })()}
-                          className="bg-neutral-100 border-neutral-200 text-neutral-600 cursor-not-allowed font-medium"
-                          disabled
-                          readOnly
-                        />
-                        {formErrors.doctor && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.doctor}</p>
-                        )}
-                      </div>
+                    <div>
+                      <label className="font-semibold text-neutral-500 block mb-1">
+                        Doctor <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        type="text"
+                        value={(() => {
+                          const doc = doctorsList.find(d => String(d.id) === String(selectedDoctorId));
+                          if (doc) {
+                            return `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() || doc.name;
+                          }
+                          return currentUser?.name ? `Dr. ${currentUser.name}` : '';
+                        })()}
+                        className="bg-neutral-100 border-neutral-200 text-neutral-600 cursor-not-allowed font-medium"
+                        disabled
+                        readOnly
+                      />
+                      {formErrors.doctor && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.doctor}</p>
+                      )}
                     </div>
-                  </>
-                ) : (
-                  <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
-                      Patient Name
-                    </label>
-                    <Input
-                      value={patientName}
-                      disabled
-                      className="bg-neutral-100 border-neutral-200 text-neutral-500 cursor-not-allowed font-medium"
-                    />
                   </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
-                      Report Title
-                    </label>
-                    <Input
-                      value={reportTitle}
-                      onChange={(e) => setReportTitle(e.target.value)}
-                      className="bg-neutral-50 border-neutral-200"
-                      placeholder="e.g. Throat X-ray"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
-                      Report Type
-                    </label>
-                    <select
-                      value={reportType}
-                      onChange={(e) => setReportType(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
-                    >
-                      <option value="">Select Type</option>
-                      <option value="X-ray">X-ray</option>
-                      <option value="Blood Test">Blood Test</option>
-                      <option value="MRI">MRI</option>
-                      <option value="CT Scan">CT Scan</option>
-                      <option value="Ultrasound">Ultrasound</option>
-                      <option value="ECG">ECG</option>
-                      <option value="Medical Report">Medical Report</option>
-                      <option value="Lab Report">Lab Report</option>
-                      <option value="Prescription">Prescription</option>
-                      <option value="Discharge Summary">Discharge Summary</option>
-                      <option value="Other">Other</option>
-                    </select>
-                    {reportType === 'Other' && (
-                      <div className="mt-2">
-                        <Input
-                          value={customReportType}
-                          onChange={(e) => setCustomReportType(e.target.value)}
-                          className={`bg-neutral-50 ${formErrors.reportType ? 'border-rose-400' : 'border-neutral-200'}`}
-                          placeholder="Enter report type name"
-                        />
-                        {formErrors.reportType && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.reportType}</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
-                      Diagnosis {modalMode === 'add' && <span className="text-rose-600">*</span>}
-                    </label>
-                    <Input
-                      value={diagnosis}
-                      onChange={(e) => setDiagnosis(e.target.value)}
-                      className={`bg-neutral-50 ${formErrors.diagnosis ? 'border-rose-400' : 'border-neutral-200'}`}
-                      placeholder="e.g. Essential Hypertension"
-                      required={modalMode === 'add'}
-                    />
-                    {formErrors.diagnosis && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.diagnosis}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="font-semibold text-neutral-500 block mb-1">
-                      Symptoms
-                    </label>
-                    <Input
-                      value={symptoms}
-                      onChange={(e) => setSymptoms(e.target.value)}
-                      className="bg-neutral-50 border-neutral-200"
-                      placeholder="e.g. Cough, Fever, Nausea"
-                    />
-                  </div>
-                </div>
-
+                </>
+              ) : (
                 <div>
                   <label className="font-semibold text-neutral-500 block mb-1">
-                    Reports / Documents Reference
+                    Patient Name
                   </label>
-                  <div className="flex flex-col gap-2">
-                    {reportsRef ? (
-                      <div className="flex items-center justify-between bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs">
-                        <div className="flex items-center gap-2 text-neutral-700 dark:text-neutral-300 min-w-0">
-                          <FileText size={16} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
-                          <span className="truncate font-semibold">{reportsRef}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setReportsRef('');
-                            setSelectedFile(null);
-                          }}
-                          className="p-1 hover:bg-neutral-200 dark:hover:bg-white/10 text-rose-500 rounded-lg transition-colors cursor-pointer"
-                          title="Remove File"
-                          disabled={submitting}
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="relative group flex flex-col items-center justify-center border-2 border-dashed border-neutral-200 dark:border-white/10 rounded-xl p-4 bg-neutral-50 hover:bg-neutral-100/50 dark:bg-white/[0.02] dark:hover:bg-white/[0.04] transition-colors cursor-pointer text-center">
-                        <input
-                          type="file"
-                          id="reports-file-upload"
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) {
-                              setSelectedFile(file);
-                              setReportsRef(file.name);
-                              if (!reportTitle && modalMode === 'add') {
-                                const titleWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
-                                setReportTitle(titleWithoutExt);
-                              }
-                            }
-                          }}
-                          disabled={submitting}
-                        />
-                        <Upload size={20} className="text-neutral-400 mb-1" />
-                        <span className="text-neutral-600 dark:text-neutral-400 font-semibold text-[10px]">
-                          Choose file or drag & drop here
-                        </span>
-                        <span className="text-neutral-400 text-[9px] mt-0.5">
-                          PDF, PNG, JPG, or DOC (Max 10MB)
-                        </span>
-                      </div>
-                    )}
-                    {submitting && uploadProgress > 0 && (
-                      <div className="w-full bg-neutral-150 rounded-full h-1.5 mt-2 overflow-hidden">
-                        <div
-                          className="bg-cyan-600 h-1.5 rounded-full transition-all duration-300"
-                          style={{ width: `${uploadProgress}%` }}
-                        />
-                        <span className="text-[10px] text-neutral-500 mt-1 block text-right font-medium">
-                          Uploading: {uploadProgress}%
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-
-
-                <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    Treatment Notes
-                  </label>
-                  <textarea
-                    value={treatmentNotes}
-                    onChange={(e) => setTreatmentNotes(e.target.value)}
-                    className={`w-full min-h-[90px] rounded-xl bg-neutral-50 border p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 ${formErrors.treatmentNotes ? 'border-rose-400' : 'border-neutral-200'
-                      }`}
-                    placeholder="Describe diagnostic outcome, medicines prescribed, and recovery steps..."
-                    disabled={submitting}
+                  <Input
+                    value={patientName}
+                    disabled
+                    className="bg-neutral-100 border-neutral-200 text-neutral-500 cursor-not-allowed font-medium"
                   />
-                  {formErrors.treatmentNotes && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.treatmentNotes}</p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="font-semibold text-neutral-500 block mb-1">
+                    Report Title
+                  </label>
+                  <Input
+                    value={reportTitle}
+                    onChange={(e) => setReportTitle(e.target.value)}
+                    className="bg-neutral-50 border-neutral-200"
+                    placeholder="e.g. Throat X-ray"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-semibold text-neutral-500 block mb-1">
+                    Report Type
+                  </label>
+                  <select
+                    value={reportType}
+                    onChange={(e) => setReportType(e.target.value)}
+                    className="w-full h-10 rounded-xl bg-neutral-50 border border-neutral-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-neutral-800"
+                  >
+                    <option value="">Select Type</option>
+                    <option value="X-ray">X-ray</option>
+                    <option value="Blood Test">Blood Test</option>
+                    <option value="MRI">MRI</option>
+                    <option value="CT Scan">CT Scan</option>
+                    <option value="Ultrasound">Ultrasound</option>
+                    <option value="ECG">ECG</option>
+                    <option value="Medical Report">Medical Report</option>
+                    <option value="Lab Report">Lab Report</option>
+                    <option value="Prescription">Prescription</option>
+                    <option value="Discharge Summary">Discharge Summary</option>
+                    <option value="Other">Other</option>
+                  </select>
+                  {reportType === 'Other' && (
+                    <div className="mt-2">
+                      <Input
+                        value={customReportType}
+                        onChange={(e) => setCustomReportType(e.target.value)}
+                        className={`bg-neutral-50 ${formErrors.reportType ? 'border-rose-400' : 'border-neutral-200'}`}
+                        placeholder="Enter report type name"
+                      />
+                      {formErrors.reportType && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.reportType}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="font-semibold text-neutral-500 block mb-1">
+                    Diagnosis {modalMode === 'add' && <span className="text-rose-600">*</span>}
+                  </label>
+                  <Input
+                    value={diagnosis}
+                    onChange={(e) => setDiagnosis(e.target.value)}
+                    className={`bg-neutral-50 ${formErrors.diagnosis ? 'border-rose-400' : 'border-neutral-200'}`}
+                    placeholder="e.g. Essential Hypertension"
+                    required={modalMode === 'add'}
+                  />
+                  {formErrors.diagnosis && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.diagnosis}</p>
                   )}
                 </div>
 
-                <div className="flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowFormModal(false)}
-                    className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 dark:border-white/10 dark:text-neutral-300 dark:hover:bg-white/5"
-                    disabled={submitting}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-1.5"
-                    disabled={submitting}
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 size={12} className="animate-spin" />
-                        Saving...
-                      </>
-                    ) : (
-                      modalMode === 'add' ? 'Save' : 'Save Changes'
-                    )}
-                  </Button>
+                <div>
+                  <label className="font-semibold text-neutral-500 block mb-1">
+                    Symptoms
+                  </label>
+                  <Input
+                    value={symptoms}
+                    onChange={(e) => setSymptoms(e.target.value)}
+                    className="bg-neutral-50 border-neutral-200"
+                    placeholder="e.g. Cough, Fever, Nausea"
+                  />
                 </div>
-              </form>
+              </div>
+
+              <div>
+                <label className="font-semibold text-neutral-500 block mb-1">
+                  Reports / Documents Reference
+                </label>
+                <div className="flex flex-col gap-2">
+                  {reportsRef ? (
+                    <div className="flex items-center justify-between bg-neutral-50 dark:bg-white/5 border border-neutral-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs">
+                      <div className="flex items-center gap-2 text-neutral-700 dark:text-neutral-300 min-w-0">
+                        <FileText size={16} className="text-cyan-600 dark:text-cyan-400 shrink-0" />
+                        <span className="truncate font-semibold">{reportsRef}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReportsRef('');
+                          setSelectedFile(null);
+                        }}
+                        className="p-1 hover:bg-neutral-200 dark:hover:bg-white/10 text-rose-500 rounded-lg transition-colors cursor-pointer"
+                        title="Remove File"
+                        disabled={submitting}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="relative group flex flex-col items-center justify-center border-2 border-dashed border-neutral-200 dark:border-white/10 rounded-xl p-4 bg-neutral-50 hover:bg-neutral-100/50 dark:bg-white/[0.02] dark:hover:bg-white/[0.04] transition-colors cursor-pointer text-center">
+                      <input
+                        type="file"
+                        id="reports-file-upload"
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            setSelectedFile(file);
+                            setReportsRef(file.name);
+                            if (!reportTitle && modalMode === 'add') {
+                              const titleWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+                              setReportTitle(titleWithoutExt);
+                            }
+                          }
+                        }}
+                        disabled={submitting}
+                      />
+                      <Upload size={20} className="text-neutral-400 mb-1" />
+                      <span className="text-neutral-600 dark:text-neutral-400 font-semibold text-[10px]">
+                        Choose file or drag & drop here
+                      </span>
+                      <span className="text-neutral-400 text-[9px] mt-0.5">
+                        PDF, PNG, JPG, or DOC (Max 10MB)
+                      </span>
+                    </div>
+                  )}
+                  {submitting && uploadProgress > 0 && (
+                    <div className="w-full bg-neutral-150 rounded-full h-1.5 mt-2 overflow-hidden">
+                      <div
+                        className="bg-cyan-600 h-1.5 rounded-full transition-all duration-300"
+                        style={{ width: `${uploadProgress}%` }}
+                      />
+                      <span className="text-[10px] text-neutral-500 mt-1 block text-right font-medium">
+                        Uploading: {uploadProgress}%
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+
+
+              <div>
+                <label className="font-semibold text-neutral-500 block mb-1">
+                  Treatment Notes
+                </label>
+                <textarea
+                  value={treatmentNotes}
+                  onChange={(e) => setTreatmentNotes(e.target.value)}
+                  className={`w-full min-h-[90px] rounded-xl bg-neutral-50 border p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 ${formErrors.treatmentNotes ? 'border-rose-400' : 'border-neutral-200'
+                    }`}
+                  placeholder="Describe diagnostic outcome, medicines prescribed, and recovery steps..."
+                  disabled={submitting}
+                />
+                {formErrors.treatmentNotes && (
+                  <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.treatmentNotes}</p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowFormModal(false)}
+                  className="border-neutral-200 text-neutral-700 hover:bg-neutral-50 dark:border-white/10 dark:text-neutral-300 dark:hover:bg-white/5"
+                  disabled={submitting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-1.5"
+                  disabled={submitting}
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 size={12} className="animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    modalMode === 'add' ? 'Save' : 'Save Changes'
+                  )}
+                </Button>
+              </div>
+            </form>
           </SheetBody>
         </SheetContent>
       </Sheet>

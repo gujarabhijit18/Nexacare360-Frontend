@@ -329,20 +329,27 @@ export function getApiErrorMessage(error) {
   if (error?.code === "ECONNABORTED" || error?.message?.toLowerCase().includes("timeout")) {
     return "Request timed out. The backend server is not responding. Check your network or API server URL.";
   }
+  const data = error?.response?.data ?? error;
+  const status = error?.response?.status ?? error?.status;
+
   if (
-    error?.code === "ERR_NETWORK" ||
-    error?.message === "Network Error" ||
-    error?.message?.includes("ETIMEDOUT") ||
-    error?.message?.includes("ENETUNREACH")
+    !error?.response &&
+    (error?.code === "ERR_NETWORK" ||
+      error?.message === "Network Error" ||
+      error?.message?.includes("ETIMEDOUT") ||
+      error?.message?.includes("ENETUNREACH"))
   ) {
     return "Cannot reach the backend server. Ensure the API is running and VITE_API_PROXY_TARGET points to the correct host.";
   }
 
-  const data = error?.response?.data ?? error;
-  const status = error?.response?.status ?? error?.status;
   if (status === 403) {
     const detail = typeof data?.detail === "string" ? data.detail : data?.message;
     return detail || "Access denied. Please sign in with a role that has permission for this module.";
+  }
+  if (status >= 500) {
+    if (typeof data?.detail === "string") return data.detail;
+    if (typeof data?.message === "string" && data.message) return data.message;
+    return `Server error (${status}). The API could not complete this request—check the response in Network tab or try again.`;
   }
   if (typeof data?.detail === "string") return data.detail;
   if (Array.isArray(data?.detail)) {

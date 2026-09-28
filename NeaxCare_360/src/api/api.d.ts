@@ -1369,6 +1369,10 @@ export declare const createPrescriptionApi: (
 export declare const listPrescriptionsApi: (params?: {
   page?: number;
   size?: number;
+  status?: string;
+  patient_id?: number | string;
+  appointment_id?: number | string;
+  doctor_id?: number | string;
 }) => Promise<ApiResponse<PaginatedPharmacyPrescriptions>>;
 
 export declare const getPrescriptionApi: (

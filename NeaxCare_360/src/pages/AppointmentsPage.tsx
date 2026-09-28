@@ -113,6 +113,64 @@ function translateWardLabel(ward: string, t: TFunction): string {
   return key ? t(key) : ward;
 }
 
+function formatLocalDateYmd(date: Date): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function isAppointmentDateInPast(appointmentDate: string, appointmentTime?: string): boolean {
+  const datePart = (appointmentDate || '').split('T')[0];
+  if (!datePart) return false;
+
+  const todayStr = formatLocalDateYmd(new Date());
+  if (datePart < todayStr) return true;
+  if (datePart > todayStr) return false;
+
+  if (!appointmentTime?.trim()) return false;
+
+  let hours = 0;
+  let minutes = 0;
+  const twelveHour = appointmentTime.trim().match(/(\d+):(\d+)\s*(AM|PM)/i);
+  if (twelveHour) {
+    hours = parseInt(twelveHour[1], 10);
+    minutes = parseInt(twelveHour[2], 10);
+    const ampm = twelveHour[3].toUpperCase();
+    if (ampm === 'PM' && hours !== 12) hours += 12;
+    if (ampm === 'AM' && hours === 12) hours = 0;
+  } else {
+    const twentyFour = appointmentTime.trim().match(/^(\d{1,2}):(\d{2})/);
+    if (!twentyFour) return false;
+    hours = parseInt(twentyFour[1], 10);
+    minutes = parseInt(twentyFour[2], 10);
+  }
+
+  const slot = new Date();
+  slot.setHours(hours, minutes, 0, 0);
+  return slot.getTime() < Date.now();
+}
+
+function resolveAppointmentNotesUpdateErrorMessage(err: unknown, t: TFunction): string {
+  const raw =
+    (typeof err === 'object' && err !== null && 'message' in err && typeof (err as { message?: string }).message === 'string'
+      ? (err as { message: string }).message
+      : '') ||
+    (typeof err === 'string' ? err : '') ||
+    t('appointmentManagement.toasts.updateFailed');
+
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('past date') ||
+    lower.includes('past appointment') ||
+    (lower.includes('reschedule') && lower.includes('past')) ||
+    (lower.includes('book') && lower.includes('past'))
+  ) {
+    return t('appointmentManagement.toasts.cannotUpdateNotesPast');
+  }
+  return raw;
+}
+
 type MetricCardFilter =
   | 'all'
   | 'today'
@@ -1934,25 +1992,31 @@ export const AppointmentsPage: React.FC = () => {
       setShowUpdateModal(false);
       return;
     }
+
+    const trimmedNotes = updateNotes.trim();
+    if (!trimmedNotes) {
+      showStatus(t('appointmentManagement.toasts.updateNotesRequired'), 'error');
+      return;
+    }
+
+    const isPastAppointment = isAppointmentDateInPast(
+      selectedApptDetails.date,
+      selectedApptDetails.time
+    );
+    if (isPastAppointment) {
+      showStatus(t('appointmentManagement.toasts.cannotUpdateNotesPast'), 'error', {
+        subtitle: t('appointmentManagement.toasts.updateNotesPastBlockedSubtitle'),
+        autoDismiss: false,
+      });
+      setShowUpdateModal(false);
+      return;
+    }
+
     const apptId = selectedApptDetails.id;
+
     try {
       setLoading(true);
-      let formattedTime = selectedApptDetails.time.trim();
-      const match = formattedTime.match(/(\d+):(\d+)\s*(AM|PM)/i);
-      if (match) {
-        let hr = parseInt(match[1], 10);
-        const min = match[2];
-        const ampm = match[3].toUpperCase();
-        if (ampm === 'PM' && hr !== 12) hr += 12;
-        if (ampm === 'AM' && hr === 12) hr = 0;
-        formattedTime = `${String(hr).padStart(2, '0')}:${min}:00`;
-      }
-
-      const res = await updateAppointmentApi(parseInt(apptId, 10), {
-        appointment_date: selectedApptDetails.date,
-        appointment_time: formattedTime,
-        notes: updateNotes,
-      });
+      const res = await updateAppointmentApi(parseInt(apptId, 10), { notes: trimmedNotes });
       if (res?.success) {
         showStatus(t('appointmentManagement.toasts.updated'), 'success');
         setSelectedApptDetails(null);
@@ -1961,10 +2025,11 @@ export const AppointmentsPage: React.FC = () => {
         fetchAppointmentsData();
         refreshAppointments();
       } else {
-        showStatus(res?.message || t('appointmentManagement.toasts.updateFailed'), 'error');
+        const apiMessage = res?.message || t('appointmentManagement.toasts.updateFailed');
+        showStatus(resolveAppointmentNotesUpdateErrorMessage({ message: apiMessage }, t), 'error');
       }
-    } catch (err: any) {
-      showStatus(err?.message || t('appointmentManagement.toasts.updateFailed'), 'error');
+    } catch (err: unknown) {
+      showStatus(resolveAppointmentNotesUpdateErrorMessage(err, t), 'error');
     } finally {
       setLoading(false);
     }
@@ -4193,6 +4258,11 @@ export const AppointmentsPage: React.FC = () => {
               <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900 mb-4">
                 {t('appointmentManagement.modals.updateTitle')}
               </h3>
+              {isAppointmentDateInPast(selectedApptDetails.date, selectedApptDetails.time) && (
+                <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 mb-3 leading-relaxed font-medium">
+                  {t('appointmentManagement.modals.updateNotesPastHint')}
+                </p>
+              )}
               <form onSubmit={handleUpdateNotes} className="space-y-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-neutral-400">{t('common.notes')}</label>
