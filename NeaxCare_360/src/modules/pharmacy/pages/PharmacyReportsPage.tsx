@@ -107,15 +107,16 @@ export function PharmacyReportsPage() {
 
       if (salesRes.status === 'fulfilled' && salesRes.value) {
         const val = salesRes.value;
-        setSalesApiData(val.data || (val.total_sales !== undefined ? val : null));
+        const actualData = val?.data ?? val;
+        setSalesApiData(actualData);
       }
       if (invRes.status === 'fulfilled' && invRes.value) {
         const val = invRes.value;
-        setInventoryApiData(val.data || val);
+        setInventoryApiData(val?.data || val);
       }
       if (expiryRes.status === 'fulfilled' && expiryRes.value) {
         const val = expiryRes.value;
-        setExpiryApiData(val.data || val);
+        setExpiryApiData(val?.data || val);
       }
       if (expiryAlertsRes.status === 'fulfilled' && expiryAlertsRes.value) {
         const val = expiryAlertsRes.value;
@@ -124,7 +125,7 @@ export function PharmacyReportsPage() {
       }
       if (plRes.status === 'fulfilled' && plRes.value) {
         const val = plRes.value;
-        const actualData = val.data || (val.gross_profit !== undefined || val.total_sales !== undefined || val.total_cost !== undefined || val.net_profit !== undefined ? val : null);
+        const actualData = val?.data || (val?.gross_profit !== undefined || val?.total_sales !== undefined || val?.total_cost !== undefined || val?.net_profit !== undefined ? val : null);
         setProfitLossApiData(actualData);
       }
     } catch (err: any) {
@@ -143,15 +144,70 @@ export function PharmacyReportsPage() {
 
   // Active Sales Report calculation
   const activeReport: SalesReportData = useMemo(() => {
-    if (salesApiData) {
+    if (salesApiData && typeof salesApiData === 'object') {
+      const rawSales = Number(
+        salesApiData.total_sales ??
+        salesApiData.totalSales ??
+        salesApiData.total_revenue ??
+        salesApiData.totalRevenue ??
+        salesApiData.total_amount ??
+        salesApiData.totalAmount ??
+        salesApiData.gross_sales ??
+        salesApiData.grossSales ??
+        salesApiData.sales ??
+        salesApiData.amount ??
+        0
+      );
+      const rawCount = Number(
+        salesApiData.invoice_count ??
+        salesApiData.invoiceCount ??
+        salesApiData.total_invoices ??
+        salesApiData.totalInvoices ??
+        salesApiData.invoices_count ??
+        salesApiData.order_count ??
+        salesApiData.total_orders ??
+        salesApiData.count ??
+        0
+      );
+      const rawItems = Array.isArray(salesApiData.top_medicines)
+        ? salesApiData.top_medicines
+        : Array.isArray(salesApiData.topMedicines)
+          ? salesApiData.topMedicines
+          : Array.isArray(salesApiData.top_selling_medicines)
+            ? salesApiData.top_selling_medicines
+            : Array.isArray(salesApiData.items)
+              ? salesApiData.items
+              : Array.isArray(salesApiData.sales_by_medicine)
+                ? salesApiData.sales_by_medicine
+                : Array.isArray(salesApiData)
+                  ? salesApiData
+                  : [];
+
+      const topMeds = rawItems.map((item: any, idx: number) => {
+        const name = String(item.medicine_name || item.medicineName || item.item_name || item.itemName || item.name || item.medicine || `Medicine #${idx + 1}`);
+        const qty = Number(item.quantity_sold ?? item.quantitySold ?? item.total_quantity ?? item.totalQuantity ?? item.quantity ?? item.qty ?? 0);
+        const price = Number(item.unit_price ?? item.unitPrice ?? item.price ?? item.rate ?? 0);
+        const rev = Number(item.total_revenue ?? item.totalRevenue ?? item.total_sales ?? item.totalSales ?? item.total_amount ?? item.revenue ?? item.amount ?? (qty * price));
+        return {
+          medicine_name: name,
+          quantity_sold: qty,
+          total_revenue: rev,
+        };
+      });
+
+      const itemsRev = topMeds.reduce((sum: number, it: any) => sum + it.total_revenue, 0);
+      const finalSales = rawSales > 0 ? rawSales : (itemsRev > 0 ? itemsRev : 0);
+      const finalCount = rawCount > 0 ? rawCount : (topMeds.length > 0 ? topMeds.length : 0);
+
       return {
         period: salesApiData.period || selectedPeriod,
-        total_sales: Number(salesApiData.total_sales ?? salesApiData.totalSales ?? 0),
-        invoice_count: Number(salesApiData.invoice_count ?? salesApiData.invoiceCount ?? 0),
-        top_medicines: salesApiData.top_medicines || salesApiData.topMedicines || [],
+        total_sales: finalSales,
+        invoice_count: finalCount,
+        top_medicines: topMeds,
       };
     }
-    if (salesReport) {
+
+    if (salesReport && (salesReport.period === selectedPeriod || selectedPeriod === 'all' || !salesReport.period)) {
       return salesReport;
     }
 
@@ -317,10 +373,10 @@ export function PharmacyReportsPage() {
       lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_alerts ?? inventoryApiData?.low_stock_count ?? inventoryApiData?.low_stock ?? (lowStockAlerts && lowStockAlerts.length > 0 ? lowStockAlerts.length : lowStock)),
       outOfStockMedicines: Number(inventoryApiData?.out_of_stock_medicines ?? inventoryApiData?.outOfStockMedicines ?? inventoryApiData?.out_of_stock_count ?? outOfStock),
       totalStockQuantity: Number(inventoryApiData?.total_stock_quantity ?? inventoryApiData?.totalStockQuantity ?? totalQty),
-      expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? expiringSoon),
-      expired: Number(inventoryApiData?.expired_count ?? expired),
+      expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? inventoryApiData?.expiring_soon ?? (expiryAlertsList && expiryAlertsList.length > 0 ? expiryAlertsList.length : expiringSoon)),
+      expired: Number(inventoryApiData?.expired_count ?? inventoryApiData?.expired ?? expired),
     };
-  }, [inventoryApiData, medicines, lowStockAlerts]);
+  }, [inventoryApiData, medicines, lowStockAlerts, expiryAlertsList]);
 
   // Expiry Pipeline & Expiration Risk (API > Alerts > Medicines)
   const liveExpiryRows = useMemo(() => {

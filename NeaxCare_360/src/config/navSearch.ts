@@ -36,7 +36,7 @@ export const PAGE_LABELS: Record<PageId, string> = {
   expenses: 'Expense Management',
   insurance: 'Insurance Management',
   'transaction-history': 'Transaction Management',
-  inventory: 'Resource Management',
+  inventory: 'Inventory Management',
   reports: 'Analytics & Reports',
   notifications: 'Notifications',
   profile: 'Profile',

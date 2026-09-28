@@ -1123,6 +1123,36 @@ export function isPatientCheckedInForAppt(appointmentId?: string | number): bool
       s === 'checked-out'
     );
   }
+
+  try {
+    const raw = localStorage.getItem('reception_confirmed_appts_v1');
+    if (raw) {
+      const set: string[] = JSON.parse(raw);
+      if (Array.isArray(set) && (set.includes(apptIdStr) || (cleanId && set.includes(cleanId)))) {
+        return true;
+      }
+    }
+  } catch { }
+
+  try {
+    const rawTokens = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('reception_queue_tokens_today_v9');
+    if (rawTokens) {
+      const parsed = JSON.parse(rawTokens);
+      if (Array.isArray(parsed)) {
+        const found = parsed.find(
+          (t: any) =>
+            String(t.appointmentId || t.appointment_id) === apptIdStr ||
+            (cleanId && String(t.appointmentId || t.appointment_id).replace(/\D/g, '') === cleanId) ||
+            (cleanId && String(t.tokenId || t.id).replace(/\D/g, '') === cleanId)
+        );
+        if (found) {
+          const st = String(found.status).toLowerCase();
+          return st !== 'cancelled';
+        }
+      }
+    }
+  } catch { }
+
   return false;
 }
 

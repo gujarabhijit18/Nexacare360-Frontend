@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useApp } from '@/context/AppContext';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
@@ -128,7 +129,7 @@ const LABELS: Record<PageId, string> = {
   'admissions-new': 'New IPD Admission',
   ipd: 'IPD Treatment Chart',
   discharge: 'Discharge Management',
-  'discharge-clearances': 'Discharge Clearances',
+  'discharge-clearances': 'Discharge & Clearances',
   housekeeping: 'Housekeeping Queue',
   emergency: 'ED Emergency Triage',
   'radiology-orders': 'Radiology Orders',
@@ -140,10 +141,10 @@ const LABELS: Record<PageId, string> = {
   expenses: 'Expense Management',
   insurance: 'Insurance Management',
   'transaction-history': 'Transaction Management',
-  inventory: 'Resource Management',
+  inventory: 'Inventory Management',
   reports: 'Analytics & Reports',
   notifications: 'Notifications',
-  profile: 'Profile',
+  profile: 'My Profile',
   settings: 'Settings',
   'nurse-vitals': 'Vitals Monitoring',
   'nurse-medications': 'Medications',
@@ -173,10 +174,65 @@ interface SidebarProps {
 }
 
 export function Sidebar({ mobile, onNavigate }: SidebarProps) {
+  const { t } = useTranslation();
   const { currentUser, logout, notifications, theme } = useApp();
   const { role } = useParams<{ role: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+
+  const getPageLabel = (id: PageId | string): string => {
+    const fallback = (LABELS as Record<string, string>)[id] || String(id);
+    switch (id) {
+      case 'dashboard':
+      case 'pharmacy-dashboard':
+        return String(t('sidebar.dashboard', fallback));
+      case 'reception-billing':
+        return String(t('sidebar.receptionBilling', 'Basic Billing Information'));
+      case 'billing':
+      case 'pharmacy-billing':
+        return String(t('sidebar.billing', fallback));
+      case 'appointments':
+        return String(t('sidebar.appointments', fallback));
+      case 'confirm-visit-list':
+        return String(t('sidebar.confirmVisitList', fallback || 'Confirm Visit List'));
+      case 'patients':
+        return String(t('sidebar.patients', fallback));
+      case 'expenses':
+        return String(t('sidebar.expenses', fallback));
+      case 'insurance':
+        return String(t('sidebar.insurance', fallback));
+      case 'transaction-history':
+        return String(t('sidebar.transactionHistory', fallback));
+      case 'inventory':
+      case 'pharmacy-inventory':
+        return String(t('sidebar.inventory', fallback));
+      case 'reports':
+      case 'pharmacy-reports':
+        return String(t('sidebar.reports', fallback));
+      case 'notifications':
+        return String(t('sidebar.notifications', fallback));
+      case 'profile':
+        return String(t('sidebar.profile', fallback));
+      case 'settings':
+        return String(t('sidebar.settings', fallback));
+      case 'reception-token-queue':
+        return String(t('sidebar.receptionTokenQueue', fallback));
+      case 'reception-check-in':
+        return String(t('sidebar.receptionCheckIn', fallback));
+      case 'doctor-management':
+        return String(t('sidebar.doctorManagement', fallback));
+      case 'department-management':
+        return String(t('sidebar.departmentManagement', fallback));
+      case 'staff-management':
+        return String(t('sidebar.staffManagement', fallback));
+      case 'bed-allocation':
+        return String(t('sidebar.bedAllocation', fallback));
+      case 'room-charges-setup':
+        return String(t('sidebar.roomChargesSetup', fallback));
+      default:
+        return fallback;
+    }
+  };
 
   // Persistent sidebar collapse state
   const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
@@ -305,6 +361,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             </div>
           )}
         </div>
+
         {!mobile && !isCollapsedState && (
           <button
             type="button"
@@ -359,7 +416,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                 <button
                   key={id}
                   type="button"
-                  title={isCollapsedState ? LABELS[id] : undefined}
+                  title={isCollapsedState ? getPageLabel(id) : undefined}
                   onClick={() => go(id)}
                   className={`w-full relative flex items-center rounded-xl font-semibold transition-all duration-200 cursor-pointer ${
                     isCollapsedState ? 'justify-center p-3' : 'px-3.5 py-2.5 gap-3 text-xs'
@@ -380,21 +437,10 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
                   <span className="shrink-0 relative">
                     <Icon size={18} />
-                    {id === 'notifications' && unread > 0 && isCollapsedState && (
-                      <span className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center ring-2 ring-white dark:ring-neutral-900">
-                        {unread}
-                      </span>
-                    )}
                   </span>
 
                   {!isCollapsedState && (
-                    <span className="truncate flex-1 text-left">{LABELS[id]}</span>
-                  )}
-
-                  {id === 'notifications' && unread > 0 && !isCollapsedState && (
-                    <span className="shrink-0 h-5 min-w-5 px-1.5 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center shadow-xs">
-                      {unread}
-                    </span>
+                    <span className="truncate flex-1 text-left">{getPageLabel(id)}</span>
                   )}
                 </button>
               );

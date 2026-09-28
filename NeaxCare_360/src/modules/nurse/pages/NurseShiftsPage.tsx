@@ -26,9 +26,6 @@ import {
   type HandoverNote,
   type ShiftEntry,
   type AttendanceRecord,
-  nurseShiftSchedule as defaultShiftSchedule,
-  nurseAttendance as defaultAttendance,
-  handoverNotes as defaultHandoverNotes,
 } from '../data';
 import { DataTable, StatusBadge, SearchFilterBar } from '@/modules/pharmacy/components';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -48,9 +45,6 @@ import {
 export function NurseShiftsPage() {
   const {
     currentUser,
-    nurseShifts: contextShifts,
-    nurseAttendance: contextAttendance,
-    handoverNotes: contextNotes,
     addHandoverNote: addContextHandoverNote,
     markAttendance: markContextAttendance,
   } = useApp();
@@ -70,10 +64,10 @@ export function NurseShiftsPage() {
   // Shift Details from GET /api/v1/nurses/{nurse_id}/shift_details
   const [currentShiftDetail, setCurrentShiftDetail] = useState<NurseShiftDetail | null>(null);
 
-  // Lists
-  const [shifts, setShifts] = useState<ShiftEntry[]>(contextShifts?.length ? contextShifts : defaultShiftSchedule);
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>(contextAttendance?.length ? contextAttendance : defaultAttendance);
-  const [notes, setNotes] = useState<HandoverNote[]>(contextNotes?.length ? contextNotes : defaultHandoverNotes);
+  // Lists - strictly fetched from backend
+  const [shifts, setShifts] = useState<ShiftEntry[]>([]);
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [notes, setNotes] = useState<HandoverNote[]>([]);
 
   // Filter & Search states
   const [shiftFilter, setShiftFilter] = useState<string>('All');
@@ -154,9 +148,12 @@ export function NurseShiftsPage() {
             status: (s.status === 'Completed' ? 'Completed' : s.status === 'Absent' ? 'Absent' : 'Scheduled') as ShiftEntry['status'],
           }));
           setShifts(mappedShifts);
+        } else {
+          setShifts([]);
         }
       } catch (err: any) {
         console.warn('Nurse shifts list API note:', err?.message || err);
+        setShifts([]);
       }
 
       // 3. Fetch Attendance Records
@@ -178,9 +175,12 @@ export function NurseShiftsPage() {
             status: (a.status === 'Late' ? 'Late' : a.status === 'Absent' ? 'Absent' : 'Present') as AttendanceRecord['status'],
           }));
           setAttendance(mappedAttendance);
+        } else {
+          setAttendance([]);
         }
       } catch (err: any) {
         console.warn('Nurse attendance list API note:', err?.message || err);
+        setAttendance([]);
       }
 
       // 4. Fetch Shift Handover Notes
@@ -206,9 +206,12 @@ export function NurseShiftsPage() {
               : [],
           }));
           setNotes(mappedNotes);
+        } else {
+          setNotes([]);
         }
       } catch (err: any) {
         console.warn('Nurse handover notes list API note:', err?.message || err);
+        setNotes([]);
       }
 
       if (isManualRefresh) {
@@ -216,7 +219,7 @@ export function NurseShiftsPage() {
       }
     } catch (err: any) {
       console.error('Failed to load shift details:', err);
-      setApiError('Unable to sync shift details with backend. Showing cached session data.');
+      setApiError('Unable to sync shift details with backend.');
     } finally {
       setLoading(false);
       setRefreshing(false);

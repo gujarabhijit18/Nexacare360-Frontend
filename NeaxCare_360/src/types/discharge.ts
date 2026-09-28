@@ -58,12 +58,19 @@ export interface ClearanceStatus {
 export interface FinalBillCharge {
   description: string;
   amount: number;
+  item_type?: string;
+  quantity?: number;
+  unit_price?: number;
 }
 
 export interface FinalBill {
   id: number;
   discharge_id: number;
   bill_number: string;
+  patient_id?: number;
+  appointment_id?: number;
+  doctor_id?: number;
+  bed_id?: number | null;
   gross_total: number;
   discount: number;
   discount_amount?: number;
@@ -75,10 +82,14 @@ export interface FinalBill {
   advance_adjusted: number;
   balance_amount: number;
   refund_amount: number;
-  payment_mode: string;
+  payment_mode?: string;
   payment_status: string;
   status: string;
+  notes?: string | null;
+  settled_at?: string | null;
+  settled_by?: number | null;
   created_at: string;
+  updated_at?: string;
   bed_charges?: number;
   doctor_charges?: number;
   lab_charges?: number;
@@ -122,6 +133,7 @@ export interface ClearPharmacyPayload {
 }
 
 export interface GenerateFinalBillPayload {
+  bed_id: number;
   discount_amount: number;
   additional_doctor_visits: number;
   gst_rate: number;

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import {
   Plus,
@@ -33,6 +33,9 @@ import {
   FileJson,
   PackageOpen,
   ArrowDownLeft,
+  ArrowDownUp,
+  Info,
+  HelpCircle,
 } from 'lucide-react';
 import { StatCard } from '@/components/cards/StatCard';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -57,6 +60,7 @@ import {
   createStockTransactionApi,
   updateStockTransactionApi,
   deleteStockTransactionApi,
+  getLowStockAlertsApi,
   getReorderAlertsApi,
   getStockSummaryApi,
   getConsumptionReportsApi,
@@ -65,7 +69,9 @@ import {
   downloadInventoryBulkTemplateApi,
   uploadInventoryItemsBulkApi,
   exportInventoryItemsApi,
+  getPharmacySalesReportApi,
   clearApiCache,
+  hasApiAccessToken,
 } from '@/api/api';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -90,6 +96,8 @@ export function PharmacyInventoryPage() {
     lowStockCount: contextLowStockCount,
     fetchLowStockAlerts,
     expiryAlerts,
+    expiryCount: contextExpiryCount,
+    totalMedicinesCount,
     fetchExpiryAlerts,
     salesReport,
     fetchSalesReport,
@@ -98,7 +106,10 @@ export function PharmacyInventoryPage() {
   } = usePharmacy();
 
   const [activeTab, setActiveTab] = useState<'dashboard' | 'inventory-items' | 'stock-transactions' | 'low-stock' | 'expiry-alerts' | 'sales-report' | 'movements' | 'warehouses'>('dashboard');
-  const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
+  const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'>('monthly');
+  const [salesReportData, setSalesReportData] = useState<SalesReportData | null>(null);
+  const [loadingSalesReport, setLoadingSalesReport] = useState<boolean>(false);
+  const [salesReportError, setSalesReportError] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedMedId, setSelectedMedId] = useState(medicines[0]?.id ?? '');
   const [movementType, setMovementType] = useState<'Stock In' | 'Stock Out'>('Stock In');
@@ -828,56 +839,118 @@ export function PharmacyInventoryPage() {
     try {
       const todayStr = new Date().toISOString().split('T')[0];
 
-      if (format === 'excel') {
-        let backendWorkbook: XLSX.WorkBook | null = null;
-        try {
-          const result = await exportInventoryItemsApi({ format: 'excel' });
-          if (result && result instanceof Blob && result.size > 0) {
-            const arrayBuffer = await result.arrayBuffer();
-            const bytes = new Uint8Array(arrayBuffer);
-            if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
+      // Yield briefly to let UI render spinner and close export dropdown
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      // 1. Live API Refetch: Refetch live inventory items and related dashboards immediately
+      clearApiCache();
+      let refetchedItems: any[] = [];
+
+      try {
+        const [apiRes] = await Promise.allSettled([
+          exportInventoryItemsApi({ format }),
+          loadInventoryItems(),
+          loadStockSummary(),
+          fetchLowStockAlerts(),
+          fetchInventoryOverview(),
+          loadDashboardStats(),
+          typeof loadAllData === 'function' ? loadAllData() : Promise.resolve(),
+        ]);
+
+        if (apiRes.status === 'fulfilled' && apiRes.value) {
+          const val = apiRes.value;
+          // If backend provided a direct Blob stream, download directly
+          if (val instanceof Blob && val.size > 0 && !val.type?.includes('json')) {
+            const isPdf = format === 'pdf' || (val.type && val.type.includes('pdf'));
+            const ext = isPdf ? 'pdf' : (format === 'csv' ? 'csv' : 'xlsx');
+            const url = window.URL.createObjectURL(val);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `inventory_items_${todayStr}.${ext}`;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
               try {
-                backendWorkbook = XLSX.read(arrayBuffer, { type: 'array' });
-              } catch (e) {
-                console.warn('Failed to parse backend binary workbook:', e);
-              }
-            }
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(url);
+              } catch { }
+            }, 500);
+            toast.success(`Inventory exported successfully as ${ext.toUpperCase()}!`);
+            return;
           }
-        } catch (e) {
-          console.warn('Backend export failed, generating local export:', e);
-        }
 
-        if (backendWorkbook) {
-          XLSX.writeFile(backendWorkbook, `inventory_items_${todayStr}.xlsx`);
-          return;
+          const rawList = Array.isArray(val)
+            ? val
+            : (Array.isArray((val as any)?.items)
+              ? (val as any).items
+              : (Array.isArray((val as any)?.data)
+                ? (val as any).data
+                : (Array.isArray((val as any)?.data?.items) ? (val as any).data.items : [])));
+          if (rawList.length > 0) {
+            refetchedItems = rawList;
+            setInventoryItems(rawList);
+          }
         }
+      } catch (refetchErr) {
+        console.warn('Live API inventory refetch warning during export:', refetchErr);
+      }
 
+      // 2. Base list prioritizing refetched items, then state inventory, then combined items, then context medicines
+      const baseList = refetchedItems.length > 0
+        ? refetchedItems
+        : (inventoryItems.length > 0
+          ? inventoryItems
+          : (combinedInventoryItems.length > 0
+            ? combinedInventoryItems
+            : medicines));
+
+      const itemsToExport = baseList.map((item: any, idx: number) => ({
+        id: item.id || item.item_id || item.medicine_id || item.dbId || idx + 1,
+        sku: item.sku || item.barcode || item.batch_number || (item.id ? `ITEM-${item.id}` : `MED-${idx + 1}`),
+        name: item.name || item.item_name || item.medicine_name || 'Unnamed Item',
+        category: item.category || 'General',
+        quantity: Number(item.quantity ?? item.stock_quantity ?? item.current_stock ?? item.stock ?? 0),
+        unit_cost: Number(item.unit_cost ?? item.unitPrice ?? item.unit_price ?? item.price ?? 0),
+        unit: item.unit || item.dosage_form || 'units',
+        vendor_name: item.vendor_name || item.supplier_name || item.supplier || item.vendor || item.manufacturer || '-',
+        reorder_level: Number(item.reorder_level ?? item.reorderLevel ?? item.min_stock ?? 10),
+        expiry_date: item.expiry_date || item.expiryDate || '-',
+        status: Number(item.quantity ?? item.stock_quantity ?? item.current_stock ?? item.stock ?? 0) > 0 ? 'In Stock' : 'Out of Stock',
+      }));
+
+      if (itemsToExport.length === 0) {
+        toast.error('No inventory items available to export.');
+        return;
+      }
+
+      // 3. Format Excel (.xlsx)
+      if (format === 'excel') {
         const exportData = [
-          ['ID', 'SKU/Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
-          ...inventoryItems.map((item) => [
-            item.id || '-',
-            item.sku || '-',
-            item.name || '-',
-            item.category || '-',
-            item.quantity || 0,
-            item.unit_cost || item.unitPrice || 0,
-            item.unit || '-',
-            item.vendor_name || item.supplier || '-',
-            item.reorder_level || 0,
-            item.expiry_date || '-',
-            Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock'
+          ['#', 'SKU / Code', 'Item Name', 'Category', 'Quantity', 'Unit Cost (Rs)', 'Unit', 'Vendor / Supplier', 'Reorder Level', 'Expiry Date', 'Status'],
+          ...itemsToExport.map((item, idx) => [
+            idx + 1,
+            item.sku,
+            item.name,
+            item.category,
+            item.quantity,
+            item.unit_cost,
+            item.unit,
+            item.vendor_name,
+            item.reorder_level,
+            item.expiry_date,
+            item.status,
           ])
         ];
 
         const ws = XLSX.utils.aoa_to_sheet(exportData);
         ws['!cols'] = [
-          { wch: 10 },
+          { wch: 6 },
           { wch: 18 },
           { wch: 28 },
           { wch: 20 },
           { wch: 12 },
           { wch: 14 },
-          { wch: 12 },
+          { wch: 10 },
           { wch: 26 },
           { wch: 14 },
           { wch: 15 },
@@ -886,13 +959,36 @@ export function PharmacyInventoryPage() {
 
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Inventory_Export');
-        XLSX.writeFile(wb, `inventory_items_${todayStr}.xlsx`);
-      } else if (format === 'csv') {
+        const fileName = `inventory_items_${todayStr}.xlsx`;
+        try {
+          const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+          const blob = new Blob([excelBuffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8',
+          });
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            try {
+              document.body.removeChild(a);
+              window.URL.revokeObjectURL(url);
+            } catch { }
+          }, 500);
+        } catch {
+          XLSX.writeFile(wb, fileName);
+        }
+        toast.success(`Successfully exported ${itemsToExport.length} inventory items as Excel (.xlsx)!`);
+        return;
+      }
+
+      // 4. Format CSV (.csv)
+      if (format === 'csv') {
         const headers = "ID,SKU/Code,Item Name,Category,Quantity,Unit Cost (Rs),Unit,Vendor,Reorder Level,Expiry Date,Status\n";
-        const rows = inventoryItems.map((item) => {
-          const vName = item.vendor_name || item.supplier || 'N/A';
-          const status = Number(item.quantity || 0) > 0 ? 'In Stock' : 'Out of Stock';
-          return `"${item.id}","${item.sku || ''}","${(item.name || '').replace(/"/g, '""')}","${item.category || ''}",${item.quantity || 0},${item.unit_cost || item.unitPrice || 0},"${item.unit || ''}","${vName.replace(/"/g, '""')}",${item.reorder_level || 0},"${item.expiry_date || ''}","${status}"`;
+        const rows = itemsToExport.map((item, idx) => {
+          return `${idx + 1},"${item.sku}","${(item.name || '').replace(/"/g, '""')}","${item.category}",${item.quantity},${item.unit_cost},"${item.unit}","${(item.vendor_name || '').replace(/"/g, '""')}",${item.reorder_level},"${item.expiry_date}","${item.status}"`;
         }).join('\n');
 
         const bom = "\uFEFF";
@@ -903,40 +999,24 @@ export function PharmacyInventoryPage() {
         a.download = `inventory_items_${todayStr}.csv`;
         document.body.appendChild(a);
         a.click();
-        a.remove();
-        window.URL.revokeObjectURL(url);
-      } else if (format === 'pdf') {
-        let pdfBlob: Blob | null = null;
-        try {
-          const result = await exportInventoryItemsApi({ format: 'pdf' });
-          if (result && result instanceof Blob && result.size > 0 && result.type.includes('pdf')) {
-            pdfBlob = result;
-          }
-        } catch (e) {
-          console.warn('Backend PDF export failed:', e);
-        }
+        setTimeout(() => {
+          try {
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+          } catch { }
+        }, 500);
+        toast.success(`Successfully exported ${itemsToExport.length} inventory items as CSV!`);
+        return;
+      }
 
-        if (pdfBlob) {
-          const url = window.URL.createObjectURL(pdfBlob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `inventory_items_${todayStr}.pdf`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          window.URL.revokeObjectURL(url);
-          return;
-        }
+      // 5. Format PDF (.pdf)
+      if (format === 'pdf') {
+        const totalItemsCount = itemsToExport.length;
+        const inStockCount = itemsToExport.filter((i) => Number(i.quantity || 0) > 0).length;
+        const lowStockCount = itemsToExport.filter((i) => Number(i.quantity || 0) <= Number(i.reorder_level || 10)).length;
+        const totalValuation = itemsToExport.reduce((acc, it) => acc + (Number(it.quantity || 0) * Number(it.unit_cost || 0)), 0);
 
-        // High quality printable HTML dialog for PDF print
-        const totalItemsCount = inventoryItems.length;
-        const inStockCount = inventoryItems.filter((i) => Number(i.quantity || 0) > 0).length;
-        const lowStockCount = inventoryItems.filter((i) => Number(i.quantity || 0) <= Number(i.reorder_level || 10)).length;
-        const totalValuation = inventoryItems.reduce((acc, it) => acc + (Number(it.quantity || 0) * Number(it.unit_cost || it.unitPrice || 0)), 0);
-
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.document.write(`
+        const printHtml = `
             <!DOCTYPE html>
             <html>
               <head>
@@ -1010,12 +1090,12 @@ export function PharmacyInventoryPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    ${inventoryItems.map((item, idx) => {
+                    ${itemsToExport.map((item, idx) => {
             const qty = Number(item.quantity || 0);
             const reorder = Number(item.reorder_level || 10);
             const statusClass = qty <= 0 ? 'badge-out' : qty <= reorder ? 'badge-low' : 'badge-in';
             const statusLabel = qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'In Stock';
-            const cost = Number(item.unit_cost || item.unitPrice || 0);
+            const cost = Number(item.unit_cost || 0);
             return `
                         <tr>
                           <td>${idx + 1}</td>
@@ -1024,7 +1104,7 @@ export function PharmacyInventoryPage() {
                           <td>${item.category || '-'}</td>
                           <td>${qty} ${item.unit || ''}</td>
                           <td>Rs. ${cost.toFixed(2)}</td>
-                          <td>${item.vendor_name || item.supplier || '-'}</td>
+                          <td>${item.vendor_name || '-'}</td>
                           <td>${item.expiry_date || '-'}</td>
                           <td class="${statusClass}">${statusLabel}</td>
                         </tr>
@@ -1034,18 +1114,52 @@ export function PharmacyInventoryPage() {
                 </table>
               </body>
             </html>
-          `);
+        `;
+
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(printHtml);
           printWindow.document.close();
           setTimeout(() => {
             try {
+              printWindow.focus();
               printWindow.print();
             } catch { }
           }, 350);
+          toast.success(`Prepared ${itemsToExport.length} inventory items for print/PDF!`);
+        } else {
+          // Fallback if browser blocks pop-up
+          const iframe = document.createElement('iframe');
+          iframe.style.position = 'fixed';
+          iframe.style.right = '0';
+          iframe.style.bottom = '0';
+          iframe.style.width = '0';
+          iframe.style.height = '0';
+          iframe.style.border = '0';
+          document.body.appendChild(iframe);
+          const doc = iframe.contentWindow?.document || iframe.contentDocument;
+          if (doc) {
+            doc.open();
+            doc.write(printHtml);
+            doc.close();
+            setTimeout(() => {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+              setTimeout(() => {
+                try {
+                  document.body.removeChild(iframe);
+                } catch { }
+              }, 2000);
+            }, 400);
+            toast.success(`Prepared ${itemsToExport.length} inventory items for print/PDF!`);
+          } else {
+            toast.error('Pop-up was blocked. Please enable pop-ups for PDF report print.');
+          }
         }
       }
     } catch (err) {
       console.error('Failed to export inventory items:', err);
-      alert('Failed to export inventory. Please try again.');
+      toast.error('Failed to export inventory. Please try again.');
     } finally {
       setExportingInventory(false);
     }
@@ -1177,24 +1291,61 @@ export function PharmacyInventoryPage() {
     }
   };
 
-  // Active low stock alerts dynamically computed from live medicines, reorder API, and context alerts
+  // Active low stock alerts dynamically computed from live medicines and context alerts
   const activeLowStockAlerts: LowStockAlertItem[] = useMemo(() => {
-    const uniqueMap = new Map<string, LowStockAlertItem>();
+    // 1. Primary truth: Context low stock alerts (from /pharmacy/low-stock, 31 items)
+    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      return lowStockAlerts;
+    }
 
+    // 2. Direct API reorder alerts (if lowStockAlerts not populated yet)
+    if (Array.isArray(apiReorderAlerts) && apiReorderAlerts.length > 0) {
+      const uniqueMap = new Map<string, LowStockAlertItem>();
+      apiReorderAlerts.forEach((it) => {
+        if (!it) return;
+        const name = String(it.name ?? it.item_name ?? it.medicine_name ?? '').trim();
+        if (!name) return;
+        const itemId = Number(it.item_id ?? it.medicine_id ?? it.id ?? it.dbId ?? 0);
+        const sku = String(it.sku ?? it.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
+        const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
+        const qty = Number(it.stock_quantity ?? it.current_quantity ?? it.current_stock ?? it.quantity ?? it.stock ?? 0);
+        const reorder = Number(it.reorder_level ?? it.reorderLevel ?? it.min_stock ?? 10);
+        const isOutOfStock = qty <= 0 || (it.status && String(it.status).toLowerCase().includes('out'));
+        const status = isOutOfStock ? 'Out of Stock' : 'Low Stock';
+        if (!uniqueMap.has(key)) {
+          uniqueMap.set(key, {
+            id: it.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
+            medicine_id: itemId > 0 ? itemId : undefined,
+            item_id: itemId > 0 ? itemId : undefined,
+            name: name,
+            item_name: name,
+            sku: sku || `MED-${itemId > 0 ? itemId : uniqueMap.size + 1}`,
+            stock_quantity: qty,
+            current_quantity: qty,
+            reorder_level: reorder,
+            status: status,
+            category: it.category || 'Pharmaceuticals',
+            vendor_name: it.vendor_name || it.supplier_name || it.supplier || it.vendor || it.manufacturer || 'Primary Distributor',
+            created_at: it.created_at || new Date().toISOString(),
+          } as any);
+        }
+      });
+      return Array.from(uniqueMap.values());
+    }
+
+    // 3. Fallback: Live medicines list matching low stock / out of stock criteria
+    const uniqueMap = new Map<string, LowStockAlertItem>();
     const addAlert = (raw: any) => {
       if (!raw) return;
       const name = String(raw.name ?? raw.item_name ?? raw.medicine_name ?? '').trim();
       if (!name) return;
       const itemId = Number(raw.item_id ?? raw.medicine_id ?? raw.id ?? raw.dbId ?? 0);
       const sku = String(raw.sku ?? raw.barcode ?? (itemId > 0 ? `MED-${itemId}` : '')).trim();
-
-      // Normalized key prioritizing ID, then SKU, then lowercase name
       const key = itemId > 0 ? `id-${itemId}` : (sku ? `sku-${sku.toLowerCase()}` : `name-${name.toLowerCase()}`);
-
       const qty = Number(raw.stock_quantity ?? raw.current_quantity ?? raw.current_stock ?? raw.quantity ?? raw.stock ?? 0);
-      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? (raw.category === 'Antibiotics' ? 25 : 20));
-      const status = String(raw.status ?? (qty <= 0 ? 'Out of Stock' : qty <= reorder ? 'Low Stock' : 'active'));
-
+      const reorder = Number(raw.reorder_level ?? raw.reorderLevel ?? raw.min_stock ?? 10);
+      const isOutOfStock = qty <= 0 || (raw.status && String(raw.status).toLowerCase().includes('out'));
+      const status = isOutOfStock ? 'Out of Stock' : 'Low Stock';
       if (!uniqueMap.has(key)) {
         uniqueMap.set(key, {
           id: raw.id || (itemId > 0 ? itemId : uniqueMap.size + 1),
@@ -1214,7 +1365,6 @@ export function PharmacyInventoryPage() {
       }
     };
 
-    // 1. Live medicines list matching low stock / out of stock criteria
     if (Array.isArray(medicines) && medicines.length > 0) {
       medicines.forEach((m) => {
         const qty = Number(m.quantity ?? m.stock_quantity ?? 0);
@@ -1226,37 +1376,8 @@ export function PharmacyInventoryPage() {
       });
     }
 
-    // 2. Direct Warehouse Inventory Items with low stock
-    if (Array.isArray(inventoryItems) && inventoryItems.length > 0) {
-      inventoryItems.forEach((it) => {
-        const qty = Number(it.quantity ?? it.stock_quantity ?? 0);
-        const reorder = Number(it.reorder_level ?? 10);
-        if (qty <= reorder || it.status === 'Low Stock' || it.status === 'Out of Stock' || it.is_low_stock === true || qty <= 0) {
-          addAlert(it);
-        }
-      });
-    }
-
-    // 3. Direct API Reorder Alerts
-    if (Array.isArray(apiReorderAlerts) && apiReorderAlerts.length > 0) {
-      apiReorderAlerts.forEach((it) => addAlert(it));
-    }
-
-    // 4. PharmacyContext low stock alerts
-    if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
-      lowStockAlerts.forEach((it) => addAlert(it));
-    }
-
-    // 5. Stock summary low stock items
-    if (Array.isArray(apiStockSummary?.low_stock_items)) {
-      apiStockSummary.low_stock_items.forEach((it: any) => addAlert(it));
-    }
-    if (Array.isArray(apiStockSummary?.low_stock_medicines)) {
-      apiStockSummary.low_stock_medicines.forEach((it: any) => addAlert(it));
-    }
-
     return Array.from(uniqueMap.values());
-  }, [medicines, apiReorderAlerts, lowStockAlerts, inventoryItems, apiStockSummary]);
+  }, [medicines, lowStockAlerts, apiReorderAlerts]);
 
   // Unified inventory list combining items from listInventoryItemsApi and activeLowStockAlerts
   const combinedInventoryItems = useMemo(() => {
@@ -1586,7 +1707,7 @@ export function PharmacyInventoryPage() {
 
   const loadReorderAlerts = async () => {
     try {
-      const res: any = await getReorderAlertsApi({ page: 1, size: 500, limit: 500 });
+      const res: any = await getLowStockAlertsApi({ page: 1, size: 500 });
       const raw = res?.data ?? res;
       const items = Array.isArray(raw)
         ? raw
@@ -1595,7 +1716,7 @@ export function PharmacyInventoryPage() {
           : (Array.isArray(raw?.data) ? raw.data : []));
       setApiReorderAlerts(items);
     } catch (err) {
-      console.warn('Failed to load reorder alerts from API:', err);
+      console.warn('Failed to load pharmacy low stock alerts from API:', err);
     }
   };
 
@@ -1667,6 +1788,75 @@ export function PharmacyInventoryPage() {
     loadDashboardStats();
   }, []);
 
+  const fetchSalesReportDirect = useCallback(async (periodToFetch: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all' = selectedPeriod) => {
+    setLoadingSalesReport(true);
+    setSalesReportError(null);
+    try {
+      const res = await getPharmacySalesReportApi({ period: periodToFetch });
+      const raw = (res as any)?.data ?? res;
+      let rawObj = raw;
+      if (rawObj && typeof rawObj === 'object' && 'data' in rawObj && rawObj.data && !Array.isArray(rawObj.data) && typeof rawObj.data === 'object') {
+        rawObj = rawObj.data;
+      }
+
+      if (rawObj && typeof rawObj === 'object') {
+        let itemsList: any[] = [];
+        if (Array.isArray(rawObj.top_medicines)) {
+          itemsList = rawObj.top_medicines;
+        } else if (Array.isArray(rawObj.topMedicines)) {
+          itemsList = rawObj.topMedicines;
+        } else if (Array.isArray(rawObj.items)) {
+          itemsList = rawObj.items;
+        } else if (Array.isArray(rawObj.sales_by_medicine)) {
+          itemsList = rawObj.sales_by_medicine;
+        } else if (Array.isArray(rawObj)) {
+          itemsList = rawObj;
+        }
+
+        const mappedTopMeds = itemsList.map((it: any, idx: number) => ({
+          medicine_name: String(it.medicine_name || it.medicineName || it.name || it.item_name || `Medicine #${idx + 1}`),
+          quantity_sold: Number(it.quantity_sold ?? it.quantitySold ?? it.total_quantity ?? it.quantity ?? it.qty ?? 0),
+          total_revenue: Number(it.total_revenue ?? it.totalRevenue ?? it.total_sales ?? it.totalSales ?? it.revenue ?? it.amount ?? 0),
+        }));
+
+        const parsedSales = Number(
+          rawObj.total_sales ??
+          rawObj.totalSales ??
+          rawObj.total_revenue ??
+          rawObj.totalRevenue ??
+          rawObj.sales ??
+          rawObj.amount ??
+          0
+        );
+
+        const parsedInvoices = Number(
+          rawObj.invoice_count ??
+          rawObj.invoiceCount ??
+          rawObj.total_invoices ??
+          rawObj.totalInvoices ??
+          rawObj.invoices_count ??
+          0
+        );
+
+        const reportResult: SalesReportData = {
+          period: String(rawObj.period || periodToFetch),
+          total_sales: parsedSales,
+          invoice_count: parsedInvoices,
+          top_medicines: mappedTopMeds,
+        };
+
+        setSalesReportData(reportResult);
+        return reportResult;
+      }
+    } catch (err: any) {
+      console.error('[PharmacyInventoryPage] Error fetching sales report:', err);
+      setSalesReportError(err?.message || 'Failed to fetch sales report from API');
+    } finally {
+      setLoadingSalesReport(false);
+    }
+    return null;
+  }, [selectedPeriod]);
+
   useEffect(() => {
     if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
       setActiveTab('inventory-items');
@@ -1675,9 +1865,12 @@ export function PharmacyInventoryPage() {
       }
     }
     if (activeTab === 'sales-report') {
-      fetchSalesReport(selectedPeriod);
+      fetchSalesReportDirect(selectedPeriod);
+      if (typeof fetchSalesReport === 'function') {
+        fetchSalesReport(selectedPeriod);
+      }
     }
-  }, [activeTab, selectedPeriod]);
+  }, [activeTab, selectedPeriod, fetchSalesReportDirect, fetchSalesReport]);
 
   const handleRefreshOverview = async () => {
     setIsRefreshing(true);
@@ -1687,7 +1880,8 @@ export function PharmacyInventoryPage() {
         fetchInventoryOverview(),
         fetchLowStockAlerts(),
         fetchExpiryAlerts(30),
-        fetchSalesReport(selectedPeriod),
+        fetchSalesReportDirect(selectedPeriod),
+        typeof fetchSalesReport === 'function' ? fetchSalesReport(selectedPeriod) : Promise.resolve(),
         loadWarehouses(),
         loadVendors(),
         loadDepartments(),
@@ -1727,7 +1921,7 @@ export function PharmacyInventoryPage() {
       });
     }
 
-    if (medicines && medicines.length > 0) {
+    if (!hasApiAccessToken() && medicines && medicines.length > 0) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
@@ -1838,8 +2032,10 @@ export function PharmacyInventoryPage() {
 
     // 2. Low Stock Count
     let lowStock = 0;
-    if (typeof contextLowStockCount === 'number' && contextLowStockCount >= 0) {
+    if (typeof contextLowStockCount === 'number' && contextLowStockCount > 0) {
       lowStock = contextLowStockCount;
+    } else if (Array.isArray(lowStockAlerts) && lowStockAlerts.length > 0) {
+      lowStock = lowStockAlerts.length;
     } else if (activeLowStockAlerts.length > 0) {
       lowStock = activeLowStockAlerts.length;
     } else if (rawSum.low_stock_count != null && Number(rawSum.low_stock_count) > 0) {
@@ -1854,12 +2050,14 @@ export function PharmacyInventoryPage() {
       lowStock = Number(dash.low_stock);
     } else if (dash.low_stock_alerts != null && Number(dash.low_stock_alerts) > 0) {
       lowStock = Number(dash.low_stock_alerts);
-    } else if ((apiReorderAlerts as any)?.total != null && Number((apiReorderAlerts as any).total) > 0) {
-      lowStock = Number((apiReorderAlerts as any).total);
-    } else if (liveMedsLowStock > 0) {
-      lowStock = liveMedsLowStock;
+    } else if (dash.stock_alerts != null && Number(dash.stock_alerts) > 0) {
+      lowStock = Number(dash.stock_alerts);
+    } else if ((Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any)?.total || 0)) > 0) {
+      lowStock = Array.isArray(apiReorderAlerts) ? apiReorderAlerts.length : Number((apiReorderAlerts as any).total);
     } else if (liveItemsLowStock > 0) {
       lowStock = liveItemsLowStock;
+    } else if (liveMedsLowStock > 0) {
+      lowStock = liveMedsLowStock;
     } else {
       lowStock = 0;
     }
@@ -1882,7 +2080,9 @@ export function PharmacyInventoryPage() {
 
     // 4. Expiring Soon Count
     let expiringSoon = 0;
-    if (activeExpiryAlerts.length > 0) {
+    if (typeof contextExpiryCount === 'number' && contextExpiryCount >= 0) {
+      expiringSoon = contextExpiryCount;
+    } else if (activeExpiryAlerts.length > 0) {
       expiringSoon = activeExpiryAlerts.length;
     } else if (rawSum.expired_count != null && Number(rawSum.expired_count) > 0) {
       expiringSoon = Number(rawSum.expired_count);
@@ -1978,11 +2178,78 @@ export function PharmacyInventoryPage() {
     suppliers,
   ]);
 
-  // Active sales report dynamically fetched from API or computed from live stock transactions
+  // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {
+    // 1. Prioritize direct sales report fetched from API for the selected period
+    if (salesReportData && (salesReportData.period === selectedPeriod || selectedPeriod === 'all')) {
+      return salesReportData;
+    }
+    // 2. Any direct sales report data if available
+    if (salesReportData) {
+      return salesReportData;
+    }
+    // 3. Next check context sales report if it matches the selected period
+    if (salesReport && (salesReport.period === selectedPeriod || selectedPeriod === 'all' || !salesReport.period)) {
+      return salesReport;
+    }
+    // 4. Any context sales report
     if (salesReport) {
       return salesReport;
     }
+
+    if (invoices && invoices.length > 0) {
+      const now = new Date();
+      const filteredInvoices = invoices.filter((inv) => {
+        if (!inv.date) return true;
+        const invDate = new Date(inv.date);
+        if (isNaN(invDate.getTime())) return true;
+        if (selectedPeriod === 'daily') {
+          return invDate.toDateString() === now.toDateString();
+        }
+        if (selectedPeriod === 'weekly') {
+          const oneWeekAgo = new Date();
+          oneWeekAgo.setDate(now.getDate() - 7);
+          return invDate >= oneWeekAgo && invDate <= now;
+        }
+        if (selectedPeriod === 'monthly') {
+          return invDate.getMonth() === now.getMonth() && invDate.getFullYear() === now.getFullYear();
+        }
+        if (selectedPeriod === 'yearly') {
+          return invDate.getFullYear() === now.getFullYear();
+        }
+        return true;
+      });
+
+      const totalSales = filteredInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
+      const invoiceCount = filteredInvoices.length;
+
+      const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
+      filteredInvoices.forEach((inv) => {
+        if (Array.isArray(inv.items)) {
+          inv.items.forEach((item) => {
+            const name = item.medicineName || (item as any).medicine_name || `Medicine #${item.medicineId || (item as any).medicine_id}`;
+            const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
+            const q = Number(item.quantity || 1);
+            const p = Number(item.totalPrice || (item as any).lineTotal || (q * Number(item.unitPrice || 0)));
+            existing.quantity_sold += q;
+            existing.total_revenue += p;
+            medMap.set(name, existing);
+          });
+        }
+      });
+
+      const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
+
+      if (totalSales > 0 || invoiceCount > 0 || topMeds.length > 0) {
+        return {
+          period: selectedPeriod,
+          total_sales: totalSales,
+          invoice_count: invoiceCount,
+          top_medicines: topMeds,
+        };
+      }
+    }
+
     if (Array.isArray(apiConsumptionReport) && apiConsumptionReport.length > 0) {
       const totalRev = apiConsumptionReport.reduce((sum, item) => sum + Number(item.total_cost || item.total_revenue || item.total_amount || 0), 0);
       const topMeds = apiConsumptionReport.map((item) => ({
@@ -2018,7 +2285,7 @@ export function PharmacyInventoryPage() {
       invoice_count: transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').length,
       top_medicines: topMeds,
     };
-  }, [apiConsumptionReport, salesReport, transactions, inventoryItems, selectedPeriod]);
+  }, [apiConsumptionReport, salesReportData, salesReport, invoices, transactions, inventoryItems, selectedPeriod]);
 
   // Dynamic Most Selling Medicines derived from API or transactions
   const dynamicMostSellingMedicines: MostSellingMedicine[] = useMemo(() => {
@@ -2578,117 +2845,64 @@ export function PharmacyInventoryPage() {
         </div>
       )}
 
-      {/* TAB 2: INVENTORY ITEMS */}
+      {/* TAB 2: INVENTORY & STOCK MOVEMENT HUB */}
       {activeTab === 'inventory-items' && (
-        <div className="space-y-5">
-          {/* Top Summary Metrics Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider">Total Items</p>
-                <h4 className="text-2xl font-extrabold text-neutral-900 mt-1 font-mono">{combinedInventoryItems.length || inventoryItems.length}</h4>
-                <p className="text-[10px] text-neutral-400 mt-0.5 font-medium">Catalog products</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
-                <Package size={20} />
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-emerald-100 bg-emerald-50/20 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider">In Stock</p>
-                <h4 className="text-2xl font-extrabold text-emerald-600 mt-1 font-mono">
-                  {Math.max(0, (combinedInventoryItems.length || inventoryItems.length) - activeLowStockAlerts.length)}
-                </h4>
-                <p className="text-[10px] text-emerald-600 font-medium">Healthy stock levels</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700">
-                <PackageCheck size={20} />
-              </div>
-            </div>
-
-            <div
-              onClick={() => {
-                setInventorySubView('alerts');
-              }}
-              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${inventorySubView === 'alerts' ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/50' : 'border-amber-100 bg-amber-50/20'
-                }`}
-              title="Click to view low stock alerts"
-            >
-              <div>
-                <p className="text-[10px] text-amber-700 font-bold uppercase tracking-wider flex items-center gap-1">
-                  Low Stock
-                  {inventorySubView === 'alerts' && <span className="text-[9px] bg-amber-500 text-white px-1.5 py-0.2 rounded font-bold">SELECTED</span>}
-                </p>
-                <h4 className="text-2xl font-extrabold text-amber-600 mt-1 font-mono">
-                  {activeLowStockAlerts.length}
-                </h4>
-                <p className="text-[10px] text-amber-600 font-medium">Needs replenishment</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700">
-                <AlertTriangle size={20} />
-              </div>
-            </div>
-
-            <div
-              onClick={() => {
-                setInventorySubView('movements');
-                setTxTypeFilter('INWARD');
-                setSelectedItemTxFilter(null);
-              }}
-              className={`p-4 rounded-xl border shadow-xs flex items-center justify-between cursor-pointer transition-all hover:border-purple-300 ${inventorySubView === 'movements' ? 'border-purple-300 ring-2 ring-purple-500/30 bg-purple-50/40' : 'border-purple-100 bg-purple-50/20'
-                }`}
-              title="Click to view Inward Stock Transactions"
-            >
-              <div>
-                <p className="text-[10px] text-purple-700 font-bold uppercase tracking-wider">Inward Movements</p>
-                <h4 className="text-2xl font-extrabold text-purple-700 mt-1 font-mono">
-                  {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
-                </h4>
-                <p className="text-[10px] text-purple-600 font-medium">Units restocked</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-purple-100 text-purple-700">
-                <ArrowUpRight size={20} />
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/20 shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-indigo-700 font-bold uppercase tracking-wider">Total Value</p>
-                <h4 className="text-xl font-extrabold text-indigo-700 mt-1 font-mono truncate max-w-[140px]" title={`Rs. ${inventoryItems.reduce((acc, i) => acc + (Number(i.quantity ?? 0) * Number(i.unit_cost ?? i.unitPrice ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}>
-                  Rs. {inventoryItems.reduce((acc, i) => acc + (Number(i.quantity ?? 0) * Number(i.unit_cost ?? i.unitPrice ?? 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
-                </h4>
-                <p className="text-[10px] text-indigo-600 font-medium">Inventory worth</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-indigo-100 text-indigo-700">
-                <Receipt size={20} />
-              </div>
-            </div>
-          </div>
-
-          {/* Bulk Actions Ribbon (Matching exact API specification) */}
-          <div className="bg-white rounded-2xl border border-neutral-200 p-4 shadow-xs space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-700">Bulk Actions & Data Exchange</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              {/* 1. Download Template Card */}
-              <button
-                type="button"
-                onClick={handleDownloadTemplate}
-                disabled={downloadingTemplate}
-                className="flex items-center gap-3 p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
-              >
-                <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
-                  {downloadingTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
+        <div className="space-y-6">
+          {/* Section 1: Page Header & Quick Actions */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-neutral-200 shadow-2xs">
+            <div className="space-y-1">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-teal-600 text-white shadow-xs">
+                  <Package size={22} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-neutral-900 group-hover:text-emerald-700 transition-colors">
-                    Download Template
-                  </h4>
-                  <p className="text-[11px] text-neutral-500 font-medium">Get the bulk upload Excel template (.xlsx)</p>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-extrabold text-neutral-900">
+                      Inventory Catalog & Stock Movement Hub
+                    </h2>
+                    <span className="text-[10px] px-2.5 py-0.5 rounded-full font-mono bg-teal-50 text-teal-700 border border-teal-200 font-bold">
+                      {combinedInventoryItems.length || inventoryItems.length} Products
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    Clear separation of real-time on-hand stock, inward/outward audit movement ledgers, and threshold reorder alerts.
+                  </p>
                 </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Quick Restock / Movement Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  resetTxForm();
+                  setTxModalMode('add');
+                  setShowTxModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+                title="Record new stock receipt, dispensation, or adjustment"
+              >
+                <ArrowUpRight size={14} />
+                Log Stock Movement
               </button>
 
-              {/* 2. Upload Items Card (Primary Blue Button) */}
+              {/* Add Item Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setItemModalMode('add');
+                  resetItemForm();
+                  loadVendors();
+                  setShowItemModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
+              >
+                <Plus size={14} />
+                Add New Product
+              </button>
+
+              {/* Compact Data Exchange Menu */}
               <div className="relative">
                 <input
                   type="file"
@@ -2699,42 +2913,13 @@ export function PharmacyInventoryPage() {
                 />
                 <button
                   type="button"
-                  onClick={handleTriggerFileUpload}
-                  disabled={uploadingBulkFile}
-                  className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer text-left shadow-xs group"
-                >
-                  <div className="p-2.5 rounded-xl bg-white/20 text-white shrink-0">
-                    {uploadingBulkFile ? <RefreshCw size={18} className="animate-spin" /> : <Upload size={18} />}
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-white">Upload Items</h4>
-                    <p className="text-[11px] text-blue-100 font-medium">Upload filled Excel / CSV file</p>
-                  </div>
-                </button>
-              </div>
-
-              {/* 3. Export Inventory Card (With Dropdown) */}
-              <div className="relative">
-                <button
-                  type="button"
                   onClick={() => setShowExportDropdown((prev) => !prev)}
-                  disabled={exportingInventory}
-                  className="w-full flex items-center justify-between p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs cursor-pointer transition-all"
+                  title="Import, Export, and Download Templates"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
-                      {exportingInventory ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1">
-                        <h4 className="text-xs font-bold text-neutral-900 group-hover:text-indigo-700 transition-colors">
-                          Export Inventory
-                        </h4>
-                        <ChevronDown size={14} className="text-neutral-400" />
-                      </div>
-                      <p className="text-[11px] text-neutral-500 font-medium">Export inventory items</p>
-                    </div>
-                  </div>
+                  <Download size={14} className="text-neutral-500" />
+                  <span>Import / Export</span>
+                  <ChevronDown size={13} className="text-neutral-400" />
                 </button>
 
                 {showExportDropdown && (
@@ -2743,30 +2928,85 @@ export function PharmacyInventoryPage() {
                       className="fixed inset-0 z-30"
                       onClick={() => setShowExportDropdown(false)}
                     />
-                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs">
+                    <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-2 space-y-1 text-xs">
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                        Bulk Data Operations
+                      </div>
                       <button
                         type="button"
-                        onClick={() => handleExportInventory('excel')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleDownloadTemplate();
+                        }}
+                        disabled={downloadingTemplate}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
-                        <span>Export as Excel (.xlsx)</span>
-                        <FileSpreadsheet size={14} className="text-emerald-600" />
+                        <div className="flex items-center gap-2">
+                          <Download size={14} className="text-emerald-600" />
+                          <span>Download Excel Template</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">.xlsx</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleExportInventory('csv')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleTriggerFileUpload();
+                        }}
+                        disabled={uploadingBulkFile}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
-                        <span>Export as CSV (.csv)</span>
-                        <FileSpreadsheet size={14} className="text-blue-600" />
+                        <div className="flex items-center gap-2">
+                          <Upload size={14} className="text-blue-600" />
+                          <span>Upload Filled Excel / CSV</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">Import</span>
+                      </button>
+                      <div className="border-t border-neutral-100 my-1" />
+                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                        Export Current Stock
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('excel');
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <FileSpreadsheet size={14} className="text-emerald-600" />
+                          <span>Export as Excel</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">.xlsx</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleExportInventory('pdf')}
-                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('csv');
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
                       >
-                        <span>Export / Print PDF (.pdf)</span>
-                        <Receipt size={14} className="text-rose-600" />
+                        <div className="flex items-center gap-2">
+                          <FileSpreadsheet size={14} className="text-blue-600" />
+                          <span>Export as CSV</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">.csv</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('pdf');
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Receipt size={14} className="text-rose-600" />
+                          <span>Export / Print PDF</span>
+                        </div>
+                        <span className="text-[10px] text-neutral-400 font-mono">.pdf</span>
                       </button>
                     </div>
                   </>
@@ -2775,92 +3015,263 @@ export function PharmacyInventoryPage() {
             </div>
           </div>
 
-          {/* Sub-view Segmented Header & Action Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-neutral-200 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setInventorySubView('items');
-                  setShowLowStockOnly(false);
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'items' && !showLowStockOnly
-                  ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
-                  }`}
-              >
-                <Package size={14} />
-                Items Catalog & Restock ({combinedInventoryItems.length || inventoryItems.length})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setInventorySubView('movements');
-                  setSelectedItemTxFilter(null);
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'movements' || inventorySubView === 'transactions'
-                  ? 'bg-purple-600 text-white shadow-xs'
-                  : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
-                  }`}
-              >
-                <Receipt size={14} />
-                Stock Movement Ledger ({transactions.length})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setInventorySubView('alerts');
-                }}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${inventorySubView === 'alerts'
-                  ? 'bg-amber-500 text-white shadow-xs'
-                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200'
-                  }`}
-              >
-                <AlertTriangle size={14} />
-                Low Stock Alerts ({activeLowStockAlerts.length})
-              </button>
+          {/* Section 2: Core Inventory & Flow Metrics */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            {/* 1. Total Catalog Items */}
+            <div className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-2xs flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider block">
+                  Catalog Products
+                </span>
+                <h4 className="text-2xl font-extrabold text-neutral-900 mt-1 font-mono">
+                  {combinedInventoryItems.length || inventoryItems.length}
+                </h4>
+                <p className="text-[11px] text-neutral-400 mt-0.5 font-medium">Registered medicine SKUs</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
+                <Package size={20} />
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {inventorySubView === 'items' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setItemModalMode('add');
-                    resetItemForm();
-                    loadVendors();
-                    setShowItemModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
-                >
-                  <Plus size={14} />
-                  Add Inventory Item
-                </button>
-              )}
+            {/* 2. Physical Stock on Hand */}
+            <div className="p-4 rounded-2xl border border-emerald-100 bg-emerald-50/20 shadow-2xs flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider block">
+                  Stock on Hand
+                </span>
+                <h4 className="text-2xl font-extrabold text-emerald-600 mt-1 font-mono">
+                  {computedMetrics.totalQuantity.toLocaleString()}
+                </h4>
+                <p className="text-[11px] text-emerald-600/80 mt-0.5 font-medium">Total physical units</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700">
+                <PackageCheck size={20} />
+              </div>
+            </div>
 
-              {inventorySubView === 'alerts' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setItemModalMode('add');
-                    resetItemForm();
-                    loadVendors();
-                    setShowItemModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all"
-                >
-                  <Plus size={14} />
-                  Add Inventory Item
-                </button>
-              )}
+            {/* 3. Inward Restocked Units */}
+            <div
+              onClick={() => {
+                setInventorySubView('movements');
+                setTxTypeFilter('INWARD');
+                setSelectedItemTxFilter(null);
+              }}
+              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-purple-300 ${
+                inventorySubView === 'movements' && txTypeFilter === 'INWARD'
+                  ? 'border-purple-300 ring-2 ring-purple-500/30 bg-purple-50/50'
+                  : 'border-purple-100 bg-purple-50/20'
+              }`}
+              title="Click to view Inward Restock movements"
+            >
+              <div>
+                <span className="text-[10px] text-purple-700 font-bold uppercase tracking-wider block">
+                  Inward Restocks (+)
+                </span>
+                <h4 className="text-2xl font-extrabold text-purple-700 mt-1 font-mono">
+                  +{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
+                </h4>
+                <p className="text-[11px] text-purple-600 mt-0.5 font-medium">Units received from vendors</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-purple-100 text-purple-700">
+                <ArrowUpRight size={20} />
+              </div>
+            </div>
+
+            {/* 4. Outward Issued Units */}
+            <div
+              onClick={() => {
+                setInventorySubView('movements');
+                setTxTypeFilter('OUTWARD');
+                setSelectedItemTxFilter(null);
+              }}
+              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-rose-300 ${
+                inventorySubView === 'movements' && txTypeFilter === 'OUTWARD'
+                  ? 'border-rose-300 ring-2 ring-rose-500/30 bg-rose-50/50'
+                  : 'border-rose-100 bg-rose-50/20'
+              }`}
+              title="Click to view Outward Issues"
+            >
+              <div>
+                <span className="text-[10px] text-rose-700 font-bold uppercase tracking-wider block">
+                  Outward Issued (-)
+                </span>
+                <h4 className="text-2xl font-extrabold text-rose-700 mt-1 font-mono">
+                  -{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
+                </h4>
+                <p className="text-[11px] text-rose-600 mt-0.5 font-medium">Units dispensed / issued</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-rose-100 text-rose-700">
+                <ArrowDownLeft size={20} />
+              </div>
+            </div>
+
+            {/* 5. Reorder Alerts */}
+            <div
+              onClick={() => {
+                setInventorySubView('alerts');
+              }}
+              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${
+                inventorySubView === 'alerts'
+                  ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/60'
+                  : 'border-amber-200 bg-amber-50/20'
+              }`}
+              title="Click to view low stock reorder alerts"
+            >
+              <div>
+                <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider flex items-center gap-1">
+                  Reorder Alerts
+                  {activeLowStockAlerts.length > 0 && (
+                    <span className="text-[9px] bg-amber-500 text-white px-1.5 py-0.2 rounded-full font-bold">
+                      ACTION
+                    </span>
+                  )}
+                </span>
+                <h4 className="text-2xl font-extrabold text-amber-600 mt-1 font-mono">
+                  {activeLowStockAlerts.length}
+                </h4>
+                <p className="text-[11px] text-amber-600 mt-0.5 font-medium">At or below safety limit</p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700">
+                <AlertTriangle size={20} />
+              </div>
             </div>
           </div>
 
-          {/* SUB-VIEW 1: ITEMS CATALOG */}
+          {/* Section 3: High-Contrast Navigation Tabs for the 3 Key Functions */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-1.5 bg-neutral-100/80 rounded-2xl border border-neutral-200">
+            {/* View 1: Current Stock Catalog */}
+            <button
+              type="button"
+              onClick={() => {
+                setInventorySubView('items');
+                setShowLowStockOnly(false);
+              }}
+              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
+                inventorySubView === 'items' && !showLowStockOnly
+                  ? 'bg-white shadow-sm border border-teal-200 ring-2 ring-teal-500/20'
+                  : 'hover:bg-white/60 text-neutral-600'
+              }`}
+            >
+              <div
+                className={`p-2 rounded-lg shrink-0 ${
+                  inventorySubView === 'items' && !showLowStockOnly
+                    ? 'bg-teal-600 text-white'
+                    : 'bg-neutral-200/80 text-neutral-600'
+                }`}
+              >
+                <Package size={18} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-neutral-900">
+                    1. Current Stock Catalog
+                  </span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    {combinedInventoryItems.length || inventoryItems.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
+                  On-hand quantities, unit costs & instant restock
+                </p>
+              </div>
+            </button>
+
+            {/* View 2: Stock Movement Ledger */}
+            <button
+              type="button"
+              onClick={() => {
+                setInventorySubView('movements');
+                setSelectedItemTxFilter(null);
+              }}
+              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
+                inventorySubView === 'movements' || inventorySubView === 'transactions'
+                  ? 'bg-white shadow-sm border border-purple-200 ring-2 ring-purple-500/20'
+                  : 'hover:bg-white/60 text-neutral-600'
+              }`}
+            >
+              <div
+                className={`p-2 rounded-lg shrink-0 ${
+                  inventorySubView === 'movements' || inventorySubView === 'transactions'
+                    ? 'bg-purple-600 text-white'
+                    : 'bg-neutral-200/80 text-neutral-600'
+                }`}
+              >
+                <ArrowUpRight size={18} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-neutral-900">
+                    2. Stock Movement Ledger
+                  </span>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                    {transactions.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
+                  Chronological audit of Inward (+) and Outward (-) stock
+                </p>
+              </div>
+            </button>
+
+            {/* View 3: Low Stock Alerts */}
+            <button
+              type="button"
+              onClick={() => {
+                setInventorySubView('alerts');
+              }}
+              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
+                inventorySubView === 'alerts'
+                  ? 'bg-white shadow-sm border border-amber-300 ring-2 ring-amber-500/20'
+                  : 'hover:bg-white/60 text-neutral-600'
+              }`}
+            >
+              <div
+                className={`p-2 rounded-lg shrink-0 ${
+                  inventorySubView === 'alerts'
+                    ? 'bg-amber-500 text-white'
+                    : 'bg-neutral-200/80 text-neutral-600'
+                }`}
+              >
+                <AlertTriangle size={18} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-bold text-neutral-900">
+                    3. Low Stock & Reorder Alerts
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                      activeLowStockAlerts.length > 0
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300 font-bold'
+                        : 'bg-neutral-100 text-neutral-600'
+                    }`}
+                  >
+                    {activeLowStockAlerts.length}
+                  </span>
+                </div>
+                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
+                  Items below threshold requiring immediate supplier reorder
+                </p>
+              </div>
+            </button>
+          </div>
+
+          {/* SUB-VIEW 1: CURRENT STOCK CATALOG */}
           {inventorySubView === 'items' && (
             <div className="space-y-4">
+              {/* Context Banner */}
+              <div className="p-3.5 rounded-xl bg-teal-50/50 border border-teal-100 text-xs text-neutral-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <PackageCheck size={16} className="text-teal-600 shrink-0" />
+                  <span>
+                    <strong>Current On-Hand Catalog:</strong> Real-time snapshot of stock quantities and valuations. Click <strong>Restock</strong> to add units or <strong>Movements</strong> to audit transaction history.
+                  </span>
+                </div>
+                <span className="text-[11px] text-neutral-500 font-mono whitespace-nowrap">
+                  Showing {filteredInventoryItems.length} of {combinedInventoryItems.length || inventoryItems.length} items
+                </span>
+              </div>
+
               {/* Empty Inventory Step-by-Step Guidance Banner */}
               {inventoryItems.length === 0 && !loadingItems && (
                 <div className="rounded-2xl border-2 border-dashed border-teal-200 bg-teal-50/40 p-6 sm:p-8 text-center space-y-4">
@@ -2870,7 +3281,7 @@ export function PharmacyInventoryPage() {
                   <div className="max-w-xl mx-auto space-y-1.5">
                     <h3 className="text-base font-bold text-neutral-900">Your Inventory is Currently Empty</h3>
                     <p className="text-xs text-neutral-600 leading-relaxed">
-                      You cannot restock items until they are registered in the system. Follow the 2-step API flow:
+                      You cannot restock items until they are registered in the system. Follow the 2-step flow:
                     </p>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto text-left">
@@ -3004,7 +3415,7 @@ export function PharmacyInventoryPage() {
                     },
                     {
                       key: 'name',
-                      header: 'Item Name',
+                      header: 'Item Name & Details',
                       className: 'min-w-[220px]',
                       render: (row) => (
                         <div>
@@ -3031,7 +3442,7 @@ export function PharmacyInventoryPage() {
                     },
                     {
                       key: 'vendor',
-                      header: 'Vendor',
+                      header: 'Vendor / Supplier',
                       className: 'w-44',
                       render: (row, idx) => {
                         const directVendor =
@@ -3060,7 +3471,7 @@ export function PharmacyInventoryPage() {
                         const isLow = qty <= reorder;
                         let badgeColor = 'bg-emerald-100 text-emerald-800 border border-emerald-200';
                         if (qty === 0) badgeColor = 'bg-rose-100 text-rose-800 border border-rose-200';
-                        else if (isLow) badgeColor = 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse';
+                        else if (isLow) badgeColor = 'bg-amber-100 text-amber-800 border border-amber-300';
                         return (
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
@@ -3089,19 +3500,19 @@ export function PharmacyInventoryPage() {
                     {
                       key: 'actions',
                       header: 'Actions',
-                      className: 'w-48 text-right',
+                      className: 'w-56 text-right',
                       render: (row: any) => {
                         return (
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
                               onClick={() => {
                                 openRestockModal(row);
                               }}
-                              title="Restock Item"
-                              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 shrink-0"
+                              title="Restock Item (Inward Movement)"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white text-[11px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-emerald-600 hover:bg-emerald-700 shrink-0"
                             >
-                              <RefreshCw size={10} />
+                              <Plus size={11} />
                               Restock
                             </button>
                             <button
@@ -3111,15 +3522,16 @@ export function PharmacyInventoryPage() {
                                 setInventorySubView('movements');
                               }}
                               title="View Stock Movement Ledger for this item"
-                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-purple-50 text-purple-600 transition-colors cursor-pointer shrink-0"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 text-[11px] font-bold transition-colors cursor-pointer shrink-0 shadow-2xs"
                             >
-                              <History size={13} />
+                              <History size={11} />
+                              Movements
                             </button>
                             <button
                               type="button"
                               onClick={() => openViewItem(row.id)}
-                              title="View Item"
-                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 transition-colors cursor-pointer shrink-0"
+                              title="View Item Specifications"
+                              className="p-1 rounded-lg border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Eye size={13} />
                             </button>
@@ -3127,7 +3539,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => openEditItem(row)}
                               title="Edit Item"
-                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
+                              className="p-1 rounded-lg border border-neutral-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Edit2 size={13} />
                             </button>
@@ -3135,7 +3547,7 @@ export function PharmacyInventoryPage() {
                               type="button"
                               onClick={() => handleDeleteItem(row.id, row.name)}
                               title="Delete Item"
-                              className="p-1.5 rounded-lg border border-neutral-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
+                              className="p-1 rounded-lg border border-neutral-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
                             >
                               <Trash2 size={13} />
                             </button>
@@ -3153,15 +3565,28 @@ export function PharmacyInventoryPage() {
           {/* SUB-VIEW 2: STOCK MOVEMENT LEDGER */}
           {(inventorySubView === 'movements' || inventorySubView === 'transactions') && (
             <div className="space-y-4">
+              {/* Context Banner */}
+              <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-100 text-xs text-neutral-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <ArrowUpRight size={16} className="text-purple-600 shrink-0" />
+                  <span>
+                    <strong>Stock Movement Ledger:</strong> Complete audit trail of physical inventory flow. <strong>INWARD (+)</strong> = Vendor restocks. <strong>OUTWARD (-)</strong> = Patient dispensations & ward allocations. <strong>ADJUSTMENT</strong> = Physical count reconciliations.
+                  </span>
+                </div>
+                <span className="text-[11px] text-purple-700 font-mono font-bold whitespace-nowrap">
+                  {transactions.length} Total Audit Records
+                </span>
+              </div>
+
               {/* Selected Item Filter Chip */}
               {selectedItemTxFilter && (
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs shadow-2xs">
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-purple-100/60 border border-purple-200 text-purple-900 text-xs shadow-2xs">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold">Filtered by Item:</span>
+                    <span className="font-bold">Currently Viewing Movement History For:</span>
                     <span className="font-mono font-bold bg-white px-2.5 py-1 rounded-lg border border-purple-200 text-purple-800">
                       {(() => {
                         const it = inventoryItems.find((i) => String(i.id) === String(selectedItemTxFilter));
-                        return it ? `${it.name} (#${selectedItemTxFilter})` : `Item #${selectedItemTxFilter}`;
+                        return it ? `${it.name} (SKU: ${it.sku || it.id})` : `Item #${selectedItemTxFilter}`;
                       })()}
                     </span>
                   </div>
@@ -3170,21 +3595,25 @@ export function PharmacyInventoryPage() {
                     onClick={() => setSelectedItemTxFilter(null)}
                     className="inline-flex items-center gap-1.5 font-bold text-purple-700 hover:text-purple-900 cursor-pointer bg-white px-3 py-1 rounded-lg border border-purple-200 shadow-2xs transition-all hover:bg-purple-100"
                   >
-                    <span>Clear Item Filter</span>
+                    <span>Show All Movements (Clear Filter)</span>
                     <X size={13} />
                   </button>
                 </div>
               )}
 
-              {/* Transactions Summary KPIs */}
+              {/* Movement Summary KPIs */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div className="rounded-2xl border border-emerald-100 bg-emerald-50/30 p-4 shadow-2xs flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Inward Movements (+)</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                      Inward Movements (+)
+                    </span>
                     <div className="text-2xl font-extrabold text-emerald-700 font-mono mt-1">
-                      {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
+                      +{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
                     </div>
-                    <div className="text-[10px] font-medium text-emerald-600 mt-0.5">Restocked into inventory</div>
+                    <div className="text-[10px] font-medium text-emerald-600 mt-0.5">
+                      Restocked into inventory
+                    </div>
                   </div>
                   <div className="p-3 rounded-xl bg-emerald-100 text-emerald-700">
                     <ArrowUpRight size={20} />
@@ -3193,11 +3622,15 @@ export function PharmacyInventoryPage() {
 
                 <div className="rounded-2xl border border-rose-100 bg-rose-50/30 p-4 shadow-2xs flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Outward Movements (-)</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                      Outward Movements (-)
+                    </span>
                     <div className="text-2xl font-extrabold text-rose-700 font-mono mt-1">
-                      {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
+                      -{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
                     </div>
-                    <div className="text-[10px] font-medium text-rose-600 mt-0.5">Dispensed / Deducted stock</div>
+                    <div className="text-[10px] font-medium text-rose-600 mt-0.5">
+                      Dispensed / Deducted stock
+                    </div>
                   </div>
                   <div className="p-3 rounded-xl bg-rose-100 text-rose-700">
                     <ArrowDownLeft size={20} />
@@ -3206,11 +3639,15 @@ export function PharmacyInventoryPage() {
 
                 <div className="rounded-2xl border border-purple-100 bg-purple-50/30 p-4 shadow-2xs flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700">Total Transaction Entries</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700">
+                      Total Movement Records
+                    </span>
                     <div className="text-2xl font-extrabold text-purple-700 font-mono mt-1">
                       {transactions.length}
                     </div>
-                    <div className="text-[10px] font-medium text-purple-600 mt-0.5">Logged in movement ledger</div>
+                    <div className="text-[10px] font-medium text-purple-600 mt-0.5">
+                      Logged in movement ledger
+                    </div>
                   </div>
                   <div className="p-3 rounded-xl bg-purple-100 text-purple-700">
                     <Receipt size={20} />
@@ -3240,9 +3677,9 @@ export function PharmacyInventoryPage() {
                     <option value="All">All Movement Types</option>
                     <option value="INWARD">INWARD (+ Restocks)</option>
                     <option value="OUTWARD">OUTWARD (- Issues)</option>
-                    <option value="ADJUSTMENT">ADJUSTMENT</option>
-                    <option value="TRANSFER">TRANSFER</option>
-                    <option value="RETURN">RETURN</option>
+                    <option value="ADJUSTMENT">ADJUSTMENT (~ Audits)</option>
+                    <option value="TRANSFER">TRANSFER (⇄ Warehouse)</option>
+                    <option value="RETURN">RETURN (↩ Returns)</option>
                   </select>
                 </div>
 
@@ -3285,7 +3722,7 @@ export function PharmacyInventoryPage() {
                       },
                       {
                         key: 'item_id',
-                        header: 'Item Name',
+                        header: 'Item Name & SKU',
                         render: (row: any) => {
                           const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
                           return (
@@ -3398,20 +3835,22 @@ export function PharmacyInventoryPage() {
           {/* SUB-VIEW 3: LOW STOCK ALERTS */}
           {inventorySubView === 'alerts' && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700">
                     <AlertTriangle size={20} />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-amber-900">Critical Stock Replenishment Needed</h4>
+                    <h4 className="text-xs font-bold text-amber-900">
+                      Critical Stock Threshold Warnings
+                    </h4>
                     <p className="text-[11px] text-amber-700 font-medium">
-                      The following items are at or below their configured safety reorder thresholds.
+                      These medications and supplies are at or below their configured minimum reorder limit. Click <strong>Restock Now</strong> on any row to immediately replenish inventory.
                     </p>
                   </div>
                 </div>
                 <div className="text-xs font-bold font-mono text-amber-800 bg-white px-3 py-1.5 rounded-xl border border-amber-200 shadow-2xs">
-                  {activeLowStockAlerts.length} Items Alerted
+                  {activeLowStockAlerts.length} Critical Alert(s)
                 </div>
               </div>
 
@@ -3431,7 +3870,7 @@ export function PharmacyInventoryPage() {
                     },
                     {
                       key: 'name',
-                      header: 'Item Name',
+                      header: 'Item Name & Category',
                       className: 'min-w-[200px]',
                       render: (row: any) => (
                         <div>
@@ -3447,8 +3886,9 @@ export function PharmacyInventoryPage() {
                       render: (row: any) => {
                         const qty = Number(row.stock_quantity ?? row.current_quantity ?? row.quantity ?? 0);
                         return (
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${qty === 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300'
-                            }`}>
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${
+                            qty === 0 ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-800 border border-amber-300'
+                          }`}>
                             <AlertTriangle size={11} />
                             {qty} units
                           </span>
@@ -3499,26 +3939,81 @@ export function PharmacyInventoryPage() {
       )}
       {activeTab === 'sales-report' && (
         <div className="space-y-6">
-          <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-100 pb-4">
+          <div className="rounded-2xl border border-emerald-200 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+            {/* Header with Title and Period Filter Controls */}
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-neutral-100 pb-5">
               <div>
-                <h3 className="text-base font-bold text-neutral-900">Sales Report Analytics</h3>
-                <p className="text-xs text-neutral-500 mt-0.5">
-                  Report period:{' '}
-                  <span className="font-semibold text-emerald-600 capitalize">{activeSalesReport.period || selectedPeriod}</span>
-                </p>
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 shadow-2xs">
+                    <Receipt size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-bold text-neutral-900">Sales Report Analytics</h3>
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      Live report data fetched directly from pharmacy sales endpoint
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-neutral-100 text-neutral-700 border border-neutral-200 shadow-2xs">
+                    <span className={`w-2 h-2 rounded-full ${loadingSalesReport ? 'bg-amber-400 animate-ping' : 'bg-emerald-500'}`} />
+                    GET /api/v1/pharmacy/sales-reports?period={selectedPeriod}
+                  </span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 capitalize">
+                    Period: {activeSalesReport.period || selectedPeriod}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <label htmlFor="inventory-period-select" className="text-xs text-neutral-600 font-semibold">
-                  Period:
-                </label>
+
+              {/* Filter controls */}
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                {/* Quick Period Pill Buttons */}
+                <div className="flex items-center bg-neutral-100 p-1 rounded-xl border border-neutral-200 shadow-2xs">
+                  {(
+                    [
+                      { id: 'daily', label: 'Daily' },
+                      { id: 'weekly', label: 'Weekly' },
+                      { id: 'monthly', label: 'Monthly' },
+                      { id: 'yearly', label: 'Yearly' },
+                      { id: 'all', label: 'All Time' },
+                    ] as const
+                  ).map((p) => {
+                    const isActive = selectedPeriod === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPeriod(p.id);
+                          fetchSalesReportDirect(p.id);
+                          if (typeof fetchSalesReport === 'function') {
+                            fetchSalesReport(p.id);
+                          }
+                        }}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                          isActive
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Period Select Dropdown */}
                 <select
                   id="inventory-period-select"
                   value={selectedPeriod}
                   onChange={(e) => {
                     const newPeriod = e.target.value as any;
                     setSelectedPeriod(newPeriod);
-                    fetchSalesReport(newPeriod);
+                    fetchSalesReportDirect(newPeriod);
+                    if (typeof fetchSalesReport === 'function') {
+                      fetchSalesReport(newPeriod);
+                    }
                   }}
                   className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-semibold outline-none focus:border-emerald-500 shadow-2xs cursor-pointer"
                 >
@@ -3526,44 +4021,143 @@ export function PharmacyInventoryPage() {
                   <option value="weekly">Weekly</option>
                   <option value="monthly">Monthly</option>
                   <option value="yearly">Yearly</option>
+                  <option value="all">All Time</option>
                 </select>
+
+                {/* Refresh Button */}
+                <button
+                  type="button"
+                  title="Refetch sales report API"
+                  disabled={loadingSalesReport}
+                  onClick={async () => {
+                    await fetchSalesReportDirect(selectedPeriod);
+                    if (typeof fetchSalesReport === 'function') {
+                      await fetchSalesReport(selectedPeriod);
+                    }
+                    toast.success(`Sales report refreshed for ${selectedPeriod}`);
+                  }}
+                  className="p-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 shadow-2xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw size={15} className={loadingSalesReport ? 'animate-spin text-emerald-600' : ''} />
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Error state alert if any */}
+            {salesReportError && (
+              <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle size={16} className="text-rose-600 shrink-0" />
+                  <span>{salesReportError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fetchSalesReportDirect(selectedPeriod)}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* Live Loading Indicator */}
+            {loadingSalesReport && (
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex items-center gap-2.5 text-xs text-emerald-800 font-medium">
+                <RefreshCw size={14} className="animate-spin text-emerald-600" />
+                <span>Loading latest sales report for <strong className="capitalize">{selectedPeriod}</strong> from server...</span>
+              </div>
+            )}
+
+            {/* Metric KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Total Sales */}
               <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 flex items-center justify-between shadow-2xs">
                 <div>
                   <p className="text-[11px] uppercase text-emerald-700 font-bold tracking-wider">Total Sales ({selectedPeriod})</p>
                   <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                     Rs. {Number(activeSalesReport.total_sales ?? 0).toLocaleString()}
                   </h4>
+                  <p className="text-[10px] text-emerald-600 mt-1">
+                    {Number(activeSalesReport.total_sales ?? 0) === 0 ? 'No revenue recorded' : 'Gross sales volume'}
+                  </p>
                 </div>
                 <div className="p-3 rounded-xl bg-emerald-600 text-white shadow-xs">
                   <TrendingUp size={20} />
                 </div>
               </div>
+
+              {/* Invoice Count */}
               <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 flex items-center justify-between shadow-2xs">
                 <div>
                   <p className="text-[11px] uppercase text-indigo-700 font-bold tracking-wider">Invoice Count</p>
                   <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
                     {activeSalesReport.invoice_count ?? 0} Invoices
                   </h4>
+                  <p className="text-[10px] text-indigo-600 mt-1">
+                    Total billing transactions
+                  </p>
                 </div>
                 <div className="p-3 rounded-xl bg-indigo-600 text-white shadow-xs">
                   <Receipt size={20} />
+                </div>
+              </div>
+
+              {/* Average Invoice Value */}
+              <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-4 flex items-center justify-between shadow-2xs">
+                <div>
+                  <p className="text-[11px] uppercase text-amber-700 font-bold tracking-wider">Avg Ticket Size</p>
+                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
+                    Rs. {Math.round(
+                      (activeSalesReport.invoice_count ?? 0) > 0
+                        ? Number(activeSalesReport.total_sales ?? 0) / Number(activeSalesReport.invoice_count)
+                        : 0
+                    ).toLocaleString()}
+                  </h4>
+                  <p className="text-[10px] text-amber-600 mt-1">Average per invoice</p>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-500 text-white shadow-xs">
+                  <Award size={20} />
+                </div>
+              </div>
+
+              {/* Top Medicines Count */}
+              <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-4 flex items-center justify-between shadow-2xs">
+                <div>
+                  <p className="text-[11px] uppercase text-sky-700 font-bold tracking-wider">Top Medicines</p>
+                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
+                    {activeSalesReport.top_medicines?.length || 0} Ranked
+                  </h4>
+                  <p className="text-[10px] text-sky-600 mt-1">Leading sales items</p>
+                </div>
+                <div className="p-3 rounded-xl bg-sky-600 text-white shadow-xs">
+                  <PackageCheck size={20} />
                 </div>
               </div>
             </div>
 
             {/* Top Selling Medicines */}
             <div className="space-y-3 pt-2">
-              <div className="flex items-center gap-2">
-                <Award size={16} className="text-amber-500" />
-                <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Top Medicines by Revenue & Volume</h4>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Award size={16} className="text-amber-500" />
+                  <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Top Medicines by Revenue & Volume</h4>
+                </div>
+                <span className="text-[11px] text-neutral-500 font-medium">
+                  {activeSalesReport.top_medicines?.length || 0} items for {selectedPeriod}
+                </span>
               </div>
               <DataTable
                 rows={activeSalesReport.top_medicines || []}
                 columns={[
+                  {
+                    key: 'rank',
+                    header: '#',
+                    render: (_: any, idx?: number) => (
+                      <span className="w-5 h-5 flex items-center justify-center rounded-full bg-neutral-100 text-[11px] font-bold text-neutral-700">
+                        {(idx ?? 0) + 1}
+                      </span>
+                    ),
+                  },
                   {
                     key: 'medicine_name',
                     header: 'Medicine Name',
@@ -3587,8 +4181,18 @@ export function PharmacyInventoryPage() {
                       </span>
                     ),
                   },
+                  {
+                    key: 'avg_price',
+                    header: 'Avg Price / Unit',
+                    render: (row: any) => {
+                      const q = Number(row.quantity_sold ?? row.quantity ?? 1) || 1;
+                      const r = Number(row.total_revenue ?? row.revenue ?? 0);
+                      const avg = Math.round(r / q);
+                      return <span className="text-neutral-500 font-mono text-xs">Rs. {avg.toLocaleString()}</span>;
+                    },
+                  },
                 ]}
-                emptyText="No medicine sales recorded for this period."
+                emptyText={`No medicine sales recorded for the ${selectedPeriod} period.`}
               />
             </div>
           </div>

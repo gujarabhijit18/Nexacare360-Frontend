@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -35,6 +35,9 @@ import {
   getBedIcuAnalyticsApi,
   listRoomTariffsApi,
   getApiAccessToken,
+  getFloorApi,
+  getBedApi,
+  getPatientByIdApi,
 } from '@/api/api';
 import type {
   BedApiFloor,
@@ -240,12 +243,120 @@ function validateFloorDescription(value: string): string {
   return '';
 }
 
+/** Backend `FloorType` enum (POST /floors). */
+const API_FLOOR_TYPES = [
+  'General',
+  'ICU',
+  'Emergency',
+  'Deluxe',
+  'Clinical Floor',
+  'Patient Ward Floor',
+  'Surgical Floor',
+  'Diagnostic Floor',
+  'Administrative Floor',
+  'Service Floor',
+  'Parking Floor',
+  'Utility Floor',
+] as const;
+
+/** Backend `RoomType` enum (POST rooms). */
+const API_ROOM_TYPES = [
+  'General',
+  'ICU',
+  'Emergency',
+  'Deluxe',
+  'Private',
+  'Semi-Private',
+] as const;
+
+function normalizeRoomTypeForApi(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return 'General';
+  if ((API_ROOM_TYPES as readonly string[]).includes(trimmed)) return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  const aliases: Record<string, string> = {
+    'general ward': 'General',
+    general: 'General',
+    icu: 'ICU',
+    'intensive care': 'ICU',
+    emergency: 'Emergency',
+    deluxe: 'Deluxe',
+    private: 'Private',
+    'semi-private': 'Semi-Private',
+    'semi private': 'Semi-Private',
+    special: 'General',
+  };
+  if (aliases[lower]) return aliases[lower];
+
+  for (const valid of API_ROOM_TYPES) {
+    if (lower.includes(valid.toLowerCase())) return valid;
+  }
+  return 'General';
+}
+
+function normalizeFloorTypeForApi(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return 'General';
+  if ((API_FLOOR_TYPES as readonly string[]).includes(trimmed)) return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  const aliases: Record<string, string> = {
+    'general ward': 'Patient Ward Floor',
+    general: 'General',
+    ward: 'Patient Ward Floor',
+    'patient ward': 'Patient Ward Floor',
+    'patient ward floor': 'Patient Ward Floor',
+    icu: 'ICU',
+    emergency: 'Emergency',
+    deluxe: 'Deluxe',
+    clinical: 'Clinical Floor',
+    'clinical floor': 'Clinical Floor',
+    surgical: 'Surgical Floor',
+    'surgical floor': 'Surgical Floor',
+    diagnostic: 'Diagnostic Floor',
+    'diagnostic floor': 'Diagnostic Floor',
+    administrative: 'Administrative Floor',
+    'administrative floor': 'Administrative Floor',
+    admin: 'Administrative Floor',
+    service: 'Service Floor',
+    'service floor': 'Service Floor',
+    parking: 'Parking Floor',
+    'parking floor': 'Parking Floor',
+    utility: 'Utility Floor',
+    'utility floor': 'Utility Floor',
+  };
+  if (aliases[lower]) return aliases[lower];
+
+  const roomMapped = normalizeRoomTypeForApi(trimmed);
+  const roomToFloor: Record<string, string> = {
+    General: 'General',
+    ICU: 'ICU',
+    Emergency: 'Emergency',
+    Deluxe: 'Deluxe',
+    Private: 'Patient Ward Floor',
+    'Semi-Private': 'Patient Ward Floor',
+  };
+  if (roomToFloor[roomMapped]) return roomToFloor[roomMapped];
+
+  for (const valid of API_FLOOR_TYPES) {
+    if (lower === valid.toLowerCase()) return valid;
+  }
+  return 'General';
+}
+
+function getApiRoomTypeOptions(tariffRoomTypes: string[]): string[] {
+  const mapped = tariffRoomTypes.map((t) => normalizeRoomTypeForApi(t));
+  const unique = [...new Set(mapped.filter(Boolean))];
+  return unique.length > 0 ? unique : [...API_ROOM_TYPES];
+}
+
 const EMPTY_ROOM_DRAFT = (defaultRoomType = 'General'): FloorRoomDraft => ({
   number: '',
   name: '',
   description: '',
   bedCount: 2,
-  type: defaultRoomType,
+  type: normalizeRoomTypeForApi(defaultRoomType),
 });
 
 const floorTypeToRoomType = (floorType: string): RoomType => {
@@ -280,6 +391,10 @@ export interface ActivityLog {
   roomId?: number | string;
   bedId?: number | string;
   patientId?: number | string;
+  floorName?: string;
+  roomName?: string;
+  bedName?: string;
+  patientName?: string;
 }
 
 function unwrapList<T>(res: unknown): T[] {
@@ -429,6 +544,262 @@ function mapApiLogToLog(log: BedActivityLogApi | any): ActivityLog {
     roomId: log.room_id,
     bedId: log.bed_id,
     patientId: log.patient_id,
+    floorName: log.floor_name ?? log.floor?.name,
+    roomName: log.room_name ?? log.room?.name ?? log.room?.number,
+    bedName: log.bed_name ?? log.bed?.name,
+    patientName:
+      log.patient_name ??
+      log.patient?.name ??
+      (log.patient?.first_name
+        ? `${log.patient.first_name} ${log.patient.last_name || ''}`.trim()
+        : undefined),
+  };
+}
+
+interface ActivityLogNameCache {
+  floors: Map<string, string>;
+  rooms: Map<string, string>;
+  beds: Map<string, string>;
+  patients: Map<string, string>;
+}
+
+function isRawIdValue(value: string | undefined, entityId: string): boolean {
+  if (!value?.trim() || !entityId) return false;
+  const v = value.trim();
+  return v === entityId || v === `#${entityId}` || v === `Floor #${entityId}` || v === `Room #${entityId}` || v === `Bed #${entityId}` || v === `Patient #${entityId}`;
+}
+
+function pickDisplayName(
+  preferred: string | undefined,
+  entityId: string,
+  fromCache: string | undefined,
+  fromMessage?: string,
+): string | undefined {
+  const candidates = [preferred, fromCache, fromMessage].filter(Boolean) as string[];
+  for (const candidate of candidates) {
+    const trimmed = candidate.trim();
+    if (!trimmed || isRawIdValue(trimmed, entityId)) continue;
+    if (/^\d+$/.test(trimmed) && trimmed === entityId) continue;
+    return trimmed;
+  }
+  return undefined;
+}
+
+function buildActivityLogNameCache(floorList: Floor[]): ActivityLogNameCache {
+  const cache: ActivityLogNameCache = {
+    floors: new Map(),
+    rooms: new Map(),
+    beds: new Map(),
+    patients: new Map(),
+  };
+
+  floorList.forEach((floor) => {
+    cache.floors.set(String(floor.id), formatFloorLabel(floor));
+    floor.rooms.forEach((room) => {
+      cache.rooms.set(String(room.id), formatRoomLabel(room));
+      room.beds.forEach((bed) => {
+        if (bed.name?.trim()) cache.beds.set(String(bed.id), bed.name.trim());
+        const pid = bed.patient?.id;
+        const pname = bed.patient?.name?.trim();
+        if (pid && pname) cache.patients.set(String(pid), pname);
+      });
+    });
+  });
+
+  return cache;
+}
+
+function findFloorInTree(floorList: Floor[], floorId: string): Floor | undefined {
+  return floorList.find((f) => String(f.id) === floorId);
+}
+
+function findRoomInTree(floorList: Floor[], roomId: string): { floor?: Floor; room?: Room } {
+  for (const floor of floorList) {
+    const room = floor.rooms.find((r) => String(r.id) === roomId);
+    if (room) return { floor, room };
+  }
+  return {};
+}
+
+function findBedInTree(floorList: Floor[], bedId: string): { floor?: Floor; room?: Room; bed?: Bed } {
+  for (const floor of floorList) {
+    for (const room of floor.rooms) {
+      const bed = room.beds.find((b) => String(b.id) === bedId);
+      if (bed) return { floor, room, bed };
+    }
+  }
+  return {};
+}
+
+function parseNamesFromLogMessage(message: string): {
+  patient?: string;
+  bed?: string;
+  room?: string;
+} {
+  const out: { patient?: string; bed?: string; room?: string } = {};
+  const admitted = message.match(/Patient\s+(.+?)\s+admitted/i);
+  if (admitted?.[1]) out.patient = admitted[1].trim();
+
+  const roomParen = message.match(/\(Room:\s*([^)]+)\)/i);
+  if (roomParen?.[1]) out.room = roomParen[1].trim();
+
+  const toBed = message.match(/to Bed\s+(.+?)\s*\(/i);
+  if (toBed?.[1]) out.bed = toBed[1].trim();
+
+  const created = message.match(/Created bed\s+(.+?)\s+in room\s+(.+?)\./i);
+  if (created?.[1]) out.bed = created[1].trim();
+  if (created?.[2]) out.room = created[2].trim();
+
+  const updated = message.match(/Updated bed\s+(.+?)\s+details/i);
+  if (updated?.[1]) out.bed = updated[1].trim();
+
+  return out;
+}
+
+async function fetchAllPatientNameMap(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const pageSize = 500;
+  for (let page = 1; page <= 40; page += 1) {
+    const res = await listPatientsApi({ page, size: pageSize });
+    const items = unwrapList<ApiPatient>(res).filter((p) => !p.is_deleted);
+    items.forEach((p) => {
+      const name = `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim();
+      if (name) map.set(String(p.id), name);
+    });
+    if (items.length < pageSize) break;
+  }
+  return map;
+}
+
+async function hydrateMissingActivityLogNames(
+  cache: ActivityLogNameCache,
+  rawLogs: ActivityLog[],
+): Promise<void> {
+  const missingFloorIds = new Set<string>();
+  const missingBedIds = new Set<string>();
+  const missingPatientIds = new Set<string>();
+  rawLogs.forEach((log) => {
+    const floorId = log.floorId != null && log.floorId !== '' ? String(log.floorId) : '';
+    const bedId = log.bedId != null && log.bedId !== '' ? String(log.bedId) : '';
+    const patientId = log.patientId != null && log.patientId !== '' ? String(log.patientId) : '';
+
+    if (floorId && !cache.floors.has(floorId) && !log.floorName?.trim()) missingFloorIds.add(floorId);
+    if (bedId && !cache.beds.has(bedId) && !log.bedName?.trim()) missingBedIds.add(bedId);
+    if (patientId && !cache.patients.has(patientId) && !log.patientName?.trim()) missingPatientIds.add(patientId);
+  });
+
+  await Promise.all(
+    [...missingFloorIds].map(async (floorId) => {
+      try {
+        const res = await getFloorApi(floorId);
+        const apiFloor = unwrapObject<BedApiFloor>(res);
+        if (!apiFloor) return;
+        const floor = mapApiFloorToFloor(apiFloor);
+        cache.floors.set(floorId, formatFloorLabel(floor));
+        floor.rooms.forEach((room) => {
+          cache.rooms.set(String(room.id), formatRoomLabel(room));
+          room.beds.forEach((bed) => {
+            if (bed.name?.trim()) cache.beds.set(String(bed.id), bed.name.trim());
+          });
+        });
+      } catch {
+        /* ignore */
+      }
+    }),
+  );
+
+  await Promise.all(
+    [...missingBedIds].map(async (bedId) => {
+      if (cache.beds.has(bedId)) return;
+      try {
+        const res = await getBedApi(bedId);
+        const apiBed = unwrapObject<BedApiBed>(res);
+        if (apiBed?.name?.trim()) cache.beds.set(bedId, apiBed.name.trim());
+        const pid = apiBed?.patient_id ?? apiBed?.patient?.id;
+        const pname =
+          apiBed?.patient_name ??
+          apiBed?.patient?.name ??
+          (apiBed?.patient?.first_name
+            ? `${apiBed.patient.first_name} ${apiBed.patient.last_name || ''}`.trim()
+            : '');
+        if (pid && pname) cache.patients.set(String(pid), pname);
+      } catch {
+        /* ignore */
+      }
+    }),
+  );
+
+  await Promise.all(
+    [...missingPatientIds].map(async (patientId) => {
+      if (cache.patients.has(patientId)) return;
+      try {
+        const res = await getPatientByIdApi(patientId);
+        const p = unwrapObject<ApiPatient>(res);
+        const name = p ? `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() : '';
+        if (name) cache.patients.set(patientId, name);
+      } catch {
+        /* ignore */
+      }
+    }),
+  );
+
+}
+
+function enrichActivityLogLabels(
+  log: ActivityLog,
+  floorList: Floor[],
+  cache: ActivityLogNameCache,
+): ActivityLog {
+  const floorId = log.floorId != null && log.floorId !== '' ? String(log.floorId) : '';
+  const roomId = log.roomId != null && log.roomId !== '' ? String(log.roomId) : '';
+  const bedId = log.bedId != null && log.bedId !== '' ? String(log.bedId) : '';
+  const patientId = log.patientId != null && log.patientId !== '' ? String(log.patientId) : '';
+
+  const msgNames = parseNamesFromLogMessage(log.message);
+  const floorFromTree = floorId ? findFloorInTree(floorList, floorId) : undefined;
+  const roomFromTree = roomId ? findRoomInTree(floorList, roomId) : {};
+  const bedFromTree = bedId ? findBedInTree(floorList, bedId) : {};
+
+  const floorName = pickDisplayName(
+    log.floorName,
+    floorId,
+    cache.floors.get(floorId) ||
+      (floorFromTree ? formatFloorLabel(floorFromTree) : undefined) ||
+      (roomFromTree.floor ? formatFloorLabel(roomFromTree.floor) : undefined) ||
+      (bedFromTree.floor ? formatFloorLabel(bedFromTree.floor) : undefined),
+  );
+
+  const roomName = pickDisplayName(
+    log.roomName,
+    roomId,
+    cache.rooms.get(roomId) ||
+      (roomFromTree.room ? formatRoomLabel(roomFromTree.room) : undefined) ||
+      (bedFromTree.room ? formatRoomLabel(bedFromTree.room) : undefined),
+    msgNames.room,
+  );
+
+  const bedName = pickDisplayName(
+    log.bedName,
+    bedId,
+    cache.beds.get(bedId) || bedFromTree.bed?.name,
+    msgNames.bed,
+  );
+
+  const patientName = patientId
+    ? pickDisplayName(
+        log.patientName,
+        patientId,
+        cache.patients.get(patientId) || bedFromTree.bed?.patient?.name,
+        msgNames.patient,
+      )
+    : pickDisplayName(log.patientName, '', undefined, msgNames.patient);
+
+  return {
+    ...log,
+    floorName,
+    roomName,
+    bedName,
+    patientName,
   };
 }
 
@@ -501,6 +872,7 @@ export function BedAllocationPage() {
   const [patients, setPatients] = useState<PatientInfo[]>([]);
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [logsLoading, setLogsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [analyticsSummary, setAnalyticsSummary] = useState<BedAnalyticsSummary | null>(null);
   const [icuAnalytics, setIcuAnalytics] = useState<BedIcuAnalytics | null>(null);
@@ -512,6 +884,10 @@ export function BedAllocationPage() {
     awaiting: 0,
   });
   const [availableRoomTypes, setAvailableRoomTypes] = useState<string[]>([]);
+  const apiRoomTypeOptions = useMemo(
+    () => getApiRoomTypeOptions(availableRoomTypes),
+    [availableRoomTypes],
+  );
   const [pendingPatientId, setPendingPatientId] = useState(() =>
     sessionStorage.getItem('nexacare_pending_bed_patient') || ''
   );
@@ -590,9 +966,21 @@ export function BedAllocationPage() {
     return items;
   }, []);
 
-  const refreshLogs = useCallback(async () => {
+  const refreshLogs = useCallback(async (floorList: Floor[]) => {
     const res = await listBedActivityLogsApi();
-    setLogs(unwrapList<BedActivityLogApi>(res).map(mapApiLogToLog));
+    const rawLogs = unwrapList<BedActivityLogApi>(res).map(mapApiLogToLog);
+
+    const cache = buildActivityLogNameCache(floorList);
+    try {
+      const patientMap = await fetchAllPatientNameMap();
+      patientMap.forEach((name, id) => cache.patients.set(id, name));
+    } catch {
+      /* floor tree + per-id fetch still apply */
+    }
+
+    await hydrateMissingActivityLogNames(cache, rawLogs);
+
+    setLogs(rawLogs.map((log) => enrichActivityLogLabels(log, floorList, cache)));
   }, []);
 
   const refreshAnalytics = useCallback(async () => {
@@ -659,12 +1047,11 @@ export function BedAllocationPage() {
     setAwaitingAdmissions(pendingAdmissions);
   }, []);
 
-  const refreshAll = useCallback(async () => {
-    setLoading(true);
+  const refreshInfrastructureData = useCallback(async (showPageLoading = true) => {
+    if (showPageLoading) setLoading(true);
     try {
       const floorList = await refreshFloors();
       await Promise.all([
-        refreshLogs(),
         refreshAnalytics(),
         refreshPatients(floorList),
         refreshAdmissionQueue(floorList),
@@ -672,22 +1059,61 @@ export function BedAllocationPage() {
     } catch (err) {
       showApiError(err);
     } finally {
-      setLoading(false);
+      if (showPageLoading) setLoading(false);
     }
-  }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients, refreshAdmissionQueue]);
+  }, [refreshFloors, refreshAnalytics, refreshPatients, refreshAdmissionQueue]);
+
+  const floorsRef = useRef(floors);
+  floorsRef.current = floors;
+
+  const refreshActivityLogsData = useCallback(async () => {
+    setLogsLoading(true);
+    try {
+      let floorList = floorsRef.current;
+      if (floorList.length === 0) {
+        floorList = await refreshFloors();
+      }
+      await refreshLogs(floorList);
+    } catch (err) {
+      showApiError(err);
+    } finally {
+      setLogsLoading(false);
+    }
+  }, [refreshFloors, refreshLogs]);
+
+  const refreshForActiveTab = useCallback(async () => {
+    if (activeTab === 'analytics') {
+      await refreshActivityLogsData();
+    } else {
+      await refreshInfrastructureData(true);
+    }
+  }, [activeTab, refreshActivityLogsData, refreshInfrastructureData]);
 
   const refreshAfterMutation = useCallback(async () => {
     try {
       const floorList = await refreshFloors();
-      await Promise.all([refreshLogs(), refreshAnalytics(), refreshPatients(floorList), refreshAdmissionQueue(floorList)]);
+      await Promise.all([
+        refreshAnalytics(),
+        refreshPatients(floorList),
+        refreshAdmissionQueue(floorList),
+      ]);
+      if (activeTab === 'analytics') {
+        await refreshLogs(floorList);
+      }
     } catch (err) {
       showApiError(err);
     }
-  }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients, refreshAdmissionQueue]);
+  }, [activeTab, refreshFloors, refreshLogs, refreshAnalytics, refreshPatients, refreshAdmissionQueue]);
 
   useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
+    if (activeTab === 'infrastructure') {
+      void refreshInfrastructureData(true);
+    } else {
+      void refreshActivityLogsData();
+    }
+    // Only refetch when the user switches tabs (not when helper callbacks are recreated).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -905,7 +1331,7 @@ export function BedAllocationPage() {
   const handleFloorRoomCountChange = (count: number) => {
     const safeCount = Math.max(0, count);
     setFloorRoomCount(safeCount);
-    const defaultRoomType = availableRoomTypes[0] || 'General';
+    const defaultRoomType = normalizeRoomTypeForApi(availableRoomTypes[0] || 'General');
     setFloorRoomsDraft(prev => {
       if (safeCount <= prev.length) return prev.slice(0, safeCount);
       return [
@@ -948,11 +1374,6 @@ export function BedAllocationPage() {
       errors.description = descriptionError;
     }
 
-    if (floorModal?.mode === 'add' && floorRoomsDraft.length > 0 && availableRoomTypes.length === 0) {
-      addToast('Configure active room types in Room Charges Setup before adding rooms.', 'error');
-      return;
-    }
-
     if (floorModal?.mode === 'add') {
       const roomErrors: NonNullable<FloorFormErrors['rooms']> = {};
       for (let i = 0; i < floorRoomsDraft.length; i++) {
@@ -988,10 +1409,7 @@ export function BedAllocationPage() {
     const payload = {
       number: Number(floorNum),
       name: floorName.trim(),
-      type:
-        floorModal?.mode === 'add'
-          ? (floorRoomsDraft[0]?.type?.trim() || 'General')
-          : floorType,
+      type: normalizeFloorTypeForApi(floorType),
       description: normalizedDescription || undefined,
     };
     console.log('[BedAllocation - FloorSubmit] Request payload:', payload);
@@ -1009,7 +1427,9 @@ export function BedAllocationPage() {
 
         let totalBeds = 0;
         for (const draft of floorRoomsDraft) {
-          const draftRoomType = draft.type?.trim() || availableRoomTypes[0] || 'General';
+          const draftRoomType = normalizeRoomTypeForApi(
+            draft.type?.trim() || availableRoomTypes[0] || 'General',
+          );
           const roomPayload = {
             number: Number(draft.number.trim()) || Date.now(),
             name: draft.name.trim(),
@@ -1079,7 +1499,7 @@ export function BedAllocationPage() {
       if (f) {
         setFloorName(f.name);
         setFloorNum(f.number);
-        setFloorType(f.type);
+        setFloorType(normalizeFloorTypeForApi(f.type));
         setFloorDesc(f.description || '');
         setFloorModal({ open: true, mode, floorId });
       }
@@ -1101,11 +1521,12 @@ export function BedAllocationPage() {
 
     setSubmitting(true);
     try {
+      const apiRoomType = normalizeRoomTypeForApi(roomType);
       if (roomModal?.mode === 'add') {
         const payload = {
           number: Number(roomNum.trim()) || Date.now(),
           name: roomName.trim(),
-          type: roomType,
+          type: apiRoomType,
           capacity: Number(roomCapacity),
           description: roomDesc.trim() || undefined,
         };
@@ -1115,7 +1536,7 @@ export function BedAllocationPage() {
         const createdRoom = unwrapObject<BedApiRoom>(roomRes);
         const roomId = createdRoom?.id;
         const capacity = Math.max(1, Number(roomCapacity) || 1);
-        const autoBedType = roomTypeToBedType(roomType);
+        const autoBedType = roomTypeToBedType(apiRoomType);
         let bedsCreated = 0;
         if (roomId) {
           const existingBeds = createdRoom?.beds?.length ?? 0;
@@ -1140,7 +1561,7 @@ export function BedAllocationPage() {
           name: roomName.trim(),
           capacity: Number(roomCapacity),
           number: Number(roomNum.trim()) || undefined,
-          type: roomType,
+          type: apiRoomType,
           description: roomDesc.trim() || undefined,
         };
         console.log('[BedAllocation - UpdateRoom] Request payload:', payload);
@@ -1164,7 +1585,7 @@ export function BedAllocationPage() {
     if (mode === 'add') {
       setRoomName('');
       setRoomNum('');
-      setRoomType(availableRoomTypes[0] || 'General');
+      setRoomType(normalizeRoomTypeForApi(availableRoomTypes[0] || 'General'));
       setRoomCapacity(2);
       setRoomDesc('');
       setRoomModal({ open: true, mode, floorId });
@@ -1174,7 +1595,7 @@ export function BedAllocationPage() {
       if (r) {
         setRoomName(r.name);
         setRoomNum(r.number);
-        setRoomType(r.type);
+        setRoomType(normalizeRoomTypeForApi(r.type));
         setRoomCapacity(r.capacity);
         setRoomDesc(r.description || '');
         setRoomModal({ open: true, mode, floorId, roomId });
@@ -1384,8 +1805,10 @@ export function BedAllocationPage() {
       const admissionIso = admissionDate
         ? new Date(`${admissionDate}T00:00:00`).toISOString()
         : new Date().toISOString();
+      const admission = awaitingAdmissions.find((item) => item.patientId === selectedPatientId);
       const payload = {
         patientId: Number(selectedPatientId),
+        appointmentId: admission?.id ? Number(admission.id) : undefined,
         admissionDate: admissionIso,
         notes: allocationNotes.trim() || undefined,
       };
@@ -1755,8 +2178,8 @@ export function BedAllocationPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
           <RefreshButton
-            onRefresh={refreshAll}
-            loading={loading}
+            onRefresh={refreshForActiveTab}
+            loading={activeTab === 'analytics' ? logsLoading : loading}
           />
           <button
             onClick={() => navigate(`/${activeRole}/room-charges-setup`)}
@@ -1790,130 +2213,130 @@ export function BedAllocationPage() {
       )}
 
       {/* --- KPI STAT CARDS --- */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-8 gap-2.5 sm:gap-4 min-w-0">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 sm:gap-3 lg:gap-4 xl:gap-1.5 2xl:gap-3 min-w-0">
         {/* Floors */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-[#5B2D6E]" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-purple-50 text-[#5B2D6E] rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Layers className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-[#5B2D6E]" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-purple-50 text-[#5B2D6E] rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Layers className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-neutral-900 leading-none tabular-nums">{kpis.totalFloors}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalFloors}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Floors">
               Total Floors
             </span>
           </div>
         </div>
 
         {/* Rooms */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-blue-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-blue-50 text-blue-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Home className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-blue-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-blue-50 text-blue-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Home className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-neutral-900 leading-none tabular-nums">{kpis.totalRooms}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalRooms}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Rooms">
               Total Rooms
             </span>
           </div>
         </div>
 
         {/* Beds */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-indigo-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-indigo-50 text-indigo-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Bed className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-indigo-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-indigo-50 text-indigo-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Bed className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-neutral-900 leading-none tabular-nums">{kpis.totalBeds}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalBeds}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Beds">
               Total Beds
             </span>
           </div>
         </div>
 
         {/* Occupied */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-rose-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-rose-50 text-rose-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Activity className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-rose-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-rose-50 text-rose-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Activity className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-rose-600 leading-none tabular-nums">{kpis.occupied}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-rose-600 leading-none tabular-nums truncate">{kpis.occupied}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Occupied">
               Occupied
             </span>
           </div>
         </div>
 
         {/* Available */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-emerald-50 text-emerald-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <CheckCircle2 className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-emerald-50 text-emerald-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <CheckCircle2 className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-emerald-600 leading-none tabular-nums">{kpis.available}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-emerald-600 leading-none tabular-nums truncate">{kpis.available}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Available">
               Available
             </span>
           </div>
         </div>
 
         {/* Reserved */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-amber-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-amber-50 text-amber-500 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Clock className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-amber-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-amber-50 text-amber-500 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Clock className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-amber-600 leading-none tabular-nums">{kpis.reserved}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-amber-600 leading-none tabular-nums truncate">{kpis.reserved}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Reserved">
               Reserved
             </span>
           </div>
         </div>
 
         {/* Maintenance / Cleaning */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-neutral-400" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-neutral-50 text-neutral-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Wrench className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-neutral-400" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-neutral-50 text-neutral-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <Wrench className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-neutral-700 leading-none tabular-nums">{kpis.maintClean}</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-700 leading-none tabular-nums truncate">{kpis.maintClean}</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Maint / Clean">
               Maint / Clean
             </span>
           </div>
         </div>
 
         {/* Utilization Percentage */}
-        <div className="group bg-white border border-neutral-100 rounded-2xl p-4 sm:p-5 min-h-[108px] sm:min-h-[120px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-teal-500" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="p-2.5 sm:p-3 bg-teal-50 text-teal-600 rounded-xl group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <TrendingUp className="h-5 w-5 sm:h-6 sm:w-6" />
+        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
+          <div className="absolute top-0 left-0 w-1 h-full bg-teal-500" />
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
+            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-teal-50 text-teal-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
+              <TrendingUp className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
             </div>
-            <h3 className="text-xl sm:text-2xl md:text-3xl font-black text-teal-600 leading-none tabular-nums">{kpis.utilizationPercentage}%</h3>
+            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-teal-600 leading-none tabular-nums truncate">{kpis.utilizationPercentage}%</h3>
           </div>
-          <div className="mt-3">
-            <span className="text-xs sm:text-sm text-neutral-500 font-bold tracking-wide block leading-snug break-words">
+          <div className="mt-1 sm:mt-1.5">
+            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Utilization">
               Utilization
             </span>
           </div>
@@ -2099,18 +2522,24 @@ export function BedAllocationPage() {
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500" />
             <div className="min-w-0">
               <h3 className="text-base sm:text-lg font-black text-neutral-800 leading-tight break-words">{t("bedAllocationPage.tabs.activityLogs")}</h3>
-              <p className="text-neutral-400 text-xs mt-1.5 font-medium break-words">Live audit timeline of bed operations</p>
+              <p className="text-neutral-400 text-xs mt-1.5 font-medium break-words">{t('bedAllocationPage.forms.auditTimeline')}</p>
             </div>
             <div className="mt-4 sm:mt-6 flex-1 overflow-x-auto min-w-0 -mx-1 px-1">
+              {logsLoading && (
+                <div className="mb-4 flex items-center justify-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 py-6 text-xs font-bold text-indigo-700">
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                  {t('common.refreshing')}
+                </div>
+              )}
               <table className="w-full text-left border-collapse min-w-[640px] sm:min-w-[800px]">
                 <thead>
                   <tr className="border-b border-neutral-200">
                     <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider w-40">Type</th>
                     <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">Message</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">Floor ID</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">Room ID</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">Bed ID</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">Patient ID</th>
+                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.floor')}</th>
+                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.room')}</th>
+                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.bed')}</th>
+                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('common.patient')}</th>
                     <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider w-48">Timestamp</th>
                   </tr>
                 </thead>
@@ -2134,16 +2563,16 @@ export function BedAllocationPage() {
                         <p className="text-[13px] font-bold text-neutral-700 leading-relaxed break-words">{log.message}</p>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-[12px] font-bold text-neutral-600">{log.floorId ?? '-'}</span>
+                        <span className="text-[12px] font-bold text-neutral-700 break-words">{log.floorName ?? '-'}</span>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-[12px] font-bold text-neutral-600">{log.roomId ?? '-'}</span>
+                        <span className="text-[12px] font-bold text-neutral-700 break-words">{log.roomName ?? '-'}</span>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-[12px] font-bold text-neutral-600">{log.bedId ?? '-'}</span>
+                        <span className="text-[12px] font-bold text-neutral-700 break-words">{log.bedName ?? '-'}</span>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-[12px] font-bold text-neutral-600">{log.patientId ?? '-'}</span>
+                        <span className="text-[12px] font-bold text-neutral-700 break-words">{log.patientName ?? '-'}</span>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span className="text-[11px] text-neutral-500 font-bold flex items-center gap-1.5">
@@ -2153,7 +2582,7 @@ export function BedAllocationPage() {
                       </td>
                     </tr>
                   ))}
-                  {logs.length === 0 && (
+                  {!logsLoading && logs.length === 0 && (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-sm font-bold text-neutral-400">
                         No activity logs found for the current period.
@@ -2722,20 +3151,20 @@ export function BedAllocationPage() {
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.floorNum}</p>
                   )}
                 </div>
-                {floorModal?.mode === 'edit' && (
-                  <div>
-                    <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Floor Type</label>
-                    <select
-                      value={floorType}
-                      onChange={(e) => setFloorType(e.target.value)}
-                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
-                    >
-                      {(availableRoomTypes.length > 0 ? availableRoomTypes : ['General']).map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                <div>
+                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">
+                    Floor Type <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={normalizeFloorTypeForApi(floorType)}
+                    onChange={(e) => setFloorType(e.target.value)}
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none cursor-pointer"
+                  >
+                    {API_FLOOR_TYPES.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>
@@ -2803,12 +3232,6 @@ export function BedAllocationPage() {
                     />
                     <span className="text-[10px] text-neutral-400 font-semibold block mt-1">Set how many rooms to create on this floor</span>
                   </div>
-
-                  {floorRoomCount > 0 && availableRoomTypes.length === 0 && (
-                    <p className="text-[10px] text-amber-700 font-semibold bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                      Add active room tariffs in Room Charges Setup to select room types manually.
-                    </p>
-                  )}
 
                   {floorRoomsDraft.length > 0 && (
                     <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
@@ -2892,7 +3315,7 @@ export function BedAllocationPage() {
                               Room Type (Manual) <span className="text-red-500">*</span>
                             </label>
                             <select
-                              value={draft.type}
+                              value={normalizeRoomTypeForApi(draft.type)}
                               onChange={(e) => {
                                 updateFloorRoomDraft(idx, 'type', e.target.value);
                                 if (floorFormErrors.rooms?.[idx]?.type) {
@@ -2908,22 +3331,19 @@ export function BedAllocationPage() {
                                   });
                                 }
                               }}
-                              disabled={availableRoomTypes.length === 0}
-                              className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.type ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-[#5B2D6E]'}`}
+                              className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none cursor-pointer ${floorFormErrors.rooms?.[idx]?.type ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-[#5B2D6E]'}`}
                             >
-                              {availableRoomTypes.length === 0 ? (
-                                <option value="">No types — configure Room Charges Setup</option>
-                              ) : (
-                                availableRoomTypes.map((t) => (
-                                  <option key={t} value={t}>{t}</option>
-                                ))
-                              )}
+                              {apiRoomTypeOptions.map((t) => (
+                                <option key={t} value={t}>{t}</option>
+                              ))}
                             </select>
                             {floorFormErrors.rooms?.[idx]?.type && (
                               <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.type}</p>
                             )}
                             <span className="text-[10px] text-neutral-400 font-semibold block mt-1">
-                              Types are loaded from Room Charges Setup
+                              {availableRoomTypes.length > 0
+                                ? 'Mapped from Room Charges Setup to API room types'
+                                : 'Standard API room types'}
                             </span>
                           </div>
                           <div>
@@ -2973,7 +3393,7 @@ export function BedAllocationPage() {
                               <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.bedCount}</p>
                             )}
                             <span className="text-[10px] text-neutral-400 font-semibold block mt-1">
-                              Beds auto-generated with type: {roomTypeToBedType(draft.type || 'General')} (from room type)
+                              Beds auto-generated with type: {roomTypeToBedType(normalizeRoomTypeForApi(draft.type || 'General'))} (from room type)
                             </span>
                           </div>
                         </div>
@@ -3036,18 +3456,13 @@ export function BedAllocationPage() {
                 <div>
                   <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Room Type</label>
                   <select
-                    value={roomType}
+                    value={normalizeRoomTypeForApi(roomType)}
                     onChange={(e) => setRoomType(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
-                    disabled={availableRoomTypes.length === 0}
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none cursor-pointer"
                   >
-                    {availableRoomTypes.length === 0 ? (
-                      <option value="General">Configure types in Room Charges Setup</option>
-                    ) : (
-                      availableRoomTypes.map((t) => (
-                        <option key={t} value={t}>{t}</option>
-                      ))
-                    )}
+                    {apiRoomTypeOptions.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
                   </select>
                 </div>
               </div>

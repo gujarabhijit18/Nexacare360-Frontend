@@ -13,12 +13,14 @@ export interface User {
   shift?: string;
   status: 'active' | 'inactive';
   dbId?: number | string;
+  nurseId?: string | number;
+  userCode?: string;
 }
 
 export const demoUsers: User[] = [
   { id: 'u-1', email: 'admin@nexacare.ai', name: 'Marcus Brody', role: 'admin', avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=120', hospitalName: 'Metro Health Hospital Center', status: 'active' },
   { id: 'u-2', email: 'doctor@nexacare.ai', name: 'Dr. Alexander Ross', role: 'doctor', avatar: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&q=80&w=120', specialty: 'Cardiology', hospitalName: 'Metro Health Hospital Center', status: 'active' },
-  { id: 'u-3', email: 'nurse@nexacare.ai', name: 'Nurse Clara Oswald', role: 'nurse', avatar: 'https://images.unsplash.com/photo-1594824813573-246434335961?auto=format&fit=crop&q=80&w=120', shift: 'Day Shift (07:00 AM - 07:00 PM)', hospitalName: 'Metro Health Hospital Center', status: 'active' },
+  { id: 'u-3', email: 'nurse@nexacare.ai', name: 'Nurse Clara Oswald', role: 'nurse', avatar: 'https://images.unsplash.com/photo-1594824813573-246434335961?auto=format&fit=crop&q=80&w=120', shift: 'Day Shift (07:00 AM - 07:00 PM)', hospitalName: 'Metro Health Hospital Center', status: 'active', dbId: 1, nurseId: 'NUR-101' },
   { id: 'u-4', email: 'reception@nexacare.ai', name: 'Emily Watson', role: 'reception', avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=120', hospitalName: 'Metro Health Hospital Center', status: 'active' },
   { id: 'u-5', email: 'accountant@nexacare.ai', name: 'Christian Bale', role: 'accountant', avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&q=80&w=120', hospitalName: 'Metro Health Hospital Center', status: 'active' },
   { id: 'u-6', email: 'pharmacy@nexacare.ai', name: 'Jared Leto', role: 'pharmacy', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=120', hospitalName: 'Metro Health Hospital Center', status: 'active' },

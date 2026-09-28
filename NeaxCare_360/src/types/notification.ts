@@ -4,10 +4,11 @@ export interface NotificationItem {
   title: string;
   message: string;
   notification_type: string;
-  reference_type: string | null;
-  reference_id: string | number | null;
+  reference_type?: string | null;
+  reference_id?: string | number | null;
   priority: string;
   is_read: boolean;
+  category?: string;
   created_at: string;
   updated_at: string;
 }

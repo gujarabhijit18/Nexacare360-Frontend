@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Coins,
@@ -28,6 +29,7 @@ import {
   Receipt,
   RotateCcw,
 } from 'lucide-react';
+import { normalizeAppLanguage } from '@/i18n';
 import {
   Sheet,
   SheetContent,
@@ -501,6 +503,41 @@ const MONTHS_LIST = [
 const YEARS_LIST = [2024, 2025, 2026, 2027, 2028, 2029, 2030];
 
 export const BillingPage: React.FC = () => {
+  const { t, i18n } = useTranslation();
+  const lang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+  const dateLocale = lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-IN';
+
+  const monthsList = useMemo(() => {
+    return Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(2026, i, 1);
+      return {
+        value: i + 1,
+        label: new Intl.DateTimeFormat(dateLocale, { month: 'long' }).format(d),
+      };
+    });
+  }, [dateLocale]);
+
+  const getTranslatedStatus = useCallback((statusStr: string | undefined) => {
+    const raw = (statusStr || 'Pending').trim().toLowerCase().replace(/[\_\s]+/g, '');
+    if (raw === 'paid') return t('billingPage.statuses.paid');
+    if (raw === 'partiallypaid' || raw === 'partial') return t('billingPage.statuses.partiallyPaid');
+    if (raw === 'overdue') return t('billingPage.statuses.overdue');
+    if (raw === 'refunded') return t('billingPage.statuses.refunded');
+    if (raw === 'cancelled' || raw === 'canceled') return t('billingPage.statuses.cancelled');
+    return t('billingPage.statuses.pending');
+  }, [t]);
+
+  const getTranslatedBillType = useCallback((typeStr: string | undefined) => {
+    const raw = (typeStr || '').trim().toLowerCase();
+    if (raw === 'pharmacy') return t('billingPage.billTypes.pharmacy', 'Pharmacy');
+    if (raw === 'consultation' || raw === 'consultation / service') return t('billingPage.details.consultationService', 'Consultation / Service');
+    if (raw === 'laboratory' || raw === 'lab') return t('billingPage.billTypes.laboratory', 'Laboratory');
+    if (raw === 'room rent' || raw === 'room_rent' || raw === 'room') return t('billingPage.billTypes.roomRent', 'Room Rent');
+    if (raw === 'surgery') return t('billingPage.billTypes.surgery', 'Surgery');
+    if (raw === 'other') return t('billingPage.billTypes.other', 'Other');
+    return typeStr || '';
+  }, [t]);
+
   // Navigation Tabs
   const [activeTab, setActiveTab] = useState<'dashboard' | 'ledger' | 'reports'>('dashboard');
 
@@ -648,7 +685,7 @@ export const BillingPage: React.FC = () => {
   const formatDate = (dateString?: string) => {
     if (!dateString) return '—';
     try {
-      return new Intl.DateTimeFormat('en-US', {
+      return new Intl.DateTimeFormat(dateLocale, {
         dateStyle: 'medium',
       }).format(new Date(dateString));
     } catch {
@@ -2151,8 +2188,8 @@ export const BillingPage: React.FC = () => {
       {/* Title & Top Navigation */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200/50 pb-6 px-4 sm:px-6 md:px-8 pt-6 bg-white/50 backdrop-blur-sm">
         <PageHeader
-          title="Billing & Payment Ledger"
-          subtitle="Enterprise invoice management, payment collections, refund processing, and financial reporting."
+          title={t('billingPage.title')}
+          subtitle={t('billingPage.subtitle')}
         />
         <div className="flex flex-wrap gap-3 w-full md:w-auto items-center">
           <RefreshButton
@@ -2171,7 +2208,7 @@ export const BillingPage: React.FC = () => {
             className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-[0_2px_10px_-3px_rgba(79,70,229,0.3)] cursor-pointer"
           >
             <Plus size={15} />
-            Generate Bill
+            {t('billingPage.generateBill')}
           </button>
         </div>
       </div>
@@ -2195,7 +2232,13 @@ export const BillingPage: React.FC = () => {
                   transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
                 />
               )}
-              <span className="relative z-10">{tab === 'ledger' ? 'Invoices Ledger' : tab === 'reports' ? 'Financial Reports' : 'Dashboard'}</span>
+              <span className="relative z-10">
+                {tab === 'ledger'
+                  ? t('billingPage.tabs.ledger')
+                  : tab === 'reports'
+                    ? t('billingPage.tabs.reports')
+                    : t('billingPage.tabs.dashboard')}
+              </span>
             </button>
           ))}
         </div>
@@ -2221,9 +2264,9 @@ export const BillingPage: React.FC = () => {
                   <Calendar size={18} />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">Dashboard Report Period</h4>
+                  <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">{t('billingPage.dashboard.reportPeriod')}</h4>
                   <p className="text-[10px] text-neutral-500 mt-0.5">
-                    Financial collection and revenue breakdown
+                    {t('billingPage.dashboard.reportPeriodDesc')}
                   </p>
                 </div>
               </div>
@@ -2231,7 +2274,7 @@ export const BillingPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                 {dashboardTimeFilter === 'daily' && (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Date</span>
+                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.dashboard.date')}</span>
                     <input
                       type="date"
                       value={dailyDate}
@@ -2242,13 +2285,13 @@ export const BillingPage: React.FC = () => {
                 )}
                 {dashboardTimeFilter === 'monthly' && (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Month & Year</span>
+                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.dashboard.monthAndYear')}</span>
                     <select
                       value={monthlyMonth}
                       onChange={(e) => setMonthlyMonth(Number(e.target.value))}
                       className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
                     >
-                      {MONTHS_LIST.map((m) => (
+                      {monthsList.map((m) => (
                         <option key={m.value} value={m.value}>
                           {m.label}
                         </option>
@@ -2277,7 +2320,11 @@ export const BillingPage: React.FC = () => {
                         : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-200/50'
                         }`}
                     >
-                      {filter}
+                      {filter === 'daily'
+                        ? t('billingPage.periods.daily')
+                        : filter === 'monthly'
+                          ? t('billingPage.periods.monthly')
+                          : t('billingPage.periods.yearly')}
                     </button>
                   ))}
                 </div>
@@ -2300,7 +2347,7 @@ export const BillingPage: React.FC = () => {
                   <div className="p-4 sm:p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between gap-3 min-w-0">
                     <div className="space-y-1.5 flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Collected</p>
+                        <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{t('billingPage.stats.totalCollected')}</p>
                         {(dailyReport?.date ?? dailyReport?.target_date ?? dailyDate) && (
                           <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-50/80 text-emerald-600 font-bold border border-emerald-100 whitespace-nowrap">
                             {dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
@@ -2311,7 +2358,7 @@ export const BillingPage: React.FC = () => {
                         {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
                       </h3>
                       <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-1">
-                        <Check size={12} className="shrink-0" /> <span className="truncate">Daily collection total</span>
+                        <Check size={12} className="shrink-0" /> <span className="truncate">{t('billingPage.stats.dailyCollectionTotal')}</span>
                       </span>
                     </div>
                     <div className="p-3.5 rounded-xl bg-emerald-50/80 text-emerald-600 shrink-0">
@@ -2322,12 +2369,12 @@ export const BillingPage: React.FC = () => {
                   {/* Payment Count Card */}
                   <div className="p-4 sm:p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between gap-3 min-w-0">
                     <div className="space-y-1.5 flex-1 min-w-0">
-                      <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider truncate">Payment Count</p>
+                      <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider truncate">{t('billingPage.stats.paymentCount')}</p>
                       <h3 className="text-xl font-bold tracking-tight text-neutral-900 truncate">
                         {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
                       </h3>
                       <span className="text-[9px] text-indigo-600 font-medium flex items-center gap-1">
-                        <Receipt size={12} className="shrink-0" /> <span className="truncate">Recorded transactions</span>
+                        <Receipt size={12} className="shrink-0" /> <span className="truncate">{t('billingPage.stats.recordedTransactions')}</span>
                       </span>
                     </div>
                     <div className="p-3.5 rounded-xl bg-indigo-50/80 text-indigo-600 shrink-0">
@@ -2342,7 +2389,7 @@ export const BillingPage: React.FC = () => {
                     <div>
                       <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 flex items-center gap-2">
                         <Wallet size={16} className="text-indigo-600" />
-                        Payment Method Breakdown
+                        {t('billingPage.stats.paymentMethodBreakdown')}
                       </h4>
                     </div>
                   </div>
@@ -2361,7 +2408,7 @@ export const BillingPage: React.FC = () => {
                       if (entries.length === 0) {
                         return (
                           <div className="py-6 text-center text-neutral-400 text-xs italic">
-                            No payment method breakdown available for this date.
+                            {t('billingPage.stats.noBreakdown')}
                           </div>
                         );
                       }
@@ -2407,7 +2454,7 @@ export const BillingPage: React.FC = () => {
                 <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
-                      {`${dashboardTimeFilter} Revenue`}
+                      {`${dashboardTimeFilter === 'monthly' ? t('billingPage.periods.monthly') : t('billingPage.periods.yearly')} ${t('billingPage.stats.revenue')}`}
                     </p>
                     <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
@@ -2415,7 +2462,7 @@ export const BillingPage: React.FC = () => {
                         : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-1">
-                      <TrendingUp size={12} /> Active ledger
+                      <TrendingUp size={12} /> {t('billingPage.stats.activeLedger')}
                     </span>
                   </div>
                   <div className="p-3.5 rounded-xl bg-indigo-50/80 text-indigo-600">
@@ -2426,14 +2473,14 @@ export const BillingPage: React.FC = () => {
                 {/* Total Paid / Collected */}
                 <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Paid</p>
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{t('billingPage.stats.totalPaid')}</p>
                     <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
                         : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-1">
-                      <Check size={12} /> Cleared funds
+                      <Check size={12} /> {t('billingPage.stats.clearedFunds')}
                     </span>
                   </div>
                   <div className="p-3.5 rounded-xl bg-emerald-50/80 text-emerald-600">
@@ -2444,14 +2491,14 @@ export const BillingPage: React.FC = () => {
                 {/* Total Pending */}
                 <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Total Pending</p>
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{t('billingPage.stats.totalPending')}</p>
                     <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
                         : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)}
                     </h3>
                     <span className="text-[9px] text-amber-600 font-medium flex items-center gap-1">
-                      <Clock size={12} /> In arrears
+                      <Clock size={12} /> {t('billingPage.stats.inArrears')}
                     </span>
                   </div>
                   <div className="p-3.5 rounded-xl bg-amber-50/80 text-amber-600">
@@ -2462,14 +2509,14 @@ export const BillingPage: React.FC = () => {
                 {/* Bill Count */}
                 <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Bill Count</p>
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{t('billingPage.stats.billCount')}</p>
                     <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
                         : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
                     </h3>
                     <span className="text-[9px] text-neutral-500 font-medium flex items-center gap-1">
-                      <FileText size={12} /> Receipts / Bills count
+                      <FileText size={12} /> {t('billingPage.stats.receiptsCountDesc')}
                     </span>
                   </div>
                   <div className="p-3.5 rounded-xl bg-purple-50/80 text-purple-600">
@@ -2480,14 +2527,14 @@ export const BillingPage: React.FC = () => {
                 {/* Payment Count */}
                 <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Payment Count</p>
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{t('billingPage.stats.paymentCount')}</p>
                     <h3 className="text-xl font-bold tracking-tight text-neutral-900">
                       {dashboardTimeFilter === 'monthly'
                         ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
                         : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
                     </h3>
                     <span className="text-[9px] text-cyan-600 font-medium flex items-center gap-1">
-                      <Check size={12} /> Recorded payments
+                      <Check size={12} /> {t('billingPage.stats.recordedPayments')}
                     </span>
                   </div>
                   <div className="p-3.5 rounded-xl bg-cyan-50/80 text-cyan-600">
@@ -2498,14 +2545,14 @@ export const BillingPage: React.FC = () => {
                 {/* Overdue / Refunds */}
                 <div className="p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">Refunds / Overdue</p>
+                    <p className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">{t('billingPage.stats.refundsOverdue')}</p>
                     <h3 className="text-xl font-bold tracking-tight text-rose-600">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
                         : formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)}
                     </h3>
                     <span className="text-[9px] text-rose-600 font-medium flex items-center gap-1">
-                      <AlertCircle size={12} /> Processed
+                      <AlertCircle size={12} /> {t('billingPage.stats.processed')}
                     </span>
                   </div>
                   <div className="p-3.5 rounded-xl bg-rose-50/80 text-rose-600">
@@ -2522,14 +2569,14 @@ export const BillingPage: React.FC = () => {
               <div className="p-6 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] flex flex-col">
                 <div className="mb-4 flex justify-between items-center">
                   <div>
-                    <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Recent Ledger Invoices</h4>
-                    <p className="text-[10px] text-neutral-500 mt-0.5">Quick lookup of latest bills.</p>
+                    <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.recentInvoices')}</h4>
+                    <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.recentInvoicesDesc')}</p>
                   </div>
                   <button
                     onClick={() => setActiveTab('ledger')}
                     className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
                   >
-                    View All <ArrowRight size={10} />
+                    {t('common.viewAll', 'View All')} <ArrowRight size={10} />
                   </button>
                 </div>
 
@@ -2540,7 +2587,7 @@ export const BillingPage: React.FC = () => {
                     ))
                   ) : bills.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center py-12 text-neutral-500 text-xs italic">
-                      No invoices on record.
+                      {t('billingPage.noInvoicesOnRecord')}
                     </div>
                   ) : (
                     bills.slice(0, 5).map((bill) => {
@@ -2559,7 +2606,7 @@ export const BillingPage: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <span className="font-mono text-xs font-bold text-indigo-600">{billNum}</span>
                               <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider border ${getStatusBadgeStyle(status)}`}>
-                                {formatStatusLabel(status)}
+                                {getTranslatedStatus(status)}
                               </span>
                             </div>
                             <p className="text-[10px] text-neutral-500 font-medium truncate max-w-[140px]">
@@ -2600,7 +2647,7 @@ export const BillingPage: React.FC = () => {
                 <Search size={14} className="absolute left-3.5 top-3 text-neutral-400" />
                 <input
                   type="text"
-                  placeholder="Search by bill number or patient..."
+                  placeholder={t('billingPage.ledger.searchPlaceholder')}
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
@@ -2626,7 +2673,7 @@ export const BillingPage: React.FC = () => {
 
               {/* Status Filter */}
               <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Status</span>
+                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.ledger.status')}</span>
                 <select
                   value={statusFilter}
                   onChange={(e) => {
@@ -2635,19 +2682,19 @@ export const BillingPage: React.FC = () => {
                   }}
                   className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="All">All Statuses</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Partially Paid">Partially Paid</option>
-                  <option value="Paid">Paid</option>
-                  <option value="Overdue">Overdue</option>
-                  <option value="Cancelled">Cancelled</option>
-                  <option value="Refunded">Refunded</option>
+                  <option value="All">{t('billingPage.ledger.allStatus')}</option>
+                  <option value="Pending">{t('billingPage.statuses.pending')}</option>
+                  <option value="Partially Paid">{t('billingPage.statuses.partiallyPaid')}</option>
+                  <option value="Paid">{t('billingPage.statuses.paid')}</option>
+                  <option value="Overdue">{t('billingPage.statuses.overdue')}</option>
+                  <option value="Cancelled">{t('billingPage.statuses.cancelled')}</option>
+                  <option value="Refunded">{t('billingPage.statuses.refunded')}</option>
                 </select>
               </div>
 
               {/* Bill Type Filter */}
               <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Bill Type</span>
+                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.ledger.billType')}</span>
                 <select
                   value={billTypeFilter}
                   onChange={(e) => {
@@ -2656,16 +2703,16 @@ export const BillingPage: React.FC = () => {
                   }}
                   className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="All">All</option>
-                  <option value="pharmacy">Pharmacy</option>
-                  <option value="consultation">Consultation</option>
+                  <option value="All">{t('billingPage.billTypes.all')}</option>
+                  <option value="pharmacy">{t('billingPage.billTypes.pharmacy')}</option>
+                  <option value="consultation">{t('billingPage.billTypes.consultation')}</option>
                 </select>
               </div>
 
               {/* Date Filters */}
               <div className="flex flex-col gap-1.5 min-w-0 w-full lg:w-auto md:mr-6">
                 <div className="flex items-center gap-2 whitespace-nowrap">
-                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">Filter By</span>
+                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.ledger.filterBy')}</span>
                   <select
                     value={dateFilterType}
                     onChange={(e) => {
@@ -2674,10 +2721,10 @@ export const BillingPage: React.FC = () => {
                     }}
                     className="bg-white border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
                   >
-                    <option value="created_at">Created Date</option>
-                    <option value="due_date">Due Date</option>
+                    <option value="created_at">{t('billingPage.ledger.createdDate')}</option>
+                    <option value="due_date">{t('billingPage.ledger.dueDate')}</option>
                   </select>
-                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest ml-2">Date Range</span>
+                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest ml-2">{t('billingPage.ledger.dateRange')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <input
@@ -2693,7 +2740,7 @@ export const BillingPage: React.FC = () => {
                     }}
                     className="flex-1 min-w-[120px] w-full bg-white border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
-                  <span className="text-neutral-500 text-xs">to</span>
+                  <span className="text-neutral-500 text-xs">{t('common.to', 'to')}</span>
                   <input
                     type={endDate ? "date" : "text"}
                     onFocus={(e) => { e.target.type = "date"; }}
@@ -2728,7 +2775,7 @@ export const BillingPage: React.FC = () => {
                   }}
                   className="text-xs text-rose-600 hover:text-rose-700 font-bold transition-all ml-auto flex items-center gap-1 cursor-pointer"
                 >
-                  <X size={12} /> Clear Filters
+                  <X size={12} /> {t('billingPage.ledger.clearFilters')}
                 </button>
               )}
             </div>
@@ -2756,7 +2803,7 @@ export const BillingPage: React.FC = () => {
               ) : visibleBills.length === 0 ? (
                 <div className="py-20 flex flex-col items-center justify-center space-y-3 text-neutral-500">
                   <Wallet size={40} className="stroke-1" />
-                  <p className="text-xs italic">No invoice records match the current filters.</p>
+                  <p className="text-xs italic">{t('billingPage.table.empty')}</p>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -2764,15 +2811,15 @@ export const BillingPage: React.FC = () => {
                     <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                       <thead>
                         <tr className="border-b border-neutral-100/80 text-[10px] uppercase text-neutral-400 font-bold bg-neutral-50/50 rounded-t-xl">
-                          <th className="py-3.5 px-3">SR. NO.</th>
-                          <th className="py-3.5 px-3">Bill Number</th>
-                          <th className="py-3.5 px-3">Patient</th>
-                          <th className="py-3.5 px-3">Item Type</th>
-                          <th className="py-3.5 px-3">Amount Overview</th>
-                          <th className="py-3.5 px-3">Status</th>
-                          <th className="py-3.5 px-3">Due Date</th>
-                          <th className="py-3.5 px-3">Created Date</th>
-                          <th className="py-3.5 px-3 text-right">Actions</th>
+                          <th className="py-3.5 px-3">{t('billingPage.table.srNo')}</th>
+                          <th className="py-3.5 px-3">{t('billingPage.table.invoiceNo')}</th>
+                          <th className="py-3.5 px-3">{t('billingPage.table.patient')}</th>
+                          <th className="py-3.5 px-3">{t('billingPage.table.type')}</th>
+                          <th className="py-3.5 px-3">{t('billingPage.table.totalAmount')}</th>
+                          <th className="py-3.5 px-3">{t('billingPage.table.status')}</th>
+                          <th className="py-3.5 px-3">{t('billingPage.table.dueDate')}</th>
+                          <th className="py-3.5 px-3">{t('billingPage.table.date')}</th>
+                          <th className="py-3.5 px-3 text-right">{t('billingPage.table.actions')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100">
@@ -2807,21 +2854,21 @@ export const BillingPage: React.FC = () => {
                                   ? 'bg-purple-100 text-purple-700 border-purple-200'
                                   : 'bg-blue-100 text-blue-700 border-blue-200'
                                   }`}>
-                                  {itemTypeLabel}
+                                  {itemTypeLabel === 'Pharmacy' ? t('billingPage.billTypes.pharmacy') : t('billingPage.billTypes.consultation')}
                                 </span>
                               </td>
                               <td className="py-4 px-3 font-mono text-xs">
                                 <div className="space-y-0.5">
                                   <div className="text-neutral-900 font-bold">
-                                    <span className="text-neutral-500 font-medium font-sans">Total: </span>
+                                    <span className="text-neutral-500 font-medium font-sans">{t('billingPage.table.totalLabel')}</span>
                                     {formatCurrency(total)}
                                   </div>
                                   <div className="text-emerald-600 font-semibold">
-                                    <span className="text-emerald-600/80 font-medium font-sans">Paid: </span>
+                                    <span className="text-emerald-600/80 font-medium font-sans">{t('billingPage.table.paidLabel')}</span>
                                     {formatCurrency(paid)}
                                   </div>
                                   <div className={`font-semibold ${balanceNum > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                                    <span className="text-neutral-500 font-medium font-sans">Balance: </span>
+                                    <span className="text-neutral-500 font-medium font-sans">{t('billingPage.table.balanceLabel')}</span>
                                     {formatCurrency(balance)}
                                   </div>
                                 </div>
@@ -2829,7 +2876,7 @@ export const BillingPage: React.FC = () => {
                               <td className="py-4 px-3">
                                 <div className="flex flex-col gap-1 items-start">
                                   <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${getStatusBadgeStyle(status)}`}>
-                                    {formatStatusLabel(status)}
+                                    {getTranslatedStatus(status)}
                                   </span>
                                   {Boolean(
                                     bill.sent_to_billing ??
@@ -2837,7 +2884,7 @@ export const BillingPage: React.FC = () => {
                                     String(bill.notes || '').includes('Sent to Billing Department by Reception')
                                   ) && (
                                       <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 text-sky-600 border border-sky-100 text-[8px] font-bold uppercase tracking-wider">
-                                        From Reception
+                                        {t('billingPage.fromReception')}
                                       </span>
                                     )}
                                 </div>
@@ -2848,7 +2895,7 @@ export const BillingPage: React.FC = () => {
                                 <div className="flex justify-end gap-1.5">
                                   <ViewActionButton
                                     onClick={() => setSelectedBillId(billNum)}
-                                    title="View Bill Details"
+                                    title={t('billingPage.actions.viewDetails')}
                                     size={13}
                                   />
                                   <button
@@ -2857,7 +2904,7 @@ export const BillingPage: React.FC = () => {
                                       setShowEditModal(true);
                                     }}
                                     className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 border border-amber-500/10 transition-all cursor-pointer"
-                                    title="Edit Bill"
+                                    title={t('billingPage.actions.editBill')}
                                   >
                                     <Edit2 size={13} />
                                   </button>
@@ -2865,7 +2912,7 @@ export const BillingPage: React.FC = () => {
                                     onClick={() => handleDownloadInvoice(billNum)}
                                     disabled={downloadingInvoiceId === billNum}
                                     className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 border border-emerald-500/10 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                    title="Download Invoice PDF"
+                                    title={t('billingPage.actions.downloadPdf')}
                                   >
                                     {downloadingInvoiceId === billNum ? (
                                       <Loader2 size={13} className="animate-spin" />
@@ -2879,7 +2926,7 @@ export const BillingPage: React.FC = () => {
                                       setShowDeleteConfirm(true);
                                     }}
                                     className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/10 transition-all cursor-pointer"
-                                    title="Delete Bill"
+                                    title={t('billingPage.actions.deleteBill')}
                                   >
                                     <Trash2 size={13} />
                                   </button>
@@ -2920,11 +2967,11 @@ export const BillingPage: React.FC = () => {
             {/* Sub Tabs */}
             <div className="flex border-b border-neutral-200/60 pb-1 gap-6 overflow-x-auto hide-scrollbar">
               {[
-                { id: 'daily', label: 'Daily Collection' },
-                { id: 'monthly', label: 'Monthly Revenue' },
-                { id: 'yearly', label: 'Yearly Revenue' },
-                { id: 'pending', label: 'Pending Payments' },
-                { id: 'revenue_summary', label: 'Revenue Summary' },
+                { id: 'daily', label: t('billingPage.reports.dailyCollection') },
+                { id: 'monthly', label: t('billingPage.reports.monthlyRevenue') },
+                { id: 'yearly', label: t('billingPage.reports.yearlyAnalysis') },
+                { id: 'pending', label: t('billingPage.reports.pendingPayments') },
+                { id: 'revenue_summary', label: t('billingPage.reports.revenueSummary') },
               ].map((subTab) => (
                 <button
                   key={subTab.id}
@@ -2965,11 +3012,11 @@ export const BillingPage: React.FC = () => {
                     <div className="space-y-6">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Daily Collections Summary</h4>
-                          <p className="text-[10px] text-neutral-500 mt-0.5">Summary of receipts sorted by transaction method.</p>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.dailySummaryTitle')}</h4>
+                          <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.dailySummaryDesc')}</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Target Date</span>
+                          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{t('billingPage.reports.targetDate')}</span>
                           <input
                             type="date"
                             value={dailyDate}
@@ -2983,19 +3030,19 @@ export const BillingPage: React.FC = () => {
                         {/* Summary Metrics */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalCollected')}</span>
                             <h3 className="text-xl font-bold text-neutral-900">
                               {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
                             </h3>
                           </div>
                           <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Receipts Count</span>
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.paymentCount')}</span>
                             <h3 className="text-xl font-bold text-indigo-600">
                               {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
                             </h3>
                           </div>
                           <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 col-span-2 hover:shadow-md transition-all">
-                            <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
+                            <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.refundsIssued')}</span>
                             <h3 className="text-xl font-bold text-rose-600">
                               {formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
                             </h3>
@@ -3004,7 +3051,7 @@ export const BillingPage: React.FC = () => {
 
                         {/* Breakdown */}
                         <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-3">
-                          <h5 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">Method Share</h5>
+                          <h5 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">{t('billingPage.reports.methodShare')}</h5>
                           <div className="space-y-2">
                             {(() => {
                               const methods = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
@@ -3050,17 +3097,17 @@ export const BillingPage: React.FC = () => {
                     <div className="space-y-6">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Monthly Billing & Performance</h4>
-                          <p className="text-[10px] text-neutral-500 mt-0.5">Performance tracking for selected month.</p>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.monthlyTitle')}</h4>
+                          <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.monthlyDesc')}</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">Month & Year</span>
+                          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{t('billingPage.dashboard.monthAndYear')}</span>
                           <select
                             value={monthlyMonth}
                             onChange={(e) => setMonthlyMonth(Number(e.target.value))}
                             className="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
                           >
-                            {MONTHS_LIST.map((m) => (
+                            {monthsList.map((m) => (
                               <option key={m.value} value={m.value}>
                                 {m.label}
                               </option>
@@ -3082,37 +3129,37 @@ export const BillingPage: React.FC = () => {
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Billed</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalBilled')}</span>
                           <p className="text-lg font-bold text-neutral-900">
                             {formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalCollected')}</span>
                           <p className="text-lg font-bold text-emerald-600">
                             {formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Pending Amount</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalPending')}</span>
                           <p className="text-lg font-bold text-amber-600">
                             {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.refundsIssued')}</span>
                           <p className="text-lg font-bold text-rose-600">
                             {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Invoices Created</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalInvoices')}</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Payment Count</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.paymentCount')}</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0}
                           </p>
@@ -3128,7 +3175,7 @@ export const BillingPage: React.FC = () => {
                           return (
                             <>
                               <div className="flex justify-between items-center text-xs font-bold">
-                                <span className="text-neutral-500 uppercase tracking-widest text-[9px]">Collection Efficiency Rate</span>
+                                <span className="text-neutral-500 uppercase tracking-widest text-[9px]">{t('billingPage.reports.efficiencyRate')}</span>
                                 <span className="text-indigo-600 font-mono text-sm">{rate}%</span>
                               </div>
                               <div className="h-2 w-full bg-neutral-100 rounded-full overflow-hidden">
@@ -3148,43 +3195,43 @@ export const BillingPage: React.FC = () => {
                   {reportsTab === 'yearly' && (
                     <div className="space-y-6">
                       <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Yearly Financial Summary</h4>
-                        <p className="text-[10px] text-neutral-500 mt-0.5">Annual corporate revenue aggregates.</p>
+                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.yearlyTitle')}</h4>
+                        <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.yearlyDesc')}</p>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Billed</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalBilled')}</span>
                           <p className="text-lg font-bold text-neutral-900">
                             {formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Total Collected</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalCollected')}</span>
                           <p className="text-lg font-bold text-emerald-600">
                             {formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Pending Amount</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalPending')}</span>
                           <p className="text-lg font-bold text-amber-600">
                             {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Refunds Issued</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.refundsIssued')}</span>
                           <p className="text-lg font-bold text-rose-600">
                             {formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Invoices Created</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.totalInvoices')}</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-1 hover:shadow-md transition-all">
-                          <span className="text-[9px] font-bold text-neutral-500 uppercase">Payment Count</span>
+                          <span className="text-[9px] font-bold text-neutral-500 uppercase">{t('billingPage.stats.paymentCount')}</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0}
                           </p>
@@ -3200,7 +3247,7 @@ export const BillingPage: React.FC = () => {
                           return (
                             <>
                               <div className="flex justify-between items-center text-xs font-bold">
-                                <span className="text-neutral-500 uppercase tracking-widest text-[9px]">Collection Efficiency Rate</span>
+                                <span className="text-neutral-500 uppercase tracking-widest text-[9px]">{t('billingPage.reports.efficiencyRate')}</span>
                                 <span className="text-indigo-600 font-mono text-sm">{rate}%</span>
                               </div>
                               <div className="h-2 w-full bg-neutral-100 rounded-full overflow-hidden">
@@ -3220,13 +3267,13 @@ export const BillingPage: React.FC = () => {
                   {reportsTab === 'pending' && (
                     <div className="space-y-4">
                       <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Pending Collections Ledger</h4>
-                        <p className="text-[10px] text-neutral-500 mt-0.5">Active outstanding patient balances requiring immediate collection.</p>
+                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.pendingLedgerTitle')}</h4>
+                        <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.pendingLedgerDesc')}</p>
                       </div>
 
                       {(!Array.isArray(pendingPayments) || pendingPayments.length === 0) ? (
                         <div className="py-12 flex flex-col items-center justify-center text-neutral-500 text-xs italic">
-                          No pending collections on file.
+                          {t('billingPage.reports.noPendingCollections')}
                         </div>
                       ) : (
                         <div className="p-5 rounded-2xl border bg-white dark:bg-neutral-800 border-neutral-200 dark:border-white/10 shadow-sm space-y-4">
@@ -3234,12 +3281,12 @@ export const BillingPage: React.FC = () => {
                             <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
                               <thead>
                                 <tr className="border-b border-neutral-100/80 text-[10px] uppercase text-neutral-400 font-bold bg-neutral-50/50">
-                                  <th className="py-3 px-3 rounded-tl-lg">Bill Number</th>
-                                  <th className="py-3 px-3">Patient</th>
-                                  <th className="py-3 px-3">Due Date</th>
-                                  <th className="py-3 px-3">Balance Amount</th>
-                                  <th className="py-3 px-3">Status</th>
-                                  <th className="py-3 px-3 text-right rounded-tr-lg">Quick Action</th>
+                                  <th className="py-3 px-3 rounded-tl-lg">{t('billingPage.table.invoiceNo')}</th>
+                                  <th className="py-3 px-3">{t('billingPage.table.patient')}</th>
+                                  <th className="py-3 px-3">{t('billingPage.table.dueDate')}</th>
+                                  <th className="py-3 px-3">{t('billingPage.details.balanceAmount')}</th>
+                                  <th className="py-3 px-3">{t('billingPage.table.status')}</th>
+                                  <th className="py-3 px-3 text-right rounded-tr-lg">{t('billingPage.table.actions')}</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-neutral-100">
@@ -3256,7 +3303,7 @@ export const BillingPage: React.FC = () => {
                                       <td className="py-3 px-3 font-mono text-amber-600 font-semibold">{formatCurrency(balance)}</td>
                                       <td className="py-3 px-3">
                                         <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border ${getStatusBadgeStyle(status)}`}>
-                                          {formatStatusLabel(status)}
+                                          {getTranslatedStatus(status)}
                                         </span>
                                       </td>
                                       <td className="py-3 px-3 text-right">
@@ -3276,7 +3323,7 @@ export const BillingPage: React.FC = () => {
                                           }}
                                           className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 transition-all text-[10px] font-bold cursor-pointer"
                                         >
-                                          Collect Payment
+                                          {t('billingPage.actions.collectPayment')}
                                         </button>
                                       </td>
                                     </tr>
@@ -3309,8 +3356,8 @@ export const BillingPage: React.FC = () => {
                     <div className="space-y-6">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">Revenue Summary</h4>
-                          <p className="text-[10px] text-neutral-500 mt-0.5">Comprehensive real-time revenue metrics from backend API.</p>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.revenueSummary')}</h4>
+                          <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.revenueSummaryDesc')}</p>
                         </div>
                       </div>
 
@@ -3489,11 +3536,11 @@ export const BillingPage: React.FC = () => {
             <SheetTitle>
               {(() => {
                 const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
-                const billNumDisplay = selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? 'Loading...';
+                const billNumDisplay = selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? t('common.loading', 'Loading...');
                 return (
                   <div>
                     <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest font-mono">
-                      {isPharmacy ? 'Pharmacy Invoice Ledger' : 'Invoice Ledger'}
+                      {isPharmacy ? t('billingPage.details.pharmacyInvoiceLedger', 'Pharmacy Invoice Ledger') : t('billingPage.details.invoiceLedger', 'Invoice Ledger')}
                     </span>
                     <div className="flex items-center gap-2 mt-1">
                       <h3 className="font-extrabold text-lg text-neutral-900 font-mono">
@@ -3502,7 +3549,7 @@ export const BillingPage: React.FC = () => {
                       {selectedBillDetail && (
                         <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${isPharmacy ? 'bg-purple-100 text-purple-700 border border-purple-200' : 'bg-blue-100 text-blue-700 border border-blue-200'
                           }`}>
-                          {isPharmacy ? 'Pharmacy Bill' : 'Consultation / Service'}
+                          {isPharmacy ? t('billingPage.details.pharmacyBill', 'Pharmacy Bill') : t('billingPage.details.consultationService', 'Consultation / Service')}
                         </span>
                       )}
                     </div>
@@ -3517,7 +3564,7 @@ export const BillingPage: React.FC = () => {
             {loadingDetail ? (
               <div className="space-y-6 py-12 flex flex-col items-center justify-center">
                 <Loader2 className="animate-spin text-indigo-500" size={32} />
-                <p className="text-xs text-neutral-500">Retrieving invoice ledger...</p>
+                <p className="text-xs text-neutral-500">{t('common.loading', 'Retrieving invoice ledger...')}</p>
               </div>
             ) : selectedBillDetail ? (
               (() => {
@@ -3532,27 +3579,27 @@ export const BillingPage: React.FC = () => {
                   <DetailViewBody showClose={false}>
                     <DetailViewGrid>
                       <DetailViewField
-                        label="Bill Status"
-                        value={getEffectiveBillStatus(selectedBillDetail)}
+                        label={t('billingPage.details.billStatus', 'Bill Status')}
+                        value={getTranslatedStatus(getEffectiveBillStatus(selectedBillDetail))}
                         variant="badge"
                         badgeActive={getEffectiveBillStatus(selectedBillDetail) === 'Paid'}
                       />
                       <DetailViewField
-                        label="Patient"
+                        label={t('billingPage.details.patient', 'Patient')}
                         value={getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId, selectedBillDetail)}
                       />
                       <DetailViewField
-                        label="Patient ID"
+                        label={t('billingPage.details.patientId', 'Patient ID')}
                         value={selectedBillDetail.patient_id ?? selectedBillDetail.patientId}
                         variant="highlight"
                       />
                       <DetailViewField
-                        label="Due Date"
+                        label={t('billingPage.details.dueDate', 'Due Date')}
                         value={formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}
                         variant="mono"
                       />
                       <DetailViewField
-                        label="Created"
+                        label={t('billingPage.details.created', 'Created')}
                         value={formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt ?? selectedBillDetail.date)}
                         variant="mono"
                       />
@@ -3562,14 +3609,14 @@ export const BillingPage: React.FC = () => {
                         <>
                           {(selectedBillDetail.prescription_id || selectedBillDetail.prescriptionId || selectedBillDetail.prescription_no || selectedBillDetail.prescriptionNumber) && (
                             <DetailViewField
-                              label="Prescription ID"
+                              label={t('billingPage.details.prescriptionId', 'Prescription ID')}
                               value={`#${selectedBillDetail.prescription_id ?? selectedBillDetail.prescriptionId ?? selectedBillDetail.prescription_no ?? selectedBillDetail.prescriptionNumber}`}
                               variant="highlight"
                             />
                           )}
                           {(selectedBillDetail.doctor_name || selectedBillDetail.doctorName || selectedBillDetail.prescribed_by || selectedBillDetail.prescribedBy || selectedBillDetail.doctor) && (
                             <DetailViewField
-                              label="Prescribed By"
+                              label={t('billingPage.details.prescribedBy', 'Prescribed By')}
                               value={selectedBillDetail.doctor_name ?? selectedBillDetail.doctorName ?? selectedBillDetail.prescribed_by ?? selectedBillDetail.prescribedBy ?? selectedBillDetail.doctor}
                             />
                           )}
@@ -3579,14 +3626,14 @@ export const BillingPage: React.FC = () => {
                         <>
                           {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
                             <DetailViewField
-                              label="Appointment"
+                              label={t('billingPage.details.appointment', 'Appointment')}
                               value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
                               variant="highlight"
                             />
                           )}
                           {(selectedBillDetail.doctor_name || selectedBillDetail.doctorName || selectedBillDetail.doctor) && (
                             <DetailViewField
-                              label="Consulting Doctor"
+                              label={t('billingPage.details.consultingDoctor', 'Consulting Doctor')}
                               value={selectedBillDetail.doctor_name ?? selectedBillDetail.doctorName ?? selectedBillDetail.doctor}
                             />
                           )}
@@ -3597,7 +3644,7 @@ export const BillingPage: React.FC = () => {
                     {/* Items table */}
                     <div className="space-y-2">
                       <h4 className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
-                        {isPharmacy ? 'Pharmacy Items & Medicines' : 'Consultation & Service Items'}
+                        {isPharmacy ? t('billingPage.details.itemsTitlePharmacy', 'Pharmacy Items & Medicines') : t('billingPage.details.itemsTitleService', 'Consultation & Service Items')}
                       </h4>
                       <div className="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50">
                         <div className="overflow-x-auto min-w-0 table-scroll-safe">
@@ -3605,12 +3652,12 @@ export const BillingPage: React.FC = () => {
                             <thead className="bg-neutral-100/50 border-b border-neutral-200 text-[9px] uppercase text-neutral-500 font-bold">
                               <tr>
                                 <th className="py-2.5 px-3">
-                                  {isPharmacy ? 'Medicine / Item Description' : 'Service Description'}
+                                  {isPharmacy ? t('billingPage.details.itemDescription', 'Medicine / Item Description') : t('billingPage.details.serviceDescription', 'Service Description')}
                                 </th>
-                                <th className="py-2.5 px-2 text-center">Qty</th>
-                                <th className="py-2.5 px-2 text-right">Price</th>
-                                <th className="py-2.5 px-2 text-right">GST</th>
-                                <th className="py-2.5 px-3 text-right">Total</th>
+                                <th className="py-2.5 px-2 text-center">{t('billingPage.details.qty', 'Qty')}</th>
+                                <th className="py-2.5 px-2 text-right">{t('billingPage.details.price', 'Price')}</th>
+                                <th className="py-2.5 px-2 text-right">{t('billingPage.details.tax', 'GST')}</th>
+                                <th className="py-2.5 px-3 text-right">{t('billingPage.details.total', 'Total')}</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-neutral-200 font-medium text-neutral-700">
@@ -3635,7 +3682,7 @@ export const BillingPage: React.FC = () => {
                                             ? 'bg-purple-50 text-purple-700 border-purple-100'
                                             : 'bg-blue-50 text-blue-700 border-blue-100'
                                             }`}>
-                                            {itemTypeRaw}
+                                            {getTranslatedBillType(itemTypeRaw)}
                                           </span>
                                           {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
                                             <span className="text-[8px] text-neutral-400 font-mono">
@@ -3654,7 +3701,7 @@ export const BillingPage: React.FC = () => {
                               ) : (
                                 <tr>
                                   <td colSpan={5} className="py-8 text-center text-neutral-500 italic">
-                                    {isPharmacy ? 'No pharmacy items listed' : 'No service items listed'}
+                                    {t('common.noData', 'No data')}
                                   </td>
                                 </tr>
                               )}
@@ -3666,7 +3713,7 @@ export const BillingPage: React.FC = () => {
 
                     {/* Financial Summary */}
                     <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2.5 font-semibold text-xs text-neutral-600">
-                      <h4 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
+                      <h4 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-1.5">{t('billingPage.details.financialSummary', 'Financial Summary')}</h4>
 
                       {(() => {
                         const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
@@ -3694,29 +3741,29 @@ export const BillingPage: React.FC = () => {
                         return (
                           <>
                             <div className="flex justify-between text-neutral-600">
-                              <span>Subtotal</span>
+                              <span>{t('billingPage.details.subtotal', 'Subtotal')}</span>
                               <span className="text-neutral-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
                             </div>
                             {(Number(discountRate) > 0 || estDiscount > 0) && (
                               <div className="flex justify-between text-emerald-600 font-semibold">
-                                <span>Discount ({discountRate}%)</span>
+                                <span>{t('billingPage.details.discount', 'Discount')} ({discountRate}%)</span>
                                 <span className="font-mono font-bold">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
                               </div>
                             )}
                             <div className="flex justify-between text-neutral-600">
-                              <span>GST ({gstRate}%)</span>
+                              <span>{t('billingPage.details.gst', 'GST')} ({gstRate}%)</span>
                               <span className="text-neutral-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / (1 + gstRate / 100)))}</span>
                             </div>
                             <div className="border-t border-neutral-200 pt-2.5 flex justify-between text-neutral-900 font-bold text-sm">
-                              <span>Grand Total</span>
+                              <span>{t('billingPage.details.grandTotal', 'Grand Total')}</span>
                               <span className="font-mono text-neutral-900 font-bold">{formatCurrency(total)}</span>
                             </div>
                             <div className="border-t border-neutral-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
-                              <span>Paid Amount</span>
+                              <span>{t('billingPage.details.paidAmount', 'Paid Amount')}</span>
                               <span className="font-mono">{formatCurrency(paid)}</span>
                             </div>
                             <div className="flex justify-between text-rose-600 font-bold">
-                              <span>Balance Amount</span>
+                              <span>{t('billingPage.details.balanceAmount', 'Balance Amount')}</span>
                               <span className="font-mono">{formatCurrency(balance)}</span>
                             </div>
                           </>
@@ -3735,7 +3782,7 @@ export const BillingPage: React.FC = () => {
                       return (
                         <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-1">
                           <span className="text-[9px] uppercase font-bold text-neutral-400">
-                            {isPharmacy ? 'Prescription / Pharmacy Remarks' : 'Ledger Remarks'}
+                            {isPharmacy ? t('billingPage.details.pharmacyRemarks', 'Prescription / Pharmacy Remarks') : t('billingPage.details.remarks', 'Ledger Remarks')}
                           </span>
                           <p className="text-xs text-neutral-600 italic">
                             "<ExpandableText text={String(remarksText)} maxLength={100} />"
@@ -3746,7 +3793,7 @@ export const BillingPage: React.FC = () => {
 
                     {selectedBillDetail.insurance && (
                       <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex justify-between items-center text-xs">
-                        <span className="text-[9px] uppercase font-bold text-neutral-400">Insurance Link</span>
+                        <span className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.details.insuranceLink', 'Insurance Link')}</span>
                         <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
                       </div>
                     )}
@@ -3755,7 +3802,7 @@ export const BillingPage: React.FC = () => {
                 );
               })()
             ) : (
-              <div className="py-12 text-center text-neutral-500 text-xs italic">Failed to retrieve ledger data.</div>
+              <div className="py-12 text-center text-neutral-500 text-xs italic">{t('common.noData', 'Failed to retrieve ledger data.')}</div>
             )}
 
             {/* Actions Footer */}
@@ -3810,7 +3857,7 @@ export const BillingPage: React.FC = () => {
                     }
                     className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                   >
-                    <CreditCard size={14} /> Collect Payment
+                    <CreditCard size={14} /> {t('billingPage.actions.collectPayment', 'Collect Payment')}
                   </button>
 
                   <button
@@ -3831,13 +3878,13 @@ export const BillingPage: React.FC = () => {
                     }
                     className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                   >
-                    <Clock size={14} /> Process Refund
+                    <Clock size={14} /> {t('billingPage.actions.processRefund', 'Process Refund')}
                   </button>
                   <button
                     onClick={() => setShowEditModal(true)}
                     className="py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Edit2 size={14} /> Modify Invoice
+                    <Edit2 size={14} /> {t('billingPage.actions.modifyInvoice', 'Modify Invoice')}
                   </button>
                   <button
                     onClick={() => handleDownloadInvoice(selectedBillId!)}
@@ -3849,13 +3896,13 @@ export const BillingPage: React.FC = () => {
                     ) : (
                       <Download size={14} />
                     )}
-                    Get PDF Copy
+                    {t('billingPage.actions.getPdfCopy', 'Get PDF Copy')}
                   </button>
                   <button
                     onClick={() => setShowDeleteConfirm(true)}
                     className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Trash2 size={14} /> Void Invoice (Delete)
+                    <Trash2 size={14} /> {t('billingPage.actions.voidInvoice', 'Void Invoice (Delete)')}
                   </button>
                 </div>
               );
@@ -3868,7 +3915,7 @@ export const BillingPage: React.FC = () => {
       <Sheet open={showCreateModal} onOpenChange={(open) => { if (!open) { setShowCreateModal(false); setNewBillDueDateError(null); } }}>
         <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
-            <SheetTitle>Generate Patient Bill</SheetTitle>
+            <SheetTitle>{t('billingPage.modals.generateBillTitle', 'Generate Patient Bill')}</SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
@@ -3878,20 +3925,20 @@ export const BillingPage: React.FC = () => {
               {/* Select Patient & Meta */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">Patient Selection *</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.patientSelection', 'Patient Selection *')}</label>
                   <SearchableSelect
                     options={accountantPatientOptions}
                     value={newBillPatientId}
                     onChange={(val) => setNewBillPatientId(val)}
-                    placeholder={loadingPatients ? "Loading patients..." : "Choose patient..."}
-                    searchPlaceholder="Search patient by name, ID or phone..."
-                    emptyText="No matching patients found"
+                    placeholder={loadingPatients ? t('common.loading', 'Loading patients...') : t('billingPage.modals.selectPatient', 'Choose patient...')}
+                    searchPlaceholder={t('common.search', 'Search patient by name, ID or phone...')}
+                    emptyText={t('common.noData', 'No matching patients found')}
                     disabled={loadingPatients}
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">Appointment *</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.appointment', 'Appointment *')}</label>
                   <select
                     disabled={!newBillPatientId || loadingAppointments}
                     value={newBillAppointmentId}
@@ -3899,14 +3946,14 @@ export const BillingPage: React.FC = () => {
                     className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-neutral-50"
                   >
                     {loadingAppointments ? (
-                      <option value="">Loading appointments...</option>
+                      <option value="">{t('common.loading', 'Loading appointments...')}</option>
                     ) : !newBillPatientId ? (
-                      <option value="">Choose patient first</option>
+                      <option value="">{t('billingPage.modals.selectPatient', 'Choose patient first')}</option>
                     ) : appointmentsList.length === 0 ? (
-                      <option value="">No completed appointments found for this patient</option>
+                      <option value="">{t('common.noData', 'No completed appointments found for this patient')}</option>
                     ) : (
                       <>
-                        <option value="">-- Select Completed Appointment * --</option>
+                        <option value="">-- {t('billingPage.modals.appointment', 'Select Completed Appointment *')} --</option>
                         {appointmentsList.map((app) => {
                           const billed = isAppointmentBilled(app, bills);
                           return (
@@ -3926,7 +3973,7 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">Due Date</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.dueDate', 'Due Date')}</label>
                   <input
                     type="date"
                     required
@@ -3945,7 +3992,7 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">Discount</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.discount', 'Discount')}</label>
                   <div className="flex gap-2">
                     <select
                       value={newBillDiscountType}
@@ -3968,7 +4015,7 @@ export const BillingPage: React.FC = () => {
 
               {/* Remarks */}
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">Notes / Remarks</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.notes', 'Notes / Remarks')}</label>
                 <textarea
                   placeholder="Enter billing instructions..."
                   rows={2}
@@ -3982,7 +4029,7 @@ export const BillingPage: React.FC = () => {
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
                   <div className="flex items-center gap-2">
-                    <label className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider">Billing Items</label>
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider">{t('billingPage.modals.billingItems', 'Billing Items')}</label>
                     {loadingApptItems && (
                       <span className="flex items-center gap-1 text-[10px] text-indigo-600 font-medium animate-pulse">
                         <Loader2 size={10} className="animate-spin" /> Fetching items...
@@ -3998,7 +4045,7 @@ export const BillingPage: React.FC = () => {
                     }}
                     className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
                   >
-                    <Plus size={12} /> Add Item
+                    <Plus size={12} /> {t('billingPage.modals.addItem', 'Add Item')}
                   </button>
                 </div>
 
@@ -4006,11 +4053,11 @@ export const BillingPage: React.FC = () => {
                   {newBillItems.length > 0 && (
                     <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 tracking-wider hidden sm:flex items-center">
                       <div className="w-7 shrink-0"></div>
-                      <div className="flex-1 min-w-[100px]">Description</div>
-                      <div className="w-24 shrink-0">Item Type</div>
-                      <div className="w-14 shrink-0">Quantity</div>
-                      <div className="w-20 shrink-0">Rate (₹)</div>
-                      <div className="w-16 shrink-0">Tax (%)</div>
+                      <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
+                      <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
+                      <div className="w-14 shrink-0">{t('billingPage.modals.quantity', 'Quantity')}</div>
+                      <div className="w-20 shrink-0">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
+                      <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
                     </div>
                   )}
                   {newBillItems.map((item, idx) => (
@@ -4058,12 +4105,12 @@ export const BillingPage: React.FC = () => {
                           }}
                           className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none"
                         >
-                          <option value="Consultation">Consultation</option>
-                          <option value="Laboratory">Laboratory</option>
-                          <option value="Pharmacy">Pharmacy</option>
-                          <option value="Room Rent">Room Rent</option>
-                          <option value="Surgery">Surgery</option>
-                          <option value="Other">Other</option>
+                          <option value="Consultation">{getTranslatedBillType('Consultation')}</option>
+                          <option value="Laboratory">{getTranslatedBillType('Laboratory')}</option>
+                          <option value="Pharmacy">{getTranslatedBillType('Pharmacy')}</option>
+                          <option value="Room Rent">{getTranslatedBillType('Room Rent')}</option>
+                          <option value="Surgery">{getTranslatedBillType('Surgery')}</option>
+                          <option value="Other">{getTranslatedBillType('Other')}</option>
                         </select>
                         {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
                           <input
@@ -4128,19 +4175,19 @@ export const BillingPage: React.FC = () => {
               {/* Calculations Preview */}
               <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2 text-xs font-semibold text-neutral-600">
                 <div className="flex justify-between">
-                  <span>Service Total</span>
+                  <span>{t('billingPage.modals.serviceTotal', 'Service Total')}</span>
                   <span className="text-neutral-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
                 </div>
                 <div className="flex justify-between text-rose-600">
-                  <span>Discount Amount</span>
+                  <span>{t('billingPage.modals.discountAmount', 'Discount Amount')}</span>
                   <span className="font-mono">-{formatCurrency(newBillCalculations.discountAmount)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Tax Amount</span>
+                  <span>{t('billingPage.modals.taxAmount', 'Tax Amount')}</span>
                   <span className="text-neutral-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
                 </div>
                 <div className="border-t border-neutral-200 pt-2 flex justify-between text-neutral-900 font-bold text-sm">
-                  <span>Final Payable Amount</span>
+                  <span>{t('billingPage.modals.finalPayableAmount', 'Final Payable Amount')}</span>
                   <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
                 </div>
               </div>
@@ -4152,7 +4199,7 @@ export const BillingPage: React.FC = () => {
                   onClick={() => setShowCreateModal(false)}
                   className="px-5 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
                 >
-                  Cancel
+                  {t('billingPage.modals.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
@@ -4161,10 +4208,10 @@ export const BillingPage: React.FC = () => {
                 >
                   {submittingBill ? (
                     <span className="flex items-center gap-1.5">
-                      <Loader2 size={12} className="animate-spin" /> Saving...
+                      <Loader2 size={12} className="animate-spin" /> {t('common.loading', 'Saving...')}
                     </span>
                   ) : (
-                    'Generate Bill'
+                    t('billingPage.modals.saveBill', 'Generate Bill')
                   )}
                 </button>
               </div>
@@ -4178,19 +4225,19 @@ export const BillingPage: React.FC = () => {
       <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
         <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
-            <SheetTitle>Modify Invoice</SheetTitle>
+            <SheetTitle>{t('billingPage.modals.modifyInvoice', 'Modify Invoice')}</SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
             {loadingDetail && !selectedBillDetail ? (
               <div className="py-12 flex flex-col items-center justify-center gap-3 text-neutral-400">
                 <Loader2 size={24} className="animate-spin text-indigo-600" />
-                <span className="text-xs font-medium">Fetching invoice details...</span>
+                <span className="text-xs font-medium">{t('common.loading', 'Fetching invoice details...')}</span>
               </div>
             ) : (
               <form onSubmit={handleEditBill} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">Discount Rate (%)</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.discount', 'Discount Rate (%)')}</label>
                   <input
                     type="number"
                     min="0"
@@ -4202,23 +4249,23 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">Invoice Status</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.invoiceStatus', 'Invoice Status')}</label>
                   <select
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value)}
                     className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                   >
-                    <option value="Pending">Pending</option>
-                    <option value="Partially Paid">Partially Paid</option>
-                    <option value="Paid">Paid</option>
-                    <option value="Overdue">Overdue</option>
-                    <option value="Cancelled">Cancelled</option>
-                    <option value="Refunded">Refunded</option>
+                    <option value="Pending">{getTranslatedStatus('Pending')}</option>
+                    <option value="Partially Paid">{getTranslatedStatus('Partially Paid')}</option>
+                    <option value="Paid">{getTranslatedStatus('Paid')}</option>
+                    <option value="Overdue">{getTranslatedStatus('Overdue')}</option>
+                    <option value="Cancelled">{getTranslatedStatus('Cancelled')}</option>
+                    <option value="Refunded">{getTranslatedStatus('Refunded')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">Due Date</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.dueDate', 'Due Date')}</label>
                   <input
                     type="date"
                     value={editDueDate}
@@ -4228,7 +4275,7 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">GST / Tax Rate (%)</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.gstRate', 'GST / Tax Rate (%)')}</label>
                   <input
                     type="number"
                     min="0"
@@ -4240,7 +4287,7 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">Invoice Remarks</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.notes', 'Invoice Remarks')}</label>
                   <textarea
                     rows={2}
                     value={editNotes}
@@ -4252,13 +4299,13 @@ export const BillingPage: React.FC = () => {
                 {/* Edit Items Section */}
                 <div className="pt-2 border-t border-neutral-100">
                   <div className="flex items-center justify-between mb-3">
-                    <label className="text-[9px] uppercase font-bold text-neutral-400">Billing Items</label>
+                    <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.billingItems', 'Billing Items')}</label>
                     <button
                       type="button"
                       onClick={handleEditAddItem}
                       className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
                     >
-                      <Plus size={12} /> Add Item
+                      <Plus size={12} /> {t('billingPage.modals.addItem', 'Add Item')}
                     </button>
                   </div>
 
@@ -4266,11 +4313,11 @@ export const BillingPage: React.FC = () => {
                     {editItems.length > 0 && (
                       <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 tracking-wider hidden sm:flex items-center">
                         <div className="w-7 shrink-0"></div>
-                        <div className="flex-1 min-w-[100px]">Description</div>
-                        <div className="w-24 shrink-0">Item Type</div>
-                        <div className="w-14 shrink-0">Quantity</div>
-                        <div className="w-20 shrink-0">Rate (₹)</div>
-                        <div className="w-16 shrink-0">Tax (%)</div>
+                        <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
+                        <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
+                        <div className="w-14 shrink-0">{t('billingPage.modals.quantity', 'Quantity')}</div>
+                        <div className="w-20 shrink-0">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
+                        <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
                       </div>
                     )}
                     {editItems.map((item, idx) => (
@@ -4312,12 +4359,12 @@ export const BillingPage: React.FC = () => {
                             }}
                             className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none"
                           >
-                            <option value="Consultation">Consultation</option>
-                            <option value="Laboratory">Laboratory</option>
-                            <option value="Pharmacy">Pharmacy</option>
-                            <option value="Room Rent">Room Rent</option>
-                            <option value="Surgery">Surgery</option>
-                            <option value="Other">Other</option>
+                            <option value="Consultation">{getTranslatedBillType('Consultation')}</option>
+                            <option value="Laboratory">{getTranslatedBillType('Laboratory')}</option>
+                            <option value="Pharmacy">{getTranslatedBillType('Pharmacy')}</option>
+                            <option value="Room Rent">{getTranslatedBillType('Room Rent')}</option>
+                            <option value="Surgery">{getTranslatedBillType('Surgery')}</option>
+                            <option value="Other">{getTranslatedBillType('Other')}</option>
                           </select>
                           {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
                             <input
@@ -4373,29 +4420,29 @@ export const BillingPage: React.FC = () => {
                 {/* Financial Summary Preview */}
                 {editBillCalculations && (
                   <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2 text-xs font-semibold text-neutral-600">
-                    <h4 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-2">Financial Summary</h4>
+                    <h4 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-2">{t('billingPage.details.financialSummary', 'Financial Summary')}</h4>
                     <div className="flex justify-between">
-                      <span>Subtotal</span>
+                      <span>{t('billingPage.details.subtotal', 'Subtotal')}</span>
                       <span className="text-neutral-900 font-mono">{formatCurrency(editBillCalculations.subtotal)}</span>
                     </div>
                     <div className="flex justify-between text-rose-600">
-                      <span>Discount Amount</span>
+                      <span>{t('billingPage.modals.discountAmount', 'Discount Amount')}</span>
                       <span className="font-mono">-{formatCurrency(editBillCalculations.discountAmount)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>GST / Tax Amount</span>
+                      <span>{t('billingPage.modals.taxAmount', 'GST / Tax Amount')}</span>
                       <span className="text-neutral-900 font-mono">+{formatCurrency(editBillCalculations.gstAmount)}</span>
                     </div>
                     <div className="border-t border-neutral-200 pt-2 flex justify-between text-neutral-900 font-bold text-sm">
-                      <span>Total Amount</span>
+                      <span>{t('billingPage.details.grandTotal', 'Total Amount')}</span>
                       <span className="font-mono text-indigo-600">{formatCurrency(editBillCalculations.grandTotal)}</span>
                     </div>
                     <div className="flex justify-between text-emerald-600 font-bold">
-                      <span>Paid Amount</span>
+                      <span>{t('billingPage.details.paidAmount', 'Paid Amount')}</span>
                       <span className="font-mono">{formatCurrency(editBillCalculations.paidAmount)}</span>
                     </div>
                     <div className="flex justify-between text-amber-600 font-bold">
-                      <span>Balance Amount</span>
+                      <span>{t('billingPage.details.balanceAmount', 'Balance Amount')}</span>
                       <span className="font-mono">{formatCurrency(editBillCalculations.balanceAmount)}</span>
                     </div>
                   </div>
@@ -4407,14 +4454,14 @@ export const BillingPage: React.FC = () => {
                     onClick={() => setShowEditModal(false)}
                     className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
                   >
-                    Cancel
+                    {t('billingPage.modals.cancel', 'Cancel')}
                   </button>
                   <button
                     type="submit"
                     disabled={submittingEdit}
                     className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
                   >
-                    {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Save Modifications'}
+                    {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.saveModifications', 'Save Modifications')}
                   </button>
                 </div>
               </form>
@@ -4427,13 +4474,13 @@ export const BillingPage: React.FC = () => {
       <Sheet open={showPaymentModal} onOpenChange={(open) => { if (!open) setShowPaymentModal(false); }}>
         <SheetContent className="bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
-            <SheetTitle>Collect Payment</SheetTitle>
+            <SheetTitle>{t('billingPage.modals.collectPaymentTitle', 'Collect Payment')}</SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
             <form onSubmit={handleCollectPayment} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">Collect Amount ($)</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.paymentAmount', 'Collect Amount (₹)')}</label>
                 <input
                   type="number"
                   required
@@ -4451,21 +4498,21 @@ export const BillingPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">Payment Mode</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.paymentMethod', 'Payment Mode')}</label>
                 <select
                   value={collectMethod}
                   onChange={(e) => setCollectMethod(e.target.value as any)}
                   className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
                 >
-                  <option value="Cash">Cash</option>
-                  <option value="Card">Card</option>
-                  <option value="UPI">UPI</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
+                  <option value="Cash">{t('billingPage.dashboard.cash', 'Cash')}</option>
+                  <option value="Card">{t('billingPage.dashboard.card', 'Card')}</option>
+                  <option value="UPI">{t('billingPage.dashboard.upi', 'UPI')}</option>
+                  <option value="Bank Transfer">{t('billingPage.dashboard.bankTransfer', 'Bank Transfer')}</option>
                 </select>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">Transaction Reference</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.referenceNo', 'Transaction Reference')}</label>
                 <input
                   type="text"
                   placeholder="e.g. TXN182937482"
@@ -4481,14 +4528,14 @@ export const BillingPage: React.FC = () => {
                   onClick={() => setShowPaymentModal(false)}
                   className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
                 >
-                  Cancel
+                  {t('billingPage.modals.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={submittingPayment}
                   className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
                 >
-                  {submittingPayment ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Confirm Payment'}
+                  {submittingPayment ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.confirmPayment', 'Confirm Payment')}
                 </button>
               </div>
             </form>
@@ -4500,13 +4547,13 @@ export const BillingPage: React.FC = () => {
       <Sheet open={showRefundModal} onOpenChange={(open) => { if (!open) setShowRefundModal(false); }}>
         <SheetContent className="bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
           <SheetHeader>
-            <SheetTitle>Process Refund</SheetTitle>
+            <SheetTitle>{t('billingPage.modals.processRefundTitle', 'Process Refund')}</SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
             <form onSubmit={handleProcessRefund} className="space-y-4">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">Refund Amount ($)</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.refundAmount', 'Refund Amount (₹)')}</label>
                 <input
                   type="number"
                   required
@@ -4524,7 +4571,7 @@ export const BillingPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">Refund Reason</label>
+                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.refundReason', 'Refund Reason')}</label>
                 <textarea
                   required
                   rows={2}
@@ -4541,14 +4588,14 @@ export const BillingPage: React.FC = () => {
                   onClick={() => setShowRefundModal(false)}
                   className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
                 >
-                  Cancel
+                  {t('billingPage.modals.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={submittingRefund}
                   className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
                 >
-                  {submittingRefund ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Process Refund'}
+                  {submittingRefund ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.confirmRefund', 'Process Refund')}
                 </button>
               </div>
             </form>
@@ -4559,24 +4606,24 @@ export const BillingPage: React.FC = () => {
       {/* CONFIRM DELETE MODAL */}
       <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white/95 backdrop-blur-xl border border-white/40 text-neutral-800 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] !translate-y-[-50%] !translate-x-[-50%]">
-          <DialogTitle className="sr-only">Void Invoice Confirmation</DialogTitle>
+          <DialogTitle className="sr-only">{t('billingPage.modals.deleteInvoiceTitle', 'Void Invoice')}</DialogTitle>
           <div className="flex items-center gap-3 mb-4">
             <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
               <AlertTriangle className="text-rose-600 h-5 w-5" />
             </div>
             <div>
               <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900">
-                Void Invoice
+                {t('billingPage.modals.deleteInvoiceTitle', 'Void Invoice')}
               </h3>
               <p className="text-xs text-neutral-500 mt-0.5">
-                This action is permanent and cannot be undone.
+                {t('billingPage.modals.permanentAction', 'This action is permanent and cannot be undone.')}
               </p>
             </div>
           </div>
 
           <div className="space-y-4">
             <p className="text-xs text-neutral-700 font-medium font-sans text-left">
-              Are you sure you want to delete this invoice?
+              {t('billingPage.modals.confirmDelete', 'Are you sure you want to delete this invoice?')}
             </p>
             <div className="flex gap-2">
               <button
@@ -4585,14 +4632,14 @@ export const BillingPage: React.FC = () => {
                 disabled={submittingDelete}
                 className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
               >
-                Yes, Delete
+                {t('billingPage.modals.delete', 'Yes, Delete')}
               </button>
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(false)}
                 className="px-4 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer"
               >
-                Cancel
+                {t('billingPage.modals.cancel', 'Cancel')}
               </button>
             </div>
           </div>

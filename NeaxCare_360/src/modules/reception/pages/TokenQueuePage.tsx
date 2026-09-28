@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { AlertCircle, Calendar, CalendarClock, Check, CheckCircle2, Clock, Eye, Hourglass, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, Trash2, User, UserCheck, UserX, X, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -15,10 +16,15 @@ import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
+import { normalizeAppLanguage } from '@/i18n';
 
 const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Completed', 'Cancelled'];
 
 export function TokenQueuePage() {
+  const { t, i18n } = useTranslation();
+  const lang = normalizeAppLanguage(i18n.resolvedLanguage || i18n.language);
+  const dateLocale = lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-IN';
+
   const { role } = useRoleNav();
   const location = useLocation();
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
@@ -48,12 +54,22 @@ export function TokenQueuePage() {
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
 
+  useEffect(() => {
+    const incomingStatus = location.state?.statusFilter || location.state?.status || searchParams.get('status') || searchParams.get('statusFilter');
+    if (incomingStatus && typeof incomingStatus === 'string') {
+      const match = STATUS_FILTERS.find((f) => f.toLowerCase() === incomingStatus.toLowerCase());
+      if (match) {
+        setStatusFilter(match);
+      }
+    }
+  }, [location.state, searchParams]);
+
   const formatApptDate = (dateStr?: string) => {
-    if (!dateStr) return 'Wed, 16 Sept, 2026';
+    if (!dateStr) return '';
     try {
       const d = new Date(dateStr);
       if (isNaN(d.getTime())) return dateStr;
-      return new Intl.DateTimeFormat('en-IN', {
+      return new Intl.DateTimeFormat(dateLocale, {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
@@ -682,6 +698,29 @@ export function TokenQueuePage() {
     }
   }, [paramApptId, loadAppointmentsForGenerate]);
 
+  const getQueueTokenCategory = (status?: string): 'Pending' | 'Waiting' | 'Cancelled' | 'Completed' => {
+    const s = String(status || '').toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
+    if (s === 'completed' || s === 'checked out' || s === 'done' || s === 'finished' || s === 'attended' || s === 'served') {
+      return 'Completed';
+    }
+    if (s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'absent') {
+      return 'Cancelled';
+    }
+    if (
+      s === 'waiting' ||
+      s === 'called' ||
+      s === 'calling' ||
+      s === 'checked in' ||
+      s === 'in consultation' ||
+      s === 'in progress' ||
+      s === 'confirmed' ||
+      s === 'confirm'
+    ) {
+      return 'Waiting';
+    }
+    return 'Pending';
+  };
+
   const filtered = useMemo(() => {
     const selectedDoc = doctorFilter && doctorFilter !== 'All Doctors' && doctorFilter !== 'All'
       ? doctorsList.find((d) => String(d.id) === String(doctorFilter))
@@ -713,43 +752,17 @@ export function TokenQueuePage() {
         (t.appointmentTime && t.appointmentTime.toLowerCase().includes(search.toLowerCase())) ||
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
 
+      const cat = getQueueTokenCategory(t.status);
       const tokStatusLower = (t.status || '').toLowerCase().trim();
-      const isUnconfirmedPending =
-        tokStatusLower === 'pending' ||
-        tokStatusLower === 'scheduled' ||
-        tokStatusLower === 'booked' ||
-        tokStatusLower === 'waiting' ||
-        (
-          tokStatusLower !== 'confirmed' &&
-          tokStatusLower !== 'confirm' &&
-          tokStatusLower !== 'checked in' &&
-          tokStatusLower !== 'checked_in' &&
-          tokStatusLower !== 'checked-in' &&
-          tokStatusLower !== 'in consultation' &&
-          tokStatusLower !== 'in_consultation' &&
-          tokStatusLower !== 'in-progress' &&
-          tokStatusLower !== 'called' &&
-          tokStatusLower !== 'completed' &&
-          tokStatusLower !== 'checked out' &&
-          tokStatusLower !== 'checked_out' &&
-          tokStatusLower !== 'checked-out' &&
-          tokStatusLower !== 'cancelled' &&
-          tokStatusLower !== 'canceled' &&
-          tokStatusLower !== 'no show' &&
-          tokStatusLower !== 'no_show'
-        );
 
       const matchesStatus =
         statusFilter === 'All' ||
-        t.status === statusFilter ||
-        (statusFilter === 'Pending' && isUnconfirmedPending) ||
-        (statusFilter === 'Scheduled' && isUnconfirmedPending) ||
-        (statusFilter === 'Waiting' && (tokStatusLower !== 'completed' && tokStatusLower !== 'cancelled' && tokStatusLower !== 'canceled' && tokStatusLower !== 'no show' && tokStatusLower !== 'no_show')) ||
-        (statusFilter === 'Checked In' && (tokStatusLower === 'checked in' || tokStatusLower === 'checked_in' || tokStatusLower === 'checked-in')) ||
-        (statusFilter === 'In Consultation' && (tokStatusLower === 'in consultation' || tokStatusLower === 'in_consultation' || tokStatusLower === 'in-progress')) ||
+        (statusFilter === 'Pending' && cat === 'Pending') ||
+        (statusFilter === 'Waiting' && cat === 'Waiting') ||
+        (statusFilter === 'Cancelled' && cat === 'Cancelled') ||
+        (statusFilter === 'Completed' && cat === 'Completed') ||
         (statusFilter === 'Confirmed' && (tokStatusLower === 'confirmed' || tokStatusLower === 'confirm')) ||
-        (statusFilter === 'Completed' && (tokStatusLower === 'completed' || tokStatusLower === 'checked out' || tokStatusLower === 'checked_out' || tokStatusLower === 'checked-out')) ||
-        (statusFilter === 'Cancelled' && (tokStatusLower === 'cancelled' || tokStatusLower === 'canceled' || tokStatusLower === 'no show' || tokStatusLower === 'no_show'));
+        t.status === statusFilter;
 
       const matchesDepartment =
         departmentFilter === 'All Departments' ||
@@ -790,70 +803,29 @@ export function TokenQueuePage() {
   }, [currentToken, allTokens, tokens]);
 
   const statsTokens = allTokens.length > 0 ? allTokens : tokens;
-  const isAllFilter =
-    (doctorFilter === 'All Doctors' || doctorFilter === 'All' || !doctorFilter) &&
-    (departmentFilter === 'All Departments' || departmentFilter === 'All' || !departmentFilter);
 
   const stats = useMemo(() => {
-    const summary = getLatestTodaySummary();
-    const computedScheduled = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return (
-        s === 'pending' ||
-        s === 'scheduled' ||
-        s === 'booked' ||
-        s === 'waiting' ||
-        (
-          s !== 'confirmed' &&
-          s !== 'confirm' &&
-          s !== 'checked in' &&
-          s !== 'checked_in' &&
-          s !== 'checked-in' &&
-          s !== 'in consultation' &&
-          s !== 'in_consultation' &&
-          s !== 'in-progress' &&
-          s !== 'called' &&
-          s !== 'completed' &&
-          s !== 'checked out' &&
-          s !== 'checked_out' &&
-          s !== 'checked-out' &&
-          s !== 'cancelled' &&
-          s !== 'canceled' &&
-          s !== 'no show' &&
-          s !== 'no_show'
-        )
-      );
-    }).length;
-    const computedWaiting = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return (
-        s !== 'completed' &&
-        s !== 'checked out' &&
-        s !== 'checked_out' &&
-        s !== 'checked-out' &&
-        s !== 'cancelled' &&
-        s !== 'canceled' &&
-        s !== 'no show' &&
-        s !== 'no_show'
-      );
-    }).length;
-    const computedCancelled = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'no_show';
-    }).length;
-    const computedCompleted = statsTokens.filter((t) => {
-      const s = (t.status || '').toLowerCase().trim();
-      return s === 'completed' || s === 'checked out' || s === 'checked_out' || s === 'checked-out';
-    }).length;
+    let pending = 0;
+    let waiting = 0;
+    let cancelled = 0;
+    let completed = 0;
+
+    statsTokens.forEach((t) => {
+      const cat = getQueueTokenCategory(t.status);
+      if (cat === 'Pending') pending++;
+      else if (cat === 'Waiting') waiting++;
+      else if (cat === 'Cancelled') cancelled++;
+      else if (cat === 'Completed') completed++;
+    });
 
     return {
-      total: isAllFilter && typeof summary?.total === 'number' && summary.total > 0 ? summary.total : statsTokens.length,
-      scheduled: computedScheduled,
-      waiting: isAllFilter && typeof summary?.waiting === 'number' ? summary.waiting : computedWaiting,
-      cancelled: isAllFilter && typeof summary?.cancelled === 'number' ? summary.cancelled : computedCancelled,
-      completed: isAllFilter && typeof summary?.completed === 'number' ? summary.completed : computedCompleted,
+      total: statsTokens.length,
+      pending,
+      waiting,
+      cancelled,
+      completed,
     };
-  }, [statsTokens, isAllFilter]);
+  }, [statsTokens]);
 
   const handleDepartmentChange = (newDept: string) => {
     setDepartmentFilter(newDept);
@@ -1129,8 +1101,8 @@ export function TokenQueuePage() {
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
-        title="Token / Queue Management"
-        subtitle="Manage patient queue and token flow for today's consultations"
+        title={t('tokenQueuePage.title')}
+        subtitle={t('tokenQueuePage.subtitle')}
         action={
           <RefreshButton
             onRefresh={handleRefresh}
@@ -1144,7 +1116,7 @@ export function TokenQueuePage() {
         <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-indigo-600/10 border border-indigo-500/30 text-xs text-indigo-200">
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Currently Serving: <strong className="text-white font-bold">{activeCurrentToken.patientName}</strong> ({activeCurrentToken.tokenNumber})</span>
+            <span>{t('tokenQueuePage.currentlyServing')} <strong className="text-white font-bold">{activeCurrentToken.patientName}</strong> ({activeCurrentToken.tokenNumber})</span>
           </div>
           <button
             type="button"
@@ -1153,7 +1125,7 @@ export function TokenQueuePage() {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs shadow-md shadow-emerald-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer disabled:opacity-50"
           >
             <CheckCircle2 size={14} className="stroke-[2.5]" />
-            Mark Consultation Complete
+            {t('tokenQueuePage.markConsultationComplete')}
           </button>
         </div>
       )}
@@ -1177,41 +1149,102 @@ export function TokenQueuePage() {
         </div>
       )}
 
+      {/* KPI Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
         <div
           onClick={() => setStatusFilter('All')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'All' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to view all tokens"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'All'
+              ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to view all tokens (${stats.total} total)`}
         >
-          <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
+          <StatCard
+            title={t('tokenQueuePage.stats.totalTokens')}
+            value={`${stats.total}`}
+            hint={t('tokenQueuePage.stats.totalHint')}
+            icon={Ticket}
+            color="indigo"
+            className="h-full"
+          />
         </div>
+
         <div
           onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Pending' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to filter Pending appointments"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Pending'
+              ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to filter Pending appointments (${stats.pending} pending)`}
         >
-          <StatCard title="PENDING APPTS" value={`${stats.scheduled}`} hint="Awaiting check-in / token" icon={CalendarClock} />
+          <StatCard
+            title={t('tokenQueuePage.stats.pendingAppts')}
+            value={`${stats.pending}`}
+            hint={t('tokenQueuePage.stats.pendingHint')}
+            icon={CalendarClock}
+            color="sky"
+            className="h-full"
+          />
         </div>
+
         <div
           onClick={() => setStatusFilter(statusFilter === 'Waiting' ? 'All' : 'Waiting')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Waiting' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to filter Waiting tokens"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Waiting'
+              ? 'ring-2 ring-amber-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to filter Waiting tokens (${stats.waiting} in queue)`}
         >
-          <StatCard title="WAITING" value={`${stats.waiting}`} hint="Waiting in queue" icon={Hourglass} />
+          <StatCard
+            title={t('tokenQueuePage.stats.waiting')}
+            value={`${stats.waiting}`}
+            hint={t('tokenQueuePage.stats.waitingHint')}
+            icon={Hourglass}
+            color="amber"
+            showAlertDot={stats.waiting > 0}
+            className="h-full"
+          />
         </div>
+
         <div
           onClick={() => setStatusFilter(statusFilter === 'Cancelled' ? 'All' : 'Cancelled')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Cancelled' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to filter Cancelled tokens"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Cancelled'
+              ? 'ring-2 ring-rose-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to filter Cancelled tokens (${stats.cancelled} cancelled)`}
         >
-          <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={XCircle} />
+          <StatCard
+            title={t('tokenQueuePage.stats.cancelled')}
+            value={`${stats.cancelled}`}
+            hint={t('tokenQueuePage.stats.cancelledHint')}
+            icon={XCircle}
+            color="rose"
+            className="h-full"
+          />
         </div>
+
         <div
           onClick={() => setStatusFilter(statusFilter === 'Completed' ? 'All' : 'Completed')}
-          className={`h-full flex flex-col cursor-pointer transition-all hover:scale-[1.01] ${statusFilter === 'Completed' ? 'ring-2 ring-indigo-500/80 rounded-2xl' : ''}`}
-          title="Click to filter Completed tokens"
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
+            statusFilter === 'Completed'
+              ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
+              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+          }`}
+          title={`Click to filter Completed tokens (${stats.completed} completed)`}
         >
-          <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={CheckCircle2} />
+          <StatCard
+            title={t('tokenQueuePage.stats.completed')}
+            value={`${stats.completed}`}
+            hint={t('tokenQueuePage.stats.completedHint')}
+            icon={CheckCircle2}
+            color="emerald"
+            className="h-full"
+          />
         </div>
       </div>
 
@@ -1220,30 +1253,30 @@ export function TokenQueuePage() {
           <SearchFilterBar
             searchValue={search}
             onSearchChange={setSearch}
-            placeholder="Search tokens, patients, appointments..."
-            filterLabel="Status"
+            placeholder={t('tokenQueuePage.searchPlaceholder')}
+            filterLabel={t('tokenQueuePage.filterStatus')}
             filterValue={statusFilter}
             filterOptions={STATUS_FILTERS}
             onFilterChange={setStatusFilter}
-            secondaryFilterLabel="Department"
+            secondaryFilterLabel={t('tokenQueuePage.filterDepartment')}
             secondaryFilterValue={departmentFilter}
             secondaryFilterOptions={departmentOptions}
             onSecondaryFilterChange={handleDepartmentChange}
             filters={[
               {
-                label: 'Status',
+                label: t('tokenQueuePage.filterStatus'),
                 value: statusFilter,
                 options: STATUS_FILTERS,
                 onChange: setStatusFilter,
               },
               {
-                label: 'Department',
+                label: t('tokenQueuePage.filterDepartment'),
                 value: departmentFilter,
                 options: departmentOptions,
                 onChange: handleDepartmentChange,
               },
               {
-                label: 'Doctor',
+                label: t('tokenQueuePage.filterDoctor'),
                 value: doctorFilter,
                 options: doctorOptions,
                 onChange: setDoctorFilter,
@@ -1260,7 +1293,7 @@ export function TokenQueuePage() {
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs px-3.5 py-2 shadow-lg shadow-sky-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <PhoneCall size={14} className="text-white stroke-[2.5]" />
-              Call Patient
+              {t('tokenQueuePage.callPatient')}
             </button>
           </div>
         </div>
@@ -1274,19 +1307,19 @@ export function TokenQueuePage() {
             rows={filtered}
             tableLayout="auto"
             cellPadding="px-5"
-            emptyText="No tokens found in the queue."
+            emptyText={t('tokenQueuePage.table.empty')}
             columns={[
               {
                 key: 'srNo',
-                header: 'Sr. No.',
+                header: t('tokenQueuePage.table.srNo'),
                 className: 'w-14 min-w-[55px] whitespace-nowrap text-neutral-500 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-neutral-700">{rowIndex}</span>,
               },
-              { key: 'token', header: 'Token No', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="font-bold text-neutral-900">{row.tokenNumber}</span> },
-              { key: 'appt', header: 'Appt ID', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="text-neutral-700 font-medium">{row.appointmentId}</span> },
+              { key: 'token', header: t('tokenQueuePage.table.tokenNo'), className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="font-bold text-neutral-900">{row.tokenNumber}</span> },
+              { key: 'appt', header: t('tokenQueuePage.table.apptId'), className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="text-neutral-700 font-medium">{row.appointmentId}</span> },
               {
                 key: 'patient',
-                header: 'Patient Name',
+                header: t('tokenQueuePage.table.patientName'),
                 className: 'min-w-[210px] whitespace-nowrap',
                 render: (row: QueueToken) => (
                   <span className="text-neutral-900 font-bold">{row.patientName}</span>
@@ -1294,7 +1327,7 @@ export function TokenQueuePage() {
               },
               {
                 key: 'doctor',
-                header: 'Doctor Name',
+                header: t('tokenQueuePage.table.doctorName'),
                 className: 'min-w-[175px] whitespace-nowrap',
                 render: (row: QueueToken) => {
                   let name = row.doctorName;
@@ -1312,7 +1345,7 @@ export function TokenQueuePage() {
               },
               {
                 key: 'department',
-                header: 'Department',
+                header: t('tokenQueuePage.table.department'),
                 className: 'min-w-[145px] whitespace-nowrap',
                 render: (row: QueueToken) => (
                   <span className="inline-flex items-center gap-1.5 font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-md border border-sky-200/80 shadow-xs">
@@ -1322,7 +1355,7 @@ export function TokenQueuePage() {
               },
               {
                 key: 'time',
-                header: 'Appointment Details',
+                header: t('tokenQueuePage.table.appointmentDetails'),
                 className: 'min-w-[155px] whitespace-nowrap',
                 render: (row: QueueToken) => {
                   const displayDate = row.appointmentDate || new Date().toISOString().split('T')[0];
@@ -1331,27 +1364,27 @@ export function TokenQueuePage() {
                   if (ymdMatch) {
                     const d = new Date(parseInt(ymdMatch[1], 10), parseInt(ymdMatch[2], 10) - 1, parseInt(ymdMatch[3], 10));
                     if (!isNaN(d.getTime())) {
-                      formattedDate = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+                      formattedDate = new Intl.DateTimeFormat(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
                     }
                   }
-                  const t = (row.appointmentTime || '09:30 AM').toLowerCase();
+                  const tStr = (row.appointmentTime || '09:30 AM').toLowerCase();
                   return (
                     <div className="flex flex-col items-start leading-snug text-neutral-500 font-medium text-xs">
                       <span>{formattedDate}</span>
-                      <span className="text-[11px] text-neutral-400">{t}</span>
+                      <span className="text-[11px] text-neutral-400">{tStr}</span>
                     </div>
                   );
                 },
               },
               {
                 key: 'status',
-                header: 'Token Status',
+                header: t('tokenQueuePage.table.tokenStatus'),
                 className: 'min-w-[130px] whitespace-nowrap',
                 render: (row) => <TokenStatusBadge status={row.status} />,
               },
               {
                 key: 'actions',
-                header: 'Actions',
+                header: t('tokenQueuePage.table.actions'),
                 className: 'min-w-[260px] whitespace-nowrap',
                 render: (row) => (
                   <div className="flex items-center gap-1.5 py-1 whitespace-nowrap">
@@ -1360,12 +1393,12 @@ export function TokenQueuePage() {
                       <button
                         type="button"
                         disabled={actionLoading}
-                        title="Confirm Appointment Token"
+                        title={t('tokenQueuePage.actions.confirm')}
                         onClick={() => handleConfirmAppointment(row)}
                         className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
-                        Confirm
+                        {t('tokenQueuePage.actions.confirm')}
                       </button>
                     )}
                     {row.status === 'Confirmed' && (
@@ -1377,14 +1410,14 @@ export function TokenQueuePage() {
                         className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
-                        Complete
+                        {t('tokenQueuePage.actions.complete')}
                       </button>
                     )}
 
                     {/* 2. View Appointment Eye Icon Button (Second) */}
                     <button
                       type="button"
-                      title="View Appointment Details"
+                      title={t('tokenQueuePage.actions.viewDetails')}
                       onClick={() => {
                         setViewingApptToken(row);
                         setNotesInput(row.notes || row.symptoms || row.reason || '');
@@ -1398,7 +1431,7 @@ export function TokenQueuePage() {
                     {!(row.status === 'Completed' || row.status === 'Confirmed' || row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show') && (
                       <button
                         type="button"
-                        title="Cancel Token"
+                        title={t('tokenQueuePage.actions.cancel')}
                         disabled={actionLoading}
                         onClick={() => {
                           setCancellingToken(row);
@@ -1414,18 +1447,18 @@ export function TokenQueuePage() {
                       <button
                         type="button"
                         onClick={() => handleOpenViewReason(row)}
-                        title="View Cancellation Reason"
+                        title={t('tokenQueuePage.actions.viewReason')}
                         className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-400 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <Eye size={12} className="stroke-[2.5]" />
-                        View Reason
+                        {t('tokenQueuePage.actions.viewReason')}
                       </button>
                     )}
 
                     {/* 4. Delete Button (Last) */}
                     <button
                       type="button"
-                      title="Delete Appointment"
+                      title={t('tokenQueuePage.actions.delete')}
                       disabled={actionLoading}
                       onClick={() => setDeletingApptToken(row)}
                       className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer shadow-2xs disabled:opacity-40"
@@ -1450,7 +1483,7 @@ export function TokenQueuePage() {
                   <AlertCircle size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">Cancellation Details</h3>
+                  <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">{t('tokenQueuePage.modals.viewReasonTitle', 'Cancellation Details')}</h3>
                   <p className="text-[11px] text-neutral-500">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
                 </div>
               </div>
@@ -1465,14 +1498,14 @@ export function TokenQueuePage() {
 
             <div className="space-y-4 text-xs">
               <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Patient Name</label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">{t('tokenQueuePage.table.patientName')}</label>
                 <div className="p-2.5 rounded-xl bg-neutral-50 border border-neutral-200 font-semibold text-neutral-800">
                   {selectedCancelledToken.patientName}
                 </div>
               </div>
 
               <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">Status</label>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block mb-1">{t('tokenQueuePage.table.tokenStatus')}</label>
                 <div>
                   <TokenStatusBadge status={selectedCancelledToken.status} />
                 </div>
@@ -1480,7 +1513,7 @@ export function TokenQueuePage() {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">Cancellation Reason</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">{t('tokenQueuePage.modals.cancelReasonLabel', 'Cancellation Reason')}</label>
                   {loadingReason && (
                     <span className="flex items-center gap-1 text-[10px] text-rose-500 font-semibold">
                       <Loader2 size={10} className="animate-spin" /> Fetching live API...
@@ -1665,7 +1698,7 @@ export function TokenQueuePage() {
                 <Trash2 size={20} className="stroke-[2.5]" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">Delete Appointment</h3>
+                <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">{t('tokenQueuePage.modals.deleteTitle', 'Delete Appointment')}</h3>
                 <p className="text-xs text-slate-500">Confirm appointment deletion</p>
               </div>
             </div>
@@ -1688,7 +1721,7 @@ export function TokenQueuePage() {
                 onClick={handleConfirmDeleteAppointment}
                 className="flex-1 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider shadow-md active:scale-95 cursor-pointer disabled:opacity-40"
               >
-                {actionLoading ? 'Deleting...' : 'Delete Appointment'}
+                {actionLoading ? 'Deleting...' : t('tokenQueuePage.modals.confirmDelete', 'Delete Appointment')}
               </button>
             </div>
           </div>
@@ -1699,7 +1732,7 @@ export function TokenQueuePage() {
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setCancellingToken(null)} />
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl text-neutral-800">
-            <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider mb-2">Cancel Token</h3>
+            <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider mb-2">{t('tokenQueuePage.modals.cancelTokenTitle', 'Cancel Token')}</h3>
             <p className="text-xs text-neutral-500 mb-4">
               Provide reason for cancelling token <strong className="text-rose-600">{cancellingToken.tokenNumber}</strong> ({cancellingToken.patientName}):
             </p>
@@ -1707,12 +1740,12 @@ export function TokenQueuePage() {
             <div className="space-y-3 text-xs">
               <div>
                 <label className="text-[10px] uppercase font-bold text-neutral-600 flex items-center mb-1">
-                  Reason for Cancellation <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">*</span>
+                  {t('tokenQueuePage.modals.cancelReasonLabel', 'Reason for Cancellation')} <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">*</span>
                 </label>
                 <textarea
                   rows={3}
                   required
-                  placeholder="Enter reason for cancellation..."
+                  placeholder={t('tokenQueuePage.modals.cancelReasonPlaceholder', 'Enter reason for cancellation...')}
                   value={cancelReasonInput}
                   onChange={(e) => {
                     setCancelReasonInput(e.target.value);
@@ -1736,7 +1769,7 @@ export function TokenQueuePage() {
                   onClick={handleConfirmCancel}
                   className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer shadow-md"
                 >
-                  {actionLoading ? 'Cancelling...' : 'Confirm Cancel'}
+                  {actionLoading ? 'Cancelling...' : t('tokenQueuePage.modals.confirmCancel', 'Confirm Cancel')}
                 </button>
               </div>
             </div>
@@ -1754,7 +1787,7 @@ export function TokenQueuePage() {
                   <PhoneCall size={20} className="stroke-[2.5]" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-neutral-900 tracking-tight uppercase">Call Patient</h3>
+                  <h3 className="text-base font-extrabold text-neutral-900 tracking-tight uppercase">{t('tokenQueuePage.modals.callModalTitle', 'Call Patient')}</h3>
                   <p className="text-xs text-neutral-500">Select patient and announce consultation call</p>
                 </div>
               </div>
@@ -1770,7 +1803,7 @@ export function TokenQueuePage() {
             <div className="space-y-4 text-xs">
               <div>
                 <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 block mb-1.5">
-                  Select Patient <span className="text-sky-500">*</span>
+                  {t('tokenQueuePage.modals.selectPatientLabel', 'Select Patient')} <span className="text-sky-500">*</span>
                 </label>
                 <SearchableSelect
                   options={patientSelectOptions}
@@ -1791,7 +1824,7 @@ export function TokenQueuePage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] font-semibold text-neutral-600 block">
-                      Patient Name <span className="text-rose-500 font-bold">* (Required)</span>
+                      {t('tokenQueuePage.modals.patientNameLabel', 'Patient Name')} <span className="text-rose-500 font-bold">* (Required)</span>
                     </label>
                     <input
                       type="text"
@@ -1805,7 +1838,7 @@ export function TokenQueuePage() {
 
                   <div>
                     <label className="text-[10px] font-semibold text-neutral-600 block">
-                      Phone Number <span className="text-rose-500 font-bold">* (Required)</span>
+                      {t('tokenQueuePage.modals.phoneLabel', 'Phone Number')} <span className="text-rose-500 font-bold">* (Required)</span>
                     </label>
                     <input
                       type="text"
@@ -1818,14 +1851,14 @@ export function TokenQueuePage() {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-neutral-600 block">Token Number</label>
+                    <label className="text-[10px] font-semibold text-neutral-600 block">{t('tokenQueuePage.modals.tokenNoLabel', 'Token Number')}</label>
                     <div className="mt-1 px-3 py-2 rounded-lg bg-sky-50 border border-sky-200 font-mono font-extrabold text-sky-700 text-xs">
                       {callTokenNumber || 'A-01'}
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-semibold text-neutral-600 block">Assigned Doctor</label>
+                    <label className="text-[10px] font-semibold text-neutral-600 block">{t('tokenQueuePage.modals.doctorLabel', 'Assigned Doctor')}</label>
                     <div className="mt-1 px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 font-extrabold text-indigo-700 text-xs truncate">
                       {callDoctorName || 'Dr. Sarah Vance'}
                     </div>
@@ -1848,7 +1881,7 @@ export function TokenQueuePage() {
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs shadow-md cursor-pointer transition-all active:scale-95 disabled:opacity-50"
                 >
                   <PhoneCall size={14} className="stroke-[2.5]" />
-                  Call Patient
+                  {t('tokenQueuePage.callPatient')}
                 </button>
               </div>
             </div>

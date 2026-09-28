@@ -25,6 +25,7 @@ import {
   Printer,
   Download,
   CheckCheck,
+  Filter,
 } from 'lucide-react';
 import {
   Sheet,
@@ -44,6 +45,7 @@ import {
   DialogClose,
 } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
@@ -70,6 +72,7 @@ import {
   getPatientAppointmentsApi,
   getPatientByIdApi,
   getAppointmentByIdApi,
+  getBedApi,
   releaseBedApi,
   getDoctorByIdApi,
   getApiErrorMessage,
@@ -82,6 +85,7 @@ import {
   FinalBillListItem,
   FinalBillListResponse,
   GatePass,
+  GenerateFinalBillPayload,
   InitiateDischargePayload,
   ProcedureCharge,
 } from '@/types/discharge';
@@ -153,26 +157,330 @@ const isValidNumericId = (value: unknown): boolean => {
   return Number.isFinite(n) && n > 0;
 };
 
-const extractBedLineFromRecord = (record: Record<string, unknown> | null | undefined): string => {
-  if (!record) return '';
-  const nested = record.bed_allocation ?? record.bed_details ?? record.bed;
-  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-    const bed = nested as Record<string, unknown>;
-    const roomPart =
-      cleanDisplayValue(bed.room_name) ||
-      (isValidNumericId(bed.room_number) ? `Room ${bed.room_number}` : cleanDisplayValue(bed.room));
-    const fromNested = joinDisplayParts(
-      bed.floor_name ?? bed.floor,
-      roomPart,
-      bed.bed_name ?? bed.name ?? bed.bed_number ?? bed.number,
-      bed.type ?? bed.bed_type,
-    );
-    if (fromNested) return fromNested;
+type ResolvedBedInfo = {
+  bedId: number;
+  floor: string;
+  room: string;
+  bed: string;
+  detail: string;
+};
+
+const unwrapApiRecord = (payload: unknown): Record<string, unknown> | null => {
+  if (!payload || typeof payload !== 'object') return null;
+  const root = payload as Record<string, unknown>;
+  const inner = root.data;
+  if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+    if ('success' in root || 'status' in root || Object.keys(root).length <= 4) {
+      return inner as Record<string, unknown>;
+    }
   }
+  return root;
+};
+
+const parseBedPayload = (raw: unknown): Record<string, unknown> | string | null => {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === '—') return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return trimmed;
+    }
+    return trimmed;
+  }
+  if (typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  return null;
+};
+
+const bedPayloadSourcesFromRecord = (record: Record<string, unknown>): unknown[] => {
+  const patient = record.patient as Record<string, unknown> | undefined;
+  return [
+    record.bed_allocation,
+    record.bedAllocation,
+    record.current_bed,
+    record.allocated_bed,
+    record.bed_details,
+    record.bed && typeof record.bed === 'object' ? record.bed : null,
+    typeof record.bed === 'string' ? record.bed : null,
+    patient?.bed_allocation,
+    patient?.bedAllocation,
+    patient?.current_bed,
+    patient?.allocated_bed,
+  ];
+};
+
+const buildBedInfoFromParts = (
+  bedObj: Record<string, unknown>,
+  record: Record<string, unknown>,
+  bedId: number,
+): ResolvedBedInfo => {
+  const floorName = cleanDisplayValue(
+    bedObj.floor_name ?? bedObj.floor ?? record.floor_name ?? record.ward_name ?? record.recommended_ward,
+  );
   const roomPart =
+    cleanDisplayValue(bedObj.room_name ?? bedObj.room) ||
+    (isValidNumericId(bedObj.room_number) ? `Room ${bedObj.room_number}` : '') ||
     cleanDisplayValue(record.room_name) ||
     (isValidNumericId(record.room_number) ? `Room ${record.room_number}` : cleanDisplayValue(record.room));
-  return joinDisplayParts(record.floor_name, roomPart, record.bed_name, record.bed_number, record.bed_type);
+  const bedPart =
+    cleanDisplayValue(bedObj.bed_name ?? bedObj.name ?? bedObj.bed_number ?? bedObj.number) ||
+    cleanDisplayValue(record.bed_name ?? record.bed_number) ||
+    (isValidNumericId(bedId) ? `Bed ${bedId}` : '');
+  const detail = joinDisplayParts(floorName, roomPart, bedPart, bedObj.type ?? bedObj.bed_type ?? record.bed_type);
+  return {
+    bedId: isValidNumericId(bedId) ? bedId : 0,
+    floor: floorName,
+    room: roomPart,
+    bed: bedPart,
+    detail: detail || (isValidNumericId(bedId) ? `Bed ID ${bedId}` : ''),
+  };
+};
+
+const extractBedInfoFromRecord = (
+  record: Record<string, unknown> | null | undefined,
+): ResolvedBedInfo | null => {
+  if (!record) return null;
+
+  const directIdKeys = ['bed_id', 'allocated_bed_id', 'recommended_bed_id', 'current_bed_id'] as const;
+  for (const key of directIdKeys) {
+    if (isValidNumericId(record[key])) {
+      return buildBedInfoFromParts(record, record, Number(record[key]));
+    }
+  }
+
+  for (const source of bedPayloadSourcesFromRecord(record)) {
+    const parsed = parseBedPayload(source);
+    if (!parsed) continue;
+    if (typeof parsed === 'string') continue;
+    const nestedId = parsed.bed_id ?? parsed.id ?? parsed.bedId;
+    if (isValidNumericId(nestedId)) {
+      return buildBedInfoFromParts(parsed, record, Number(nestedId));
+    }
+    const hasLabels = Boolean(
+      parsed.bed_name || parsed.name || parsed.room_name || parsed.floor_name || parsed.room_number,
+    );
+    if (hasLabels) {
+      const info = buildBedInfoFromParts(parsed, record, 0);
+      if (info.detail) return info;
+    }
+  }
+
+  const nestedBed = record.bed;
+  if (nestedBed && typeof nestedBed === 'object' && !Array.isArray(nestedBed)) {
+    const bed = nestedBed as Record<string, unknown>;
+    const nestedId = bed.bed_id ?? bed.id;
+    if (isValidNumericId(nestedId)) {
+      return buildBedInfoFromParts(bed, record, Number(nestedId));
+    }
+  }
+
+  const flatDetail = joinDisplayParts(
+    record.floor_name ?? record.ward_name,
+    record.room_name ?? (isValidNumericId(record.room_number) ? `Room ${record.room_number}` : record.room),
+    record.bed_name,
+    record.bed_number,
+    record.bed_type,
+  );
+  if (flatDetail) {
+    return { bedId: 0, floor: '', room: '', bed: '', detail: flatDetail };
+  }
+
+  return null;
+};
+
+const extractBedLineFromRecord = (record: Record<string, unknown> | null | undefined): string => {
+  const info = extractBedInfoFromRecord(record);
+  return info?.detail ?? '';
+};
+
+const extractBedIdFromRecord = (record: Record<string, unknown> | null | undefined): number => {
+  const info = extractBedInfoFromRecord(record);
+  if (info?.bedId && isValidNumericId(info.bedId)) return info.bedId;
+  return 0;
+};
+
+const unwrapAppointmentList = (payload: unknown): Record<string, unknown>[] => {
+  const root = unwrapApiRecord(payload) ?? (payload as Record<string, unknown> | null);
+  if (!root) return [];
+  if (Array.isArray(root)) return root as Record<string, unknown>[];
+  if (Array.isArray(root.items)) return root.items as Record<string, unknown>[];
+  if (Array.isArray(root.data)) return root.data as Record<string, unknown>[];
+  return [];
+};
+
+const findBedContextOnFloors = (
+  floors: unknown[],
+  predicate: (bed: Record<string, unknown>) => boolean,
+): { floor: Record<string, unknown>; room: Record<string, unknown>; bed: Record<string, unknown> } | null => {
+  for (const floor of floors as Record<string, unknown>[]) {
+    for (const room of ((floor.rooms as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+      for (const bed of ((room.beds as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+        if (predicate(bed)) return { floor, room, bed };
+      }
+    }
+  }
+  return null;
+};
+
+const isBedActivelyOccupied = (bed: Record<string, unknown>): boolean => {
+  const status = String(bed.status ?? '').toLowerCase();
+  return status === 'occupied' || status === 'reserved';
+};
+
+const bedPatientId = (bed: Record<string, unknown>): string => {
+  const pid = bed.patient_id ?? (bed.patient as Record<string, unknown> | undefined)?.id;
+  return pid ? String(pid) : '';
+};
+
+/** Drop stale patient linkage when API marks bed Available (empty) but still sends patient_id. */
+const normalizeFloorsForDischarge = (floors: unknown[]): unknown[] =>
+  (floors as Record<string, unknown>[]).map((floor) => ({
+    ...floor,
+    rooms: ((floor.rooms as Record<string, unknown>[]) || []).map((room) => ({
+      ...room,
+      beds: ((room.beds as Record<string, unknown>[]) || []).map((bed) => {
+        if (isBedActivelyOccupied(bed)) return bed;
+        if (bed.patient_id || bed.patient || bed.patient_name) {
+          return { ...bed, patient_id: null, patient_name: null, patient: null };
+        }
+        return bed;
+      }),
+    })),
+  }));
+
+const findOccupiedBedIdsForPatient = (floors: unknown[], patientId: number): number[] => {
+  const ids: number[] = [];
+  const pidStr = String(patientId);
+  for (const floor of floors as Record<string, unknown>[]) {
+    for (const room of ((floor.rooms as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+      for (const bed of ((room.beds as Record<string, unknown>[]) || []) as Record<string, unknown>[]) {
+        if (!isBedActivelyOccupied(bed)) continue;
+        if (bedPatientId(bed) !== pidStr) continue;
+        if (isValidNumericId(bed.id)) ids.push(Number(bed.id));
+      }
+    }
+  }
+  return ids;
+};
+
+const resolveBedLineFromBedId = (
+  floors: unknown[],
+  bedId: number,
+  bedDetailById: Map<string, { title: string; subtitle: string }>,
+): string => {
+  if (!isValidNumericId(bedId)) return '';
+  const mapped = bedDetailById.get(String(bedId));
+  if (mapped) {
+    const line = joinDisplayParts(mapped.title, mapped.subtitle);
+    if (line) return line;
+  }
+  const ctx = findBedContextOnFloors(floors, (b) => String(b.id) === String(bedId));
+  if (ctx) {
+    const line = buildBedLineFromContext(ctx, bedId);
+    if (line) return line;
+    return formatBedDetailFromContext(ctx, bedId).detail;
+  }
+  return '';
+};
+
+const fetchBedDisplayLine = async (
+  bedId: number,
+  floors: unknown[],
+  bedDetailById: Map<string, { title: string; subtitle: string }>,
+  cache: Record<string, string>,
+): Promise<string> => {
+  if (!isValidNumericId(bedId)) return '';
+  const key = String(bedId);
+  if (cache[key]) return cache[key];
+  const local = resolveBedLineFromBedId(floors, bedId, bedDetailById);
+  if (local) {
+    cache[key] = local;
+    return local;
+  }
+  try {
+    const res: unknown = await getBedApi(bedId);
+    const bed = unwrapApiRecord(res) ?? (res as Record<string, unknown>);
+    const line =
+      extractBedLineFromRecord({ ...bed, bed_id: bedId }) ||
+      joinDisplayParts(bed.name, bed.bed_number, bed.type ?? bed.bed_type) ||
+      `Bed ID ${bedId}`;
+    cache[key] = line;
+    return line;
+  } catch {
+    return '';
+  }
+};
+
+const applyBedLineForDischargeRow = (
+  bedsByDischargeId: Record<string, string>,
+  dischargeId: number,
+  info: ResolvedBedInfo | null,
+  floors: unknown[],
+  bedDetailById: Map<string, { title: string; subtitle: string }>,
+): void => {
+  const key = String(dischargeId);
+  if (bedsByDischargeId[key]) return;
+  if (info?.detail) {
+    bedsByDischargeId[key] = info.detail;
+    return;
+  }
+  if (info?.bedId && isValidNumericId(info.bedId)) {
+    const line = resolveBedLineFromBedId(floors, info.bedId, bedDetailById);
+    if (line) bedsByDischargeId[key] = line;
+  }
+};
+
+const applyInitiateBedDetailFromContext = (
+  ctx: { floor?: Record<string, unknown>; room?: Record<string, unknown>; bed?: Record<string, unknown> },
+  bedId: number,
+): { floor: string; room: string; bed: string; detail: string } => {
+  const floorLabel = ctx.floor
+    ? `Floor ${ctx.floor.number ?? ''} - ${ctx.floor.name || ''}`.trim()
+    : '';
+  const roomLabel = ctx.room ? `Room ${ctx.room.number ?? ''} - ${ctx.room.name || ''}`.trim() : '';
+  const bed = ctx.bed;
+  const bedLabel = bed ? `${bed.name || `Bed #${bed.id ?? bedId}`} (${bed.type || bed.bed_type || 'General'})` : '';
+  return {
+    floor: floorLabel,
+    room: roomLabel,
+    bed: bedLabel,
+    detail: [floorLabel, roomLabel, bedLabel].filter(Boolean).join(' • '),
+  };
+};
+
+const formatBedDetailFromContext = (
+  ctx: { floor?: Record<string, unknown>; room?: Record<string, unknown>; bed?: Record<string, unknown> },
+  bedId: number,
+): { bedId: number; floor: string; room: string; bed: string; detail: string } => {
+  const floorLabel = ctx.floor
+    ? joinDisplayParts(
+        isValidNumericId(ctx.floor.number) ? `Floor ${ctx.floor.number}` : '',
+        cleanDisplayValue(ctx.floor.name),
+      )
+    : '';
+  const roomLabel = ctx.room
+    ? joinDisplayParts(
+        isValidNumericId(ctx.room.number) ? `Room ${ctx.room.number}` : '',
+        cleanDisplayValue(ctx.room.name),
+      )
+    : '';
+  const bed = ctx.bed;
+  const bedLabel =
+    cleanDisplayValue(bed?.name) ||
+    cleanDisplayValue(bed?.bed_number) ||
+    (isValidNumericId(bed?.id) ? `Bed ${bed?.id}` : isValidNumericId(bedId) ? `Bed ${bedId}` : '');
+  const detail = joinDisplayParts(floorLabel, roomLabel, bedLabel, bed?.type ?? bed?.bed_type);
+  return {
+    bedId,
+    floor: floorLabel,
+    room: roomLabel,
+    bed: bedLabel,
+    detail: detail || (isValidNumericId(bedId) ? `Bed ID ${bedId}` : ''),
+  };
 };
 
 const buildBedLineFromContext = (
@@ -203,10 +511,245 @@ const buildBedLineFromContext = (
 };
 
 const DISCHARGE_TABLE_CELL = 'px-3 py-3 align-top whitespace-nowrap';
+const DISCHARGE_TABLE_CELL_WRAP = 'px-3 py-3 align-middle';
+const DISCHARGE_TABLE_HEAD =
+  'px-3 py-3 text-[10px] font-bold text-neutral-500 uppercase tracking-wider align-middle';
+const ACTIVE_DISCHARGE_DATA_COL_WIDTH = '13.714%';
 const DISCHARGE_TEXT_CELL = 'text-xs font-semibold text-neutral-900';
-const FINAL_BILL_SR_CELL = 'px-2 py-3 align-top text-center w-10 min-w-[2.5rem]';
-const FINAL_BILL_PATIENT_CELL = 'px-2 py-3 align-top whitespace-nowrap';
-const FINAL_BILL_GROSS_CELL = 'px-2 py-3 align-top text-right whitespace-nowrap';
+
+const ACTIVE_DISCHARGE_STATUS_FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'pharmacy_pending', label: 'Pharmacy' },
+  { value: 'billing_pending', label: 'Billing' },
+  { value: 'payment_pending', label: 'Payment' },
+  { value: 'doctor_pending', label: 'Doctor' },
+  { value: 'ready', label: 'Ready' },
+] as const;
+
+const getConditionBadgeClass = (condition: string | null | undefined): string => {
+  const conditionLower = String(condition || '').toLowerCase();
+  if (conditionLower === 'critical') return 'bg-red-50 text-red-700 border-red-200';
+  if (conditionLower === 'stable') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (conditionLower === 'recovered') return 'bg-blue-50 text-blue-700 border-blue-200';
+  return 'bg-amber-50 text-amber-700 border-amber-200';
+};
+
+const countActiveDischargeClearances = (d: ActiveDischarge): number =>
+  [d.pharmacy_cleared, d.billing_cleared, d.payment_cleared, d.doctor_approved].filter(Boolean).length;
+
+const formatStayDuration = (admission: string, discharge: string): string => {
+  try {
+    const start = new Date(admission).getTime();
+    const end = new Date(discharge).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return '';
+    const days = Math.max(1, Math.ceil(Math.abs(end - start) / (1000 * 60 * 60 * 24)));
+    return days === 1 ? '1 day stay' : `${days} days stay`;
+  } catch {
+    return '';
+  }
+};
+
+const BED_PART_LABELS = ['Floor', 'Room', 'Bed'] as const;
+
+const parseBedDisplayParts = (bedLine: string): string[] => {
+  const trimmed = bedLine.trim();
+  if (!trimmed || trimmed === '—') return [];
+  return trimmed
+    .split(' · ')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .slice(0, BED_PART_LABELS.length);
+};
+
+const ActiveDischargeBedCell: React.FC<{ bedLine: string }> = ({ bedLine }) => {
+  const parts = parseBedDisplayParts(bedLine);
+  if (parts.length === 0) {
+    return <span className="text-xs text-neutral-400">—</span>;
+  }
+  return (
+    <div className="space-y-1 min-w-0">
+      {parts.map((part, index) => (
+        <div key={`${part}-${index}`} className="flex gap-2 min-w-0 text-[11px] leading-snug">
+          <span className="text-neutral-400 font-semibold shrink-0 w-10">
+            {BED_PART_LABELS[index] ?? 'Info'}
+          </span>
+          <span className="text-neutral-800 font-medium break-words min-w-0">{part}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const ActiveDischargeStayCell: React.FC<{ admissionDate: string; dischargeDate: string }> = ({
+  admissionDate,
+  dischargeDate,
+}) => {
+  const stayLabel = formatStayDuration(admissionDate, dischargeDate);
+  return (
+    <div className="space-y-1 min-w-0">
+      <div className="flex gap-2 min-w-0 text-[11px] leading-snug">
+        <span className="text-neutral-400 font-semibold shrink-0 w-7">In</span>
+        <span className="text-neutral-800 font-medium">{formatDate(admissionDate)}</span>
+      </div>
+      <div className="flex gap-2 min-w-0 text-[11px] leading-snug">
+        <span className="text-neutral-400 font-semibold shrink-0 w-7">Out</span>
+        <span className="text-neutral-800 font-medium">{formatDate(dischargeDate)}</span>
+      </div>
+      {stayLabel && (
+        <p className="text-[10px] font-semibold text-neutral-500 bg-neutral-100 rounded-md px-2 py-0.5 inline-block mt-0.5">
+          {stayLabel}
+        </p>
+      )}
+    </div>
+  );
+};
+
+const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; compact?: boolean }> = ({
+  discharge,
+  compact = false,
+}) => {
+  const steps = [
+    { done: discharge.pharmacy_cleared, label: 'Pharmacy', Icon: Pill },
+    { done: discharge.billing_cleared, label: 'Billing', Icon: Receipt },
+    { done: discharge.payment_cleared, label: 'Payment', Icon: CreditCard },
+    { done: discharge.doctor_approved, label: 'Doctor', Icon: UserCheck },
+  ];
+  const cleared = countActiveDischargeClearances(discharge);
+  const progress = (cleared / 4) * 100;
+
+  if (compact) {
+    return (
+      <div className="w-full min-w-0 flex flex-col items-stretch gap-1.5">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-[9px] font-bold uppercase tracking-wide text-neutral-400">Clearances</span>
+          <span
+            className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600'}`}
+          >
+            {cleared}/4
+          </span>
+        </div>
+        <div className="h-1 rounded-full bg-neutral-100 overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all ${cleared === 4 ? 'bg-emerald-500' : 'bg-blue-500'}`}
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        <div className="flex justify-between gap-0.5">
+          {steps.map((step) => (
+            <span
+              key={step.label}
+              title={`${step.label}: ${step.done ? 'Cleared' : 'Pending'}`}
+              className={`flex-1 flex items-center justify-center py-1 rounded-md border ${
+                step.done
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-neutral-50 text-neutral-400 border-neutral-200'
+              }`}
+            >
+              <step.Icon className="w-3 h-3" />
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full min-w-[148px] max-w-[220px] mx-auto">
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">Progress</span>
+        <span
+          className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600'}`}
+        >
+          {cleared}/4
+        </span>
+      </div>
+      <div className="h-1.5 rounded-full bg-neutral-100 overflow-hidden mb-2">
+        <div
+          className={`h-full rounded-full transition-all duration-300 ${cleared === 4 ? 'bg-emerald-500' : 'bg-blue-500'}`}
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+      <div className="grid grid-cols-4 gap-1">
+        {steps.map((step) => (
+          <span
+            key={step.label}
+            title={`${step.label}: ${step.done ? 'Cleared' : 'Pending'}`}
+            className={`inline-flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg border text-[9px] font-semibold leading-tight ${
+              step.done
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-neutral-50 text-neutral-500 border-neutral-200'
+            }`}
+          >
+            <step.Icon className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden 2xl:block truncate max-w-full px-0.5">{step.label}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+const FINAL_BILL_SR_CELL = 'px-3 py-3 align-middle text-center';
+const FINAL_BILL_TABLE_CELL = 'px-3 py-3 align-middle';
+const FINAL_BILL_TABLE_HEAD = DISCHARGE_TABLE_HEAD;
+const FINAL_BILL_COL_INDEX = '4%';
+const FINAL_BILL_COL_BILL = '12%';
+const FINAL_BILL_COL_PATIENT = '13%';
+const FINAL_BILL_COL_MONEY = '8.5%';
+const FINAL_BILL_COL_STATUS = '8%';
+const FINAL_BILL_COL_ACTION = '12%';
+
+const FinalBillAmountCell: React.FC<{
+  amount: number;
+  tone?: 'default' | 'net' | 'balance';
+}> = ({ amount, tone = 'default' }) => {
+  const className =
+    tone === 'net'
+      ? 'text-xs font-semibold text-neutral-900 tabular-nums'
+      : tone === 'balance'
+        ? `text-xs font-semibold tabular-nums ${amount > 0 ? 'text-amber-700' : 'text-emerald-700'}`
+        : 'text-xs font-medium text-neutral-700 tabular-nums';
+  return <span className={className}>{formatCurrency(amount)}</span>;
+};
+
+const FinalBillMobileAmountGrid: React.FC<{
+  gross: number;
+  discount: number;
+  net: number;
+  advance: number;
+  balance: number;
+  refund: number;
+}> = ({ gross, discount, net, advance, balance, refund }) => (
+  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+    {[
+      { label: 'Gross', value: gross },
+      { label: 'Discount', value: discount },
+      { label: 'Net', value: net, highlight: true },
+      { label: 'Advance', value: advance },
+      { label: 'Balance', value: balance, balance: true },
+      { label: 'Refund', value: refund },
+    ].map((item) => (
+      <div
+        key={item.label}
+        className="rounded-lg bg-neutral-50 border border-neutral-100 px-2.5 py-2 min-w-0"
+      >
+        <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-400">{item.label}</p>
+        <p
+          className={`mt-0.5 tabular-nums truncate ${
+            item.balance
+              ? balance > 0
+                ? 'font-semibold text-amber-700'
+                : 'font-semibold text-emerald-700'
+              : item.highlight
+                ? 'font-semibold text-neutral-900'
+                : 'font-medium text-neutral-800'
+          }`}
+        >
+          {formatCurrency(item.value)}
+        </p>
+      </div>
+    ))}
+  </div>
+);
 
 const formatDoctorDisplayName = (raw: string): string => {
   const name = cleanDisplayValue(raw);
@@ -272,6 +815,112 @@ const unwrapActiveDischargeFromApi = (payload: unknown): ActiveDischarge | null 
   const direct = payload as ActiveDischarge;
   if (isValidNumericId(direct.id)) return direct;
   return null;
+};
+
+const toApiNumber = (value: unknown, fallback = 0): number => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+};
+
+const normalizeFinalBillFromApi = (payload: unknown): FinalBill | null => {
+  if (payload == null || typeof payload !== 'object') return null;
+  const root = payload as Record<string, unknown>;
+  const raw =
+    root.data != null && typeof root.data === 'object' && !Array.isArray(root.data)
+      ? (root.data as Record<string, unknown>)
+      : root;
+
+  const billNumber = cleanDisplayValue(raw.bill_number);
+  if (!billNumber && !isValidNumericId(raw.id)) return null;
+
+  const itemsRaw = Array.isArray(raw.items) ? raw.items : [];
+  const items = itemsRaw.map((item) => {
+    const row = item as Record<string, unknown>;
+    const description =
+      cleanDisplayValue(row.item_name) ||
+      cleanDisplayValue(row.description) ||
+      cleanDisplayValue(row.item_type) ||
+      'Item';
+    const amount = toApiNumber(row.total_price ?? row.amount);
+    return {
+      description,
+      amount,
+      item_type: cleanDisplayValue(row.item_type) || undefined,
+      quantity: isValidNumericId(row.quantity) ? toApiNumber(row.quantity) : undefined,
+      unit_price: row.unit_price != null ? toApiNumber(row.unit_price) : undefined,
+    };
+  });
+
+  const taxAmount = toApiNumber(raw.tax_amount ?? raw.tax);
+  const discountAmount = toApiNumber(raw.discount_amount ?? raw.discount);
+  const status = String(raw.status || '');
+  const paymentStatus = cleanDisplayValue(raw.payment_status) || status;
+
+  return {
+    id: toApiNumber(raw.id),
+    bill_number: billNumber || `BILL-${raw.id}`,
+    discharge_id: toApiNumber(raw.discharge_id),
+    patient_id: isValidNumericId(raw.patient_id) ? toApiNumber(raw.patient_id) : undefined,
+    appointment_id: isValidNumericId(raw.appointment_id) ? toApiNumber(raw.appointment_id) : undefined,
+    doctor_id: isValidNumericId(raw.doctor_id) ? toApiNumber(raw.doctor_id) : undefined,
+    bed_id: isValidNumericId(raw.bed_id) ? toApiNumber(raw.bed_id) : null,
+    gross_total: toApiNumber(raw.gross_total),
+    discount_amount: discountAmount,
+    discount: discountAmount,
+    discount_reason: cleanDisplayValue(raw.discount_reason) || undefined,
+    tax_rate: toApiNumber(raw.tax_rate),
+    tax_amount: taxAmount,
+    tax: taxAmount,
+    net_total: toApiNumber(raw.net_total),
+    advance_adjusted: toApiNumber(raw.advance_adjusted),
+    balance_amount: toApiNumber(raw.balance_amount ?? raw.balance),
+    refund_amount: toApiNumber(raw.refund_amount),
+    status,
+    payment_mode: cleanDisplayValue(raw.payment_mode) || undefined,
+    payment_status: paymentStatus,
+    notes: cleanDisplayValue(raw.notes) || null,
+    settled_at: cleanDisplayValue(raw.settled_at) || null,
+    settled_by: isValidNumericId(raw.settled_by) ? toApiNumber(raw.settled_by) : null,
+    created_at: String(raw.created_at || ''),
+    updated_at: cleanDisplayValue(raw.updated_at) || undefined,
+    bed_charges: toApiNumber(raw.bed_charges),
+    doctor_charges: toApiNumber(raw.doctor_charges),
+    lab_charges: toApiNumber(raw.lab_charges),
+    radiology_charges: toApiNumber(raw.radiology_charges),
+    pharmacy_charges: toApiNumber(raw.pharmacy_charges),
+    procedure_charges: toApiNumber(raw.procedure_charges),
+    prior_opd_charges: toApiNumber(raw.prior_opd_charges),
+    items,
+  };
+};
+
+type GenerateBillFormState = {
+  bed_id: number;
+  discount_amount: number;
+  additional_doctor_visits: number;
+  gst_rate: number;
+  include_prior_opd_balance: boolean;
+  notes: string;
+  procedure_charges: ProcedureCharge[];
+};
+
+const buildGenerateFinalBillPayload = (form: GenerateBillFormState): GenerateFinalBillPayload => {
+  const procedureCharges = form.procedure_charges
+    .filter((charge) => cleanDisplayValue(charge.description) && Number(charge.amount) > 0)
+    .map((charge) => ({
+      description: charge.description.trim(),
+      amount: Number(charge.amount),
+    }));
+
+  return {
+    bed_id: Number(form.bed_id),
+    discount_amount: Math.max(0, Number(form.discount_amount) || 0),
+    additional_doctor_visits: Math.max(0, Math.floor(Number(form.additional_doctor_visits) || 0)),
+    gst_rate: Math.min(28, Math.max(0, Number(form.gst_rate) || 0)),
+    procedure_charges: procedureCharges,
+    include_prior_opd_balance: Boolean(form.include_prior_opd_balance),
+    notes: cleanDisplayValue(form.notes) || '',
+  };
 };
 
 const mapDischargeToClearanceStatus = (discharge: ActiveDischarge): ClearanceStatus => ({
@@ -404,17 +1053,15 @@ const FinalBillDetailView = ({
 }) => {
   const { t } = useTranslation();
   const discount = bill.discount_amount ?? bill.discount ?? 0;
-  const chargeLines: { label: string; amount: number }[] = [];
-  const pushCharge = (label: string, value: number | undefined) => {
-    if (value != null && value !== 0) chargeLines.push({ label, amount: value });
-  };
-  pushCharge(t('dischargeClearancesPage.finalBill.charges.bed', 'Bed charges'), bill.bed_charges);
-  pushCharge(t('dischargeClearancesPage.finalBill.charges.doctor', 'Doctor charges'), bill.doctor_charges);
-  pushCharge(t('dischargeClearancesPage.finalBill.charges.procedure', 'Procedure charges'), bill.procedure_charges);
-  pushCharge(t('dischargeClearancesPage.finalBill.charges.radiology', 'Radiology charges'), bill.radiology_charges);
-  pushCharge(t('dischargeClearancesPage.finalBill.charges.pharmacy', 'Pharmacy charges'), bill.pharmacy_charges);
-  pushCharge(t('dischargeClearancesPage.finalBill.charges.lab', 'Lab charges'), bill.lab_charges);
-  pushCharge(t('dischargeClearancesPage.finalBill.charges.priorOpd', 'Prior OPD charges'), bill.prior_opd_charges);
+  const chargeLines: { label: string; amount: number }[] = [
+    { label: t('dischargeClearancesPage.finalBill.charges.bed', 'Bed charges'), amount: bill.bed_charges ?? 0 },
+    { label: t('dischargeClearancesPage.finalBill.charges.doctor', 'Doctor charges'), amount: bill.doctor_charges ?? 0 },
+    { label: t('dischargeClearancesPage.finalBill.charges.lab', 'Lab charges'), amount: bill.lab_charges ?? 0 },
+    { label: t('dischargeClearancesPage.finalBill.charges.radiology', 'Radiology charges'), amount: bill.radiology_charges ?? 0 },
+    { label: t('dischargeClearancesPage.finalBill.charges.pharmacy', 'Pharmacy charges'), amount: bill.pharmacy_charges ?? 0 },
+    { label: t('dischargeClearancesPage.finalBill.charges.procedure', 'Procedure charges'), amount: bill.procedure_charges ?? 0 },
+    { label: t('dischargeClearancesPage.finalBill.charges.priorOpd', 'Prior OPD charges'), amount: bill.prior_opd_charges ?? 0 },
+  ];
 
   return (
     <div className="space-y-4 text-sm">
@@ -447,32 +1094,74 @@ const FinalBillDetailView = ({
             <p className="text-neutral-900">{formatBillStatusLabel(bill.payment_status)}</p>
           </div>
         )}
+        {bill.payment_mode && (
+          <div>
+            <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.paymentMode', 'Payment mode')}</p>
+            <p className="text-neutral-900">{formatBillStatusLabel(bill.payment_mode)}</p>
+          </div>
+        )}
+        {bill.settled_at && (
+          <div>
+            <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.settledAt', 'Settled at')}</p>
+            <p className="text-neutral-900">{formatDateTime(bill.settled_at)}</p>
+          </div>
+        )}
       </div>
 
-      {(chargeLines.length > 0 || (bill.items && bill.items.length > 0)) && (
+      {bill.notes && (
+        <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2">
+          <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.notes', 'Notes')}</p>
+          <p className="text-neutral-800 text-sm mt-0.5 whitespace-pre-wrap">{bill.notes}</p>
+        </div>
+      )}
+
+      {(bill.items?.length ?? 0) > 0 ? (
         <div className="border border-neutral-200 rounded-lg overflow-hidden">
           <div className="bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-600 uppercase tracking-wide">
-            {t('dischargeClearancesPage.finalBill.chargeBreakdown', 'Charge breakdown')}
+            {t('dischargeClearancesPage.finalBill.lineItems', 'Bill line items')}
           </div>
           <ul className="divide-y divide-neutral-100">
-            {chargeLines.map((line) => (
-              <li key={line.label} className="flex justify-between px-3 py-2">
-                <span className="text-neutral-600">{line.label}</span>
-                <span className="font-medium tabular-nums text-neutral-900">
-                  {formatCurrency(line.amount)}
-                </span>
-              </li>
-            ))}
             {bill.items?.map((item, i) => (
-              <li key={`item-${i}`} className="flex justify-between px-3 py-2">
-                <span className="text-neutral-600">{item.description || t('dischargeClearancesPage.finalBill.item', 'Item')}</span>
-                <span className="font-medium tabular-nums text-neutral-900">
+              <li key={`item-${i}`} className="px-3 py-2.5 flex justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-neutral-800 font-medium text-sm leading-snug">
+                    {item.description || t('dischargeClearancesPage.finalBill.item', 'Item')}
+                  </p>
+                  {(item.quantity != null || item.unit_price != null) && (
+                    <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums">
+                      {item.quantity != null ? `Qty ${item.quantity}` : ''}
+                      {item.quantity != null && item.unit_price != null ? ' × ' : ''}
+                      {item.unit_price != null ? formatCurrency(item.unit_price) : ''}
+                    </p>
+                  )}
+                </div>
+                <span className="font-semibold tabular-nums text-neutral-900 shrink-0">
                   {formatCurrency(item.amount)}
                 </span>
               </li>
             ))}
           </ul>
         </div>
+      ) : (
+        chargeLines.some((line) => line.amount !== 0) && (
+          <div className="border border-neutral-200 rounded-lg overflow-hidden">
+            <div className="bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-600 uppercase tracking-wide">
+              {t('dischargeClearancesPage.finalBill.chargeBreakdown', 'Charge breakdown')}
+            </div>
+            <ul className="divide-y divide-neutral-100">
+              {chargeLines
+                .filter((line) => line.amount !== 0)
+                .map((line) => (
+                  <li key={line.label} className="flex justify-between px-3 py-2">
+                    <span className="text-neutral-600">{line.label}</span>
+                    <span className="font-medium tabular-nums text-neutral-900">
+                      {formatCurrency(line.amount)}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          </div>
+        )
       )}
 
       <div className="bg-neutral-50 rounded-lg p-3 space-y-2 border border-neutral-100">
@@ -899,6 +1588,14 @@ const DischargeClearancesPage: React.FC = () => {
   const [initiateDischargeDlgOpen, setInitiateDischargeDlgOpen] = useState(false);
   const [clearPharmacyDlgOpen, setClearPharmacyDlgOpen] = useState(false);
   const [generateBillDlgOpen, setGenerateBillDlgOpen] = useState(false);
+  const [generateBillBedLoading, setGenerateBillBedLoading] = useState(false);
+  const [generateBillBedDetail, setGenerateBillBedDetail] = useState<{
+    bedId: number;
+    floor: string;
+    room: string;
+    bed: string;
+    detail: string;
+  } | null>(null);
   const [clearBillingDlgOpen, setClearBillingDlgOpen] = useState(false);
   const [clearPaymentDlgOpen, setClearPaymentDlgOpen] = useState(false);
   const [approveDlgOpen, setApproveDlgOpen] = useState(false);
@@ -927,9 +1624,6 @@ const DischargeClearancesPage: React.FC = () => {
   const [initiatePatients, setInitiatePatients] = useState<any[]>([]);
   const [bedFloors, setBedFloors] = useState<any[]>([]);
   const [doctorMap, setDoctorMap] = useState<Record<string, string>>({});
-  const [patientSearch, setPatientSearch] = useState('');
-  const [selectedPatientName, setSelectedPatientName] = useState('');
-  const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   const [selectedAppointmentDisplay, setSelectedAppointmentDisplay] = useState('');
   const [selectedBedDetail, setSelectedBedDetail] = useState<{ floor: string; room: string; bed: string; detail: string } | null>(null);
 
@@ -940,9 +1634,10 @@ const DischargeClearancesPage: React.FC = () => {
   const [paymentNotes, setPaymentNotes] = useState('');
 
   const [billForm, setBillForm] = useState({
+    bed_id: 0,
     discount_amount: 0,
     additional_doctor_visits: 0,
-    gst_rate: 18,
+    gst_rate: 0,
     include_prior_opd_balance: false,
     notes: '',
     procedure_charges: [] as ProcedureCharge[],
@@ -991,7 +1686,7 @@ const DischargeClearancesPage: React.FC = () => {
     setViewBillLoadingDischargeId(bill.discharge_id);
     try {
       const response = await getFinalBillApi(bill.discharge_id);
-      setViewedFinalBill(response.data);
+      setViewedFinalBill(normalizeFinalBillFromApi(response.data) ?? normalizeFinalBillFromApi(response));
     } catch (error) {
       showApiError(error, 'Failed to load final bill');
       setViewBillDlgOpen(false);
@@ -1028,7 +1723,7 @@ const DischargeClearancesPage: React.FC = () => {
 
       try {
         const billRes = await getFinalBillApi(dischargeId);
-        setFinalBill(billRes?.data ?? null);
+        setFinalBill(normalizeFinalBillFromApi(billRes?.data) ?? normalizeFinalBillFromApi(billRes));
       } catch {
         setFinalBill(null);
       }
@@ -1069,7 +1764,7 @@ const DischargeClearancesPage: React.FC = () => {
       if (fRes) {
         const floorsData: any = fRes?.data ?? fRes;
         const floorsList: any[] = Array.isArray(floorsData) ? floorsData : Array.isArray(floorsData?.items) ? floorsData.items : Array.isArray(floorsData?.data) ? floorsData.data : [];
-        setBedFloors(floorsList);
+        setBedFloors(normalizeFloorsForDischarge(floorsList));
       }
       if (dRes) {
         const dData = dRes?.data ?? dRes;
@@ -1160,10 +1855,9 @@ const DischargeClearancesPage: React.FC = () => {
     for (const floor of bedFloors as any[]) {
       for (const room of (floor.rooms || []) as any[]) {
         for (const bed of (room.beds || []) as any[]) {
+          if (!isBedActivelyOccupied(bed as Record<string, unknown>)) continue;
           const pid = bed.patient_id ?? bed.patient?.id ?? bed.patient?.patient_id;
-          const status = String(bed.status || '').toLowerCase();
           if (!pid) continue;
-          if (status !== 'occupied') continue;
           const pidStr = String(pid);
           if (seen.has(pidStr)) continue;
           if (activePidSet.has(pidStr)) continue;
@@ -1195,21 +1889,18 @@ const DischargeClearancesPage: React.FC = () => {
     return result;
   }, [initiatePatients, bedFloors, activeDischarges]);
 
-  const filteredInitiatePatients = useMemo(() => {
-    const pool = admittedPatients;
-    if (!patientSearch.trim()) return pool;
-    if (selectedPatientName && patientSearch.trim() === selectedPatientName.trim()) return pool;
-    const q = patientSearch.toLowerCase().trim();
-    return pool.filter((p: any) => {
-      const name = `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase();
-      return name.includes(q) || String(p.patient_code || '').toLowerCase().includes(q) || String(p.phone || '').includes(q) || String(p.id).includes(q);
-    });
-  }, [admittedPatients, patientSearch, selectedPatientName]);
+  const formatInitiatePatientOptionLabel = useCallback((p: any) => {
+    const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.patient_code || `Patient #${p.id}`;
+    const code = p.patient_code ? ` (${p.patient_code})` : '';
+    const phone = p.phone ? ` · ${p.phone}` : '';
+    return `${name}${code}${phone}`;
+  }, []);
 
   const findBedWithContextForPatient = useCallback((patientId: number) => {
     for (const floor of bedFloors as any[]) {
       for (const room of (floor.rooms || []) as any[]) {
         for (const bed of (room.beds || []) as any[]) {
+          if (!isBedActivelyOccupied(bed as Record<string, unknown>)) continue;
           const pid = bed.patient_id ?? bed.patient?.id ?? bed.patient?.patient_id;
           if (String(pid) === String(patientId)) return { floor, room, bed };
         }
@@ -1233,6 +1924,187 @@ const DischargeClearancesPage: React.FC = () => {
     }
     return null;
   }, [bedFloors]);
+
+  const resolveBedForGenerateBill = useCallback(
+    async (record: ActiveDischarge | null, floorsSnapshot: unknown[]) => {
+      if (!record) return null;
+
+      const row = record as ActiveDischarge & Record<string, unknown>;
+      let resolved = extractBedInfoFromRecord(row);
+      let bedId = resolved?.bedId && isValidNumericId(resolved.bedId) ? resolved.bedId : 0;
+
+      const applyInfo = (info: ResolvedBedInfo | null) => {
+        if (!info) return;
+        if (info.bedId && isValidNumericId(info.bedId)) {
+          bedId = info.bedId;
+          resolved = info;
+        } else if (!resolved?.detail && info.detail) {
+          resolved = info;
+        }
+      };
+
+      if (!bedId && isValidNumericId(record.appointment_id)) {
+        try {
+          const res: unknown = await getAppointmentByIdApi(record.appointment_id);
+          const appointment = unwrapApiRecord(res) ?? (res as Record<string, unknown>);
+          applyInfo(extractBedInfoFromRecord(appointment));
+        } catch {
+          /* ignore */
+        }
+      }
+
+      if (!bedId && isValidNumericId(record.patient_id)) {
+        try {
+          const pRes: unknown = await getPatientByIdApi(record.patient_id);
+          const patient = unwrapApiRecord(pRes) ?? (pRes as Record<string, unknown>);
+          applyInfo(extractBedInfoFromRecord(patient));
+        } catch {
+          /* ignore */
+        }
+      }
+
+      const pickAppointmentWithBed = (items: Record<string, unknown>[]) => {
+        const byId = items.find(
+          (a) => String(a.id ?? a.appointment_id) === String(record.appointment_id),
+        );
+        if (byId) {
+          const info = extractBedInfoFromRecord(byId);
+          if (info?.bedId) return info;
+        }
+        for (const a of items) {
+          const type = String(a.appointment_type ?? a.type ?? '').toUpperCase();
+          if (type !== 'IPD') continue;
+          const info = extractBedInfoFromRecord(a);
+          if (info?.bedId) return info;
+        }
+        return byId ? extractBedInfoFromRecord(byId) : null;
+      };
+
+      if (!bedId && isValidNumericId(record.patient_id)) {
+        try {
+          const apRes: unknown = await getPatientAppointmentsApi(record.patient_id);
+          applyInfo(pickAppointmentWithBed(unwrapAppointmentList(apRes)));
+        } catch {
+          /* ignore */
+        }
+      }
+
+      if (!bedId && isValidNumericId(record.patient_id)) {
+        try {
+          const { listAppointmentsApi } = await import('@/api/api');
+          const listRes = await listAppointmentsApi({
+            patient_id: record.patient_id,
+            page: 1,
+            size: 50,
+          } as Record<string, unknown>);
+          applyInfo(pickAppointmentWithBed(unwrapAppointmentList(listRes)));
+        } catch {
+          /* ignore */
+        }
+      }
+
+      if (!bedId && isValidNumericId(record.appointment_id) && floorsSnapshot.length > 0) {
+        const ctxByAppt = findBedContextOnFloors(floorsSnapshot, (bed) =>
+          String(bed.appointment_id ?? bed.admission_appointment_id ?? '') === String(record.appointment_id),
+        );
+        if (ctxByAppt && isValidNumericId(ctxByAppt.bed.id)) {
+          bedId = Number(ctxByAppt.bed.id);
+          return formatBedDetailFromContext(
+            ctxByAppt as Parameters<typeof formatBedDetailFromContext>[0],
+            bedId,
+          );
+        }
+      }
+
+      if (!bedId && isValidNumericId(record.patient_id) && floorsSnapshot.length > 0) {
+        const ctxByPatient = findBedContextOnFloors(floorsSnapshot, (bed) => {
+          const pid = bed.patient_id ?? (bed.patient as Record<string, unknown> | undefined)?.id;
+          return String(pid) === String(record.patient_id);
+        });
+        if (ctxByPatient && isValidNumericId(ctxByPatient.bed.id)) {
+          bedId = Number(ctxByPatient.bed.id);
+          return formatBedDetailFromContext(
+            ctxByPatient as Parameters<typeof formatBedDetailFromContext>[0],
+            bedId,
+          );
+        }
+      }
+
+      if (!bedId && isValidNumericId(record.patient_id)) {
+        const ctx = findBedWithContextForPatient(Number(record.patient_id));
+        const bed = ctx?.bed as Record<string, unknown> | undefined;
+        if (bed && isValidNumericId(bed.id)) {
+          bedId = Number(bed.id);
+          return formatBedDetailFromContext(
+            ctx as Parameters<typeof formatBedDetailFromContext>[0],
+            bedId,
+          );
+        }
+      }
+
+      if (bedId) {
+        const ctxByBed =
+          (floorsSnapshot.length > 0
+            ? findBedContextOnFloors(floorsSnapshot, (b) => String(b.id) === String(bedId))
+            : null) ?? findBedContextByBedId(bedId);
+        if (ctxByBed) {
+          return formatBedDetailFromContext(
+            ctxByBed as Parameters<typeof formatBedDetailFromContext>[0],
+            bedId,
+          );
+        }
+        if (resolved?.detail) {
+          return {
+            bedId,
+            floor: resolved.floor,
+            room: resolved.room,
+            bed: resolved.bed || `Bed ${bedId}`,
+            detail: resolved.detail,
+          };
+        }
+        const enrichedLine = displayEnrichment.bedsByDischargeId[String(record.id)];
+        try {
+          const res: unknown = await getBedApi(bedId);
+          const bed = unwrapApiRecord(res) ?? (res as Record<string, unknown>);
+          const line =
+            extractBedLineFromRecord({ bed, bed_id: bedId }) ||
+            enrichedLine ||
+            cleanDisplayValue(bed.name) ||
+            `Bed ID ${bedId}`;
+          return {
+            bedId,
+            floor: '',
+            room: '',
+            bed: cleanDisplayValue(bed.name) || `Bed ${bedId}`,
+            detail: line,
+          };
+        } catch {
+          return {
+            bedId,
+            floor: '',
+            room: '',
+            bed: `Bed ${bedId}`,
+            detail: enrichedLine || `Bed ID ${bedId}`,
+          };
+        }
+      }
+
+      const enrichedLine = displayEnrichment.bedsByDischargeId[String(record.id)];
+      if (enrichedLine) {
+        const rowBedId = extractBedIdFromRecord(row);
+        return {
+          bedId: rowBedId,
+          floor: '',
+          room: '',
+          bed: enrichedLine,
+          detail: enrichedLine,
+        };
+      }
+
+      return null;
+    },
+    [findBedWithContextForPatient, findBedContextByBedId, displayEnrichment.bedsByDischargeId],
+  );
 
   const resolveDischargePatientName = useCallback(
     (d: ActiveDischarge & Record<string, unknown>) => {
@@ -1313,18 +2185,33 @@ const DischargeClearancesPage: React.FC = () => {
         }
       }
 
-      let bedLine = extractBedLineFromRecord(row);
-      if (!bedLine && isValidNumericId(d.appointment_id)) {
+      let bedInfo = extractBedInfoFromRecord(row);
+      if ((!bedInfo?.detail || !bedInfo.bedId) && isValidNumericId(d.appointment_id)) {
         try {
           const res: unknown = await getAppointmentByIdApi(d.appointment_id);
-          const appointment = ((res as { data?: unknown })?.data ?? res) as Record<string, unknown>;
-          bedLine = extractBedLineFromRecord(appointment);
+          const appointment = unwrapApiRecord(res) ?? (res as Record<string, unknown>);
+          const fromAppt = extractBedInfoFromRecord(appointment);
+          if (fromAppt) bedInfo = fromAppt;
+        } catch {
+          /* ignore */
+        }
+      }
+      if ((!bedInfo?.detail || !bedInfo.bedId) && isValidNumericId(d.patient_id)) {
+        try {
+          const res: unknown = await getPatientByIdApi(d.patient_id);
+          const patient = unwrapApiRecord(res) ?? (res as Record<string, unknown>);
+          const fromPatient = extractBedInfoFromRecord(patient);
+          if (fromPatient) bedInfo = fromPatient;
         } catch {
           /* ignore */
         }
       }
 
+      const bedLine = bedInfo?.detail ?? '';
       if (bedLine) bedUpdates[String(d.id)] = bedLine;
+      if (bedInfo?.bedId && isValidNumericId(bedInfo.bedId) && !isValidNumericId(row.bed_id)) {
+        (row as ActiveDischarge & Record<string, unknown>).bed_id = bedInfo.bedId;
+      }
 
       if (Object.keys(patientUpdates).length > 0 || Object.keys(bedUpdates).length > 0) {
         setDisplayEnrichment((prev) => ({
@@ -1335,6 +2222,81 @@ const DischargeClearancesPage: React.FC = () => {
     },
     [doctorMap, finalBillPatientCatalog, patientNameById],
   );
+
+  const openGenerateBillDialog = useCallback(async () => {
+    setGenerateBillDlgOpen(true);
+    setGenerateBillBedLoading(true);
+    setGenerateBillBedDetail(null);
+
+    let floorsSnapshot = bedFloors;
+    if (!floorsSnapshot.length) {
+      await fetchInitiateMeta();
+      try {
+        const fRes: unknown = await listFloorsApi();
+        const floorsData = unwrapApiRecord(fRes) ?? (fRes as Record<string, unknown>);
+        const floorsList: unknown[] = Array.isArray(floorsData)
+          ? floorsData
+          : Array.isArray((floorsData as { items?: unknown[] }).items)
+            ? (floorsData as { items: unknown[] }).items
+            : Array.isArray((floorsData as { data?: unknown[] }).data)
+              ? (floorsData as { data: unknown[] }).data
+              : [];
+        if (floorsList.length) {
+          floorsSnapshot = floorsList;
+          setBedFloors(floorsList);
+        }
+      } catch {
+        /* use cached floors if any */
+      }
+    }
+
+    let record = discharge;
+    if (selectedDischargeId && isValidNumericId(selectedDischargeId)) {
+      try {
+        const res = await getDischargeByIdApi(selectedDischargeId);
+        if (res.data) record = res.data;
+      } catch {
+        /* use drawer discharge */
+      }
+    }
+
+    if (record) {
+      const fromList = activeDischarges.find((d) => String(d.id) === String(record!.id));
+      if (fromList) {
+        record = {
+          ...fromList,
+          ...record,
+          bed_id: record.bed_id ?? fromList.bed_id,
+          appointment_id: record.appointment_id ?? fromList.appointment_id,
+          patient_id: record.patient_id ?? fromList.patient_id,
+        } as ActiveDischarge;
+      }
+      setDischarge(record);
+      await enrichDischargeRecordForDrawer(record);
+    }
+
+    const bedInfo = await resolveBedForGenerateBill(record, floorsSnapshot);
+    setGenerateBillBedDetail(bedInfo);
+
+    setBillForm({
+      bed_id: bedInfo?.bedId && isValidNumericId(bedInfo.bedId) ? bedInfo.bedId : 0,
+      discount_amount: 0,
+      additional_doctor_visits: 0,
+      gst_rate: 0,
+      include_prior_opd_balance: false,
+      notes: '',
+      procedure_charges: [],
+    });
+    setGenerateBillBedLoading(false);
+  }, [
+    discharge,
+    selectedDischargeId,
+    resolveBedForGenerateBill,
+    bedFloors,
+    fetchInitiateMeta,
+    activeDischarges,
+    enrichDischargeRecordForDrawer,
+  ]);
 
   const loadDischargeDetail = useCallback(
     async (dischargeId: number, hints?: { patientName?: string }) => {
@@ -1366,7 +2328,7 @@ const DischargeClearancesPage: React.FC = () => {
         setClearance(clearanceData);
 
         if (billRes && billRes.data) {
-          setFinalBill(billRes.data);
+          setFinalBill(normalizeFinalBillFromApi(billRes.data) ?? normalizeFinalBillFromApi(billRes));
         } else {
           setFinalBill(null);
         }
@@ -1421,34 +2383,29 @@ const DischargeClearancesPage: React.FC = () => {
       const enriched = displayEnrichment.bedsByDischargeId[String(d.id)];
       if (enriched) return enriched;
 
-      const fromRow = extractBedLineFromRecord(d);
-      if (fromRow) return fromRow;
+      const rowInfo = extractBedInfoFromRecord(d);
+      if (rowInfo?.detail) return rowInfo.detail;
 
-      if (isValidNumericId(d.bed_id)) {
-        const mapped = bedDetailById.get(String(d.bed_id));
-        if (mapped) {
-          const line = joinDisplayParts(mapped.title, mapped.subtitle);
-          if (line) return line;
-        }
-        const ctxByBed = findBedContextByBedId(Number(d.bed_id));
-        if (ctxByBed) {
-          const line = buildBedLineFromContext(ctxByBed as Parameters<typeof buildBedLineFromContext>[0], Number(d.bed_id));
-          if (line) return line;
-        }
+      const bedId =
+        (rowInfo?.bedId && isValidNumericId(rowInfo.bedId) ? rowInfo.bedId : 0) ||
+        (isValidNumericId(d.bed_id) ? Number(d.bed_id) : 0);
+      if (bedId) {
+        const fromFloors = resolveBedLineFromBedId(bedFloors, bedId, bedDetailById);
+        if (fromFloors) return fromFloors;
       }
 
       const ctxByPatient = findBedWithContextForPatient(Number(d.patient_id));
       if (ctxByPatient) {
         const line = buildBedLineFromContext(
           ctxByPatient as Parameters<typeof buildBedLineFromContext>[0],
-          isValidNumericId(d.bed_id) ? Number(d.bed_id) : undefined,
+          bedId || undefined,
         );
         if (line) return line;
       }
 
       return '—';
     },
-    [displayEnrichment.bedsByDischargeId, bedDetailById, findBedContextByBedId, findBedWithContextForPatient],
+    [displayEnrichment.bedsByDischargeId, bedDetailById, bedFloors, findBedWithContextForPatient],
   );
 
   useEffect(() => {
@@ -1462,24 +2419,21 @@ const DischargeClearancesPage: React.FC = () => {
 
       const patients: Record<string, string> = {};
       const bedsByDischargeId: Record<string, string> = {};
+      const bedLineCache: Record<string, string> = {};
 
       for (const d of activeDischarges) {
         const row = d as ActiveDischarge & Record<string, unknown>;
         const inlineName = cleanDisplayValue(row.patient_name) || formatPersonName(row.patient as Record<string, unknown>);
         if (inlineName) patients[String(d.patient_id)] = inlineName;
 
-        const inlineBed = extractBedLineFromRecord(row);
-        if (inlineBed) bedsByDischargeId[String(d.id)] = inlineBed;
+        applyBedLineForDischargeRow(bedsByDischargeId, d.id, extractBedInfoFromRecord(row), bedFloors, bedDetailById);
       }
 
       for (const d of activeDischarges) {
         if (bedsByDischargeId[String(d.id)]) continue;
         if (isValidNumericId(d.bed_id)) {
-          const mapped = bedDetailById.get(String(d.bed_id));
-          if (mapped) {
-            const line = joinDisplayParts(mapped.title, mapped.subtitle);
-            if (line) bedsByDischargeId[String(d.id)] = line;
-          }
+          const line = await fetchBedDisplayLine(Number(d.bed_id), bedFloors, bedDetailById, bedLineCache);
+          if (line) bedsByDischargeId[String(d.id)] = line;
         }
       }
 
@@ -1508,18 +2462,77 @@ const DischargeClearancesPage: React.FC = () => {
       await Promise.all(
         dischargesNeedingBed.slice(0, 40).map(async (d) => {
           try {
-            const res: any = await getAppointmentByIdApi(d.appointment_id);
-            const appointment = (res?.data ?? res) as Record<string, unknown>;
-            const bedLine = extractBedLineFromRecord(appointment);
-            if (bedLine) bedsByDischargeId[String(d.id)] = bedLine;
+            const res: unknown = await getAppointmentByIdApi(d.appointment_id);
+            const appointment = unwrapApiRecord(res) ?? (res as Record<string, unknown>);
+            const info = extractBedInfoFromRecord(appointment);
+            if (info?.detail) {
+              bedsByDischargeId[String(d.id)] = info.detail;
+              return;
+            }
+            if (info?.bedId && isValidNumericId(info.bedId)) {
+              const line = await fetchBedDisplayLine(info.bedId, bedFloors, bedDetailById, bedLineCache);
+              if (line) bedsByDischargeId[String(d.id)] = line;
+            }
           } catch {
             /* ignore per-row lookup failures */
           }
         }),
       );
 
+      const dischargesStillNeedingBed = activeDischarges.filter(
+        (d) => !bedsByDischargeId[String(d.id)] && isValidNumericId(d.patient_id),
+      );
+      const patientIdsForBed = [...new Set(dischargesStillNeedingBed.map((d) => d.patient_id))];
+      const patientBedLines: Record<string, string> = {};
+      await Promise.all(
+        patientIdsForBed.slice(0, 40).map(async (pid) => {
+          try {
+            const res: unknown = await getPatientByIdApi(pid);
+            const patient = unwrapApiRecord(res) ?? (res as Record<string, unknown>);
+            const info = extractBedInfoFromRecord(patient);
+            if (info?.detail) patientBedLines[String(pid)] = info.detail;
+            else if (info?.bedId && isValidNumericId(info.bedId)) {
+              const line = await fetchBedDisplayLine(info.bedId, bedFloors, bedDetailById, bedLineCache);
+              if (line) patientBedLines[String(pid)] = line;
+            }
+          } catch {
+            /* ignore */
+          }
+        }),
+      );
+      for (const d of dischargesStillNeedingBed) {
+        const line = patientBedLines[String(d.patient_id)];
+        if (line) bedsByDischargeId[String(d.id)] = line;
+      }
+
+      const dischargesNeedingDetail = activeDischarges.filter((d) => !bedsByDischargeId[String(d.id)]);
+      await Promise.all(
+        dischargesNeedingDetail.slice(0, 20).map(async (d) => {
+          try {
+            const res = await getDischargeByIdApi(d.id);
+            const detail = res.data as ActiveDischarge & Record<string, unknown>;
+            applyBedLineForDischargeRow(
+              bedsByDischargeId,
+              d.id,
+              extractBedInfoFromRecord(detail),
+              bedFloors,
+              bedDetailById,
+            );
+            if (!bedsByDischargeId[String(d.id)] && isValidNumericId(detail.bed_id)) {
+              const line = await fetchBedDisplayLine(Number(detail.bed_id), bedFloors, bedDetailById, bedLineCache);
+              if (line) bedsByDischargeId[String(d.id)] = line;
+            }
+          } catch {
+            /* ignore */
+          }
+        }),
+      );
+
       if (!cancelled) {
-        setDisplayEnrichment({ patients, bedsByDischargeId });
+        setDisplayEnrichment((prev) => ({
+          patients: { ...prev.patients, ...patients },
+          bedsByDischargeId: { ...prev.bedsByDischargeId, ...bedsByDischargeId },
+        }));
       }
     };
 
@@ -1527,22 +2540,26 @@ const DischargeClearancesPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [activeDischarges, patientNameById, bedDetailById]);
+  }, [activeDischarges, patientNameById, bedDetailById, bedFloors]);
 
   const handleInitiatePatientSelect = useCallback(async (patient: any) => {
     const pid = Number(patient.id);
-    const pname = `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || patient.patient_code || String(pid);
-    setSelectedPatientName(pname);
-    setPatientSearch(pname);
-    setShowPatientDropdown(false);
-    const ctx = findBedWithContextForPatient(pid);
-    const bed = ctx?.bed;
-    const bedId = bed?.id ? Number(bed.id) : 0;
+    let ctx = findBedWithContextForPatient(pid);
+    let bed = ctx?.bed;
+    let bedId = bed?.id ? Number(bed.id) : 0;
+    if (!bedId) {
+      const occupiedIds = findOccupiedBedIdsForPatient(bedFloors, pid);
+      if (occupiedIds.length > 0) {
+        bedId = occupiedIds[0];
+        const ctxById = findBedContextOnFloors(bedFloors, (b) => String(b.id) === String(bedId));
+        if (ctxById) {
+          ctx = ctxById;
+          bed = ctxById.bed;
+        }
+      }
+    }
     if (ctx) {
-      const floorLabel = ctx.floor ? `Floor ${ctx.floor.number ?? ''} - ${ctx.floor.name || ''}`.trim() : '';
-      const roomLabel = ctx.room ? `Room ${ctx.room.number ?? ''} - ${ctx.room.name || ''}`.trim() : '';
-      const bedLabel = bed ? `${bed.name || `Bed #${bed.id}`} (${bed.type || 'General'})` : '';
-      setSelectedBedDetail({ floor: floorLabel, room: roomLabel, bed: bedLabel, detail: [floorLabel, roomLabel, bedLabel].filter(Boolean).join(' • ') });
+      setSelectedBedDetail(applyInitiateBedDetailFromContext(ctx, bedId));
     } else {
       setSelectedBedDetail(null);
     }
@@ -1590,6 +2607,33 @@ const DischargeClearancesPage: React.FC = () => {
           const num = String(best.appointment_number || best.number || best.id || '').trim();
           if (num && !num.startsWith('APT')) appointmentDisplay = num.startsWith('apt') || num.includes('-') ? num : `APT-${num}`;
         }
+        if (!bedId) {
+          const fromAppt = extractBedInfoFromRecord(best as Record<string, unknown>);
+          if (fromAppt?.bedId && isValidNumericId(fromAppt.bedId)) {
+            bedId = fromAppt.bedId;
+            const ctxById = findBedContextOnFloors(bedFloors, (b) => String(b.id) === String(bedId));
+            if (ctxById) {
+              setSelectedBedDetail(applyInitiateBedDetailFromContext(ctxById, bedId));
+            } else if (fromAppt.detail) {
+              setSelectedBedDetail({
+                floor: fromAppt.floor,
+                room: fromAppt.room,
+                bed: fromAppt.bed,
+                detail: fromAppt.detail,
+              });
+            }
+          }
+        }
+        if (!bedId && appointmentId) {
+          const ctxByAppt = findBedContextOnFloors(
+            bedFloors,
+            (b) => String(b.appointment_id ?? b.admission_appointment_id ?? '') === String(appointmentId),
+          );
+          if (ctxByAppt && isValidNumericId(ctxByAppt.bed.id)) {
+            bedId = Number(ctxByAppt.bed.id);
+            setSelectedBedDetail(applyInitiateBedDetailFromContext(ctxByAppt, bedId));
+          }
+        }
       } else {
         toast.toast.error(t('dischargeClearancesPage.toasts.noIpdAppointment', 'No IPD appointment found for this admitted patient. Please ensure patient has an IPD admission.'));
       }
@@ -1610,7 +2654,7 @@ const DischargeClearancesPage: React.FC = () => {
       if (appointmentId) delete n.appointment_id;
       return n;
     });
-  }, [findBedWithContextForPatient, activeDischarges]);
+  }, [findBedWithContextForPatient, activeDischarges, bedFloors]);
 
   // Initial load
   useEffect(() => {
@@ -1630,12 +2674,73 @@ const DischargeClearancesPage: React.FC = () => {
     toast.toast.success(t('dischargeClearancesPage.toasts.dataRefreshed', 'Data refreshed successfully'));
   };
 
+  const clearPatientFromBedFloorsLocal = (patientId: number, bedIds?: Set<number>) => {
+    setBedFloors((prev) =>
+      normalizeFloorsForDischarge(
+        (prev as Record<string, unknown>[]).map((floor) => ({
+          ...floor,
+          rooms: ((floor.rooms as Record<string, unknown>[]) || []).map((room) => ({
+            ...room,
+            beds: ((room.beds as Record<string, unknown>[]) || []).map((bed) => {
+              const matchPatient = bedPatientId(bed) === String(patientId);
+              const matchBedId = bedIds && isValidNumericId(bed.id) && bedIds.has(Number(bed.id));
+              if (matchPatient || matchBedId) {
+                return {
+                  ...bed,
+                  status: 'Available',
+                  patient: null,
+                  patient_id: null,
+                  patient_name: null,
+                  appointment_id: null,
+                };
+              }
+              return bed;
+            }),
+          })),
+        })),
+      ),
+    );
+  };
+
+  const resolveInitiateBedId = async (
+    patientId: number,
+    appointmentId: number,
+    currentBedId: number,
+    floors: unknown[],
+  ): Promise<number> => {
+    if (isValidNumericId(currentBedId)) return currentBedId;
+    const occupied = findOccupiedBedIdsForPatient(floors, patientId);
+    if (occupied.length > 0) return occupied[0];
+    if (isValidNumericId(appointmentId)) {
+      const ctx = findBedContextOnFloors(
+        floors,
+        (b) => String(b.appointment_id ?? b.admission_appointment_id ?? '') === String(appointmentId),
+      );
+      if (ctx && isValidNumericId(ctx.bed.id)) return Number(ctx.bed.id);
+      try {
+        const res: unknown = await getAppointmentByIdApi(appointmentId);
+        const appointment = unwrapApiRecord(res) ?? (res as Record<string, unknown>);
+        const fromAppt = extractBedIdFromRecord(appointment);
+        if (fromAppt) return fromAppt;
+      } catch {
+        /* ignore */
+      }
+    }
+    return 0;
+  };
+
   // Initiate discharge
   const handleInitiateDischarge = async () => {
     const errors: Record<string, string> = {};
     if (!initiateForm.patient_id || initiateForm.patient_id <= 0) errors.patient_id = 'Patient ID is required';
     if (!initiateForm.appointment_id || initiateForm.appointment_id <= 0) errors.appointment_id = 'Appointment ID is required';
-    if (!initiateForm.bed_id || initiateForm.bed_id <= 0) errors.bed_id = 'Bed ID is required';
+    const resolvedBedId = await resolveInitiateBedId(
+      initiateForm.patient_id,
+      initiateForm.appointment_id,
+      initiateForm.bed_id,
+      bedFloors,
+    );
+    if (!resolvedBedId) errors.bed_id = 'Bed ID is required';
     if (!initiateForm.diagnosis_at_discharge.trim()) errors.diagnosis_at_discharge = 'Diagnosis at discharge is required';
     if (!initiateForm.treatment_summary.trim()) errors.treatment_summary = 'Treatment summary is required';
     if (!initiateForm.condition_on_discharge) errors.condition_on_discharge = 'Condition on discharge is required';
@@ -1647,11 +2752,29 @@ const DischargeClearancesPage: React.FC = () => {
     }
     setInitiateFormErrors({});
     setPendingAction('initiate');
+    const payload: InitiateDischargePayload = { ...initiateForm, bed_id: resolvedBedId };
     try {
-      const response = await initiateDischargeApi(initiateForm);
+      const initiatedBedLine =
+        selectedBedDetail?.detail ||
+        resolveBedLineFromBedId(bedFloors, resolvedBedId, bedDetailById) ||
+        (isValidNumericId(resolvedBedId) ? `Bed ID ${resolvedBedId}` : '');
+      const response = await initiateDischargeApi(payload);
       toast.toast.success(t('dischargeClearancesPage.toasts.dischargeInitiated', 'Discharge initiated successfully'));
-      const bedIdToRelease = initiateForm.bed_id || (response.data as any)?.bed_id;
+      if (response.data?.id && initiatedBedLine) {
+        setDisplayEnrichment((prev) => ({
+          ...prev,
+          bedsByDischargeId: {
+            ...prev.bedsByDischargeId,
+            [String(response.data.id)]: initiatedBedLine,
+          },
+        }));
+      }
       const notesToRelease = initiateForm.discharge_notes?.trim() || initiateForm.treatment_summary?.trim() || 'Patient discharged - bed released on initiate';
+      const bedIdsToRelease = new Set<number>();
+      if (isValidNumericId(resolvedBedId)) bedIdsToRelease.add(resolvedBedId);
+      findOccupiedBedIdsForPatient(bedFloors, initiateForm.patient_id).forEach((id) => bedIdsToRelease.add(id));
+      const responseBedId = Number((response.data as { bed_id?: number })?.bed_id);
+      if (isValidNumericId(responseBedId)) bedIdsToRelease.add(responseBedId);
       setInitiateDischargeDlgOpen(false);
       setInitiateForm({
         patient_id: 0,
@@ -1666,31 +2789,19 @@ const DischargeClearancesPage: React.FC = () => {
         discharge_notes: '',
       });
       setInitiateFormErrors({});
-      setSelectedPatientName('');
-      setPatientSearch('');
-      setShowPatientDropdown(false);
       setSelectedAppointmentDisplay('');
       setSelectedBedDetail(null);
-      // Perfect process: free bed so patient no longer shows on Bed Allocation
-      if (bedIdToRelease) {
+      for (const bedIdToRelease of bedIdsToRelease) {
         try {
           await releaseBedApi(bedIdToRelease, { dischargeNotes: notesToRelease });
-          // also free local bed state so admitted list updates instantly
-          setBedFloors((prev) =>
-            (prev as any[]).map((floor: any) => ({
-              ...floor,
-              rooms: (floor.rooms || []).map((room: any) => ({
-                ...room,
-                beds: (room.beds || []).map((bed: any) =>
-                  String(bed.id) === String(bedIdToRelease) ? { ...bed, status: 'Available', patient: null, patient_id: null, patient_name: null } : bed
-                ),
-              })),
-            }))
-          );
         } catch (releaseErr) {
-          console.warn('Bed auto-release after initiate failed:', releaseErr);
+          console.warn('Bed auto-release after initiate failed:', bedIdToRelease, releaseErr);
         }
       }
+      if (bedIdsToRelease.size > 0 || initiateForm.patient_id) {
+        clearPatientFromBedFloorsLocal(initiateForm.patient_id, bedIdsToRelease);
+      }
+      await fetchInitiateMeta();
       await fetchActiveDischarges();
       if (response.data?.id) {
         setSelectedDischargeId(response.data.id);
@@ -1723,29 +2834,53 @@ const DischargeClearancesPage: React.FC = () => {
   // Generate final bill
   const handleGenerateBill = async () => {
     if (!selectedDischargeId) return;
+    if (!isValidNumericId(billForm.bed_id)) {
+      toast.toast.error(
+        t(
+          'dischargeClearancesPage.toasts.bedIdRequired',
+          'Bed ID is required (same as API bed_id, e.g. 11 for room tariff calculation).',
+        ),
+      );
+      return;
+    }
     setPendingAction('bill');
     try {
-      const payload = {
-        discount_amount: billForm.discount_amount,
-        additional_doctor_visits: billForm.additional_doctor_visits,
-        gst_rate: billForm.gst_rate,
-        procedure_charges: billForm.procedure_charges,
-        include_prior_opd_balance: billForm.include_prior_opd_balance,
-        notes: billForm.notes,
-      };
-      await generateFinalBillApi(selectedDischargeId, payload);
-      toast.toast.success(t('dischargeClearancesPage.toasts.billGenerated', 'Final bill generated successfully'));
+      const payload = buildGenerateFinalBillPayload(billForm);
+      const response = await generateFinalBillApi(selectedDischargeId, payload);
+      const generatedBill =
+        normalizeFinalBillFromApi(response.data) ?? normalizeFinalBillFromApi(response);
+      if (!generatedBill) {
+        throw new Error('Bill generated but response could not be read');
+      }
+      setFinalBill(generatedBill);
+      const patientLabel =
+        discharge
+          ? resolveDischargePatientName(discharge as ActiveDischarge & Record<string, unknown>)
+          : isValidNumericId(generatedBill.patient_id)
+            ? `Patient #${generatedBill.patient_id}`
+            : '—';
+      setViewBillPatientLabel(patientLabel);
+      setViewedFinalBill(generatedBill);
+      setViewBillDlgOpen(true);
+      toast.toast.success(
+        response.message ||
+          t('dischargeClearancesPage.toasts.billGenerated', 'Final bill generated successfully'),
+      );
       setGenerateBillDlgOpen(false);
       setBillForm({
+        bed_id: 0,
         discount_amount: 0,
         additional_doctor_visits: 0,
-        gst_rate: 18,
+        gst_rate: 0,
         include_prior_opd_balance: false,
         notes: '',
         procedure_charges: [],
       });
       await refreshWorkflowFromApis(selectedDischargeId);
       await fetchFinalBills();
+      if (selectedTab !== 'bills') {
+        setSelectedTab('bills');
+      }
     } catch (error) {
       showApiError(error, 'Failed to generate final bill');
     } finally {
@@ -1990,14 +3125,23 @@ const DischargeClearancesPage: React.FC = () => {
 
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
-      result = result.filter(
-        (d) =>
+      result = result.filter((d) => {
+        const row = d as ActiveDischarge & Record<string, unknown>;
+        const patientName = resolveDischargePatientName(row).toLowerCase();
+        const bedLine = resolveDischargeBedLine(row).toLowerCase();
+        const doctorName = resolveDischargeDoctorName(row).toLowerCase();
+        return (
           d.discharge_number.toLowerCase().includes(q) ||
+          patientName.includes(q) ||
+          bedLine.includes(q) ||
+          doctorName.includes(q) ||
           d.patient_id.toString().includes(q) ||
           d.appointment_id.toString().includes(q) ||
           d.doctor_id.toString().includes(q) ||
-          d.bed_id.toString().includes(q)
-      );
+          d.bed_id.toString().includes(q) ||
+          String(d.gate_pass_number || '').toLowerCase().includes(q)
+        );
+      });
     }
 
     if (statusFilter !== 'all') {
@@ -2021,7 +3165,22 @@ const DischargeClearancesPage: React.FC = () => {
     }
 
     return result;
-  }, [activeDischarges, searchQuery, statusFilter]);
+  }, [
+    activeDischarges,
+    searchQuery,
+    statusFilter,
+    resolveDischargePatientName,
+    resolveDischargeBedLine,
+    resolveDischargeDoctorName,
+  ]);
+
+  const openDischargeFromRow = useCallback(
+    (dischargeId: number) => {
+      setSelectedDischargeId(dischargeId);
+      loadDischargeDetail(dischargeId);
+    },
+    [loadDischargeDetail],
+  );
 
   return (
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
@@ -2033,13 +3192,10 @@ const DischargeClearancesPage: React.FC = () => {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
-          <button
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="p-2 hover:bg-neutral-100 rounded-lg transition-colors disabled:opacity-50 border border-transparent hover:border-neutral-200 bg-white shadow-xs"
-          >
-            <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin text-blue-600' : 'text-neutral-500'}`} />
-          </button>
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={refreshing}
+          />
           <div className="relative min-w-0 w-full sm:w-auto">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input
@@ -2117,149 +3273,244 @@ const DischargeClearancesPage: React.FC = () => {
 
         {/* Active Discharges Tab */}
         {selectedTab === 'active' && (
-          <div>
-            {/* Filter */}
-            <div className="mb-6 flex flex-wrap gap-2">
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-4 py-2 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="all">{t('dischargeClearancesPage.filters.allStatus', 'All Status')}</option>
-                <option value="pharmacy_pending">{t('dischargeClearancesPage.filters.pharmacyPending', 'Pharmacy Pending')}</option>
-                <option value="billing_pending">{t('dischargeClearancesPage.filters.billingPending', 'Billing Pending')}</option>
-                <option value="payment_pending">{t('dischargeClearancesPage.filters.paymentPending', 'Payment Pending')}</option>
-                <option value="doctor_pending">{t('dischargeClearancesPage.filters.doctorApprovalPending', 'Doctor Approval Pending')}</option>
-                <option value="ready">{t('dischargeClearancesPage.filters.readyForDischarge', 'Ready for Discharge')}</option>
-              </select>
+          <div className="space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2 text-sm text-neutral-600">
+                <Filter className="w-4 h-4 text-neutral-400 shrink-0" />
+                <span className="font-medium text-neutral-800">
+                  {filteredDischarges.length}{' '}
+                  <span className="font-normal text-neutral-500">
+                    {t('dischargeClearancesPage.table.resultsOf', 'of')} {activeDischarges.length}{' '}
+                    {t('dischargeClearancesPage.table.resultsLabel', 'discharges')}
+                  </span>
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ACTIVE_DISCHARGE_STATUS_FILTERS.map((filter) => {
+                  const active = statusFilter === filter.value;
+                  return (
+                    <button
+                      key={filter.value}
+                      type="button"
+                      onClick={() => setStatusFilter(filter.value)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
+                        active
+                          ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                          : 'bg-white text-neutral-600 border-neutral-200 hover:border-blue-200 hover:text-blue-700'
+                      }`}
+                    >
+                      {filter.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {loading ? (
-              <div className="text-center py-12">
+              <div className="text-center py-16 bg-white rounded-2xl border border-neutral-200">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
                 <p className="text-neutral-600">{t('dischargeClearancesPage.loading.discharges', 'Loading discharges...')}</p>
               </div>
             ) : filteredDischarges.length === 0 ? (
-              <div className="bg-white rounded-lg border border-neutral-200 p-12 text-center">
-                <LogOut className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
-                <p className="text-neutral-600 font-medium">{t('dischargeClearancesPage.empty.noDischarges', 'No Active Discharges')}</p>
-                <p className="text-neutral-500 text-sm mt-1">
+              <div className="bg-white rounded-2xl border border-neutral-200 p-12 text-center shadow-sm">
+                <div className="w-14 h-14 rounded-2xl bg-neutral-100 flex items-center justify-center mx-auto mb-4">
+                  <LogOut className="w-7 h-7 text-neutral-400" />
+                </div>
+                <p className="text-neutral-800 font-semibold">{t('dischargeClearancesPage.empty.noDischarges', 'No Active Discharges')}</p>
+                <p className="text-neutral-500 text-sm mt-1 max-w-md mx-auto">
                   {t('dischargeClearancesPage.empty.noDischargesDesc', 'Patients currently undergoing discharge processing will appear here.')}
                 </p>
                 <button
+                  type="button"
                   onClick={() => {
                     setInitiateFormErrors({});
                     setInitiateDischargeDlgOpen(true);
                   }}
-                  className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors font-semibold text-sm shadow-sm"
                 >
+                  <Plus className="w-4 h-4" />
                   {t('dischargeClearancesPage.page.initiateDischarge', 'Initiate Discharge')}
                 </button>
               </div>
             ) : (
-              <div className="bg-white rounded-xl border border-neutral-200 overflow-hidden shadow-sm">
-                <div className="overflow-x-auto min-w-0 table-scroll-safe">
-                  <table className="w-full min-w-[1000px] table-auto">
+              <div className="bg-white rounded-2xl border border-neutral-200/90 overflow-hidden shadow-sm">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-neutral-100 bg-gradient-to-r from-slate-50 via-white to-white flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-neutral-900">
+                      {t('dischargeClearancesPage.table.queueTitle', 'Active discharge queue')}
+                    </h3>
+                    <p className="text-[11px] text-neutral-500 mt-0.5">
+                      {t('dischargeClearancesPage.table.queueSubtitle', 'Open a row to complete pharmacy, billing, payment, and doctor clearance.')}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-400 hidden sm:inline">
+                    {t('dischargeClearancesPage.table.scrollHint', 'Scroll horizontally on smaller screens')}
+                  </span>
+                </div>
+
+                <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50/50">
+                  {filteredDischarges.map((d, idx) => {
+                    const row = d as ActiveDischarge & Record<string, unknown>;
+                    const patientName = resolveDischargePatientName(row);
+                    const bedLine = resolveDischargeBedLine(row);
+                    const conditionLabel = formatConditionLabel(d.condition_on_discharge);
+
+                    return (
+                      <motion.article
+                        key={d.id}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
+                        className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm"
+                      >
+                        <div className="mb-3 min-w-0">
+                          <p className="text-[10px] font-mono font-bold text-neutral-500">{d.discharge_number}</p>
+                          <p className="text-sm font-bold text-neutral-900 mt-1 break-words">{patientName}</p>
+                        </div>
+
+                        <div className="mb-3 rounded-lg bg-neutral-50 border border-neutral-100 px-2.5 py-2">
+                          <ActiveDischargeBedCell bedLine={bedLine} />
+                        </div>
+
+                        <div className="mb-3 rounded-lg bg-neutral-50 border border-neutral-100 px-2.5 py-2">
+                          <ActiveDischargeStayCell admissionDate={d.admission_date} dischargeDate={d.discharge_date} />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 mb-3">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getConditionBadgeClass(d.condition_on_discharge)}`}
+                          >
+                            {conditionLabel}
+                          </span>
+                          {d.gate_pass_number && (
+                            <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                              <BadgeCheck className="w-3 h-3" />
+                              {d.gate_pass_number}
+                            </span>
+                          )}
+                        </div>
+
+                        <ActiveDischargeClearanceStrip discharge={d} />
+
+                        <button
+                          type="button"
+                          onClick={() => openDischargeFromRow(d.id)}
+                          className="mt-4 w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
+                        >
+                          <Eye className="w-4 h-4" />
+                          {t('dischargeClearancesPage.table.viewDetails', 'View clearance details')}
+                        </button>
+                      </motion.article>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden lg:block overflow-x-auto min-w-0 table-scroll-safe">
+                  <table className="w-full table-fixed">
                     <colgroup>
-                      <col className="w-[4%]" />
-                      <col className="w-[12%]" />
-                      <col className="w-[13%]" />
-                      <col className="w-[16%]" />
-                      <col className="w-[12%]" />
-                      <col className="w-[14%]" />
-                      <col className="w-[14%]" />
-                      <col className="w-[15%]" />
+                      <col style={{ width: '4%' }} />
+                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
+                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
+                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
+                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
+                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
+                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
+                      <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
                     </colgroup>
-                    <thead className="bg-neutral-50 border-b border-neutral-200">
+                    <thead className="bg-neutral-50/90 border-b border-neutral-200 sticky top-0 z-10 backdrop-blur-sm">
                       <tr>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.srNo', 'SR.No')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.discharge', 'Discharge')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.patientName', 'Patient Name')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.bed', 'Bed')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.admission', 'Admission')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.condition', 'Condition')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.clearances', 'Clearances')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.table.actions', 'Actions')}</th>
+                        <th className={`${DISCHARGE_TABLE_HEAD} text-center`}>Sr.No</th>
+                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                          {t('dischargeClearancesPage.table.discharge', 'Discharge')}
+                        </th>
+                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                          {t('dischargeClearancesPage.table.patientName', 'Patient Name')}
+                        </th>
+                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                          {t('dischargeClearancesPage.table.bed', 'Bed')}
+                        </th>
+                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                          {t('dischargeClearancesPage.table.admission', 'Admission')}
+                        </th>
+                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                          {t('dischargeClearancesPage.table.condition', 'Condition')}
+                        </th>
+                        <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
+                          {t('dischargeClearancesPage.table.clearances', 'Clearances')}
+                        </th>
+                        <th className={`${DISCHARGE_TABLE_HEAD} text-center`}>
+                          {t('dischargeClearancesPage.table.actions', 'Actions')}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
                       {filteredDischarges.map((d, idx) => {
-                        const clearedCount = [d.pharmacy_cleared, d.billing_cleared, d.payment_cleared, d.doctor_approved].filter(Boolean).length;
-                        const conditionLower = String(d.condition_on_discharge || '').toLowerCase();
-                        const conditionColor = conditionLower === 'critical' ? 'bg-red-50 text-red-700 border-red-200' : conditionLower === 'stable' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : conditionLower === 'recovered' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200';
-                        const patientName = resolveDischargePatientName(d as ActiveDischarge & Record<string, unknown>);
-                        const bedLine = resolveDischargeBedLine(d as ActiveDischarge & Record<string, unknown>);
+                        const row = d as ActiveDischarge & Record<string, unknown>;
+                        const patientName = resolveDischargePatientName(row);
+                        const bedLine = resolveDischargeBedLine(row);
                         const conditionLabel = formatConditionLabel(d.condition_on_discharge);
+
                         return (
-                          <tr key={d.id} className="hover:bg-neutral-50/70 transition-colors group">
-                            <td className={`${DISCHARGE_TABLE_CELL} text-xs font-bold text-neutral-500`}>{idx + 1}</td>
-                            <td className={DISCHARGE_TABLE_CELL}>
-                              <ExpandableText
-                                text={d.discharge_number}
-                                maxLength={22}
-                                className={`font-mono font-bold ${DISCHARGE_TEXT_CELL}`}
-                                popoverTitle="Discharge number"
+                          <tr
+                            key={d.id}
+                            className="hover:bg-blue-50/30 transition-colors group even:bg-neutral-50/40"
+                          >
+                            <td className={`${DISCHARGE_TABLE_CELL_WRAP} text-center text-xs font-bold text-neutral-400 tabular-nums`}>
+                              {idx + 1}
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                              <p
+                                className="font-mono text-[11px] font-bold text-neutral-900 leading-snug break-all"
+                                title={d.discharge_number}
+                              >
+                                {d.discharge_number}
+                              </p>
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                              <p className="text-sm font-semibold text-neutral-900 leading-snug break-words">
+                                {patientName}
+                              </p>
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                              <ActiveDischargeBedCell bedLine={bedLine} />
+                            </td>
+                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                              <ActiveDischargeStayCell
+                                admissionDate={d.admission_date}
+                                dischargeDate={d.discharge_date}
                               />
-                              <div className="flex items-center gap-1 mt-1 flex-wrap">
-                                <span className="text-[11px] text-neutral-400">{formatDate(d.created_at || d.discharge_date)}</span>
-                                {d.gate_pass_number && <span className="inline-flex items-center gap-1 bg-green-50 text-green-700 border border-green-200 px-1.5 py-0.5 rounded text-[10px] font-bold"><BadgeCheck className="w-3 h-3" />{d.gate_pass_number}</span>}
-                              </div>
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL}>
-                              <ExpandableText
-                                text={patientName}
-                                maxLength={24}
-                                className={DISCHARGE_TEXT_CELL}
-                                popoverTitle="Patient name"
-                              />
-                            </td>
-                            <td className={DISCHARGE_TABLE_CELL}>
-                              <ExpandableText
-                                text={bedLine}
-                                maxLength={28}
-                                className="text-xs font-medium text-neutral-900"
-                                popoverTitle="Bed details"
-                              />
-                            </td>
-                            <td className={DISCHARGE_TABLE_CELL}>
-                              <div className="text-xs text-neutral-700">{formatDate(d.admission_date)}</div>
-                              <div className="text-[11px] text-neutral-400">→ {formatDate(d.discharge_date)}</div>
-                            </td>
-                            <td className={DISCHARGE_TABLE_CELL}>
-                              <div className="flex flex-col gap-1 min-w-[128px]">
-                                <span className={`inline-flex w-fit px-2 py-0.5 rounded-full text-[10px] font-semibold border ${conditionColor}`}>
+                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                              <div className="space-y-1.5 min-w-0">
+                                <span
+                                  className={`inline-flex w-fit max-w-full px-2 py-0.5 rounded-full text-[10px] font-semibold border ${getConditionBadgeClass(d.condition_on_discharge)}`}
+                                >
                                   {conditionLabel}
                                 </span>
-                                <div className="text-[11px] text-neutral-600 leading-snug">
-                                  <span className="text-neutral-500">{t('dischargeClearancesPage.table.followUp', 'Follow up:')}</span>{' '}
-                                  <span className="font-medium text-neutral-800">{d.follow_up_date ? formatDate(d.follow_up_date) : t('dischargeClearancesPage.table.notScheduled', 'Not scheduled')}</span>
-                                </div>
+                                <p className="text-[11px] text-neutral-600 leading-snug break-words">
+                                  <span className="text-neutral-400 block text-[9px] font-bold uppercase tracking-wide">
+                                    {t('dischargeClearancesPage.table.followUp', 'Follow up')}
+                                  </span>
+                                  <span className="font-medium text-neutral-800">
+                                    {d.follow_up_date
+                                      ? formatDate(d.follow_up_date)
+                                      : t('dischargeClearancesPage.table.notScheduled', 'Not scheduled')}
+                                  </span>
+                                </p>
                               </div>
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL}>
-                              <div className="flex flex-col items-center gap-1">
-                                <div className="flex items-center gap-1">
-                                  <span title={d.pharmacy_cleared ? 'Pharmacy Cleared' : 'Pharmacy Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.pharmacy_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-neutral-400 border-neutral-200'}`}><Pill className="w-3 h-3" /></span>
-                                  <span title={d.billing_cleared ? 'Billing Cleared' : 'Billing Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.billing_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-neutral-400 border-neutral-200'}`}><Receipt className="w-3 h-3" /></span>
-                                  <span title={d.payment_cleared ? 'Payment Cleared' : 'Payment Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.payment_cleared ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-neutral-400 border-neutral-200'}`}><CreditCard className="w-3 h-3" /></span>
-                                  <span title={d.doctor_approved ? 'Doctor Approved' : 'Doctor Pending'} className={`w-6 h-6 rounded-full flex items-center justify-center border text-[10px] ${d.doctor_approved ? 'bg-emerald-500 text-white border-emerald-600' : 'bg-white text-neutral-400 border-neutral-200'}`}><UserCheck className="w-3 h-3" /></span>
-                                </div>
-                                <span className="text-[11px] font-bold text-neutral-500">{clearedCount}/4</span>
-                              </div>
+                            <td className={DISCHARGE_TABLE_CELL_WRAP}>
+                              <ActiveDischargeClearanceStrip discharge={d} compact />
                             </td>
-                            <td className={DISCHARGE_TABLE_CELL}>
-                              <div className="flex items-center justify-center">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedDischargeId(d.id);
-                                    loadDischargeDetail(d.id);
-                                  }}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-xs font-semibold shadow-sm"
-                                >
-                                  <Eye className="w-3.5 h-3.5" /> {t('dischargeClearancesPage.table.view', 'View')}
-                                </button>
-                              </div>
+                            <td className={`${DISCHARGE_TABLE_CELL_WRAP} text-center`}>
+                              <button
+                                type="button"
+                                onClick={() => openDischargeFromRow(d.id)}
+                                className="inline-flex items-center justify-center gap-1 w-full max-w-[88px] mx-auto px-2.5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-[11px] font-semibold shadow-sm"
+                              >
+                                <Eye className="w-3.5 h-3.5 shrink-0" />
+                                {t('dischargeClearancesPage.table.view', 'View')}
+                              </button>
                             </td>
                           </tr>
                         );
@@ -2274,109 +3525,229 @@ const DischargeClearancesPage: React.FC = () => {
 
         {/* Final Bills Tab */}
         {selectedTab === 'bills' && (
-          <div>
-            <div className="mb-6 flex flex-wrap items-end gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-neutral-500 uppercase tracking-wide mb-1">
-                  {t('dischargeClearancesPage.finalBills.patientLabel', 'Patient')}
-                </label>
-                <select
-                  value={finalBillQuery.patient_id}
-                  onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, patient_id: e.target.value }))}
-                  className="min-w-[220px] max-w-[280px] px-3 py-2 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                >
-                  <option value="">{t('dischargeClearancesPage.finalBills.allPatients', 'All Patients')}</option>
-                  {finalBillPatientOptions.map((patient) => (
-                    <option key={patient.id} value={patient.id}>
-                      {patient.name}
-                    </option>
-                  ))}
-                </select>
+          <div className="space-y-4">
+            <div className="bg-white rounded-2xl border border-neutral-200/90 p-4 shadow-sm">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                <div className="flex items-center gap-2 text-sm text-neutral-600">
+                  <Receipt className="w-4 h-4 text-neutral-400 shrink-0" />
+                  <span className="font-medium text-neutral-800">
+                    {finalBills.length}{' '}
+                    <span className="font-normal text-neutral-500">
+                      {t('dischargeClearancesPage.finalBills.resultsLabel', 'final bill(s)')}
+                    </span>
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex-1 min-w-[200px] sm:min-w-[220px]">
+                    <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-wide mb-1">
+                      {t('dischargeClearancesPage.finalBills.patientLabel', 'Patient')}
+                    </label>
+                    <select
+                      value={finalBillQuery.patient_id}
+                      onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, patient_id: e.target.value }))}
+                      className="w-full px-3 py-2 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-neutral-50/50"
+                    >
+                      <option value="">{t('dischargeClearancesPage.finalBills.allPatients', 'All Patients')}</option>
+                      {finalBillPatientOptions.map((patient) => (
+                        <option key={patient.id} value={patient.id}>
+                          {patient.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="w-full sm:w-44">
+                    <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-wide mb-1">
+                      {t('dischargeClearancesPage.finalBills.statusLabel', 'Status')}
+                    </label>
+                    <select
+                      value={finalBillQuery.status}
+                      onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, status: e.target.value }))}
+                      className="w-full px-3 py-2 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-neutral-50/50"
+                    >
+                      <option value="all">{t('dischargeClearancesPage.finalBills.allStatus', 'All Status')}</option>
+                      <option value="pending">{t('dischargeClearancesPage.finalBills.statusPending', 'Pending')}</option>
+                      <option value="paid">{t('dischargeClearancesPage.finalBills.statusPaid', 'Paid')}</option>
+                      <option value="partial">{t('dischargeClearancesPage.finalBills.statusPartial', 'Partial')}</option>
+                      <option value="cancelled">{t('dischargeClearancesPage.finalBills.statusCancelled', 'Cancelled')}</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fetchFinalBills()}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors text-sm font-semibold shadow-sm"
+                  >
+                    {t('dischargeClearancesPage.finalBills.applyFilters', 'Apply Filters')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const cleared = { patient_id: '', status: 'all' };
+                      setFinalBillQuery(cleared);
+                      try {
+                        const response = await getFinalBillsApi(buildFinalBillsParams(cleared));
+                        const items = parseFinalBillsList(response.data);
+                        setFinalBills(items);
+                        setFinalBillPatientCatalog((prev) => mergeFinalBillPatientCatalog(items, prev));
+                      } catch (error) {
+                        showApiError(error, 'Failed to load final bills');
+                      }
+                    }}
+                    className="px-4 py-2 border border-neutral-200 rounded-xl text-sm hover:bg-neutral-50 transition-colors font-medium"
+                  >
+                    {t('dischargeClearancesPage.finalBills.clear', 'Clear')}
+                  </button>
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-neutral-500 uppercase tracking-wide mb-1">
-                  {t('dischargeClearancesPage.finalBills.statusLabel', 'Status')}
-                </label>
-                <select
-                  value={finalBillQuery.status}
-                  onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, status: e.target.value }))}
-                  className="w-44 px-3 py-2 border border-neutral-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="all">{t('dischargeClearancesPage.finalBills.allStatus', 'All Status')}</option>
-                  <option value="pending">{t('dischargeClearancesPage.finalBills.statusPending', 'Pending')}</option>
-                  <option value="paid">{t('dischargeClearancesPage.finalBills.statusPaid', 'Paid')}</option>
-                  <option value="partial">{t('dischargeClearancesPage.finalBills.statusPartial', 'Partial')}</option>
-                  <option value="cancelled">{t('dischargeClearancesPage.finalBills.statusCancelled', 'Cancelled')}</option>
-                </select>
-              </div>
-              <button
-                type="button"
-                onClick={() => fetchFinalBills()}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-semibold"
-              >
-                {t('dischargeClearancesPage.finalBills.applyFilters', 'Apply Filters')}
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const cleared = { patient_id: '', status: 'all' };
-                  setFinalBillQuery(cleared);
-                  try {
-                    const response = await getFinalBillsApi(buildFinalBillsParams(cleared));
-                    const items = parseFinalBillsList(response.data);
-                    setFinalBills(items);
-                    setFinalBillPatientCatalog((prev) => mergeFinalBillPatientCatalog(items, prev));
-                  } catch (error) {
-                    showApiError(error, 'Failed to load final bills');
-                  }
-                }}
-                className="px-4 py-2 border border-neutral-200 rounded-lg text-sm hover:bg-neutral-50 transition-colors font-medium"
-              >
-                {t('dischargeClearancesPage.finalBills.clear', 'Clear')}
-              </button>
             </div>
 
             {loading ? (
-              <div className="text-center py-12">
+              <div className="text-center py-16 bg-white rounded-2xl border border-neutral-200">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
                 <p className="text-neutral-600">{t('dischargeClearancesPage.loading.finalBills', 'Loading final bills...')}</p>
               </div>
             ) : finalBills.length === 0 ? (
-              <div className="bg-white rounded-lg border border-neutral-200 p-12 text-center">
-                <Receipt className="w-12 h-12 text-neutral-300 mx-auto mb-3" />
-                <p className="text-neutral-600 font-medium">{t('dischargeClearancesPage.empty.noFinalBills', 'No Final Bills Found')}</p>
-                <p className="text-neutral-500 text-sm mt-1">{t('dischargeClearancesPage.empty.noFinalBillsDesc', 'Try adjusting filters or generate a final bill from an active discharge.')}</p>
+              <div className="bg-white rounded-2xl border border-neutral-200 p-12 text-center shadow-sm">
+                <div className="w-14 h-14 rounded-2xl bg-neutral-100 flex items-center justify-center mx-auto mb-4">
+                  <Receipt className="w-7 h-7 text-neutral-400" />
+                </div>
+                <p className="text-neutral-800 font-semibold">{t('dischargeClearancesPage.empty.noFinalBills', 'No Final Bills Found')}</p>
+                <p className="text-neutral-500 text-sm mt-1 max-w-md mx-auto">
+                  {t('dischargeClearancesPage.empty.noFinalBillsDesc', 'Try adjusting filters or generate a final bill from an active discharge.')}
+                </p>
               </div>
             ) : (
-              <div className="bg-white rounded-xl border border-neutral-200 overflow-hidden shadow-sm">
-                <div className="overflow-x-auto min-w-0 table-scroll-safe">
-                  <table className="w-full min-w-[1080px] table-auto">
+              <div className="bg-white rounded-2xl border border-neutral-200/90 overflow-hidden shadow-sm">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-neutral-100 bg-gradient-to-r from-slate-50 via-white to-white">
+                  <h3 className="text-sm font-bold text-neutral-900">
+                    {t('dischargeClearancesPage.finalBills.queueTitle', 'Final bills')}
+                  </h3>
+                  <p className="text-[11px] text-neutral-500 mt-0.5">
+                    {t('dischargeClearancesPage.finalBills.queueSubtitle', 'Review amounts, status, and open bill or linked discharge.')}
+                  </p>
+                </div>
+
+                <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50/50">
+                  {finalBills.map((bill, idx) => {
+                    const patientLabel =
+                      cleanDisplayValue(bill.patient_name) ||
+                      (isValidNumericId(bill.patient_id) ? `Patient #${bill.patient_id}` : '—');
+                    const statusLabel = formatBillStatusLabel(bill.status);
+                    const balance = bill.balance_amount ?? bill.balance ?? 0;
+                    const discount = bill.discount_amount ?? bill.discount ?? 0;
+
+                    return (
+                      <motion.article
+                        key={`${bill.id}-${bill.bill_number}-${idx}-mobile`}
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
+                        className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm"
+                      >
+                        <div className="flex items-start justify-between gap-3 mb-3">
+                          <div className="min-w-0">
+                            <p className="font-mono text-[11px] font-bold text-neutral-800 break-all">
+                              {bill.bill_number || '—'}
+                            </p>
+                            <p className="text-[11px] text-neutral-500 mt-1">{formatDate(bill.created_at)}</p>
+                            <p className="text-sm font-semibold text-neutral-900 mt-2 break-words">{patientLabel}</p>
+                          </div>
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${finalBillStatusClass(bill.status)}`}
+                          >
+                            {statusLabel}
+                          </span>
+                        </div>
+
+                        <FinalBillMobileAmountGrid
+                          gross={bill.gross_total}
+                          discount={discount}
+                          net={bill.net_total}
+                          advance={bill.advance_adjusted}
+                          balance={balance}
+                          refund={bill.refund_amount ?? 0}
+                        />
+
+                        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleViewFinalBillFromList(bill)}
+                            disabled={viewBillLoadingDischargeId === bill.discharge_id}
+                            className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+                          >
+                            {viewBillLoadingDischargeId === bill.discharge_id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Receipt className="w-4 h-4" />
+                            )}
+                            {t('dischargeClearancesPage.finalBillsTable.viewBill', 'View Bill')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleViewDischargeFromBill(bill)}
+                            disabled={viewDischargeLoadingId === bill.discharge_id}
+                            className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border border-neutral-300 bg-white text-neutral-800 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50"
+                          >
+                            {viewDischargeLoadingId === bill.discharge_id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <LogOut className="w-4 h-4" />
+                            )}
+                            {t('dischargeClearancesPage.finalBillsTable.viewDischarge', 'View Discharge')}
+                          </button>
+                        </div>
+                      </motion.article>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden lg:block overflow-x-auto min-w-0 table-scroll-safe">
+                  <table className="w-full table-fixed">
                     <colgroup>
-                      <col style={{ width: '3.5%' }} />
-                      <col style={{ width: '13%' }} />
-                      <col style={{ width: '12%' }} />
-                      <col style={{ width: '8%' }} />
-                      <col style={{ width: '9%' }} />
-                      <col style={{ width: '9%' }} />
-                      <col style={{ width: '9%' }} />
-                      <col style={{ width: '9%' }} />
-                      <col style={{ width: '8%' }} />
-                      <col style={{ width: '10%' }} />
-                      <col style={{ width: '14%' }} />
+                      <col style={{ width: FINAL_BILL_COL_INDEX }} />
+                      <col style={{ width: FINAL_BILL_COL_BILL }} />
+                      <col style={{ width: FINAL_BILL_COL_PATIENT }} />
+                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
+                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
+                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
+                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
+                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
+                      <col style={{ width: FINAL_BILL_COL_MONEY }} />
+                      <col style={{ width: FINAL_BILL_COL_STATUS }} />
+                      <col style={{ width: FINAL_BILL_COL_ACTION }} />
                     </colgroup>
-                    <thead className="bg-neutral-50 border-b border-neutral-200">
+                    <thead className="bg-neutral-50/90 border-b border-neutral-200 sticky top-0 z-10 backdrop-blur-sm">
                       <tr>
-                        <th className={`${FINAL_BILL_SR_CELL} text-[10px] font-bold text-neutral-500 uppercase tracking-wider`}>#</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.bill', 'Bill')}</th>
-                        <th className={`${FINAL_BILL_PATIENT_CELL} text-left text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.patient', 'Patient')}</th>
-                        <th className={`${FINAL_BILL_GROSS_CELL} text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.gross', 'Gross')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.discount', 'Discount')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.net', 'Net')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.advance', 'Advance')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.balance', 'Balance')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-right text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.refund', 'Refund')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.status', 'Status')}</th>
-                        <th className={`${DISCHARGE_TABLE_CELL} text-center text-[11px] font-bold text-neutral-500 uppercase tracking-wider`}>{t('dischargeClearancesPage.finalBillsTable.action', 'Action')}</th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-center`}>Sr.No</th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-left`}>
+                          {t('dischargeClearancesPage.finalBillsTable.bill', 'Bill')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-left`}>
+                          {t('dischargeClearancesPage.finalBillsTable.patient', 'Patient')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                          {t('dischargeClearancesPage.finalBillsTable.gross', 'Gross')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                          {t('dischargeClearancesPage.finalBillsTable.discount', 'Discount')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                          {t('dischargeClearancesPage.finalBillsTable.net', 'Net')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                          {t('dischargeClearancesPage.finalBillsTable.advance', 'Advance')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                          {t('dischargeClearancesPage.finalBillsTable.balance', 'Balance')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-right`}>
+                          {t('dischargeClearancesPage.finalBillsTable.refund', 'Refund')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-center`}>
+                          {t('dischargeClearancesPage.finalBillsTable.status', 'Status')}
+                        </th>
+                        <th className={`${FINAL_BILL_TABLE_HEAD} text-center`}>
+                          {t('dischargeClearancesPage.finalBillsTable.action', 'Action')}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
@@ -2387,56 +3758,64 @@ const DischargeClearancesPage: React.FC = () => {
                         const statusLabel = formatBillStatusLabel(bill.status);
                         const balance = bill.balance_amount ?? bill.balance ?? 0;
                         const discount = bill.discount_amount ?? bill.discount ?? 0;
+
                         return (
-                          <tr key={`${bill.id}-${bill.bill_number}-${idx}`} className="hover:bg-neutral-50/70 transition-colors">
-                            <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-neutral-500 tabular-nums`}>{idx + 1}</td>
-                            <td className={DISCHARGE_TABLE_CELL}>
-                              <ExpandableText
-                                text={bill.bill_number || '—'}
-                                maxLength={16}
-                                className={`font-mono font-bold ${DISCHARGE_TEXT_CELL}`}
-                                popoverTitle="Bill number"
-                              />
-                              <div className="text-[11px] text-neutral-400 mt-0.5">{formatDate(bill.created_at)}</div>
+                          <tr
+                            key={`${bill.id}-${bill.bill_number}-${idx}`}
+                            className="hover:bg-blue-50/30 transition-colors even:bg-neutral-50/40"
+                          >
+                            <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-neutral-400 tabular-nums`}>
+                              {idx + 1}
                             </td>
-                            <td className={FINAL_BILL_PATIENT_CELL}>
-                              <ExpandableText
-                                text={patientLabel}
-                                maxLength={14}
-                                className={DISCHARGE_TEXT_CELL}
-                                popoverTitle="Patient"
-                              />
+                            <td className={FINAL_BILL_TABLE_CELL}>
+                              <p
+                                className="font-mono text-[11px] font-bold text-neutral-900 leading-snug break-all"
+                                title={bill.bill_number}
+                              >
+                                {bill.bill_number || '—'}
+                              </p>
+                              <div className="flex gap-2 mt-1 text-[11px] leading-snug">
+                                <span className="text-neutral-400 font-semibold shrink-0 w-7">On</span>
+                                <span className="text-neutral-700 font-medium">{formatDate(bill.created_at)}</span>
+                              </div>
                             </td>
-                            <td className={`${FINAL_BILL_GROSS_CELL} text-xs font-medium text-neutral-900 tabular-nums`}>
-                              {formatCurrency(bill.gross_total)}
+                            <td className={FINAL_BILL_TABLE_CELL}>
+                              <p className="text-sm font-semibold text-neutral-900 leading-snug break-words">
+                                {patientLabel}
+                              </p>
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-neutral-700 tabular-nums`}>
-                              {formatCurrency(discount)}
+                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                              <FinalBillAmountCell amount={bill.gross_total} />
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-semibold text-neutral-900 tabular-nums`}>
-                              {formatCurrency(bill.net_total)}
+                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                              <FinalBillAmountCell amount={discount} />
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-neutral-700 tabular-nums`}>
-                              {formatCurrency(bill.advance_adjusted)}
+                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                              <FinalBillAmountCell amount={bill.net_total} tone="net" />
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-semibold tabular-nums ${balance > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
-                              {formatCurrency(balance)}
+                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                              <FinalBillAmountCell amount={bill.advance_adjusted} />
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-right text-xs font-medium text-neutral-700 tabular-nums`}>
-                              {formatCurrency(bill.refund_amount ?? 0)}
+                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                              <FinalBillAmountCell amount={balance} tone="balance" />
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-center`}>
-                              <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${finalBillStatusClass(bill.status)}`}>
+                            <td className={`${FINAL_BILL_TABLE_CELL} text-right`}>
+                              <FinalBillAmountCell amount={bill.refund_amount ?? 0} />
+                            </td>
+                            <td className={`${FINAL_BILL_TABLE_CELL} text-center`}>
+                              <span
+                                className={`inline-flex max-w-full px-2 py-0.5 rounded-full text-[10px] font-semibold border ${finalBillStatusClass(bill.status)}`}
+                              >
                                 {statusLabel}
                               </span>
                             </td>
-                            <td className={`${DISCHARGE_TABLE_CELL} text-center align-middle`}>
-                              <div className="flex flex-col items-center gap-1.5 py-0.5">
+                            <td className={`${FINAL_BILL_TABLE_CELL} text-center`}>
+                              <div className="flex flex-col items-stretch gap-1.5 max-w-[132px] mx-auto">
                                 <button
                                   type="button"
                                   onClick={() => handleViewFinalBillFromList(bill)}
                                   disabled={viewBillLoadingDischargeId === bill.discharge_id}
-                                  className="inline-flex items-center justify-center gap-1 w-full max-w-[118px] px-2.5 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-[11px] font-semibold shadow-sm disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-[11px] font-semibold shadow-sm disabled:opacity-50"
                                 >
                                   {viewBillLoadingDischargeId === bill.discharge_id ? (
                                     <Loader2 className="w-3 h-3 animate-spin shrink-0" />
@@ -2449,14 +3828,14 @@ const DischargeClearancesPage: React.FC = () => {
                                   type="button"
                                   onClick={() => handleViewDischargeFromBill(bill)}
                                   disabled={viewDischargeLoadingId === bill.discharge_id}
-                                  className="inline-flex items-center justify-center gap-1 w-full max-w-[118px] px-2.5 py-1.5 border border-neutral-300 bg-white text-neutral-800 rounded-lg hover:bg-neutral-50 transition-colors text-[11px] font-semibold disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-2 border border-neutral-300 bg-white text-neutral-800 rounded-lg hover:bg-neutral-50 text-[11px] font-semibold disabled:opacity-50"
                                 >
                                   {viewDischargeLoadingId === bill.discharge_id ? (
                                     <Loader2 className="w-3 h-3 animate-spin shrink-0" />
                                   ) : (
                                     <LogOut className="w-3 h-3 shrink-0" />
                                   )}
-                                  {t('dischargeClearancesPage.finalBillsTable.viewDischarge', 'View Discharge')}
+                                  {t('dischargeClearancesPage.finalBillsTable.viewDischarge', 'Discharge')}
                                 </button>
                               </div>
                             </td>
@@ -2638,7 +4017,7 @@ const DischargeClearancesPage: React.FC = () => {
                         pendingAction={pendingAction}
                         gatePass={gatePass}
                         onClearPharmacy={() => setClearPharmacyDlgOpen(true)}
-                        onGenerateBill={() => setGenerateBillDlgOpen(true)}
+                        onGenerateBill={openGenerateBillDialog}
                         onClearBilling={() => setClearBillingDlgOpen(true)}
                         onClearPayment={() => setClearPaymentDlgOpen(true)}
                         onApproveDischarge={() => setApproveDlgOpen(true)}
@@ -2749,7 +4128,7 @@ const DischargeClearancesPage: React.FC = () => {
       {/* Initiate Discharge - Right Drawer like other pages */}
       <Sheet open={initiateDischargeDlgOpen} onOpenChange={(open) => {
         setInitiateDischargeDlgOpen(open);
-        if (!open) { setInitiateFormErrors({}); setShowPatientDropdown(false); }
+        if (!open) setInitiateFormErrors({});
         else fetchInitiateMeta();
       }}>
         <SheetContent className="w-full sm:max-w-lg lg:max-w-xl flex flex-col p-0">
@@ -2766,64 +4145,51 @@ const DischargeClearancesPage: React.FC = () => {
               <label className="block text-sm font-medium text-neutral-700 mb-1">
                 {t('dischargeClearancesPage.dialogs.patientName', 'Patient Name')} <span className="text-red-500">*</span>
               </label>
-              <div className="relative">
-                <div className="relative">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={patientSearch}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setPatientSearch(v);
-                      setShowPatientDropdown(true);
-                      if (!v.trim()) {
-                        setSelectedPatientName('');
-                        setSelectedAppointmentDisplay('');
-                        setSelectedBedDetail(null);
-                        setInitiateForm((p) => ({ ...p, patient_id: 0, appointment_id: 0, bed_id: 0 }));
-                      }
-                      if (initiateFormErrors.patient_id) setInitiateFormErrors((p) => { const n = { ...p }; delete n.patient_id; return n; });
-                    }}
-                    onFocus={() => { setShowPatientDropdown(true); if (initiatePatients.length === 0) fetchInitiateMeta(); }}
-                    onBlur={() => setTimeout(() => setShowPatientDropdown(false), 200)}
-                    placeholder={t('dischargeClearancesPage.dialogs.searchPatient', 'Search by name, code, phone...')}
-                    className={`w-full pl-9 pr-8 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${initiateFormErrors.patient_id ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
-                  />
-                  {selectedPatientName && patientSearch === selectedPatientName && (
-                    <button type="button" onClick={() => { setPatientSearch(''); setSelectedPatientName(''); setSelectedAppointmentDisplay(''); setSelectedBedDetail(null); setInitiateForm((p) => ({ ...p, patient_id: 0, appointment_id: 0, bed_id: 0 })); setShowPatientDropdown(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-600">
-                      <XCircle className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                {showPatientDropdown && (
-                  <div className="absolute z-20 mt-1 w-full bg-white border border-neutral-200 rounded-lg shadow-xl max-h-72 overflow-y-auto">
-                    <div className="sticky top-0 bg-neutral-50 px-3 py-1.5 border-b border-neutral-200 flex items-center justify-between">
-                      <span className="text-[11px] font-bold tracking-wider text-neutral-600 uppercase">{t('dischargeClearancesPage.dialogs.admittedPatients', 'Admitted Patients ({{count}})', { count: admittedPatients.length })}</span>
-                      <span className="text-[11px] text-neutral-400">{filteredInitiatePatients.length} {t('dischargeClearancesPage.dialogs.shown', 'shown')}</span>
-                    </div>
-                    {filteredInitiatePatients.length === 0 ? (
-                      <div className="px-3 py-8 text-center">
-                        <p className="text-sm font-medium text-neutral-600">{t('dischargeClearancesPage.dialogs.noAdmittedPatients', 'No admitted patients found')}</p>
-                        <p className="text-xs text-neutral-400 mt-1">{t('dischargeClearancesPage.dialogs.admittedHint1', 'Only patients currently admitted (occupying a bed) are listed.')}</p>
-                        <p className="text-xs text-neutral-400">{initiatePatients.length === 0 ? t('dischargeClearancesPage.loading.patients', 'Loading patients...') : bedFloors.length === 0 ? t('dischargeClearancesPage.loading.beds', 'Loading beds...') : t('dischargeClearancesPage.dialogs.admittedHint2', 'Assign patient to bed first.')}</p>
-                      </div>
-                    ) : (
-                      filteredInitiatePatients.slice(0, 30).map((p: any) => {
-                        const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.patient_code || `Patient #${p.id}`;
-                        const selected = initiateForm.patient_id === Number(p.id);
-                        return (
-                          <button key={p.id} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => handleInitiatePatientSelect(p)} className={`w-full text-left px-3 py-2.5 hover:bg-blue-50 flex items-center justify-between gap-2 border-b border-neutral-50 last:border-0 ${selected ? 'bg-blue-50/70' : ''}`}>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-sm font-medium text-neutral-900 truncate">{name}</div>
-                            </div>
-                            {selected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
+              <select
+                value={initiateForm.patient_id > 0 ? String(initiateForm.patient_id) : ''}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  if (!nextId) {
+                    setSelectedAppointmentDisplay('');
+                    setSelectedBedDetail(null);
+                    setInitiateForm((p) => ({ ...p, patient_id: 0, appointment_id: 0, bed_id: 0 }));
+                    if (initiateFormErrors.patient_id) {
+                      setInitiateFormErrors((p) => {
+                        const n = { ...p };
+                        delete n.patient_id;
+                        return n;
+                      });
+                    }
+                    return;
+                  }
+                  const patient = admittedPatients.find((p: any) => String(p.id) === nextId);
+                  if (patient) void handleInitiatePatientSelect(patient);
+                }}
+                onFocus={() => {
+                  if (initiatePatients.length === 0) fetchInitiateMeta();
+                }}
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white cursor-pointer ${initiateFormErrors.patient_id ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
+              >
+                <option value="">
+                  {admittedPatients.length === 0
+                    ? (initiatePatients.length === 0
+                      ? t('dischargeClearancesPage.loading.patients', 'Loading patients...')
+                      : t('dischargeClearancesPage.dialogs.noAdmittedPatients', 'No admitted patients found'))
+                    : t('dischargeClearancesPage.dialogs.selectPatient', 'Select patient')}
+                </option>
+                {admittedPatients.map((p: any) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {formatInitiatePatientOptionLabel(p)}
+                  </option>
+                ))}
+              </select>
+              {admittedPatients.length === 0 && initiatePatients.length > 0 && bedFloors.length > 0 && (
+                <p className="text-xs text-neutral-500 mt-1.5">
+                  {t('dischargeClearancesPage.dialogs.admittedHint1', 'Only patients currently admitted (occupying a bed) are listed.')}
+                  {' '}
+                  {t('dischargeClearancesPage.dialogs.admittedHint2', 'Assign patient to bed first.')}
+                </p>
+              )}
               {initiateFormErrors.patient_id && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.patient_id}</p>}
             </div>
 
@@ -2973,7 +4339,6 @@ const DischargeClearancesPage: React.FC = () => {
               onClick={() => {
                 setInitiateDischargeDlgOpen(false);
                 setInitiateFormErrors({});
-                setShowPatientDropdown(false);
               }}
               className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium text-sm w-full sm:w-auto"
             >
@@ -3040,7 +4405,13 @@ const DischargeClearancesPage: React.FC = () => {
       {/* Generate Final Bill Dialog */}
       <Dialog
         open={generateBillDlgOpen}
-        onOpenChange={setGenerateBillDlgOpen}
+        onOpenChange={(open) => {
+          setGenerateBillDlgOpen(open);
+          if (!open) {
+            setGenerateBillBedDetail(null);
+            setGenerateBillBedLoading(false);
+          }
+        }}
       >
         <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
           <DialogHeader>
@@ -3050,7 +4421,79 @@ const DischargeClearancesPage: React.FC = () => {
             </DialogDescription>
           </DialogHeader>
 
+          {discharge && (
+            <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs text-blue-900">
+              <p>
+                <span className="font-semibold">{t('dischargeClearancesPage.dialogs.patient', 'Patient')}:</span>{' '}
+                {resolveDischargePatientName(discharge as ActiveDischarge & Record<string, unknown>)}
+              </p>
+              <p className="mt-1">
+                <span className="font-semibold">{t('dischargeClearancesPage.dialogs.dischargeRef', 'Discharge')}:</span>{' '}
+                {discharge.discharge_number}
+                <span className="text-blue-700/80"> · ID {discharge.id}</span>
+              </p>
+            </div>
+          )}
+
           <div className="space-y-4 py-4">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 mb-1">
+                {t('dischargeClearancesPage.dialogs.admissionBed', 'Admission bed')}{' '}
+                <span className="text-red-500">*</span>
+              </label>
+              {generateBillBedLoading ? (
+                <div className="flex items-center gap-2 px-3 py-3 border border-neutral-200 rounded-lg bg-neutral-50 text-sm text-neutral-600">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                  {t('dischargeClearancesPage.dialogs.loadingBed', 'Fetching bed from discharge & appointment…')}
+                </div>
+              ) : generateBillBedDetail && isValidNumericId(generateBillBedDetail.bedId) ? (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 space-y-1.5">
+                  <p className="text-xs font-mono font-bold text-emerald-800">
+                    {t('dischargeClearancesPage.dialogs.bedId', 'Bed ID')}: {generateBillBedDetail.bedId}
+                  </p>
+                  {generateBillBedDetail.floor && (
+                    <p className="text-[11px] text-neutral-700">
+                      <span className="font-semibold text-neutral-500">{t('dischargeClearancesPage.table.bed', 'Bed')} · Floor:</span>{' '}
+                      {generateBillBedDetail.floor}
+                    </p>
+                  )}
+                  {generateBillBedDetail.room && (
+                    <p className="text-[11px] text-neutral-700">
+                      <span className="font-semibold text-neutral-500">Room:</span> {generateBillBedDetail.room}
+                    </p>
+                  )}
+                  {generateBillBedDetail.bed && (
+                    <p className="text-[11px] text-neutral-800 font-medium">{generateBillBedDetail.bed}</p>
+                  )}
+                  {generateBillBedDetail.detail && (
+                    <p className="text-[10px] text-neutral-500 leading-snug">{generateBillBedDetail.detail}</p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                    {t(
+                      'dischargeClearancesPage.dialogs.bedNotFound',
+                      'Could not auto-detect bed. Enter Bed ID from admission (Swagger bed_id).',
+                    )}
+                  </p>
+                  <input
+                    type="number"
+                    min={1}
+                    value={billForm.bed_id || ''}
+                    onChange={(e) =>
+                      setBillForm({
+                        ...billForm,
+                        bed_id: Number(e.target.value.replace(/\s/g, '')) || 0,
+                      })
+                    }
+                    placeholder="e.g. 11"
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              )}
+            </div>
+
             <div>
               <label className="block text-sm font-medium text-neutral-700 mb-1">
                 {t('dischargeClearancesPage.dialogs.discountAmount', 'Discount Amount')}
@@ -3064,6 +4507,7 @@ const DischargeClearancesPage: React.FC = () => {
                     discount_amount: Number(e.target.value),
                   })
                 }
+                min={0}
                 className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -3081,6 +4525,7 @@ const DischargeClearancesPage: React.FC = () => {
                     additional_doctor_visits: Number(e.target.value),
                   })
                 }
+                min={0}
                 className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -3092,14 +4537,19 @@ const DischargeClearancesPage: React.FC = () => {
               <input
                 type="number"
                 value={billForm.gst_rate}
+                min={0}
+                max={28}
                 onChange={(e) =>
                   setBillForm({
                     ...billForm,
-                    gst_rate: Number(e.target.value),
+                    gst_rate: Math.min(28, Math.max(0, Number(e.target.value) || 0)),
                   })
                 }
                 className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+              <p className="text-[11px] text-neutral-500 mt-1">
+                {t('dischargeClearancesPage.dialogs.gstRateHint', 'Allowed range: 0–28% (sent as gst_rate to API)')}
+              </p>
             </div>
 
             <div className="flex items-center gap-2">
