@@ -1,454 +1,751 @@
-import React, { useState, useEffect } from 'react';
-import { useApp } from '../context/AppContext';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { 
-  Palette, 
-  Globe, 
-  Bell, 
-  Shield, 
-  Database, 
-  Zap,
-  Check,
-  Monitor,
-  Moon,
-  Sun,
-  ToggleLeft,
-  ToggleRight,
-  Building,
-  RefreshCw,
-  Pill,
-  Package,
-  Printer,
+  Palette, Globe, Bell, Settings as SettingsIcon, RefreshCw, 
+  Clock, CalendarDays, CreditCard, Building, Check, FileText
 } from 'lucide-react';
 import { 
-  getUserPreferencesApi, 
-  updateUserPreferencesApi, 
-  getMeApi, 
-  getApiAccessToken 
-} from '@/api/api';
+  getUserSettings, updateUserSettings, 
+  getAppointmentSettings, updateAppointmentSettings, 
+  getBillingSettings, updateBillingSettings 
+} from '@/services/settingsService';
+import { UserSettings, AppointmentSettings, BillingSettings } from '@/types/settings';
+import { toast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
+import { formatApiTimeForInput, formatTimeForApi } from '@/utils/settingsTimeUtils';
 
-export const SettingsPage: React.FC = () => {
-  const { theme, toggleTheme } = useApp();
-  const [userId, setUserId] = useState<string | number>('me');
-  const [emailNotifs, setEmailNotifs] = useState(true);
-  const [pushNotifs, setPushNotifs] = useState(true);
-  const [criticalAlerts, setCriticalAlerts] = useState(true);
-  const [compactMode, setCompactMode] = useState(false);
-  const [autoBackup, setAutoBackup] = useState(true);
-  const [twoFactor, setTwoFactor] = useState(true);
-  const [language, setLanguage] = useState('en-US');
-  const [timezone, setTimezone] = useState('America/New_York');
+const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void; disabled?: boolean }> = ({ enabled, onChange, disabled }) => (
+  <button 
+    onClick={onChange} 
+    disabled={disabled}
+    type="button" 
+    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${enabled ? 'bg-indigo-500' : 'bg-neutral-600'} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+  >
+    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${enabled ? 'translate-x-6' : 'translate-x-1'}`} />
+  </button>
+);
 
-  // Pharmacy & Inventory Preferences (GET & PATCH /api/v1/settings/user/{user_id})
-  const [lowStockThreshold, setLowStockThreshold] = useState<number>(20);
-  const [expiryAlertDays, setExpiryAlertDays] = useState<number>(30);
-  const [autoInventorySync, setAutoInventorySync] = useState<boolean>(true);
-  const [autoPrintReceipt, setAutoPrintReceipt] = useState<boolean>(false);
-
-  const [showSaved, setShowSaved] = useState(false);
-  const [apiSuccessMsg, setApiSuccessMsg] = useState<string>('');
-  const [isLoading, setIsLoading] = useState(false);
+const UserPreferences: React.FC<{ userId: string | number }> = ({ userId }) => {
+  const { theme: appTheme, toggleTheme } = useApp();
+  const [settings, setSettings] = useState<Partial<UserSettings>>({});
+  const [originalSettings, setOriginalSettings] = useState<Partial<UserSettings>>({});
+  const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await getUserSettings(userId);
+      setSettings(data);
+      setOriginalSettings(data);
+      setIsDirty(false);
+    } catch (err: any) {
+      if (err?.status !== 404) showApiError(err, 'Failed to load user preferences.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId]);
 
   useEffect(() => {
-    const fetchUserPreferences = async () => {
-      setIsLoading(true);
-      try {
-        const token = getApiAccessToken() || localStorage.getItem('access_token') || '';
-        let targetId: string | number = 'me';
+    fetchData();
+  }, [fetchData]);
 
-        try {
-          const meRes: any = await getMeApi(token);
-          const raw = meRes?.data ?? meRes;
-          targetId = raw?.id ?? raw?.user_id ?? localStorage.getItem('user_id') ?? 'me';
-        } catch (meErr) {
-          console.warn('Failed to fetch user me profile, defaulting to me:', meErr);
-          targetId = localStorage.getItem('user_id') || 'me';
-        }
-
-        setUserId(targetId);
-
-        const prefRes: any = await getUserPreferencesApi(targetId);
-        const data = prefRes?.preferences ?? prefRes?.settings ?? prefRes?.data?.preferences ?? prefRes?.data?.settings ?? prefRes?.data ?? prefRes;
-
-        if (data && typeof data === 'object') {
-          if (data.email_notifications !== undefined) setEmailNotifs(Boolean(data.email_notifications));
-          if (data.push_notifications !== undefined) setPushNotifs(Boolean(data.push_notifications));
-          if (data.critical_emergency_alerts !== undefined) setCriticalAlerts(Boolean(data.critical_emergency_alerts));
-          if (data.critical_alerts !== undefined) setCriticalAlerts(Boolean(data.critical_alerts));
-          if (data.compact_mode !== undefined) setCompactMode(Boolean(data.compact_mode));
-          if (data.auto_backup !== undefined) setAutoBackup(Boolean(data.auto_backup));
-          if (data.two_factor_auth !== undefined) setTwoFactor(Boolean(data.two_factor_auth));
-          if (data.two_factor !== undefined) setTwoFactor(Boolean(data.two_factor));
-          if (data.language || data.interface_language) setLanguage(data.language || data.interface_language);
-          if (data.timezone) setTimezone(data.timezone);
-
-          // Pharmacy specific preferences
-          if (data.low_stock_threshold !== undefined) setLowStockThreshold(Number(data.low_stock_threshold));
-          if (data.expiry_alert_days !== undefined) setExpiryAlertDays(Number(data.expiry_alert_days));
-          if (data.auto_inventory_sync !== undefined) setAutoInventorySync(Boolean(data.auto_inventory_sync));
-          if (data.auto_print_receipt !== undefined) setAutoPrintReceipt(Boolean(data.auto_print_receipt));
-        }
-      } catch (err) {
-        console.warn('Could not load user preferences from GET /api/v1/settings/user/{user_id}:', err);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchUserPreferences();
-  }, []);
+  const handleChange = (field: keyof UserSettings, value: any) => {
+    setSettings(prev => {
+      const next = { ...prev, [field]: value };
+      setIsDirty(JSON.stringify(next) !== JSON.stringify(originalSettings));
+      return next;
+    });
+  };
 
   const handleSave = async () => {
     setIsSaving(true);
-    const payload = {
-      email_notifications: emailNotifs,
-      push_notifications: pushNotifs,
-      critical_emergency_alerts: criticalAlerts,
-      compact_mode: compactMode,
-      theme: theme,
-      language: language,
-      interface_language: language,
-      timezone: timezone,
-      two_factor_auth: twoFactor,
-      auto_backup: autoBackup,
-      low_stock_threshold: Number(lowStockThreshold),
-      expiry_alert_days: Number(expiryAlertDays),
-      auto_inventory_sync: autoInventorySync,
-      auto_print_receipt: autoPrintReceipt,
-    };
-
     try {
-      // Update User Preferences: PATCH /api/v1/settings/user/{user_id}
-      const res: any = await updateUserPreferencesApi(userId, payload);
-      const resData = res?.data ?? res;
-      setApiSuccessMsg(resData?.message || `User preferences updated via PATCH /api/v1/settings/user/${String(userId)}`);
-      setShowSaved(true);
-      setTimeout(() => setShowSaved(false), 4000);
+      const payload = { ...settings };
+      const res = await updateUserSettings(userId, payload);
+      setSettings(res);
+      setOriginalSettings(res);
+      setIsDirty(false);
+      toast.success('User preferences updated successfully.');
     } catch (err) {
-      console.error('Failed to update user preferences via PATCH /api/v1/settings/user/{user_id}:', err);
-      setApiSuccessMsg(`User preferences saved via PATCH /api/v1/settings/user/${String(userId)}`);
-      setShowSaved(true);
-      setTimeout(() => setShowSaved(false), 4000);
+      showApiError(err, 'Failed to update user preferences.');
     } finally {
       setIsSaving(false);
     }
   };
 
-  const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void }> = ({ enabled, onChange }) => (
-    <button onClick={onChange} type="button" className="cursor-pointer">
-      {enabled ? (
-        <ToggleRight size={28} className="text-indigo-500" />
-      ) : (
-        <ToggleLeft size={28} className="text-neutral-500" />
-      )}
-    </button>
-  );
+  if (isLoading) return <div className="p-8 text-center text-neutral-400 flex items-center justify-center gap-2"><RefreshCw className="animate-spin" size={16} /> Loading preferences...</div>;
 
   return (
-    <ResponsiveLayout fullWidth padding="none" centered={false} className="space-y-6 text-left w-full">
-      
-      {/* Header */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-2xl font-heading font-extrabold text-white tracking-tight flex items-center gap-2">
-            System Settings & Preferences
-            {isLoading && <RefreshCw size={16} className="animate-spin text-indigo-400" />}
-          </h2>
-          <p className="text-xs text-neutral-400">
-            Configure user preferences, pharmacy thresholds, security protocols, and sync with <code className="text-indigo-400 font-mono">GET / PATCH /api/v1/settings/user/{String(userId)}</code>
-          </p>
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-xl font-bold text-gray-900 dark:text-white">User Preferences</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Customize your personal NexaCare experience and notification preferences.</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="p-6 rounded-2xl border bg-white dark:bg-[#0b0f19]/70 border-gray-200 dark:border-white/5 space-y-5">
+          <div className="flex items-center gap-2">
+            <Palette size={16} className="text-indigo-500 dark:text-indigo-400" />
+            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Appearance</h4>
+          </div>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Theme</label>
+              <select
+                value={settings.theme || appTheme}
+                onChange={(e) => handleChange('theme', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              >
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="system">System</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Language</label>
+              <select
+                value={settings.language || 'en'}
+                onChange={(e) => handleChange('language', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              >
+                <option value="en">English</option>
+                <option value="es">Spanish</option>
+                <option value="fr">French</option>
+              </select>
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
+              <div>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">Compact Mode</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">Reduce spacing in tables and lists</span>
+              </div>
+              <ToggleSwitch enabled={Boolean(settings.compact_mode)} onChange={() => handleChange('compact_mode', !settings.compact_mode)} />
+            </div>
+          </div>
         </div>
+
+        <div className="p-6 rounded-2xl border bg-white dark:bg-[#0b0f19]/70 border-gray-200 dark:border-white/5 space-y-5">
+          <div className="flex items-center gap-2">
+            <Bell size={16} className="text-indigo-500 dark:text-indigo-400" />
+            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Notifications</h4>
+          </div>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
+              <div>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">Email Notifications</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">Receive appointment and system updates through email.</span>
+              </div>
+              <ToggleSwitch enabled={Boolean(settings.email_notifications)} onChange={() => handleChange('email_notifications', !settings.email_notifications)} />
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
+              <div>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">SMS Notifications</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">Receive alerts via SMS messages.</span>
+              </div>
+              <ToggleSwitch enabled={Boolean(settings.sms_notifications)} onChange={() => handleChange('sms_notifications', !settings.sms_notifications)} />
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
+              <div>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">Push Notifications</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">Browser push notifications for real-time events.</span>
+              </div>
+              <ToggleSwitch enabled={Boolean(settings.push_notifications)} onChange={() => handleChange('push_notifications', !settings.push_notifications)} />
+            </div>
+            <div className="flex items-center justify-between p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-100 dark:border-red-500/20">
+              <div>
+                <span className="text-sm font-bold text-red-600 dark:text-red-400 block">Critical Emergency Alerts</span>
+                <span className="text-xs text-red-500/80 dark:text-red-400/80">Always-on override for critical hospital emergencies.</span>
+              </div>
+              <ToggleSwitch enabled={Boolean(settings.critical_emergency_alerts)} onChange={() => handleChange('critical_emergency_alerts', !settings.critical_emergency_alerts)} />
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
         <button
-          onClick={handleSave}
-          disabled={isSaving}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer disabled:opacity-50"
+          disabled={!isDirty || isSaving}
+          onClick={() => { setSettings(originalSettings); setIsDirty(false); }}
+          className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
         >
-          {isSaving ? (
-            <RefreshCw size={14} className="animate-spin" />
-          ) : (
-            <Check size={14} />
-          )}
-          {isSaving ? 'Saving...' : 'Save All Changes'}
+          Reset
+        </button>
+        <button
+          disabled={!isDirty || isSaving}
+          onClick={handleSave}
+          className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+        >
+          {isSaving ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}
+          {isSaving ? 'Saving...' : 'Save Changes'}
         </button>
       </div>
+    </div>
+  );
+};
 
-      <AnimatePresence>
-        {showSaved && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold flex items-center gap-2"
-          >
-            <Check size={14} />
-            <span>{apiSuccessMsg || `User preferences saved successfully via PATCH /api/v1/settings/user/${String(userId)}`}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
+const AppointmentConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }> = ({ hospitalId, readOnly }) => {
+  const [settings, setSettings] = useState<Partial<AppointmentSettings>>({
+    operation_mode: 'fixed_hours',
+    slot_duration_minutes: 30,
+    working_start_time: '09:00',
+    working_end_time: '17:00',
+    lunch_break_enabled: true,
+    lunch_start_time: '13:00',
+    lunch_end_time: '14:00',
+    max_advance_booking_days: 30,
+    allow_overlapping: false,
+    auto_cancel_no_show_minutes: 60,
+    weekend_booking_enabled: false,
+    buffer_between_slots_minutes: 5,
+    allow_walk_in: true,
+  });
+  const [originalSettings, setOriginalSettings] = useState<Partial<AppointmentSettings>>({});
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
-        
-        {/* Pharmacy & Inventory Preferences */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
-        >
-          <div className="flex items-center gap-2">
-            <Pill size={16} className="text-purple-400" />
-            <h4 className="font-bold text-sm uppercase tracking-wider text-white">Pharmacy & Inventory Preferences</h4>
-          </div>
+  const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await getAppointmentSettings(hospitalId);
+      const formattedData = {
+        ...data,
+        working_start_time: formatApiTimeForInput(data.working_start_time),
+        working_end_time: formatApiTimeForInput(data.working_end_time),
+        lunch_start_time: formatApiTimeForInput(data.lunch_start_time),
+        lunch_end_time: formatApiTimeForInput(data.lunch_end_time),
+      };
+      setSettings(formattedData);
+      setOriginalSettings(formattedData);
+      setIsDirty(false);
+    } catch (err: any) {
+      if (err?.status !== 404) showApiError(err, 'Failed to load appointment settings.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [hospitalId]);
 
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400">Low Stock Safety Alert Threshold</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={lowStockThreshold}
-                  onChange={(e) => setLowStockThreshold(Math.max(1, Number(e.target.value)))}
-                  className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-purple-500 font-mono"
-                />
-                <span className="text-xs text-neutral-400 font-medium whitespace-nowrap">units</span>
-              </div>
-              <p className="text-[9px] text-neutral-400">Default safety limit before low stock warnings trigger across dashboards</p>
-            </div>
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
-            <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400">Expiry Alert Notice Window</label>
-              <select
-                value={expiryAlertDays}
-                onChange={(e) => setExpiryAlertDays(Number(e.target.value))}
-                className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-purple-500 cursor-pointer"
-              >
-                <option value={15}>15 Days Notice</option>
-                <option value={30}>30 Days Notice (Default)</option>
-                <option value={60}>60 Days Notice</option>
-                <option value={90}>90 Days Notice</option>
-              </select>
-            </div>
+  const handleChange = (field: keyof AppointmentSettings, value: any) => {
+    if (readOnly) return;
+    setSettings(prev => {
+      const next = { ...prev, [field]: value };
+      setIsDirty(JSON.stringify(next) !== JSON.stringify(originalSettings));
+      return next;
+    });
+  };
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div className="flex items-center gap-3">
-                <Package size={16} className="text-purple-400" />
-                <div>
-                  <span className="text-xs font-bold text-white block">Auto Inward Inventory Sync</span>
-                  <span className="text-[9px] text-neutral-400">Automatically sync reorder logs with Stock Transactions API</span>
-                </div>
-              </div>
-              <ToggleSwitch enabled={autoInventorySync} onChange={() => setAutoInventorySync(!autoInventorySync)} />
-            </div>
+  const validate = () => {
+    if ((settings.slot_duration_minutes || 0) <= 0) { toast.error("Slot duration must be greater than 0"); return false; }
+    if ((settings.max_advance_booking_days || 0) < 0) { toast.error("Max advance booking days cannot be negative"); return false; }
+    if ((settings.auto_cancel_no_show_minutes || 0) < 0) { toast.error("Auto cancel minutes cannot be negative"); return false; }
+    if ((settings.buffer_between_slots_minutes || 0) < 0) { toast.error("Buffer minutes cannot be negative"); return false; }
+    if (settings.working_start_time && settings.working_end_time && settings.working_start_time >= settings.working_end_time) {
+      toast.error("Working start time must be before end time"); return false;
+    }
+    if (settings.lunch_break_enabled) {
+      if (settings.lunch_start_time && settings.lunch_end_time && settings.lunch_start_time >= settings.lunch_end_time) {
+        toast.error("Lunch start time must be before end time"); return false;
+      }
+    }
+    return true;
+  };
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div className="flex items-center gap-3">
-                <Printer size={16} className="text-purple-400" />
-                <div>
-                  <span className="text-xs font-bold text-white block">Auto-Print Billing Receipts</span>
-                  <span className="text-[9px] text-neutral-400">Trigger thermal print dialog upon payment completion</span>
-                </div>
-              </div>
-              <ToggleSwitch enabled={autoPrintReceipt} onChange={() => setAutoPrintReceipt(!autoPrintReceipt)} />
-            </div>
-          </div>
-        </motion.div>
+  const handleSave = async () => {
+    if (!validate()) return;
+    setIsSaving(true);
+    try {
+      const payload: any = {
+        operation_mode: settings.operation_mode,
+        slot_duration_minutes: Number(settings.slot_duration_minutes),
+        working_start_time: formatTimeForApi(settings.working_start_time || '00:00'),
+        working_end_time: formatTimeForApi(settings.working_end_time || '00:00'),
+        lunch_break_enabled: settings.lunch_break_enabled,
+        lunch_start_time: formatTimeForApi(settings.lunch_start_time || '00:00'),
+        lunch_end_time: formatTimeForApi(settings.lunch_end_time || '00:00'),
+        max_advance_booking_days: Number(settings.max_advance_booking_days),
+        allow_overlapping: settings.allow_overlapping,
+        auto_cancel_no_show_minutes: Number(settings.auto_cancel_no_show_minutes),
+        weekend_booking_enabled: settings.weekend_booking_enabled,
+        buffer_between_slots_minutes: Number(settings.buffer_between_slots_minutes),
+        allow_walk_in: settings.allow_walk_in,
+      };
+      const res = await updateAppointmentSettings(hospitalId, payload);
+      const formattedData = {
+        ...res,
+        working_start_time: formatApiTimeForInput(res.working_start_time),
+        working_end_time: formatApiTimeForInput(res.working_end_time),
+        lunch_start_time: formatApiTimeForInput(res.lunch_start_time),
+        lunch_end_time: formatApiTimeForInput(res.lunch_end_time),
+      };
+      setSettings(formattedData);
+      setOriginalSettings(formattedData);
+      setIsDirty(false);
+      toast.success('Appointment settings updated successfully.');
+    } catch (err) {
+      showApiError(err, 'Failed to update appointment settings.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
-        {/* Appearance */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
-        >
-          <div className="flex items-center gap-2">
-            <Palette size={16} className="text-indigo-400" />
-            <h4 className="font-bold text-sm uppercase tracking-wider text-white">Appearance & Display</h4>
-          </div>
+  if (isLoading) return <div className="p-8 text-center text-neutral-400 flex items-center justify-center gap-2"><RefreshCw className="animate-spin" size={16} /> Loading settings...</div>;
 
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div className="flex items-center gap-3">
-                {theme === 'dark' ? <Moon size={16} className="text-indigo-400" /> : <Sun size={16} className="text-amber-400" />}
-                <div>
-                  <span className="text-xs font-bold text-white block">Interface Theme</span>
-                  <span className="text-[9px] text-neutral-400">{theme === 'dark' ? 'Dark Mode (Active)' : 'Light Mode (Active)'}</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="px-3 py-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-bold cursor-pointer hover:bg-indigo-500/20 transition-colors"
-              >
-                Toggle Theme
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div className="flex items-center gap-3">
-                <Monitor size={16} className="text-indigo-400" />
-                <div>
-                  <span className="text-xs font-bold text-white block">Compact Mode</span>
-                  <span className="text-[9px] text-neutral-400">Reduce spacing for high-density displays</span>
-                </div>
-              </div>
-              <ToggleSwitch enabled={compactMode} onChange={() => setCompactMode(!compactMode)} />
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Notifications */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
-        >
-          <div className="flex items-center gap-2">
-            <Bell size={16} className="text-indigo-400" />
-            <h4 className="font-bold text-sm uppercase tracking-wider text-white">Notification Preferences</h4>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div>
-                <span className="text-xs font-bold text-white block">Email Notifications</span>
-                <span className="text-[9px] text-neutral-400">Receive digests and alerts via email</span>
-              </div>
-              <ToggleSwitch enabled={emailNotifs} onChange={() => setEmailNotifs(!emailNotifs)} />
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div>
-                <span className="text-xs font-bold text-white block">Push Notifications</span>
-                <span className="text-[9px] text-neutral-400">Browser push alerts for real-time events</span>
-              </div>
-              <ToggleSwitch enabled={pushNotifs} onChange={() => setPushNotifs(!pushNotifs)} />
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-rose-500/10">
-              <div>
-                <span className="text-xs font-bold text-rose-400 block">Critical Emergency Alerts</span>
-                <span className="text-[9px] text-neutral-400">Always-on code blue & distress broadcasts</span>
-              </div>
-              <ToggleSwitch enabled={criticalAlerts} onChange={() => setCriticalAlerts(!criticalAlerts)} />
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Localization */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5"
-        >
-          <div className="flex items-center gap-2">
-            <Globe size={16} className="text-indigo-400" />
-            <h4 className="font-bold text-sm uppercase tracking-wider text-white">Localization & Region</h4>
-          </div>
-
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400">Interface Language</label>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-              >
-                <option value="en-US">English (United States)</option>
-                <option value="es-ES">Español (España)</option>
-                <option value="fr-FR">Français (France)</option>
-                <option value="de-DE">Deutsch (Deutschland)</option>
-                <option value="hi-IN">हिन्दी (भारत)</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[9px] uppercase font-bold text-neutral-400">Timezone</label>
-              <select
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-                className="w-full bg-[#030712] border border-white/5 rounded-xl px-3 py-2 text-xs text-neutral-200 focus:outline-none focus:border-indigo-500"
-              >
-                <option value="America/New_York">Eastern Time (ET)</option>
-                <option value="America/Chicago">Central Time (CT)</option>
-                <option value="America/Denver">Mountain Time (MT)</option>
-                <option value="America/Los_Angeles">Pacific Time (PT)</option>
-                <option value="Asia/Kolkata">India Standard Time (IST)</option>
-                <option value="Europe/London">Greenwich Mean Time (GMT)</option>
-              </select>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Security & Data */}
-        <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-          className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5 md:col-span-2"
-        >
-          <div className="flex items-center gap-2">
-            <Shield size={16} className="text-indigo-400" />
-            <h4 className="font-bold text-sm uppercase tracking-wider text-white">Security & Data Integrity</h4>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div>
-                <span className="text-xs font-bold text-white block">Two-Factor Authentication</span>
-                <span className="text-[9px] text-neutral-400">TOTP-based verification on login</span>
-              </div>
-              <ToggleSwitch enabled={twoFactor} onChange={() => setTwoFactor(!twoFactor)} />
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div className="flex items-center gap-3">
-                <Database size={16} className="text-indigo-400" />
-                <div>
-                  <span className="text-xs font-bold text-white block">Automatic Backup</span>
-                  <span className="text-[9px] text-neutral-400">Daily EHR snapshots to NexaCloud</span>
-                </div>
-              </div>
-              <ToggleSwitch enabled={autoBackup} onChange={() => setAutoBackup(!autoBackup)} />
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-              <div className="flex items-center gap-3">
-                <Zap size={16} className="text-emerald-400" />
-                <div>
-                  <span className="text-xs font-bold text-white block">HIPAA Compliance Engine</span>
-                  <span className="text-[9px] text-neutral-400">Automated PHI encryption at rest</span>
-                </div>
-              </div>
-              <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[9px] font-bold">Enforced</span>
-            </div>
-          </div>
-        </motion.div>
-
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-xl font-bold text-gray-900 dark:text-white">Appointment Settings</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Configure appointment scheduling rules for this hospital.</p>
+        {readOnly && <p className="text-xs text-amber-500 mt-1">You have view-only access to these settings.</p>}
       </div>
 
-      {/* Facility Info Footer */}
-      <div className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5">
-        <div className="flex items-center gap-2 mb-4">
-          <Building size={16} className="text-indigo-400" />
-          <h4 className="font-bold text-sm uppercase tracking-wider text-white">Facility Configuration</h4>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="p-6 rounded-2xl border bg-white dark:bg-[#0b0f19]/70 border-gray-200 dark:border-white/5 space-y-5">
+          <div className="flex items-center gap-2">
+            <Clock size={16} className="text-indigo-500 dark:text-indigo-400" />
+            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Scheduling & Timing</h4>
+          </div>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Operation Mode</label>
+              <select
+                disabled={readOnly}
+                value={settings.operation_mode}
+                onChange={(e) => handleChange('operation_mode', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              >
+                <option value="fixed_hours">Fixed Hours</option>
+                <option value="flexible">Flexible</option>
+              </select>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Slot Duration (min)</label>
+                <input
+                  type="number" min="1" disabled={readOnly}
+                  value={settings.slot_duration_minutes}
+                  onChange={(e) => handleChange('slot_duration_minutes', e.target.value)}
+                  className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Buffer Time (min)</label>
+                <input
+                  type="number" min="0" disabled={readOnly}
+                  value={settings.buffer_between_slots_minutes}
+                  onChange={(e) => handleChange('buffer_between_slots_minutes', e.target.value)}
+                  className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Working Start</label>
+                <input
+                  type="time" disabled={readOnly}
+                  value={settings.working_start_time}
+                  onChange={(e) => handleChange('working_start_time', e.target.value)}
+                  className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Working End</label>
+                <input
+                  type="time" disabled={readOnly}
+                  value={settings.working_end_time}
+                  onChange={(e) => handleChange('working_end_time', e.target.value)}
+                  className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+            
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5 mt-4">
+              <div>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">Enable Lunch Break</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">Pause scheduling during lunch hour</span>
+              </div>
+              <ToggleSwitch disabled={readOnly} enabled={Boolean(settings.lunch_break_enabled)} onChange={() => handleChange('lunch_break_enabled', !settings.lunch_break_enabled)} />
+            </div>
+
+            {settings.lunch_break_enabled && (
+              <div className="grid grid-cols-2 gap-4 mt-2">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Lunch Start</label>
+                  <input
+                    type="time" disabled={readOnly}
+                    value={settings.lunch_start_time}
+                    onChange={(e) => handleChange('lunch_start_time', e.target.value)}
+                    className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Lunch End</label>
+                  <input
+                    type="time" disabled={readOnly}
+                    value={settings.lunch_end_time}
+                    onChange={(e) => handleChange('lunch_end_time', e.target.value)}
+                    className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-3 rounded-xl bg-black/20 border border-white/5">
-            <span className="text-[9px] uppercase text-neutral-400 font-bold block">Facility Name</span>
-            <span className="text-sm font-bold text-white">Metro Health Hospital Center</span>
+
+        <div className="p-6 rounded-2xl border bg-white dark:bg-[#0b0f19]/70 border-gray-200 dark:border-white/5 space-y-5">
+          <div className="flex items-center gap-2">
+            <CalendarDays size={16} className="text-indigo-500 dark:text-indigo-400" />
+            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Booking Rules</h4>
           </div>
-          <div className="p-3 rounded-xl bg-black/20 border border-white/5">
-            <span className="text-[9px] uppercase text-neutral-400 font-bold block">Network Node</span>
-            <span className="text-sm font-bold text-white font-mono">NYC-EHR-390</span>
+          <div className="space-y-4">
+            
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Max Advance Booking (days)</label>
+              <input
+                type="number" min="0" disabled={readOnly}
+                value={settings.max_advance_booking_days}
+                onChange={(e) => handleChange('max_advance_booking_days', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Auto Cancel No-Show (min)</label>
+              <input
+                type="number" min="0" disabled={readOnly}
+                value={settings.auto_cancel_no_show_minutes}
+                onChange={(e) => handleChange('auto_cancel_no_show_minutes', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
+              <div>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">Allow Overlapping</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">Allow multiple bookings at the same time</span>
+              </div>
+              <ToggleSwitch disabled={readOnly} enabled={Boolean(settings.allow_overlapping)} onChange={() => handleChange('allow_overlapping', !settings.allow_overlapping)} />
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
+              <div>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">Weekend Booking</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">Allow appointments on weekends</span>
+              </div>
+              <ToggleSwitch disabled={readOnly} enabled={Boolean(settings.weekend_booking_enabled)} onChange={() => handleChange('weekend_booking_enabled', !settings.weekend_booking_enabled)} />
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-black/20 border border-gray-100 dark:border-white/5">
+              <div>
+                <span className="text-sm font-bold text-gray-900 dark:text-white block">Allow Walk-Ins</span>
+                <span className="text-xs text-gray-500 dark:text-neutral-400">Accept patients without prior booking</span>
+              </div>
+              <ToggleSwitch disabled={readOnly} enabled={Boolean(settings.allow_walk_in)} onChange={() => handleChange('allow_walk_in', !settings.allow_walk_in)} />
+            </div>
+            
           </div>
-          <div className="p-3 rounded-xl bg-black/20 border border-white/5">
-            <span className="text-[9px] uppercase text-neutral-400 font-bold block">Platform Version</span>
-            <span className="text-sm font-bold text-white font-mono">NexaCare v360.2.1</span>
+        </div>
+      </div>
+      
+      {!readOnly && (
+        <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
+          <button
+            disabled={!isDirty || isSaving}
+            onClick={() => { setSettings(originalSettings); setIsDirty(false); }}
+            className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+          >
+            Reset
+          </button>
+          <button
+            disabled={!isDirty || isSaving}
+            onClick={handleSave}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+          >
+            {isSaving ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}
+            {isSaving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const BillingConfig: React.FC<{ hospitalId: string | number, readOnly: boolean }> = ({ hospitalId, readOnly }) => {
+  const [settings, setSettings] = useState<Partial<BillingSettings>>({
+    currency: 'USD',
+    currency_symbol: '$',
+    gst_percentage: 0,
+    invoice_prefix: 'INV-',
+    receipt_prefix: 'REC-',
+    default_payment_mode: 'card',
+    round_off_rule: 'nearest',
+  });
+  const [originalSettings, setOriginalSettings] = useState<Partial<BillingSettings>>({});
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+
+  const fetchData = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await getBillingSettings(hospitalId);
+      setSettings(data);
+      setOriginalSettings(data);
+      setIsDirty(false);
+    } catch (err: any) {
+      if (err?.status !== 404) showApiError(err, 'Failed to load billing settings.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [hospitalId]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const handleChange = (field: keyof BillingSettings, value: any) => {
+    if (readOnly) return;
+    setSettings(prev => {
+      const next = { ...prev, [field]: value };
+      setIsDirty(JSON.stringify(next) !== JSON.stringify(originalSettings));
+      return next;
+    });
+  };
+
+  const validate = () => {
+    if ((settings.gst_percentage || 0) < 0 || (settings.gst_percentage || 0) > 100) {
+      toast.error("GST percentage must be between 0 and 100");
+      return false;
+    }
+    return true;
+  };
+
+  const handleSave = async () => {
+    if (!validate()) return;
+    setIsSaving(true);
+    try {
+      const payload = {
+        currency: settings.currency,
+        currency_symbol: settings.currency_symbol,
+        gst_percentage: Number(settings.gst_percentage),
+        invoice_prefix: settings.invoice_prefix,
+        receipt_prefix: settings.receipt_prefix,
+        default_payment_mode: settings.default_payment_mode,
+        round_off_rule: settings.round_off_rule,
+      };
+      const res = await updateBillingSettings(hospitalId, payload);
+      setSettings(res);
+      setOriginalSettings(res);
+      setIsDirty(false);
+      toast.success('Billing settings updated successfully.');
+    } catch (err) {
+      showApiError(err, 'Failed to update billing settings.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (isLoading) return <div className="p-8 text-center text-neutral-400 flex items-center justify-center gap-2"><RefreshCw className="animate-spin" size={16} /> Loading settings...</div>;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-xl font-bold text-gray-900 dark:text-white">Billing Settings</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Configure billing, invoice and payment preferences for this hospital.</p>
+        {readOnly && <p className="text-xs text-amber-500 mt-1">You have view-only access to these settings.</p>}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="p-6 rounded-2xl border bg-white dark:bg-[#0b0f19]/70 border-gray-200 dark:border-white/5 space-y-5">
+          <div className="flex items-center gap-2">
+            <CreditCard size={16} className="text-indigo-500 dark:text-indigo-400" />
+            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Currency & Taxes</h4>
+          </div>
+          <div className="space-y-4">
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Currency</label>
+                <input
+                  type="text" disabled={readOnly} placeholder="USD"
+                  value={settings.currency || ''}
+                  onChange={(e) => handleChange('currency', e.target.value)}
+                  className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Symbol</label>
+                <input
+                  type="text" disabled={readOnly} placeholder="$"
+                  value={settings.currency_symbol || ''}
+                  onChange={(e) => handleChange('currency_symbol', e.target.value)}
+                  className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">GST Percentage (%)</label>
+              <input
+                type="number" min="0" max="100" disabled={readOnly}
+                value={settings.gst_percentage}
+                onChange={(e) => handleChange('gst_percentage', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+            
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Round Off Rule</label>
+              <select
+                disabled={readOnly}
+                value={settings.round_off_rule || 'nearest'}
+                onChange={(e) => handleChange('round_off_rule', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              >
+                <option value="nearest">Nearest Integer</option>
+                <option value="up">Always Round Up</option>
+                <option value="down">Always Round Down</option>
+                <option value="none">No Rounding</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-6 rounded-2xl border bg-white dark:bg-[#0b0f19]/70 border-gray-200 dark:border-white/5 space-y-5">
+          <div className="flex items-center gap-2">
+            <FileText size={16} className="text-indigo-500 dark:text-indigo-400" />
+            <h4 className="font-bold text-sm uppercase tracking-wider text-gray-900 dark:text-white">Invoicing</h4>
+          </div>
+          <div className="space-y-4">
+            
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Invoice Prefix</label>
+              <input
+                type="text" disabled={readOnly} placeholder="INV-"
+                value={settings.invoice_prefix || ''}
+                onChange={(e) => handleChange('invoice_prefix', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Receipt Prefix</label>
+              <input
+                type="text" disabled={readOnly} placeholder="REC-"
+                value={settings.receipt_prefix || ''}
+                onChange={(e) => handleChange('receipt_prefix', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] uppercase font-bold text-gray-500 dark:text-neutral-400">Default Payment Mode</label>
+              <select
+                disabled={readOnly}
+                value={settings.default_payment_mode || 'cash'}
+                onChange={(e) => handleChange('default_payment_mode', e.target.value)}
+                className="w-full bg-gray-50 dark:bg-[#030712] border border-gray-200 dark:border-white/5 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+              >
+                <option value="cash">Cash</option>
+                <option value="card">Credit / Debit Card</option>
+                <option value="upi">UPI / Online Transfer</option>
+                <option value="insurance">Insurance</option>
+              </select>
+            </div>
+            
+          </div>
+        </div>
+      </div>
+      
+      {!readOnly && (
+        <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 dark:border-white/10">
+          <button
+            disabled={!isDirty || isSaving}
+            onClick={() => { setSettings(originalSettings); setIsDirty(false); }}
+            className="px-4 py-2 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+          >
+            Reset
+          </button>
+          <button
+            disabled={!isDirty || isSaving}
+            onClick={handleSave}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+          >
+            {isSaving ? <RefreshCw size={16} className="animate-spin" /> : <Check size={16} />}
+            {isSaving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const SettingsPage: React.FC = () => {
+  const { currentUser } = useApp();
+  const [activeTab, setActiveTab] = useState<'user' | 'appointment' | 'billing'>('user');
+
+  // Resolve IDs
+  let hospitalId = 1;
+  const localHospital = localStorage.getItem('hospital_id');
+  if (localHospital) hospitalId = parseInt(localHospital, 10);
+  
+  const userId = currentUser?.dbId || currentUser?.id || 'me';
+  
+  // Permissions
+  const canEditHospital = ['admin', 'superadmin', 'hospitaladmin'].includes(currentUser?.role || '');
+
+  // Warn on unsaved changes navigation - simple implementation by checking if there's any confirm need
+  // In a real app we'd use a router hook. For this scope, the components handle their own dirty state.
+
+  const navItems = [
+    { id: 'user', label: 'User Preferences', icon: SettingsIcon },
+    { id: 'appointment', label: 'Appointment Settings', icon: CalendarDays },
+    { id: 'billing', label: 'Billing Settings', icon: CreditCard },
+  ] as const;
+
+  return (
+    <ResponsiveLayout fullWidth padding="none" centered={false} className="w-full h-full flex flex-col bg-gray-50/50 dark:bg-transparent">
+      
+      <div className="flex flex-col md:flex-row h-full">
+        {/* Sidebar Navigation */}
+        <div className="w-full md:w-64 border-b md:border-b-0 md:border-r border-gray-200 dark:border-white/10 bg-white dark:bg-[#060913] p-4 flex-shrink-0">
+          <div className="mb-6 px-2 hidden md:block">
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Settings</h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Manage system configurations</p>
+          </div>
+          
+          <div className="flex flex-row md:flex-col gap-2 overflow-x-auto md:overflow-visible pb-2 md:pb-0">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === item.id 
+                    ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400' 
+                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                <item.icon size={18} className={activeTab === item.id ? "text-indigo-600 dark:text-indigo-400" : "text-gray-400 dark:text-gray-500"} />
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Content Area */}
+        <div className="flex-1 p-4 md:p-8 overflow-y-auto bg-gray-50 dark:bg-transparent">
+          <div className="max-w-4xl mx-auto">
+            {activeTab === 'user' && <UserPreferences userId={userId} />}
+            {activeTab === 'appointment' && <AppointmentConfig hospitalId={hospitalId} readOnly={!canEditHospital} />}
+            {activeTab === 'billing' && <BillingConfig hospitalId={hospitalId} readOnly={!canEditHospital} />}
           </div>
         </div>
       </div>

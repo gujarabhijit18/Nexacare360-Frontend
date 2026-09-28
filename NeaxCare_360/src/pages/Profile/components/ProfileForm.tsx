@@ -1,0 +1,196 @@
+import React, { useState, useEffect } from 'react';
+import { UserProfile } from '../../../types/profile';
+import { User, Mail, Phone, Calendar, MapPin, Camera } from 'lucide-react';
+import { motion } from 'framer-motion';
+
+interface ProfileFormProps {
+  profile: UserProfile;
+  onSubmit: (formData: FormData) => Promise<void>;
+  onCancel: () => void;
+  isSaving: boolean;
+  onImagePreview: (url: string | null) => void;
+}
+
+export const ProfileForm: React.FC<ProfileFormProps> = ({ profile, onSubmit, onCancel, isSaving, onImagePreview }) => {
+  const [fullName, setFullName] = useState(profile.full_name || '');
+  const [email, setEmail] = useState(profile.email || '');
+  const [phone, setPhone] = useState(profile.phone || '');
+  const [gender, setGender] = useState(profile.gender || '');
+  const [dob, setDob] = useState(profile.date_of_birth || '');
+  const [address, setAddress] = useState(profile.address || '');
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    return () => {
+      onImagePreview(null);
+    };
+  }, [onImagePreview]);
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setErrors(prev => ({ ...prev, image: 'Image size should be less than 5MB' }));
+        return;
+      }
+      setSelectedImage(file);
+      const url = URL.createObjectURL(file);
+      onImagePreview(url);
+    }
+  };
+
+  const validate = () => {
+    const newErrors: Record<string, string> = {};
+    if (!fullName.trim()) newErrors.fullName = 'Full Name is required';
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) newErrors.email = 'Valid Email is required';
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) return;
+
+    const formData = new FormData();
+    formData.append('full_name', fullName.trim());
+    formData.append('email', email.trim());
+    formData.append('phone', phone.trim());
+    formData.append('gender', gender);
+    if (dob) formData.append('date_of_birth', dob);
+    formData.append('address', address.trim());
+    
+    if (selectedImage) {
+      formData.append('profile_image', selectedImage);
+    }
+
+    onSubmit(formData);
+  };
+
+  return (
+    <motion.form
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      onSubmit={handleSubmit}
+      className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-6"
+    >
+      <div className="flex justify-between items-center">
+        <h4 className="font-bold text-sm uppercase tracking-wider text-white">Edit Profile</h4>
+        
+        <div className="relative overflow-hidden group inline-block">
+            <input 
+                type="file" 
+                accept="image/jpeg,image/png,image/webp" 
+                onChange={handleImageChange}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                id="profile-image-upload"
+            />
+            <label htmlFor="profile-image-upload" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 text-xs font-bold transition-all border border-indigo-500/20 cursor-pointer">
+                <Camera size={14} /> Change Photo
+            </label>
+        </div>
+      </div>
+
+      {errors.image && <p className="text-[10px] text-rose-500 font-medium">{errors.image}</p>}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="space-y-1.5">
+          <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
+            <User size={10} /> Full Name <span className="text-rose-500">*</span>
+          </label>
+          <input
+            type="text"
+            value={fullName}
+            onChange={e => setFullName(e.target.value)}
+            className={`w-full bg-[#030712] border ${errors.fullName ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/5 focus:border-indigo-500'} rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none`}
+          />
+          {errors.fullName && <p className="text-[10px] text-rose-500 font-medium">{errors.fullName}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
+            <Mail size={10} /> Email <span className="text-rose-500">*</span>
+          </label>
+          <input
+            type="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            className={`w-full bg-[#030712] border ${errors.email ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/5 focus:border-indigo-500'} rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none`}
+          />
+          {errors.email && <p className="text-[10px] text-rose-500 font-medium">{errors.email}</p>}
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
+            <Phone size={10} /> Phone
+          </label>
+          <input
+            type="text"
+            value={phone}
+            onChange={e => setPhone(e.target.value)}
+            className="w-full bg-[#030712] border border-white/5 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
+            <User size={10} /> Gender
+          </label>
+          <select
+            value={gender}
+            onChange={e => setGender(e.target.value)}
+            className="w-full bg-[#030712] border border-white/5 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none"
+          >
+            <option value="">Select Gender</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
+            <Calendar size={10} /> Date of Birth
+          </label>
+          <input
+            type="date"
+            value={dob}
+            onChange={e => setDob(e.target.value)}
+            className="w-full bg-[#030712] border border-white/5 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-1.5 md:col-span-2">
+          <label className="text-[9px] uppercase font-bold text-neutral-400 flex items-center gap-1.5">
+            <MapPin size={10} /> Address
+          </label>
+          <textarea
+            value={address}
+            onChange={e => setAddress(e.target.value)}
+            rows={3}
+            className="w-full bg-[#030712] border border-white/5 focus:border-indigo-500 rounded-xl px-3 py-2 text-sm text-neutral-200 focus:outline-none resize-none"
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/5">
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={isSaving}
+          className="px-4 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-sm font-semibold transition-colors disabled:opacity-50"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 flex items-center gap-2"
+        >
+          {isSaving ? 'Saving...' : 'Save Changes'}
+        </button>
+      </div>
+    </motion.form>
+  );
+};

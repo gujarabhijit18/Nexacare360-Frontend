@@ -25,7 +25,7 @@ import { InsurancePage } from '@/pages/InsurancePage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { NotificationsPage } from '@/pages/NotificationsPage';
-import { ProfilePage } from '@/pages/ProfilePage';
+import { ProfilePage } from '@/pages/Profile/ProfilePage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { TransactionHistoryPage } from '@/pages/TransactionHistoryPage';
 import { PrescriptionManagementPage } from '@/pages/PrescriptionManagementPage';

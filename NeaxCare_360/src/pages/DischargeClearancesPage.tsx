@@ -1121,25 +1121,29 @@ const FinalBillDetailView = ({
             {t('dischargeClearancesPage.finalBill.lineItems', 'Bill line items')}
           </div>
           <ul className="divide-y divide-neutral-100">
-            {bill.items?.map((item, i) => (
-              <li key={`item-${i}`} className="px-3 py-2.5 flex justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-neutral-800 font-medium text-sm leading-snug">
-                    {item.description || t('dischargeClearancesPage.finalBill.item', 'Item')}
-                  </p>
-                  {(item.quantity != null || item.unit_price != null) && (
-                    <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums">
-                      {item.quantity != null ? `Qty ${item.quantity}` : ''}
-                      {item.quantity != null && item.unit_price != null ? ' × ' : ''}
-                      {item.unit_price != null ? formatCurrency(item.unit_price) : ''}
+            {bill.items?.map((item, i) => {
+              const itemAmount = (item as any).total_price ?? item.amount ?? 0;
+              if (itemAmount <= 0) return null;
+              return (
+                <li key={`item-${i}`} className="px-3 py-2.5 flex justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-neutral-800 font-medium text-sm leading-snug">
+                      {(item as any).item_name || item.description || t('dischargeClearancesPage.finalBill.item', 'Item')}
                     </p>
-                  )}
-                </div>
-                <span className="font-semibold tabular-nums text-neutral-900 shrink-0">
-                  {formatCurrency(item.amount)}
-                </span>
-              </li>
-            ))}
+                    {(item.quantity != null || item.unit_price != null) && (
+                      <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums">
+                        {item.quantity != null ? `Qty ${item.quantity}` : ''}
+                        {item.quantity != null && item.unit_price != null ? ' × ' : ''}
+                        {item.unit_price != null ? formatCurrency(item.unit_price) : ''}
+                      </p>
+                    )}
+                  </div>
+                  <span className="font-semibold tabular-nums text-neutral-900 shrink-0">
+                    {formatCurrency(itemAmount)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : (
@@ -1485,16 +1489,7 @@ const DischargeWorkflowFooter = ({
           )}
           {label}
         </button>
-        {gatePass && (
-          <button
-            type="button"
-            onClick={onPrintGatePass}
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 border border-emerald-600 text-emerald-700 rounded-lg hover:bg-emerald-50 transition-colors font-medium"
-          >
-            <Printer className="w-4 h-4" />
-            Print
-          </button>
-        )}
+
       </div>
     );
   }
@@ -1686,7 +1681,7 @@ const DischargeClearancesPage: React.FC = () => {
     setViewBillLoadingDischargeId(bill.discharge_id);
     try {
       const response = await getFinalBillApi(bill.discharge_id);
-      setViewedFinalBill(normalizeFinalBillFromApi(response.data) ?? normalizeFinalBillFromApi(response));
+      setViewedFinalBill(response.data);
     } catch (error) {
       showApiError(error, 'Failed to load final bill');
       setViewBillDlgOpen(false);

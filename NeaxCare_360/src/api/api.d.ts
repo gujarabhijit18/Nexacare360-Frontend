@@ -258,6 +258,14 @@ export declare const setLoggingOutFlag: (val?: boolean) => void;
 export declare const resetSessionExpiredFlag: () => void;
 export declare const handleGlobalSessionExpiration: () => void;
 
+export declare const getBulkDoctorTemplateApi: () => Promise<Blob>;
+export declare const uploadBulkDoctorsApi: (file: File) => Promise<any>;
+export declare const exportDoctorsApi: (params?: {
+  format?: string;
+  department_id?: number | null;
+  availability_status?: string | null;
+}) => Promise<Blob>;
+
 export declare const listDoctorsApi: (params?: {
   page?: number;
   size?: number;
@@ -3420,66 +3428,7 @@ export declare const markNotificationReadApi: (notificationId: number | string) 
 
 export declare const markAllNotificationsReadApi: () => Promise<ApiResponse<Record<string, any>>>;
 
-export interface ApiLabReportItem {
-  id: number;
-  test_order_id: number;
-  report_number: string;
-  status: string;
-  summary?: string | null;
-  remarks?: string | null;
-  report_path?: string | null;
-  approved_by?: number | null;
-  approved_at?: string | null;
-  generated_at?: string | null;
-  created_at: string;
-  [key: string]: any;
-}
-
-export declare const listLabReportsApi: (params?: {
-  page?: number;
-  size?: number;
-  status?: string;
-  [key: string]: any;
-}) => Promise<ApiResponse<any>>;
-
-export declare const getLabReportByIdApi: (
-  id: number | string
-) => Promise<ApiResponse<any>>;
-
-export interface PatientVitalCreate {
-  temperature: number;
-  blood_pressure: string;
-  pulse_rate: number;
-  oxygen_saturation: number;
-  recorded_at: string;
-  notes?: string;
-  [key: string]: any;
-}
-
-export interface PatientVitalResponse {
-  id: number;
-  nurse_id: number;
-  patient_id: number;
-  temperature: number;
-  blood_pressure: string;
-  pulse_rate: number;
-  oxygen_saturation: number;
-  recorded_at: string;
-  notes?: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export declare const recordPatientVitalsApi: (
-  nurseId: number | string,
-  patientId: number | string,
-  payload: PatientVitalCreate | Record<string, any>
-) => Promise<ApiResponse<PatientVitalResponse>>;
-
-export declare const listPatientVitalsApi: (
-  patientId: number | string,
-  params?: { page?: number; size?: number; [key: string]: any }
-) => Promise<ApiResponse<{ items: PatientVitalResponse[]; total?: number; page?: number; size?: number; pages?: number }>>;
+export declare const resolveUploadFileUrl: (filePath: string | null | undefined) => string;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

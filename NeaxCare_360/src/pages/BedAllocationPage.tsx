@@ -267,6 +267,11 @@ const API_ROOM_TYPES = [
   'Deluxe',
   'Private',
   'Semi-Private',
+  'General Ward',
+  'Semi-Private Room',
+  'Private Room',
+  'Deluxe Room',
+  'Super Deluxe Room',
 ] as const;
 
 function normalizeRoomTypeForApi(raw: string): string {
@@ -3314,8 +3319,9 @@ export function BedAllocationPage() {
                             <label className="text-[10px] uppercase font-bold text-neutral-400 block mb-1">
                               Room Type (Manual) <span className="text-red-500">*</span>
                             </label>
-                            <select
-                              value={normalizeRoomTypeForApi(draft.type)}
+                            <input
+                              list={`room-type-options-${idx}`}
+                              value={draft.type}
                               onChange={(e) => {
                                 updateFloorRoomDraft(idx, 'type', e.target.value);
                                 if (floorFormErrors.rooms?.[idx]?.type) {
@@ -3331,12 +3337,17 @@ export function BedAllocationPage() {
                                   });
                                 }
                               }}
+                              placeholder="Select or type..."
                               className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none cursor-pointer ${floorFormErrors.rooms?.[idx]?.type ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-[#5B2D6E]'}`}
-                            >
-                              {apiRoomTypeOptions.map((t) => (
-                                <option key={t} value={t}>{t}</option>
-                              ))}
-                            </select>
+                            />
+                            <datalist id={`room-type-options-${idx}`}>
+                              <option value="General Ward" />
+                              <option value="Semi-Private Room" />
+                              <option value="Private Room" />
+                              <option value="Deluxe Room" />
+                              <option value="Super Deluxe Room" />
+                              <option value="ICU" />
+                            </datalist>
                             {floorFormErrors.rooms?.[idx]?.type && (
                               <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.type}</p>
                             )}
