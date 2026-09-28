@@ -30,7 +30,6 @@ import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
   listStaffApi,
-  getStaffDashboardStatsApi,
   getStaffByDepartmentApi,
   getStaffByIdApi,
   createStaffApi,
@@ -87,7 +86,39 @@ function unwrapStaffPaginated(res: any) {
     page: (data?.page ?? 1) as number,
     size: (data?.size ?? 20) as number,
     pages: (data?.pages ?? 1) as number,
+    total_staff: data?.total_staff as number | undefined,
+    active_staff: data?.active_staff as number | undefined,
+    inactive_staff: data?.inactive_staff as number | undefined,
+    role_counts: (data?.role_counts ?? undefined) as Record<string, number> | undefined,
   };
+}
+
+function mapApiRoleCounts(roleCounts?: Record<string, number> | null): Record<string, number> {
+  const counts: Record<string, number> = {
+    Nurse: 0,
+    Receptionist: 0,
+    Accountant: 0,
+    Pharmacist: 0,
+    'Lab Technician': 0,
+  };
+  if (!roleCounts) return counts;
+
+  for (const [key, value] of Object.entries(roleCounts)) {
+    const normalized = key.toLowerCase().trim();
+    const count = typeof value === 'number' ? value : Number(value) || 0;
+    if (normalized === 'nurse') counts.Nurse = count;
+    else if (normalized === 'receptionist' || normalized === 'reception') counts.Receptionist = count;
+    else if (normalized === 'accountant') counts.Accountant = count;
+    else if (normalized === 'pharmacist' || normalized === 'pharmacy') counts.Pharmacist = count;
+    else if (
+      normalized === 'lab technician' ||
+      normalized === 'lab tech' ||
+      normalized === 'lab'
+    ) {
+      counts['Lab Technician'] = count;
+    }
+  }
+  return counts;
 }
 
 function getInitials(name: string) {
@@ -127,7 +158,7 @@ export function StaffManagementPage() {
     active_staff: 0,
     inactive_staff: 0,
   });
-  const [allStaffForCount, setAllStaffForCount] = useState<Staff[]>([]);
+  const [apiRoleCounts, setApiRoleCounts] = useState<Record<string, number>>({});
 
   const [pagination, setPagination] = useState({
     page: 1,
@@ -196,28 +227,6 @@ export function StaffManagementPage() {
     }
   }, []);
 
-  // API Call: Fetch Dashboard Stats
-  const fetchStats = useCallback(async () => {
-    try {
-      const res = await getStaffDashboardStatsApi();
-      if (res?.data) {
-        setStats(res.data);
-      }
-    } catch (err) {
-      console.error("Failed to fetch dashboard statistics", err);
-    }
-  }, []);
-
-  const fetchAllStaffForCount = useCallback(async () => {
-    try {
-      const res = await listStaffApi({ page: 1, size: 500 });
-      const paginated = unwrapStaffPaginated(res);
-      setAllStaffForCount(paginated.items);
-    } catch (err) {
-      console.error('Failed to fetch all staff for role count', err);
-    }
-  }, []);
-
   // API Call: Fetch Staff List
   const fetchStaff = useCallback(async () => {
     setLoading(true);
@@ -250,6 +259,14 @@ export function StaffManagementPage() {
         pages: paginated.pages,
         page: paginated.page,
       }));
+
+      setStats({
+        total_staff:
+          typeof paginated.total_staff === 'number' ? paginated.total_staff : paginated.total,
+        active_staff: typeof paginated.active_staff === 'number' ? paginated.active_staff : 0,
+        inactive_staff: typeof paginated.inactive_staff === 'number' ? paginated.inactive_staff : 0,
+      });
+      setApiRoleCounts(paginated.role_counts ?? {});
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg);
@@ -263,9 +280,7 @@ export function StaffManagementPage() {
   // Load initial data
   useEffect(() => {
     fetchDepartments();
-    fetchStats();
-    fetchAllStaffForCount();
-  }, [fetchDepartments, fetchStats, fetchAllStaffForCount]);
+  }, [fetchDepartments]);
 
   useEffect(() => {
     fetchStaff();
@@ -291,33 +306,7 @@ export function StaffManagementPage() {
     });
   }, [staffList, roleFilter]);
 
-  const roleCounts = useMemo(() => {
-    const source = allStaffForCount.length > 0 ? allStaffForCount : staffList;
-    const counts: Record<string, number> = {
-      Nurse: 0,
-      Receptionist: 0,
-      Accountant: 0,
-      Pharmacist: 0,
-      'Lab Technician': 0,
-    };
-    const isRoleMatch = (staffRole: string, targetRole: string) => {
-      const targetLower = targetRole.toLowerCase();
-      const targetDisplayLower = (ROLE_DISPLAY_NAMES[targetRole] || targetRole).toLowerCase();
-      const dbLower = (staffRole || '').toLowerCase();
-      const dbDisplayLower = (ROLE_DISPLAY_NAMES[staffRole] || staffRole || '').toLowerCase();
-      return dbLower === targetLower || dbLower === targetDisplayLower || dbDisplayLower === targetLower || dbDisplayLower === targetDisplayLower;
-    };
-    for (const s of source) {
-      if (!s.role_name) continue;
-      for (const role of STAFF_ROLES as unknown as string[]) {
-        if (isRoleMatch(s.role_name, role)) {
-          counts[ROLE_DISPLAY_NAMES[role] || role] = (counts[ROLE_DISPLAY_NAMES[role] || role] || 0) + 1;
-          break;
-        }
-      }
-    }
-    return counts;
-  }, [allStaffForCount, staffList]);
+  const roleCounts = useMemo(() => mapApiRoleCounts(apiRoleCounts), [apiRoleCounts]);
 
   // Form field validations
   const getPhoneError = (number: string): string | undefined => {
@@ -354,8 +343,7 @@ export function StaffManagementPage() {
     try {
       const res = await updateStaffStatusApi(staff.id, { status: newStatus });
       showToast(res?.message || 'Status updated successfully', 'success');
-      fetchStats();
-      fetchAllStaffForCount();
+      fetchStaff();
     } catch (err) {
       // Revert status on failure
       setStaffList((prev) =>
@@ -472,8 +460,6 @@ export function StaffManagementPage() {
       }
       setShowStaffModal(false);
       fetchStaff();
-      fetchStats();
-      fetchAllStaffForCount();
       if (selectedStaff && selectedStaff.id === editingStaffId) {
         // Update currently viewed staff details drawer
         const updatedDetail = await getStaffByIdApi(editingStaffId);
@@ -506,8 +492,6 @@ export function StaffManagementPage() {
       const res = await deleteStaffApi(deleteConfirm.id);
       showToast(res?.message || 'Staff deleted successfully', 'success');
       fetchStaff();
-      fetchStats();
-      fetchAllStaffForCount();
       if (selectedStaff?.id === deleteConfirm.id) {
         setSelectedStaff(null);
       }
@@ -576,7 +560,6 @@ export function StaffManagementPage() {
           <RefreshButton
             onRefresh={async () => {
               await fetchStaff();
-              await fetchStats();
             }}
             loading={loading}
           />
@@ -1141,7 +1124,7 @@ export function StaffManagementPage() {
           </SheetHeader>
 
           <SheetBody>
-            <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 text-xs">
+            <form noValidate onSubmit={handleStaffSubmit} autoComplete="off" className="space-y-4 text-xs">
               {/* ID and Role Row */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
@@ -1228,6 +1211,8 @@ export function StaffManagementPage() {
                   <label className="font-semibold text-neutral-500">Email Address <span className="text-rose-500">*</span></label>
                   <Input
                     type="email"
+                    name="nexacare-staff-email"
+                    autoComplete="off"
                     placeholder="e.g. name@gmail.com"
                     value={staffForm.email}
                     onChange={(e) => {
@@ -1261,7 +1246,9 @@ export function StaffManagementPage() {
                   <label className="font-semibold text-neutral-500">Password <span className="text-rose-500">*</span></label>
                   <Input
                     type="password"
-                    placeholder="e.g. SecurePass@123"
+                    name="nexacare-staff-password"
+                    autoComplete="new-password"
+                    placeholder="Enter password"
                     value={staffForm.password}
                     onChange={(e) => {
                       setStaffForm((prev) => ({ ...prev, password: e.target.value }));

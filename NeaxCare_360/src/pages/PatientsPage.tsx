@@ -1692,7 +1692,7 @@ export function PatientsPage() {
         </div>
       </div>
 
-      <BentoGrid className="!grid auto-grid-160 gap-2 sm:gap-2.5 lg:gap-3">
+      <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 xl:!grid-cols-8 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
         {/* 1. Total Patients */}
         <BentoCell>
           <StatCard

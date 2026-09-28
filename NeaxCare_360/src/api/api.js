@@ -550,7 +550,6 @@ export const updateProfileApi = async (payload, token) => {
     const authToken = token || getApiAccessToken();
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
 
-    // 1. Prepare FormData as per OpenAPI specification (PUT /auth/profile: multipart/form-data)
     const formData = new FormData();
     if (fullName) formData.append("full_name", fullName);
     if (phoneNum) formData.append("phone", phoneNum);
@@ -559,6 +558,34 @@ export const updateProfileApi = async (payload, token) => {
     if (userEmail) formData.append("email", userEmail);
     if (userAddress) formData.append("address", userAddress);
     if (userBio) formData.append("bio", userBio);
+    
+    if (userImg) {
+      if (typeof userImg === 'string' && userImg.startsWith('data:image/')) {
+        try {
+          const arr = userImg.split(',');
+          const mimeMatch = arr[0].match(/:(.*?);/);
+          const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+          const bstr = atob(arr[1]);
+          let n = bstr.length;
+          const u8arr = new Uint8Array(n);
+          while(n--) {
+            u8arr[n] = bstr.charCodeAt(n);
+          }
+          const blob = new Blob([u8arr], { type: mime });
+          formData.append("profile_image", blob, "profile_image.jpg");
+        } catch (e) {
+          console.warn('Failed to parse base64 image for upload:', e);
+        }
+      } else if (typeof window !== 'undefined' && userImg instanceof File) {
+        formData.append("profile_image", userImg);
+      } else if (typeof window !== 'undefined' && userImg instanceof Blob) {
+        formData.append("profile_image", userImg, "profile_image.jpg");
+      } else if (userImg === "removed") {
+        formData.append("profile_image", "");
+      }
+    } else if (payload.profile_image === "" || payload.profile_image === "removed") {
+      formData.append("profile_image", "");
+    }
 
     const jsonBody = {
       full_name: fullName,
@@ -676,6 +703,23 @@ export const refreshTokenApi = async (payload) => {
 
 
 // DOCTORS
+
+export const getBulkDoctorTemplateApi = async () => {
+  return await handleDoctorRequest(() => api.get("/doctors/bulk-template", { responseType: 'blob' }));
+};
+
+export const uploadBulkDoctorsApi = async (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return await handleDoctorRequest(() => api.post("/doctors/bulk-upload", formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }));
+};
+
+export const exportDoctorsApi = async (params = {}) => {
+  return await handleDoctorRequest(() => api.get("/doctors/export", { params, responseType: 'blob' }));
+};
+
 export const listDoctorsApi = async (params = {}) => {
   const cached = cacheGet("/doctors", params);
   if (cached) return cached;
@@ -1088,7 +1132,7 @@ const requestPatientDocumentBlob = async (patientId, documentId, action) => {
   throw lastError;
 };
 
-export const resolvePatientDocumentFileUrl = (filePath) => {
+export const resolveUploadFileUrl = (filePath) => {
   if (!filePath || typeof filePath !== "string") return "";
   if (/^(https?:|blob:|data:)/i.test(filePath)) return filePath;
   let path = filePath.replace(/\\/g, "/");
@@ -1105,6 +1149,8 @@ export const resolvePatientDocumentFileUrl = (filePath) => {
   const origin = getPatientApiRoot().replace(/\/api\/v1$/i, "");
   return `${origin}${path}`;
 };
+
+export const resolvePatientDocumentFileUrl = (filePath) => resolveUploadFileUrl(filePath);
 
 const downloadFromStoredFilePath = async (filePath) => {
   const url = resolvePatientDocumentFileUrl(filePath);

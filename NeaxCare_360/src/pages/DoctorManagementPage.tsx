@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Phone, Mail, Clock, Edit2, Trash2,
   Building, Calendar, CheckCircle2,
-  UserCheck, Shield, Bookmark, Loader2, RefreshCw, User, Camera,
+  UserCheck, Shield, Bookmark, Loader2, RefreshCw, User, Camera, Download, Upload,
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
   listDoctorsApi,
   searchDoctorsApi,
@@ -46,6 +47,9 @@ import {
   deleteDoctorScheduleSlotApi,
   updateDoctorScheduleSlotApi,
   listDepartmentsApi,
+  getBulkDoctorTemplateApi,
+  uploadBulkDoctorsApi,
+  exportDoctorsApi,
   getApiErrorMessage,
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
@@ -539,6 +543,17 @@ export function DoctorManagementPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Bulk / Export States
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportFormat, setExportFormat] = useState('excel');
+  const [exportDeptFilter, setExportDeptFilter] = useState('All');
+  const [exportStatusFilter, setExportStatusFilter] = useState<'All' | AvailabilityStatus>('All');
+
   // API Summary Card Metrics
   const [apiTotalDoctors, setApiTotalDoctors] = useState<number | null>(null);
   const [apiAvailableDoctors, setApiAvailableDoctors] = useState<number | null>(null);
@@ -699,6 +714,76 @@ export function DoctorManagementPage() {
       return [];
     }
   }, []);
+  const handleGetBulkTemplate = async () => {
+    setIsDownloadingTemplate(true);
+    try {
+      const blob = await getBulkDoctorTemplateApi();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'doctors_bulk_template.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success('Template downloaded successfully');
+    } catch (err: any) {
+      showApiError(err, 'Failed to download template');
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
+
+  const handleBulkUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setIsUploading(true);
+    try {
+      await uploadBulkDoctorsApi(file);
+      toast.success('Doctors uploaded successfully');
+      fetchDoctors();
+    } catch (err: any) {
+      showApiError(err, 'Failed to upload doctors');
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const openExportModal = () => {
+    const dept = departments.find(d => d.department_name === deptFilter);
+    setExportDeptFilter(dept ? String(dept.department_id) : 'All');
+    setExportStatusFilter(statusFilter);
+    setExportFormat('excel');
+    setShowExportModal(true);
+  };
+
+  const handleExportDoctors = async () => {
+    setIsExporting(true);
+    try {
+      const blob = await exportDoctorsApi({
+        department_id: exportDeptFilter !== 'All' ? Number(exportDeptFilter) : undefined,
+        availability_status: exportStatusFilter !== 'All' ? exportStatusFilter : undefined,
+        format: exportFormat
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `doctors_export.${exportFormat === 'pdf' ? 'pdf' : 'xlsx'}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      toast.success('Doctors exported successfully');
+      setShowExportModal(false);
+    } catch (err: any) {
+      showApiError(err, 'Failed to export doctors');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const fetchDoctors = useCallback(async () => {
     setLoading(true);
@@ -1630,14 +1715,14 @@ export function DoctorManagementPage() {
       </div>
 
       {/* KPI metrics row */}
-      <BentoGrid>
-        <BentoCell>
+      <BentoGrid className="!grid !grid-cols-2 sm:!grid-cols-3 !gap-2 sm:!gap-2.5 w-fit max-w-full">
+        <BentoCell className="min-w-0 w-[9.75rem] sm:w-[10.75rem] md:w-[13.5rem]">
           <StatCard
             title={totalCountLabel}
             value={totalDoctorsCount}
             icon={UserCheck}
             color="blue"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
+            className={`!p-2.5 sm:!p-3 [&_.h-10]:!h-8 [&_.w-10]:!w-8 [&_.text-xl]:!text-lg cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
               statusFilter === 'All'
                 ? 'ring-2 ring-blue-500/20 bg-blue-50/30'
                 : 'hover:border-blue-300'
@@ -1653,13 +1738,13 @@ export function DoctorManagementPage() {
             }}
           />
         </BentoCell>
-        <BentoCell>
+        <BentoCell className="min-w-0 w-[9.75rem] sm:w-[10.75rem] md:w-[13.5rem]">
           <StatCard
             title="Available Now"
             value={availableCount}
             icon={CheckCircle2}
             color="emerald"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
+            className={`!p-2.5 sm:!p-3 [&_.h-10]:!h-8 [&_.w-10]:!w-8 [&_.text-xl]:!text-lg cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
               statusFilter === 'available'
                 ? 'ring-2 ring-emerald-500/20 bg-emerald-50/30'
                 : 'hover:border-emerald-300'
@@ -1675,13 +1760,13 @@ export function DoctorManagementPage() {
             }}
           />
         </BentoCell>
-        <BentoCell>
+        <BentoCell className="min-w-0 w-[9.75rem] sm:w-[10.75rem] md:w-[13.5rem]">
           <StatCard
             title="On Leave"
             value={onLeaveCount}
             icon={Clock}
             color="amber"
-            className={`cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
+            className={`!p-2.5 sm:!p-3 [&_.h-10]:!h-8 [&_.w-10]:!w-8 [&_.text-xl]:!text-lg cursor-pointer transition-all duration-200 hover:scale-[1.02] select-none ${
               statusFilter === 'on_leave'
                 ? 'ring-2 ring-amber-500/20 bg-amber-50/30'
                 : 'hover:border-amber-300'
@@ -1741,12 +1826,48 @@ export function DoctorManagementPage() {
               <option value="on_leave">On Leave</option>
             </select>
 
-            <Button
-              onClick={openAddStaffModal}
-              className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
-            >
-              <Plus size={14} className="mr-1" /> Add Doctor
-            </Button>
+            <div className="flex items-center gap-2 ml-auto">
+              <input 
+                type="file" 
+                ref={fileInputRef}
+                style={{ display: 'none' }}
+                accept=".xlsx,.xls,.csv"
+                onChange={handleBulkUpload}
+              />
+              <Button
+                variant="outline"
+                onClick={handleGetBulkTemplate}
+                disabled={isDownloadingTemplate}
+                className="bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-50 text-xs py-2 px-3 shadow-sm"
+              >
+                {isDownloadingTemplate ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Download size={14} className="mr-1" />}
+                Template
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading}
+                className="bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-50 text-xs py-2 px-3 shadow-sm"
+              >
+                {isUploading ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Upload size={14} className="mr-1" />}
+                Upload
+              </Button>
+              <Button
+                variant="outline"
+                onClick={openExportModal}
+                disabled={isExporting}
+                className="bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-50 text-xs py-2 px-3 shadow-sm"
+              >
+                {isExporting ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Download size={14} className="mr-1" />}
+                Export
+              </Button>
+              <Button
+                onClick={openAddStaffModal}
+                className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm"
+              >
+                <Plus size={14} className="mr-1" /> Add Doctor
+              </Button>
+            </div>
           </div>
 
           {error && (
@@ -3134,6 +3255,77 @@ export function DoctorManagementPage() {
         doctorInfo={successPopupConfig?.doctorInfo}
         onClose={() => setSuccessPopupOpen(false)}
       />
+      <Dialog open={showExportModal} onOpenChange={setShowExportModal}>
+        <DialogContent className="max-w-md bg-white rounded-2xl shadow-xl border-0 p-6">
+          <DialogHeader className="mb-4">
+            <DialogTitle className="text-xl text-neutral-800">Export Doctors</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 uppercase tracking-wider mb-2">
+                Department
+              </label>
+              <select
+                className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                value={exportDeptFilter}
+                onChange={(e) => setExportDeptFilter(e.target.value)}
+              >
+                <option value="All">All Departments</option>
+                {departments.map((dept) => (
+                  <option key={dept.department_id} value={dept.department_id}>
+                    {dept.department_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 uppercase tracking-wider mb-2">
+                Availability Status
+              </label>
+              <select
+                className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                value={exportStatusFilter}
+                onChange={(e) => setExportStatusFilter(e.target.value as 'All' | AvailabilityStatus)}
+              >
+                <option value="All">All Statuses</option>
+                <option value="available">Available</option>
+                <option value="on_leave">On Leave</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-neutral-500 uppercase tracking-wider mb-2">
+                Format
+              </label>
+              <select
+                className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"
+                value={exportFormat}
+                onChange={(e) => setExportFormat(e.target.value)}
+              >
+                <option value="excel">Excel (.xlsx)</option>
+                <option value="pdf">PDF (.pdf)</option>
+              </select>
+            </div>
+          </div>
+          <div className="mt-6 flex justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowExportModal(false)}
+              className="rounded-xl px-5 text-sm"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleExportDoctors}
+              disabled={isExporting}
+              className="rounded-xl px-5 text-sm bg-cyan-600 hover:bg-cyan-700 text-white shadow-sm"
+            >
+              {isExporting ? <Loader2 size={16} className="mr-2 animate-spin" /> : <Download size={16} className="mr-2" />}
+              Export
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </ResponsiveLayout>
   );
 }

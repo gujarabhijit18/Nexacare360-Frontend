@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useApp } from '@/context/AppContext';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
+import { PROFILE_UPDATED_EVENT, resolveUserAvatarUrl } from '@/utils/userProfileSync';
+import { toTitleCase } from '@/utils/formatDisplayText';
 import type { PageId } from '@/context/AppContext';
 import {
   LayoutDashboard,
@@ -295,13 +297,14 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
     };
 
     updateAvatar();
-    window.addEventListener('profile-updated', updateAvatar);
-    return () => window.removeEventListener('profile-updated', updateAvatar);
+    window.addEventListener(PROFILE_UPDATED_EVENT, updateAvatar);
+    return () => window.removeEventListener(PROFILE_UPDATED_EVENT, updateAvatar);
   }, [userKey, currentUser]);
 
   const cleanCustom = customAvatar && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
-  const avatarSrc = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
+  const rawAvatar = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
+  const avatarSrc = resolveUserAvatarUrl(rawAvatar);
   const userRole = (role || currentUser?.role || 'admin') as UserRole;
   const showAiModules = userRole === 'admin' || userRole === 'reception' || userRole === 'doctor';
   const showClinicalMonitoring = userRole === 'admin' || userRole === 'doctor' || userRole === 'nurse';
@@ -330,8 +333,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
   return (
     <aside
-      className={`h-screen flex flex-col shrink-0 min-w-0 z-30 transition-[width] duration-300 ease-in-out select-none ${widthClass} ${
-        mobile ? '' : 'sticky top-0'
+      className={`${mobile ? 'h-full' : 'h-[100dvh]'} flex flex-col shrink-0 min-w-0 z-30 transition-[width] duration-300 ease-in-out select-none ${widthClass} ${
+        mobile ? 'pb-4' : 'sticky top-0'
       } ${
         isDark
           ? 'bg-[#0b0f19] border-r border-white/10 shadow-2xl'
@@ -610,7 +613,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
                   className="font-bold text-xs truncate leading-tight"
                   style={{ color: isDark ? '#ffffff' : '#090d16' }}
                 >
-                  {displayName}
+                  {toTitleCase(displayName)}
                 </h4>
                 <p className="text-[10px] font-semibold text-neutral-500 truncate mt-0.5">
                   {currentUser ? ROLE_LABELS[currentUser.role] : 'User'}
