@@ -159,283 +159,272 @@ export function DoctorDashboard() {
       </div>
 
       <div className="space-y-6">
-          <GlassCard>
-            <div className="mb-4">
-              <h4 className="font-bold text-sm text-white">Appointments & Workspace Details</h4>
-              <p className="text-xs text-neutral-400 mt-1">Showing full API response data fields in UI</p>
-            </div>
+        <GlassCard>
+          <div className="mb-4">
+            <h4 className="font-bold text-sm text-white">Upcoming Appointments & Workspace Details</h4>
+          </div>
 
-            {loading ? (
-              <div className="space-y-4">
-                {[1, 2].map((n) => (
-                  <div key={n} className="h-48 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />
-                ))}
-              </div>
-            ) : appointmentsList.length === 0 ? (
-              <p className="text-sm text-neutral-400 py-8 text-center">No appointments scheduled for today.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
-                  <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
-                    <tr>
-                      <th className="px-4 py-3">Token</th>
-                      <th className="px-4 py-3">Patient</th>
-                      <th className="px-4 py-3">Date & Time</th>
-                      <th className="px-4 py-3">Type</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
+          {loading ? (
+            <div className="space-y-4">
+              {[1, 2].map((n) => (
+                <div key={n} className="h-48 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />
+              ))}
+            </div>
+          ) : appointmentsList.length === 0 ? (
+            <p className="text-sm text-neutral-400 py-8 text-center">No appointments scheduled for today.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
+                <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
+                  <tr>
+                    <th className="px-4 py-3">Token</th>
+                    <th className="px-4 py-3">Patient</th>
+                    <th className="px-4 py-3">Date & Time</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {appointmentsList.map((a) => (
+                    <tr key={a.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="px-4 py-3 font-mono font-bold text-blue-400">
+                        {(a as any).queue_token || (a.token_number !== undefined && a.token_number !== null ? (String(a.token_number).startsWith('T-') ? a.token_number : `T-${a.token_number}`) : '—')}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-white">
+                        {getPatientName(a.patient_id, a.patient_name)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div>{a.appointment_date}</div>
+                        <div className="text-[10px] text-neutral-500 font-mono mt-0.5">{a.appointment_time}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div>{a.appointment_type}</div>
+                        <div className="text-[10px] text-neutral-500 mt-0.5">{a.consultation_type}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${a.appointment_status?.toLowerCase() === 'completed'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : a.appointment_status?.toLowerCase() === 'cancelled'
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                            }`}
+                        >
+                          {a.appointment_status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <ViewActionButton
+                          onClick={() => setSelectedAppointment(a)}
+                          title="View Appointment"
+                          variant="dark"
+                        />
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {appointmentsList.map((a) => (
-                      <tr key={a.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-4 py-3 font-mono font-bold text-blue-400">
-                          {(a as any).queue_token || (a.token_number !== undefined && a.token_number !== null ? (String(a.token_number).startsWith('T-') ? a.token_number : `T-${a.token_number}`) : '—')}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-white">
-                          {getPatientName(a.patient_id, a.patient_name)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div>{a.appointment_date}</div>
-                          <div className="text-[10px] text-neutral-500 font-mono mt-0.5">{a.appointment_time}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div>{a.appointment_type}</div>
-                          <div className="text-[10px] text-neutral-500 mt-0.5">{a.consultation_type}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${a.appointment_status?.toLowerCase() === 'completed'
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                : a.appointment_status?.toLowerCase() === 'cancelled'
-                                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                  : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                              }`}
-                          >
-                            {a.appointment_status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <ViewActionButton
-                            onClick={() => setSelectedAppointment(a)}
-                            title="View Appointment"
-                            variant="dark"
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </GlassCard>
-
-          <GlassCard>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <div>
-                <h4 className="font-bold text-sm text-white flex items-center gap-2">
-                  <FlaskConical className="h-4 w-4 text-amber-400" />
-                  Pending Lab Reports Details & List
-                </h4>
-                <p className="text-xs text-neutral-400 mt-1">
-                  Recent pending lab test reports awaiting lab processing and results
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                  Total Pending: {dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
-                </span>
-              </div>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          )}
+        </GlassCard>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-              <StatCard
-                title="Pending Reports"
-                value={dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
-                icon={FlaskConical}
-                color="amber"
-              />
-              <StatCard
-                title="Urgent / High Priority"
-                value={pendingLabReportsList.filter((r) => ['urgent', 'high', 'stat', 'critical'].includes(r.priority?.toLowerCase())).length}
-                icon={AlertTriangle}
-                color="rose"
-              />
-              <StatCard
-                title="Sample Collected"
-                value={pendingLabReportsList.filter((r) => r.status?.toLowerCase() === 'sample_collected').length}
-                icon={TestTube}
-                color="cyan"
-              />
+        <GlassCard>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h4 className="font-bold text-sm text-white flex items-center gap-2">
+                <FlaskConical className="h-4 w-4 text-amber-400" />
+                Pending Lab Reports Details & List
+              </h4>
+              <p className="text-xs text-neutral-400 mt-1">
+                Recent pending lab test reports awaiting lab processing and results
+              </p>
             </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                Total Pending: {dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
+              </span>
+            </div>
+          </div>
 
-            {loading ? (
-              <div className="space-y-4">
-                {[1, 2].map((n) => (
-                  <div key={n} className="h-24 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />
-                ))}
-              </div>
-            ) : pendingLabReportsList.length === 0 ? (
-              <p className="text-sm text-neutral-400 py-8 text-center">No pending lab reports at this time.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
-                  <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
-                    <tr>
-                      <th className="px-4 py-3">Report ID</th>
-                      <th className="px-4 py-3">Patient</th>
-                      <th className="px-4 py-3">Lab Test</th>
-                      <th className="px-4 py-3">Appt Ref</th>
-                      <th className="px-4 py-3">Priority</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">Created Date</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            <StatCard
+              title="Pending Reports"
+              value={dashboardData?.pending_lab_reports?.count ?? pendingLabReportsList.length}
+              icon={FlaskConical}
+              color="amber"
+            />
+            <StatCard
+              title="Urgent / High Priority"
+              value={pendingLabReportsList.filter((r) => ['urgent', 'high', 'stat', 'critical'].includes(r.priority?.toLowerCase())).length}
+              icon={AlertTriangle}
+              color="rose"
+            />
+            <StatCard
+              title="Sample Collected"
+              value={pendingLabReportsList.filter((r) => r.status?.toLowerCase() === 'sample_collected').length}
+              icon={TestTube}
+              color="cyan"
+            />
+          </div>
+
+          {loading ? (
+            <div className="space-y-4">
+              {[1, 2].map((n) => (
+                <div key={n} className="h-24 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />
+              ))}
+            </div>
+          ) : pendingLabReportsList.length === 0 ? (
+            <p className="text-sm text-neutral-400 py-8 text-center">No pending lab reports at this time.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
+                <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
+                  <tr>
+                    <th className="px-4 py-3">Patient</th>
+                    <th className="px-4 py-3">Lab Test</th>
+                    <th className="px-4 py-3">Priority</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Created Date</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {pendingLabReportsList.map((item) => (
+                    <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="px-4 py-3 font-medium text-white">
+                        {getPatientName(item.patient_id, item.patient_name)}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-neutral-200">
+                        {getLabTestName(item.lab_test_id, item.lab_test_name || item.lab_test?.test_name)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border uppercase ${['urgent', 'high', 'stat', 'critical'].includes(item.priority?.toLowerCase())
+                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold'
+                            : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                            }`}
+                        >
+                          {item.priority || 'Normal'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${item.status?.toLowerCase() === 'completed'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : item.status?.toLowerCase() === 'sample_collected'
+                              ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                              : item.status?.toLowerCase() === 'in_progress'
+                                ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                                : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                            }`}
+                        >
+                          {item.status ? item.status.replace(/_/g, ' ') : 'Pending'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-neutral-400">
+                        {item.created_at ? item.created_at.replace('T', ' ').slice(0, 19) : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <ViewActionButton
+                          onClick={() => setSelectedPendingReport(item)}
+                          title="View Lab Report Details"
+                          variant="dark"
+                        />
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {pendingLabReportsList.map((item) => (
-                      <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-4 py-3 font-mono font-bold text-amber-400">
-                          #{item.id}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-white">
-                          {getPatientName(item.patient_id, item.patient_name)}
-                          <div className="text-[10px] text-neutral-500 font-mono">ID: {item.patient_id}</div>
-                        </td>
-                        <td className="px-4 py-3 font-medium text-neutral-200">
-                          {getLabTestName(item.lab_test_id, item.lab_test_name || item.lab_test?.test_name)}
-                          <div className="text-[10px] text-neutral-500 font-mono">Test ID: {item.lab_test_id}</div>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-neutral-400">
-                          {item.appointment_id ? `#${item.appointment_id}` : '—'}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border uppercase ${['urgent', 'high', 'stat', 'critical'].includes(item.priority?.toLowerCase())
-                                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold'
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </GlassCard>
+
+        <GlassCard>
+          <div className="mb-4">
+            <h4 className="font-bold text-sm text-white">Today's Prescriptions Summary & List</h4>
+            <p className="text-xs text-neutral-400 mt-1">Recent prescriptions generated on {new Date().toLocaleDateString()}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            <StatCard
+              title="Total Prescriptions"
+              value={dashboardData?.prescription_summary?.total_prescriptions ?? 0}
+              icon={Pill}
+              color="purple"
+            />
+            <StatCard
+              title="Pending"
+              value={dashboardData?.prescription_summary?.pending_prescriptions ?? 0}
+              icon={Clock}
+              color="amber"
+            />
+            <StatCard
+              title="Dispensed"
+              value={dashboardData?.prescription_summary?.dispensed_prescriptions ?? 0}
+              icon={Check}
+              color="emerald"
+            />
+          </div>
+
+          {loading ? (
+            <div className="space-y-4">
+              {[1, 2].map((n) => (
+                <div key={n} className="h-24 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />
+              ))}
+            </div>
+          ) : !dashboardData?.prescription_summary?.recent_prescriptions || dashboardData.prescription_summary.recent_prescriptions.length === 0 ? (
+            <p className="text-sm text-neutral-400 py-8 text-center">No prescriptions generated for today.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
+                <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
+                  <tr>
+                    <th className="px-4 py-3">RX Number</th>
+                    <th className="px-4 py-3">Patient</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Instructions</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {dashboardData.prescription_summary.recent_prescriptions.map((p) => (
+                    <tr key={p.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="px-4 py-3 font-mono font-bold text-blue-400">
+                        {p.prescription_number ?? '—'}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-white">
+                        {getPatientName(p.patient_id)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-mono">{p.created_at ? p.created_at.split('T')[0] : '—'}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="max-w-[200px] truncate text-neutral-300" title={p.instructions || ''}>
+                          {p.instructions || '—'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${p.status?.toLowerCase() === 'dispensed'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : p.status?.toLowerCase() === 'cancelled'
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                              : p.status?.toLowerCase() === 'pending'
+                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                                 : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                              }`}
-                          >
-                            {item.priority || 'Normal'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${item.status?.toLowerCase() === 'completed'
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                : item.status?.toLowerCase() === 'sample_collected'
-                                  ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                                  : item.status?.toLowerCase() === 'in_progress'
-                                    ? 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                              }`}
-                          >
-                            {item.status ? item.status.replace(/_/g, ' ') : 'Pending'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-neutral-400">
-                          {item.created_at ? item.created_at.replace('T', ' ').slice(0, 19) : '—'}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <ViewActionButton
-                            onClick={() => setSelectedPendingReport(item)}
-                            title="View Lab Report Details"
-                            variant="dark"
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </GlassCard>
-
-          <GlassCard>
-            <div className="mb-4">
-              <h4 className="font-bold text-sm text-white">Today's Prescriptions Summary & List</h4>
-              <p className="text-xs text-neutral-400 mt-1">Recent prescriptions generated on {new Date().toLocaleDateString()}</p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-              <StatCard
-                title="Total Prescriptions"
-                value={dashboardData?.prescription_summary?.total_prescriptions ?? 0}
-                icon={Pill}
-                color="purple"
-              />
-              <StatCard
-                title="Pending"
-                value={dashboardData?.prescription_summary?.pending_prescriptions ?? 0}
-                icon={Clock}
-                color="amber"
-              />
-              <StatCard
-                title="Dispensed"
-                value={dashboardData?.prescription_summary?.dispensed_prescriptions ?? 0}
-                icon={Check}
-                color="emerald"
-              />
-            </div>
-
-            {loading ? (
-              <div className="space-y-4">
-                {[1, 2].map((n) => (
-                  <div key={n} className="h-24 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />
-                ))}
-              </div>
-            ) : !dashboardData?.prescription_summary?.recent_prescriptions || dashboardData.prescription_summary.recent_prescriptions.length === 0 ? (
-              <p className="text-sm text-neutral-400 py-8 text-center">No prescriptions generated for today.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-300">
-                  <thead className="text-[10px] text-neutral-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
-                    <tr>
-                      <th className="px-4 py-3">RX Number</th>
-                      <th className="px-4 py-3">Patient</th>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Instructions</th>
-                      <th className="px-4 py-3">Status</th>
+                            }`}
+                        >
+                          {p.status || 'Active'}
+                        </span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {dashboardData.prescription_summary.recent_prescriptions.map((p) => (
-                      <tr key={p.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="px-4 py-3 font-mono font-bold text-blue-400">
-                          {p.prescription_number ?? '—'}
-                        </td>
-                        <td className="px-4 py-3 font-medium text-white">
-                          {getPatientName(p.patient_id)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono">{p.created_at ? p.created_at.split('T')[0] : '—'}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="max-w-[200px] truncate text-neutral-300 italic" title={p.instructions || ''}>
-                            {p.instructions ? `"${p.instructions}"` : '—'}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${p.status?.toLowerCase() === 'dispensed'
-                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                                : p.status?.toLowerCase() === 'cancelled'
-                                  ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                                  : p.status?.toLowerCase() === 'pending'
-                                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                                    : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                              }`}
-                          >
-                            {p.status || 'Active'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </GlassCard>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </GlassCard>
       </div>
 
       {/* Appointment Detail Modal */}
@@ -471,10 +460,10 @@ export function DoctorDashboard() {
                 <div className="flex items-center gap-2">
                   <span
                     className={`text-xs px-2.5 py-1 rounded-full font-medium border ${selectedAppointment.appointment_status?.toLowerCase() === 'completed'
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        : selectedAppointment.appointment_status?.toLowerCase() === 'cancelled'
-                          ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      : selectedAppointment.appointment_status?.toLowerCase() === 'cancelled'
+                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                        : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                       }`}
                   >
                     Status: {selectedAppointment.appointment_status}
@@ -486,8 +475,8 @@ export function DoctorDashboard() {
                   )}
                   <span
                     className={`text-xs px-2 py-1 rounded border ${selectedAppointment.reminder_sent
-                        ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                        : 'bg-neutral-500/10 text-neutral-400 border-neutral-500/20'
+                      ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                      : 'bg-neutral-500/10 text-neutral-400 border-neutral-500/20'
                       }`}
                   >
                     Reminder: {selectedAppointment.reminder_sent ? 'Sent' : 'Not Sent'}
@@ -589,18 +578,18 @@ export function DoctorDashboard() {
                 <div className="flex items-center gap-2">
                   <span
                     className={`text-xs px-2.5 py-1 rounded-full font-medium border uppercase ${['urgent', 'high', 'stat', 'critical'].includes(selectedPendingReport.priority?.toLowerCase())
-                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold'
-                        : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                      ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold'
+                      : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
                       }`}
                   >
                     Priority: {selectedPendingReport.priority || 'Normal'}
                   </span>
                   <span
                     className={`text-xs px-2.5 py-1 rounded-full font-medium border ${selectedPendingReport.status?.toLowerCase() === 'completed'
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        : selectedPendingReport.status?.toLowerCase() === 'sample_collected'
-                          ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
-                          : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                      : selectedPendingReport.status?.toLowerCase() === 'sample_collected'
+                        ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'
+                        : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                       }`}
                   >
                     Status: {selectedPendingReport.status ? selectedPendingReport.status.replace(/_/g, ' ') : 'Pending'}

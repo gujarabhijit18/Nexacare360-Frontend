@@ -28,6 +28,7 @@ interface BarAnalyticsChartProps {
   showLegend?: boolean;
   stacked?: boolean;
   yTickFormatter?: (value: number) => string;
+  yAxisWidth?: number;
 }
 
 export function BarAnalyticsChart({
@@ -38,6 +39,7 @@ export function BarAnalyticsChart({
   showLegend = bars.length > 1,
   stacked = false,
   yTickFormatter,
+  yAxisWidth = 65,
 }: BarAnalyticsChartProps) {
   const theme = getChartTheme(variant);
   const TooltipContent = useMemo(() => createChartTooltipContent(variant), [variant]);
@@ -52,6 +54,7 @@ export function BarAnalyticsChart({
           fontSize={11}
           tickLine={false}
           tickFormatter={yTickFormatter}
+          width={yAxisWidth}
         />
         {/* eslint-disable-next-line react-hooks/static-components */}
         <Tooltip content={<TooltipContent />} animationDuration={CHART_ANIMATION_DURATION} />

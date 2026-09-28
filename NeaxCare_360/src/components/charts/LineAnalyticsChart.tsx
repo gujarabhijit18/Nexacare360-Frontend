@@ -25,6 +25,8 @@ interface LineAnalyticsChartProps {
   lines: LineSeriesConfig[];
   variant?: ChartThemeVariant;
   showLegend?: boolean;
+  yTickFormatter?: (value: number) => string;
+  yAxisWidth?: number;
 }
 
 export function LineAnalyticsChart({
@@ -33,6 +35,8 @@ export function LineAnalyticsChart({
   lines,
   variant = 'light',
   showLegend = true,
+  yTickFormatter,
+  yAxisWidth = 65,
 }: LineAnalyticsChartProps) {
   const theme = getChartTheme(variant);
   const TooltipContent = createChartTooltipContent(variant);
@@ -42,7 +46,13 @@ export function LineAnalyticsChart({
       <LineChart data={data} margin={showLegend ? chartMargins.withLegend : chartMargins.default}>
         <CartesianGrid strokeDasharray="3 3" stroke={theme.colors.grid} />
         <XAxis dataKey={xKey} stroke={theme.colors.text} fontSize={11} tickLine={false} />
-        <YAxis stroke={theme.colors.text} fontSize={11} tickLine={false} />
+        <YAxis
+          stroke={theme.colors.text}
+          fontSize={11}
+          tickLine={false}
+          tickFormatter={yTickFormatter}
+          width={yAxisWidth}
+        />
         <Tooltip content={<TooltipContent />} animationDuration={CHART_ANIMATION_DURATION} />
         {showLegend && (
           <Legend
