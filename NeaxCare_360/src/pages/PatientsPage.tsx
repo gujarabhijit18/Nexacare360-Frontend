@@ -8,6 +8,7 @@ import {
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye,
   Bed, LogOut, Stethoscope, UserPlus,
 } from 'lucide-react';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
@@ -73,7 +74,6 @@ import type {
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { PageHeader } from '@/components/layout/PageHeader';
 
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 const GENDERS = ['Male', 'Female', 'Other'] as const;
@@ -1679,9 +1679,11 @@ export function PatientsPage() {
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
-          <PageHeader
+          <PageTitleBlock
             title={t('patientsPage.title')}
             subtitle={t('patientsPage.subtitle')}
+            titleClassName="text-2xl md:text-3xl font-bold text-white"
+            subtitleClassName="text-neutral-400 text-sm mt-1"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">

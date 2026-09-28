@@ -12,6 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
 import { StatCard } from '@/components/cards/StatCard';
@@ -565,10 +566,14 @@ export function CheckInCheckOutPage() {
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
-      <PageHeader
-        title={t('checkInCheckOutPage.title')}
-        subtitle={t('checkInCheckOutPage.subtitle')}
-      />
+      <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <PageTitleBlock
+          title={t('checkInCheckOutPage.title')}
+          subtitle={t('checkInCheckOutPage.subtitle')}
+          titleClassName="text-2xl md:text-3xl font-bold text-white"
+          subtitleClassName="text-neutral-400 text-sm mt-1"
+        />
+      </div>
 
       {successMsg && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">

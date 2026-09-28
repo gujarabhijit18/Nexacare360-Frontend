@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
 import { AlertCircle, Calendar, CheckCircle2, Clock, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
 import { StatCard } from '@/components/cards/StatCard';
@@ -1627,10 +1628,14 @@ export function ReceptionBillingPage() {
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
-      <PageHeader
-        title={t('receptionBilling.title', 'Basic Billing Information')}
-        subtitle={t('receptionBilling.subtitle', 'View consultation charges and forward bill information to the Billing Department')}
-        action={
+      <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <PageTitleBlock
+          title={t('receptionBilling.title', 'Basic Billing Information')}
+          subtitle={t('receptionBilling.subtitle', 'View consultation charges and forward bill information to the Billing Department')}
+          titleClassName="text-2xl md:text-3xl font-bold text-white"
+          subtitleClassName="text-neutral-400 text-sm mt-1"
+        />
+        <div className="flex items-center gap-2 shrink-0">
           <RefreshButton
             onRefresh={async () => {
               await Promise.all([loadBills(), loadDailyReport(dailyReportDate)]);
@@ -1638,8 +1643,8 @@ export function ReceptionBillingPage() {
             loading={loading || dailyReportLoading}
             showText
           />
-        }
-      />
+        </div>
+      </div>
 
       {successMsg && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">
@@ -1668,9 +1673,9 @@ export function ReceptionBillingPage() {
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm font-bold text-neutral-900 dark:text-white">
+              <Typography variant="title" as="h3" className="text-sm font-bold text-neutral-900 dark:text-white">
                 {t('receptionBilling.dailyReport.title', 'Daily Collection Report')}
-              </h3>
+              </Typography>
               <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200/80 dark:border-emerald-500/20">
                 <Calendar size={12} className="shrink-0" />
                 {formattedReportDate}

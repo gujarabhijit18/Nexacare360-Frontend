@@ -46,6 +46,7 @@ import {
   hasActiveBedAllocation,
 } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -2397,7 +2398,7 @@ export const AppointmentsPage: React.FC = () => {
     <ResponsiveLayout className="space-y-3 text-left relative font-sans" fullWidth padding="none" noOverflow>
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <PageHeader title={t('appointmentManagement.title')} />
+        <PageTitleBlock title={t('appointmentManagement.title')} titleClassName="text-2xl md:text-3xl font-bold text-white" />
         <div className="flex items-center gap-2">
           <RefreshButton
             onRefresh={handleRefresh}
