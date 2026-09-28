@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import type {
   Medicine,
@@ -743,20 +743,25 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     cancelled: 'Cancelled',
   };
 
+  const rawTotal = Number(item.total_amount ?? item.totalAmount ?? item.total ?? item.grand_total ?? 0);
+
   const mappedItems: InvoiceItem[] = Array.isArray(item.items)
     ? item.items.map((it: any) => {
       const med = medicinesList.find(
         (m) => String(m.id) === String(it.medicine_id) ||
           String(m.id).replace(/\D/g, '') === String(it.medicine_id)
       );
-      const qty = Number(it.quantity ?? 1);
-      const uPrice = Number(it.unit_price ?? it.unitPrice ?? med?.price ?? 0);
-      const lTotal = Number(it.line_total ?? it.lineTotal ?? (uPrice * qty));
+      const qty = Number(it.quantity ?? it.qty ?? it.quantity_sold ?? it.units ?? it.count ?? 1) || 1;
+      const rawPrice = Number(it.unit_price ?? it.unitPrice ?? it.price ?? it.rate ?? it.unit_cost ?? it.selling_price ?? med?.price ?? 0);
+      const rawLineTotal = Number(it.line_total ?? it.lineTotal ?? it.total_price ?? it.totalPrice ?? it.total_amount ?? it.totalAmount ?? it.total ?? it.subtotal ?? it.amount ?? 0);
+      const lTotal = rawLineTotal > 0 ? rawLineTotal : (rawPrice > 0 ? rawPrice * qty : 0);
+      const uPrice = rawPrice > 0 ? rawPrice : (lTotal > 0 && qty > 0 ? lTotal / qty : 0);
+
       return {
         id: it.id,
         invoiceId: it.invoice_id ?? item.id,
         medicineId: String(it.medicine_id ?? it.medicineId ?? ''),
-        medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id}`,
+        medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? it.name ?? it.item_name ?? `Medicine #${it.medicine_id || 1}`,
         unitPrice: uPrice,
         quantity: qty,
         lineTotal: lTotal,
@@ -764,6 +769,32 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
       };
     })
     : [];
+
+  // Synthesize item if mappedItems is empty but invoice has medicine info or total_amount
+  if (mappedItems.length === 0 && (item.medicines || item.medicine_name || item.medicineName || rawTotal > 0)) {
+    const medName = String(item.medicine_name || item.medicineName || item.medicines || 'Prescribed Medicine');
+    const matchQty = medName.match(/\((\d+)\)/);
+    const parsedQty = matchQty ? Number(matchQty[1]) : 1;
+    const cleanMedName = medName.replace(/\(\d+\)/, '').trim();
+    const uPrice = rawTotal > 0 ? rawTotal / parsedQty : 0;
+    mappedItems.push({
+      id: 1,
+      invoiceId: item.id,
+      medicineId: String(item.medicine_id || item.medicineId || ''),
+      medicineName: cleanMedName || medName,
+      unitPrice: uPrice,
+      quantity: parsedQty,
+      lineTotal: rawTotal,
+      totalPrice: rawTotal,
+    });
+  }
+
+  // If invoice has total but single item lineTotal / unitPrice evaluated to 0
+  if (mappedItems.length === 1 && rawTotal > 0 && (mappedItems[0].totalPrice <= 0 || mappedItems[0].lineTotal <= 0)) {
+    mappedItems[0].lineTotal = rawTotal;
+    mappedItems[0].totalPrice = rawTotal;
+    mappedItems[0].unitPrice = rawTotal / (mappedItems[0].quantity || 1);
+  }
 
   let medListStr = '';
   if (mappedItems.length > 0) {
@@ -825,7 +856,6 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
   const rawTaxAmount = Number(item.tax_amount ?? item.taxAmount ?? item.gst_amount ?? item.gstAmount ?? 0);
   const taxAmount = rawTaxAmount > 0 ? rawTaxAmount : (subtotal * taxPercent) / 100;
 
-  const rawTotal = Number(item.total_amount ?? item.totalAmount ?? 0);
   const totalAmount = rawTotal > 0 ? rawTotal : Math.max(0, subtotal + taxAmount - discountAmount);
 
   const rawPaid = Number(item.paid_amount ?? item.paidAmount ?? 0);
@@ -1394,9 +1424,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
 
 
-  const fetchSalesReport = async (period = 'monthly', providedInvoices?: Invoice[]) => {
+  const fetchSalesReport = useCallback(async (period = 'monthly', providedInvoices?: Invoice[]) => {
     if (!hasApiAccessToken()) return;
-    setLoading(true);
     try {
       const cleanPeriod = ['daily', 'weekly', 'monthly', 'yearly', 'all'].includes(period) ? period : 'monthly';
       const res = await getSalesReportsApi({ period: cleanPeriod });
@@ -1494,30 +1523,37 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (!isBackendResponseValid && finalSales === 0 && finalTopMedicines.length === 0 && invoicesSource && invoicesSource.length > 0) {
         const now = new Date();
-        let filteredInvoices = invoicesSource.filter((inv) => {
-          if (!inv.date) return true;
-          const invDate = new Date(inv.date);
-          if (isNaN(invDate.getTime())) return true;
+        const currentYear = now.getFullYear();
+        const currentMonth = now.getMonth();
+        const currentDate = now.getDate();
+
+        const filteredInvoices = invoicesSource.filter((inv) => {
+          if (cleanPeriod === 'all') return true;
+          const rawDateStr = inv.date || (inv as any).created_at || (inv as any).createdAt || (inv as any).invoice_date || (inv as any).created_date;
+          if (!rawDateStr) return false;
+          const invDate = new Date(rawDateStr);
+          if (isNaN(invDate.getTime())) return false;
+
           if (cleanPeriod === 'daily') {
-            return invDate.toDateString() === now.toDateString();
+            return (
+              invDate.getFullYear() === currentYear &&
+              invDate.getMonth() === currentMonth &&
+              invDate.getDate() === currentDate
+            );
           }
           if (cleanPeriod === 'weekly') {
-            const oneWeekAgo = new Date();
-            oneWeekAgo.setDate(now.getDate() - 7);
-            return invDate >= oneWeekAgo && invDate <= now;
+            const oneWeekAgo = new Date(currentYear, currentMonth, currentDate - 6, 0, 0, 0, 0);
+            const endOfToday = new Date(currentYear, currentMonth, currentDate, 23, 59, 59, 999);
+            return invDate >= oneWeekAgo && invDate <= endOfToday;
           }
           if (cleanPeriod === 'monthly') {
-            return invDate.getMonth() === now.getMonth() && invDate.getFullYear() === now.getFullYear();
+            return invDate.getMonth() === currentMonth && invDate.getFullYear() === currentYear;
           }
           if (cleanPeriod === 'yearly') {
-            return invDate.getFullYear() === now.getFullYear();
+            return invDate.getFullYear() === currentYear;
           }
           return true;
         });
-
-        if (filteredInvoices.length === 0) {
-          filteredInvoices = invoicesSource;
-        }
 
         finalSales = filteredInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
         finalInvoiceCount = filteredInvoices.length;
@@ -1549,10 +1585,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
     } catch (err) {
       console.error('Failed to load sales report from API', err);
-    } finally {
-      setLoading(false);
     }
-  };
+  }, [invoices]);
 
   const lastLoadTimestampRef = useRef<number>(0);
   const loadDataInProgressRef = useRef(false);

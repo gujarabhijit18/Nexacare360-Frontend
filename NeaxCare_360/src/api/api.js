@@ -2479,7 +2479,7 @@ export const downloadMedicineBulkTemplateApi = async () => {
 
     for (const ep of endpoints) {
       try {
-        const response = await api.get(ep, { responseType: 'blob' });
+        const response = await api.get(ep, { responseType: 'blob', timeout: 1500 });
         if (response) {
           const blobData = response.data || response;
           if (blobData instanceof Blob && blobData.size > 0) {
@@ -5358,6 +5358,26 @@ const sanitizePharmacySalesReportParams = (params = {}) => {
   if (params.download !== undefined) {
     queryParams.download = params.download;
   }
+
+  // Auto-calculate start_date and end_date if period is set but dates are omitted
+  if (period && period !== 'all' && !queryParams.start_date && !queryParams.end_date) {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const toYMD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    queryParams.end_date = toYMD(now);
+    if (period === 'daily') {
+      queryParams.start_date = toYMD(now);
+    } else if (period === 'weekly') {
+      const past = new Date(now);
+      past.setDate(now.getDate() - 6);
+      queryParams.start_date = toYMD(past);
+    } else if (period === 'monthly') {
+      queryParams.start_date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    } else if (period === 'yearly') {
+      queryParams.start_date = `${now.getFullYear()}-01-01`;
+    }
+  }
+
   return queryParams;
 };
 
@@ -5462,8 +5482,11 @@ export const getPharmacyProfitLossReportApi = async (params = {}) =>
     const endpoints = [
       "/reports/pharmacy/profit-loss",
       "/pharmacy/reports/profit-loss",
+      "/pharmacy/profit-loss",
+      "/pharmacy/pnl",
       "/pharmacy/reports/pnl",
       "/reports/profit-loss",
+      "/reports/pnl",
     ];
     for (const url of endpoints) {
       try {

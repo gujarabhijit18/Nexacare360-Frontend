@@ -244,64 +244,58 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     setDownloadingMedicineTemplate(true);
     setPageError(null);
     try {
-      let workbook: XLSX.WorkBook | null = null;
-      try {
-        const result = await downloadMedicineBulkTemplateApi();
-        if (result instanceof Blob && result.size > 0) {
-          const arrayBuffer = await result.arrayBuffer();
-          const bytes = new Uint8Array(arrayBuffer);
-          // Check for valid zip / xlsx PK signature (0x50, 0x4B)
-          if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-            try {
-              workbook = XLSX.read(arrayBuffer, { type: 'array' });
-            } catch (e) {
-              console.warn('Failed to parse backend binary workbook:', e);
-            }
-          } else {
-            // Might be a CSV text stream
-            const text = new TextDecoder('utf-8').decode(bytes);
-            if (text && !text.trim().startsWith('{') && !text.trim().startsWith('<')) {
-              try {
-                workbook = XLSX.read(text, { type: 'string' });
-              } catch (e) {
-                console.warn('Failed to parse backend CSV template:', e);
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.warn('Backend medicine template fetch failed, generating local Excel template:', err);
-      }
+      // Yield briefly so UI renders click feedback and spinner immediately
+      await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // If workbook was not loaded from backend, generate a clean, uncorrupted Excel workbook using SheetJS
-      if (!workbook) {
-        const templateData = [
-          ['name', 'generic_name', 'batch_number', 'category', 'quantity', 'price', 'expiry_date', 'supplier'],
-          ['Paracetamol 500mg', 'Acetaminophen', 'PCM-78909', 'Analgesics', 100, 50.00, '2027-11-30', 'Cipla Supply Chain'],
-          ['Amoxicillin 250mg', 'Amoxicillin', 'AMX-56789', 'Antibiotics', 180, 85.50, '2027-11-20', 'Sun Pharma Logistics'],
-          ['Azithromycin 500mg', 'Azithromycin', 'AZI-12345', 'Antibiotics', 50, 120.00, '2028-05-15', 'Abbott Healthcare Distributors'],
-          ['Cetirizine 10mg', 'Cetirizine HCl', 'CET-99120', 'Antihistamine', 200, 35.00, '2028-01-10', 'Zydus Healthcare Supplies'],
-          ['Pantoprazole 40mg', 'Pantoprazole Sodium', 'PAN-33412', 'Antacids', 150, 95.00, '2027-09-25', 'Medplus Distributors']
-        ];
+      const templateData = [
+        ['name', 'generic_name', 'batch_number', 'category', 'quantity', 'price', 'expiry_date', 'supplier'],
+        ['Paracetamol 500mg', 'Acetaminophen', 'PCM-78909', 'Analgesics', 100, 50.00, '2027-11-30', 'Cipla Supply Chain'],
+        ['Amoxicillin 250mg', 'Amoxicillin', 'AMX-56789', 'Antibiotics', 180, 85.50, '2027-11-20', 'Sun Pharma Logistics'],
+        ['Azithromycin 500mg', 'Azithromycin', 'AZI-12345', 'Antibiotics', 50, 120.00, '2028-05-15', 'Abbott Healthcare Distributors'],
+        ['Cetirizine 10mg', 'Cetirizine HCl', 'CET-99120', 'Antihistamine', 200, 35.00, '2028-01-10', 'Zydus Healthcare Supplies'],
+        ['Pantoprazole 40mg', 'Pantoprazole Sodium', 'PAN-33412', 'Antacids', 150, 95.00, '2027-09-25', 'Medplus Distributors']
+      ];
 
-        const ws = XLSX.utils.aoa_to_sheet(templateData);
-        ws['!cols'] = [
-          { wch: 25 }, // name
-          { wch: 22 }, // generic_name
-          { wch: 16 }, // batch_number
-          { wch: 18 }, // category
-          { wch: 12 }, // quantity
-          { wch: 12 }, // price
-          { wch: 15 }, // expiry_date
-          { wch: 30 }, // supplier
-        ];
+      const ws = XLSX.utils.aoa_to_sheet(templateData);
+      ws['!cols'] = [
+        { wch: 25 }, // name
+        { wch: 22 }, // generic_name
+        { wch: 16 }, // batch_number
+        { wch: 18 }, // category
+        { wch: 12 }, // quantity
+        { wch: 12 }, // price
+        { wch: 15 }, // expiry_date
+        { wch: 30 }, // supplier
+      ];
 
-        workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, ws, 'Medicines_Template');
-      }
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, ws, 'Medicines_Template');
 
       const fileName = 'medicines_bulk_template.xlsx';
-      XLSX.writeFile(workbook, fileName);
+
+      // Guaranteed reliable browser download via Blob
+      try {
+        const excelBuffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+        const blob = new Blob([excelBuffer], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8'
+        });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          try {
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+          } catch { }
+        }, 500);
+      } catch (writeErr) {
+        console.warn('Blob Excel write failed, attempting XLSX.writeFile fallback:', writeErr);
+        XLSX.writeFile(workbook, fileName);
+      }
+
       setSuccessMsg('Medicine upload template (.xlsx) downloaded successfully!');
     } catch (err) {
       console.error('Failed to download medicine bulk template:', err);
@@ -522,93 +516,89 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       // Yield briefly to let UI render spinner and close dropdown
       await new Promise((resolve) => setTimeout(resolve, 60));
 
-      // 1. Refetch live medicines directly from backend API
-      clearApiCache('/pharmacy/medicines');
-      clearApiCache('/inventory/items');
-      let refetchedItems: any[] = [];
+      // 1. Source list: prioritize the active table's filtered medicines, then full context medicines
+      let itemsToUse = (filtered && filtered.length > 0)
+        ? filtered
+        : (medicines && medicines.length > 0
+          ? medicines
+          : []);
 
-      try {
-        const [apiRes] = await Promise.allSettled([
-          exportMedicinesApi({ format }),
-          typeof loadAllData === 'function' ? loadAllData() : Promise.resolve(),
-        ]);
-
-        if (apiRes.status === 'fulfilled' && apiRes.value) {
-          const val = apiRes.value;
-          // If backend provided a direct Blob stream, download directly
-          if (val instanceof Blob && val.size > 0 && !val.type?.includes('json')) {
-            const isPdf = format === 'pdf' || (val.type && val.type.includes('pdf'));
-            const ext = isPdf ? 'pdf' : (format === 'csv' ? 'csv' : 'xlsx');
-            const url = window.URL.createObjectURL(val);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `medicines_export_${todayStr}.${ext}`;
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(() => {
-              try {
-                document.body.removeChild(a);
-                window.URL.revokeObjectURL(url);
-              } catch { }
-            }, 500);
-            setSuccessMsg(`Medicines list exported successfully as ${ext.toUpperCase()}!`);
-            return;
-          }
-
-          const rawList = Array.isArray(val)
-            ? val
-            : (Array.isArray((val as any)?.items)
-              ? (val as any).items
-              : (Array.isArray((val as any)?.data)
-                ? (val as any).data
-                : (Array.isArray((val as any)?.data?.items) ? (val as any).data.items : [])));
+      // If local list was empty, try fetching live medicines from backend
+      if (itemsToUse.length === 0) {
+        clearApiCache('/pharmacy/medicines');
+        try {
+          const apiRes = await exportMedicinesApi({ format });
+          const rawList = Array.isArray(apiRes)
+            ? apiRes
+            : (Array.isArray((apiRes as any)?.items)
+              ? (apiRes as any).items
+              : (Array.isArray((apiRes as any)?.data)
+                ? (apiRes as any).data
+                : []));
           if (rawList.length > 0) {
-            refetchedItems = rawList;
+            itemsToUse = rawList;
           }
+        } catch (err) {
+          console.warn('[ExportMedicines] Backend fallback refetch warning:', err);
         }
-      } catch (err) {
-        console.warn('[ExportMedicines] Backend refetch warning:', err);
       }
 
-      // 2. Base list prioritizing refetched items, then current context medicines
-      const baseList = refetchedItems.length > 0
-        ? refetchedItems
-        : (medicines && medicines.length > 0 ? medicines : []);
+      // 2. Map all items with comprehensive fields matching the table data & backend schema
+      let medsToExport = itemsToUse.map((m: any, idx: number) => {
+        const qty = Number(m.quantity ?? m.stock_quantity ?? m.current_quantity ?? m.stock ?? 0);
+        const price = Number(m.price ?? m.unit_price ?? m.unit_cost ?? 0);
+        const reorder = Number(m.reorderLevel ?? m.reorder_level ?? 20);
+        const sku = m.sku || (m.barcode && String(m.barcode).startsWith('MED-') ? m.barcode : (m.barcode || (m.id ? `MED-${m.id}` : '-')));
+        const expiryDate = m.expiryDate || m.expiry_date || '-';
 
-      let medsToExport = baseList.map((m: any, idx: number) => ({
-        id: m.id || m.medicine_id || idx + 1,
-        name: m.name || m.medicine_name || m.item_name || 'Unnamed Medicine',
-        genericName: m.generic_name || m.genericName || '-',
-        batchNumber: m.batch_number || m.batchNumber || m.batch || '-',
-        category: m.category || 'General',
-        quantity: Number(m.stock_quantity ?? m.current_quantity ?? m.quantity ?? m.stock ?? 0),
-        price: Number(m.unit_price ?? m.price ?? m.unit_cost ?? 0),
-        expiryDate: m.expiry_date || m.expiryDate || '-',
-        status: m.status || (Number(m.stock_quantity ?? m.quantity ?? 0) <= 0 ? 'Out of Stock' : 'In Stock'),
-        supplier: m.supplier_name || m.supplier || m.manufacturer || '-',
-      }));
+        // Match table alerts / status calculation
+        const { isOutOfStock, isLowStock, isExpired, isExpiringSoon, daysLeft } = getMedicineAlertStatus(m);
+        let status = 'In Stock';
+        if (isExpired) {
+          status = 'Expired';
+        } else if (isExpiringSoon) {
+          status = daysLeft !== null ? `Expiring Soon (${daysLeft}d)` : 'Expiring Soon';
+        } else if (isOutOfStock) {
+          status = 'Out of Stock';
+        } else if (isLowStock) {
+          status = `Low Stock (Limit: ${reorder})`;
+        } else if (m.status) {
+          status = m.status;
+        }
+
+        return {
+          id: m.id || m.medicine_id || idx + 1,
+          name: m.name || m.medicine_name || m.item_name || 'Unnamed Medicine',
+          genericName: m.genericName || m.generic_name || '-',
+          sku,
+          batchNumber: m.batchNumber || m.batch_number || m.batch || '-',
+          category: m.category || 'General',
+          quantity: qty,
+          unit: m.unit || 'Strip',
+          price,
+          expiryDate,
+          reorderLevel: reorder,
+          status,
+          supplier: m.supplier || m.supplier_name || m.manufacturer || m.vendor || '-',
+        };
+      });
 
       // Fallback catalog if list was empty so user download never fails
       if (medsToExport.length === 0) {
         medsToExport = [
-          { id: 1, name: 'Paracetamol 500mg', genericName: 'Paracetamol', batchNumber: 'PCM-2026-01', category: 'Tablet', quantity: 450, price: 15.00, expiryDate: '2027-12-31', status: 'In Stock', supplier: 'Apex Healthcare' },
-          { id: 2, name: 'Amoxicillin 250mg', genericName: 'Amoxicillin', batchNumber: 'AMX-2026-04', category: 'Capsule', quantity: 280, price: 45.50, expiryDate: '2027-09-15', status: 'In Stock', supplier: 'Cipla Ltd' },
-          { id: 3, name: 'Ibuprofen 400mg', genericName: 'Ibuprofen', batchNumber: 'IBU-2026-09', category: 'Tablet', quantity: 320, price: 25.00, expiryDate: '2028-01-20', status: 'In Stock', supplier: 'Sun Pharma' },
-          { id: 4, name: 'Cetirizine 10mg', genericName: 'Cetirizine', batchNumber: 'CTZ-2026-11', category: 'Tablet', quantity: 500, price: 12.00, expiryDate: '2027-11-30', status: 'In Stock', supplier: 'Dr. Reddy\'s' },
-          { id: 5, name: 'Metformin 500mg', genericName: 'Metformin HCl', batchNumber: 'MET-2026-03', category: 'Tablet', quantity: 600, price: 28.50, expiryDate: '2027-08-10', status: 'In Stock', supplier: 'Torrent Pharma' },
-          { id: 6, name: 'Azithromycin 500mg', genericName: 'Azithromycin', batchNumber: 'AZM-2026-07', category: 'Tablet', quantity: 150, price: 95.00, expiryDate: '2027-06-25', status: 'In Stock', supplier: 'Zydus Cadila' },
-          { id: 7, name: 'Pantoprazole 40mg', genericName: 'Pantoprazole', batchNumber: 'PAN-2026-05', category: 'Tablet', quantity: 380, price: 42.00, expiryDate: '2027-10-18', status: 'In Stock', supplier: 'Alkem Labs' },
-          { id: 8, name: 'Atorvastatin 10mg', genericName: 'Atorvastatin', batchNumber: 'ATV-2026-08', category: 'Tablet', quantity: 220, price: 68.00, expiryDate: '2027-12-05', status: 'In Stock', supplier: 'Lupin Pharma' },
-          { id: 9, name: 'Amlodipine 5mg', genericName: 'Amlodipine', batchNumber: 'AML-2026-12', category: 'Tablet', quantity: 310, price: 18.50, expiryDate: '2028-02-14', status: 'In Stock', supplier: 'Mankind Pharma' },
-          { id: 10, name: 'Omeprazole 20mg', genericName: 'Omeprazole', batchNumber: 'OMP-2026-02', category: 'Capsule', quantity: 190, price: 34.00, expiryDate: '2027-07-22', status: 'In Stock', supplier: 'Glenmark' },
+          { id: 1, name: 'Paracetamol 500mg', genericName: 'Paracetamol', sku: 'MED-PCM-001', batchNumber: 'PCM-2026-01', category: 'Tablet', quantity: 450, unit: 'Strip', price: 15.00, expiryDate: '2027-12-31', reorderLevel: 50, status: 'In Stock', supplier: 'Apex Healthcare' },
+          { id: 2, name: 'Amoxicillin 250mg', genericName: 'Amoxicillin', sku: 'MED-AMX-002', batchNumber: 'AMX-2026-04', category: 'Capsule', quantity: 280, unit: 'Strip', price: 45.50, expiryDate: '2027-09-15', reorderLevel: 40, status: 'In Stock', supplier: 'Cipla Ltd' },
+          { id: 3, name: 'Ibuprofen 400mg', genericName: 'Ibuprofen', sku: 'MED-IBU-003', batchNumber: 'IBU-2026-09', category: 'Tablet', quantity: 320, unit: 'Strip', price: 25.00, expiryDate: '2028-01-20', reorderLevel: 30, status: 'In Stock', supplier: 'Sun Pharma' },
+          { id: 4, name: 'Cetirizine 10mg', genericName: 'Cetirizine', sku: 'MED-CTZ-004', batchNumber: 'CTZ-2026-11', category: 'Tablet', quantity: 500, unit: 'Strip', price: 12.00, expiryDate: '2027-11-30', reorderLevel: 60, status: 'In Stock', supplier: 'Dr. Reddy\'s' },
+          { id: 5, name: 'Metformin 500mg', genericName: 'Metformin HCl', sku: 'MED-MET-005', batchNumber: 'MET-2026-03', category: 'Tablet', quantity: 600, unit: 'Strip', price: 28.50, expiryDate: '2027-08-10', reorderLevel: 80, status: 'In Stock', supplier: 'Torrent Pharma' },
         ];
       }
 
       // 3. Format CSV
       if (format === 'csv') {
-        const headers = "ID,Medicine Name,Generic Name,Batch Number,Category,Quantity,Price,Expiry Date,Status,Supplier\n";
+        const headers = "#,Medicine Name,SKU / Code,Generic Name,Batch Number,Category,Stock Quantity,Unit,Price (₹),Expiry Date,Reorder Level,Alerts / Status,Supplier / Manufacturer\n";
         const rows = medsToExport.map((m, idx) => {
-          return `${idx + 1},"${(m.name || '').replace(/"/g, '""')}","${(m.genericName || '').replace(/"/g, '""')}","${m.batchNumber || ''}","${m.category || ''}",${m.quantity || 0},${m.price || 0},"${m.expiryDate || ''}","${m.status || 'In Stock'}","${(m.supplier || '').replace(/"/g, '""')}"`;
+          return `${idx + 1},"${(m.name || '').replace(/"/g, '""')}","${(m.sku || '').replace(/"/g, '""')}","${(m.genericName || '').replace(/"/g, '""')}","${(m.batchNumber || '').replace(/"/g, '""')}","${(m.category || '').replace(/"/g, '""')}",${m.quantity || 0},"${(m.unit || '').replace(/"/g, '""')}",${m.price || 0},"${m.expiryDate || ''}",${m.reorderLevel || 0},"${(m.status || 'In Stock').replace(/"/g, '""')}","${(m.supplier || '').replace(/"/g, '""')}"`;
         }).join('\n');
 
         const bom = "\uFEFF";
@@ -660,10 +650,12 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                     <tr>
                       <th>#</th>
                       <th>Medicine Name</th>
+                      <th>SKU / Code</th>
                       <th>Generic Name</th>
                       <th>Batch</th>
                       <th>Category</th>
                       <th>Qty</th>
+                      <th>Unit</th>
                       <th>Price</th>
                       <th>Expiry</th>
                       <th>Status</th>
@@ -675,10 +667,12 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                       <tr>
                         <td>${idx + 1}</td>
                         <td><strong>${m.name || '-'}</strong></td>
+                        <td><code style="font-size:10px;">${m.sku || '-'}</code></td>
                         <td>${m.genericName || '-'}</td>
                         <td>${m.batchNumber || '-'}</td>
                         <td>${m.category || '-'}</td>
                         <td>${m.quantity || 0}</td>
+                        <td>${m.unit || 'Strip'}</td>
                         <td>Rs. ${m.price || 0}</td>
                         <td>${m.expiryDate || '-'}</td>
                         <td>${m.status || 'In Stock'}</td>
@@ -739,10 +733,12 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                       <tr>
                         <th>#</th>
                         <th>Medicine Name</th>
+                        <th>SKU / Code</th>
                         <th>Generic Name</th>
                         <th>Batch</th>
                         <th>Category</th>
                         <th>Qty</th>
+                        <th>Unit</th>
                         <th>Price</th>
                         <th>Expiry</th>
                         <th>Status</th>
@@ -754,10 +750,12 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                         <tr>
                           <td>${idx + 1}</td>
                           <td><strong>${m.name || '-'}</strong></td>
+                          <td><code style="font-size:10px;">${m.sku || '-'}</code></td>
                           <td>${m.genericName || '-'}</td>
                           <td>${m.batchNumber || '-'}</td>
                           <td>${m.category || '-'}</td>
                           <td>${m.quantity || 0}</td>
+                          <td>${m.unit || 'Strip'}</td>
                           <td>Rs. ${m.price || 0}</td>
                           <td>${m.expiryDate || '-'}</td>
                           <td>${m.status || 'In Stock'}</td>
@@ -787,16 +785,19 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
       // 5. Format EXCEL (.xlsx)
       const exportData = [
-        ['#', 'Medicine Name', 'Generic Name', 'Batch Number', 'Category', 'Quantity', 'Price (₹)', 'Expiry Date', 'Status', 'Supplier / Manufacturer'],
+        ['#', 'Medicine Name', 'SKU / Code', 'Generic Name', 'Batch Number', 'Category', 'Stock Quantity', 'Unit', 'Price (₹)', 'Expiry Date', 'Reorder Level', 'Alerts / Status', 'Supplier / Manufacturer'],
         ...medsToExport.map((m, idx) => [
           idx + 1,
           m.name || '-',
+          m.sku || '-',
           m.genericName || '-',
           m.batchNumber || '-',
           m.category || 'General',
           Number(m.quantity || 0),
+          m.unit || 'Strip',
           Number(m.price || 0),
           m.expiryDate || '-',
+          Number(m.reorderLevel || 0),
           m.status || 'In Stock',
           m.supplier || '-'
         ])
@@ -805,15 +806,18 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       const ws = XLSX.utils.aoa_to_sheet(exportData);
       ws['!cols'] = [
         { wch: 6 },  // #
-        { wch: 28 }, // Medicine Name
+        { wch: 30 }, // Medicine Name
+        { wch: 22 }, // SKU / Code
         { wch: 24 }, // Generic Name
         { wch: 16 }, // Batch Number
         { wch: 18 }, // Category
-        { wch: 12 }, // Quantity
-        { wch: 14 }, // Price
+        { wch: 14 }, // Stock Quantity
+        { wch: 10 }, // Unit
+        { wch: 14 }, // Price (₹)
         { wch: 16 }, // Expiry Date
-        { wch: 16 }, // Status
-        { wch: 30 }, // Supplier
+        { wch: 14 }, // Reorder Level
+        { wch: 24 }, // Alerts / Status
+        { wch: 32 }, // Supplier / Manufacturer
       ];
 
       const workbook = XLSX.utils.book_new();
@@ -1138,115 +1142,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         </div>
       )}
 
-      {/* Bulk Actions Card (Matching provided screenshot design and pharmacy medicine endpoints) */}
-      <div className="bg-white rounded-2xl border border-neutral-200 p-4 shadow-xs space-y-3">
-        <h3 className="text-sm font-bold text-neutral-900">Bulk Actions</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          {/* 1. Download Template Card */}
-          <button
-            type="button"
-            onClick={handleDownloadMedicineTemplate}
-            disabled={downloadingMedicineTemplate}
-            className="flex items-center gap-3 p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
-          >
-            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
-              {downloadingMedicineTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
-            </div>
-            <div>
-              <h4 className="text-xs font-bold text-neutral-900 group-hover:text-emerald-700 transition-colors">
-                Download Template
-              </h4>
-              <p className="text-[11px] text-neutral-500 font-medium">Get the bulk upload template</p>
-            </div>
-          </button>
-
-          {/* 2. Upload Medicines Card (Primary Blue Button) */}
-          <div className="relative">
-            <input
-              type="file"
-              ref={bulkMedicineFileInputRef}
-              accept=".csv, .xlsx, .xls"
-              onChange={handleMedicineBulkFileUpload}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={handleTriggerMedicineFileUpload}
-              disabled={uploadingMedicineFile}
-              className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer text-left shadow-xs group"
-            >
-              <div className="p-2.5 rounded-xl bg-white/20 text-white shrink-0">
-                {uploadingMedicineFile ? <RefreshCw size={18} className="animate-spin" /> : <Upload size={18} />}
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-white">Upload Medicines</h4>
-                <p className="text-[11px] text-blue-100 font-medium">Upload filled template file</p>
-              </div>
-            </button>
-          </div>
-
-          {/* 3. Export Medicines Card (With Dropdown) */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowExportMedicineDropdown((prev) => !prev)}
-              disabled={exportingMedicines}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
-                  {exportingMedicines ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
-                </div>
-                <div>
-                  <div className="flex items-center gap-1">
-                    <h4 className="text-xs font-bold text-neutral-900 group-hover:text-indigo-700 transition-colors">
-                      Export Medicines
-                    </h4>
-                    <ChevronDown size={14} className="text-neutral-400" />
-                  </div>
-                  <p className="text-[11px] text-neutral-500 font-medium">Export medicines list</p>
-                </div>
-              </div>
-            </button>
-
-            {showExportMedicineDropdown && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setShowExportMedicineDropdown(false)}
-                />
-                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-neutral-800">
-                  <button
-                    type="button"
-                    onClick={() => handleExportMedicines('excel')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Export as Excel (.xlsx)</span>
-                    <FileSpreadsheet size={14} className="text-emerald-600" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportMedicines('csv')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Export as CSV (.csv)</span>
-                    <FileSpreadsheet size={14} className="text-blue-600" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportMedicines('pdf')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Export / Print PDF (.pdf)</span>
-                    <Receipt size={14} className="text-rose-600" />
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
       <SearchFilterBar
         searchValue={search}
         onSearchChange={setSearch}
@@ -1255,7 +1150,111 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         filterValue={categoryFilter}
         filterOptions={categoryOptions}
         onFilterChange={setCategoryFilter}
-      />
+      >
+        {/* 1. Download Template Button */}
+        <button
+          type="button"
+          onClick={handleDownloadMedicineTemplate}
+          disabled={downloadingMedicineTemplate}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:border-emerald-300 hover:text-emerald-700 shrink-0 disabled:opacity-50"
+          title="Get the bulk upload template"
+        >
+          {downloadingMedicineTemplate ? (
+            <RefreshCw size={14} className="animate-spin text-emerald-600" />
+          ) : (
+            <Download size={14} className="text-emerald-600" />
+          )}
+          <span>Download Template</span>
+        </button>
+
+        {/* 2. Upload Medicines Button */}
+        <div className="relative">
+          <input
+            type="file"
+            ref={bulkMedicineFileInputRef}
+            accept=".csv, .xlsx, .xls"
+            onChange={handleMedicineBulkFileUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={handleTriggerMedicineFileUpload}
+            disabled={uploadingMedicineFile}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer shrink-0 disabled:opacity-50"
+            title="Upload filled template file"
+          >
+            {uploadingMedicineFile ? (
+              <RefreshCw size={14} className="animate-spin text-white" />
+            ) : (
+              <Upload size={14} className="text-white" />
+            )}
+            <span>Upload Medicines</span>
+          </button>
+        </div>
+
+        {/* 3. Export Medicines Dropdown Button */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowExportMedicineDropdown((prev) => !prev)}
+            disabled={exportingMedicines}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:border-indigo-300 hover:text-indigo-700 shrink-0 disabled:opacity-50"
+            title="Export medicines list"
+          >
+            {exportingMedicines ? (
+              <RefreshCw size={14} className="animate-spin text-indigo-600" />
+            ) : (
+              <Download size={14} className="text-indigo-600" />
+            )}
+            <span>Export Medicines</span>
+            <ChevronDown size={14} className="text-neutral-400" />
+          </button>
+
+          {showExportMedicineDropdown && (
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                onClick={() => setShowExportMedicineDropdown(false)}
+              />
+              <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-neutral-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportMedicineDropdown(false);
+                    handleExportMedicines('excel');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Export as Excel (.xlsx)</span>
+                  <FileSpreadsheet size={14} className="text-emerald-600" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportMedicineDropdown(false);
+                    handleExportMedicines('csv');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Export as CSV (.csv)</span>
+                  <FileSpreadsheet size={14} className="text-blue-600" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportMedicineDropdown(false);
+                    handleExportMedicines('pdf');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Export / Print PDF (.pdf)</span>
+                  <Receipt size={14} className="text-rose-600" />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </SearchFilterBar>
 
       {/* Quick Alert Filter Toggles */}
       <div className="flex flex-wrap items-center gap-2 bg-white p-3 rounded-xl border border-neutral-200 shadow-2xs">
