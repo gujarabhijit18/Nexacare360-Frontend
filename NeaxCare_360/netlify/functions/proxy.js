@@ -46,11 +46,22 @@ export const handler = async function (event, context) {
     // Read the response content
     const contentType = response.headers.get('content-type') || '';
     let body;
+    let isBase64Encoded = false;
+
     if (contentType.includes('application/json')) {
       const json = await response.json();
       body = JSON.stringify(json);
-    } else {
+    } else if (
+      contentType.includes('text/') || 
+      contentType.includes('application/xml') || 
+      contentType.includes('application/javascript')
+    ) {
       body = await response.text();
+    } else {
+      // Treat everything else (Excel, PDF, images) as binary
+      const arrayBuffer = await response.arrayBuffer();
+      body = Buffer.from(arrayBuffer).toString('base64');
+      isBase64Encoded = true;
     }
 
     // Extract headers from the proxy response, excluding those that can conflict
@@ -75,7 +86,8 @@ export const handler = async function (event, context) {
         'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS'
       },
-      body: body
+      body: body,
+      isBase64Encoded: isBase64Encoded
     };
   } catch (error) {
     console.error('Proxy request failed:', error);

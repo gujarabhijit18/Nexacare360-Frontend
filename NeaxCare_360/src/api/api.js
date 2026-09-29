@@ -1292,8 +1292,9 @@ export const uploadPatientsBulkApi = async (formDataOrPayload) => {
 
 export const downloadPatientsBulkTemplateApi = async () => {
   return handleApiRequest(async () => {
-    const response = await api.get("/patients/bulk-template", { responseType: 'blob' });
-    return response.data || response;
+    const response = await api.get("/patients/bulk-template", { responseType: 'arraybuffer' });
+    const blob = new Blob([response.data || response], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    return blob;
   });
 };
 
