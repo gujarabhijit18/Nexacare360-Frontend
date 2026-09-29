@@ -63,6 +63,8 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { StatCard } from '@/components/cards/StatCard';
 import { AddDeviceModal } from '@/components/bed-allocation/AddDeviceModal';
 import { BedDeviceInfo } from '@/components/bed-allocation/BedDeviceInfo';
 import { ExpandableText } from '@/components/ui/expandable-text';
@@ -2218,135 +2220,111 @@ export function BedAllocationPage() {
       )}
 
       {/* --- KPI STAT CARDS --- */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2 sm:gap-3 lg:gap-4 xl:gap-1.5 2xl:gap-3 min-w-0">
+      <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 xl:!grid-cols-8 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
         {/* Floors */}
-        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1 h-full bg-[#5B2D6E]" />
-          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
-            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-purple-50 text-[#5B2D6E] rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Layers className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
-            </div>
-            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalFloors}</h3>
-          </div>
-          <div className="mt-1 sm:mt-1.5">
-            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Floors">
-              Total Floors
-            </span>
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Total Floors"
+            value={kpis.totalFloors}
+            icon={Layers}
+            color="purple"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+          />
+        </BentoCell>
 
         {/* Rooms */}
-        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1 h-full bg-blue-500" />
-          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
-            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-blue-50 text-blue-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Home className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
-            </div>
-            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalRooms}</h3>
-          </div>
-          <div className="mt-1 sm:mt-1.5">
-            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Rooms">
-              Total Rooms
-            </span>
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Total Rooms"
+            value={kpis.totalRooms}
+            icon={Home}
+            color="blue"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+          />
+        </BentoCell>
 
         {/* Beds */}
-        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1 h-full bg-indigo-500" />
-          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
-            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-indigo-50 text-indigo-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Bed className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
-            </div>
-            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-900 leading-none tabular-nums truncate">{kpis.totalBeds}</h3>
-          </div>
-          <div className="mt-1 sm:mt-1.5">
-            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Total Beds">
-              Total Beds
-            </span>
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Total Beds"
+            value={kpis.totalBeds}
+            icon={Bed}
+            color="indigo"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+          />
+        </BentoCell>
 
         {/* Occupied */}
-        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1 h-full bg-rose-500" />
-          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
-            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-rose-50 text-rose-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Activity className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
-            </div>
-            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-rose-600 leading-none tabular-nums truncate">{kpis.occupied}</h3>
-          </div>
-          <div className="mt-1 sm:mt-1.5">
-            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Occupied">
-              Occupied
-            </span>
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Occupied"
+            value={kpis.occupied}
+            icon={Activity}
+            color="rose"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+          />
+        </BentoCell>
 
         {/* Available */}
-        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500" />
-          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
-            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-emerald-50 text-emerald-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <CheckCircle2 className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
-            </div>
-            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-emerald-600 leading-none tabular-nums truncate">{kpis.available}</h3>
-          </div>
-          <div className="mt-1 sm:mt-1.5">
-            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Available">
-              Available
-            </span>
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Available"
+            value={kpis.available}
+            icon={CheckCircle2}
+            color="emerald"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+          />
+        </BentoCell>
 
         {/* Reserved */}
-        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1 h-full bg-amber-500" />
-          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
-            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-amber-50 text-amber-500 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Clock className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
-            </div>
-            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-amber-600 leading-none tabular-nums truncate">{kpis.reserved}</h3>
-          </div>
-          <div className="mt-1 sm:mt-1.5">
-            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Reserved">
-              Reserved
-            </span>
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Reserved"
+            value={kpis.reserved}
+            icon={Clock}
+            color="amber"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+          />
+        </BentoCell>
 
         {/* Maintenance / Cleaning */}
-        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1 h-full bg-neutral-400" />
-          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
-            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-neutral-50 text-neutral-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <Wrench className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
-            </div>
-            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-neutral-700 leading-none tabular-nums truncate">{kpis.maintClean}</h3>
-          </div>
-          <div className="mt-1 sm:mt-1.5">
-            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Maint / Clean">
-              Maint / Clean
-            </span>
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Maint / Clean"
+            value={kpis.maintClean}
+            icon={Wrench}
+            color="neutral"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+          />
+        </BentoCell>
 
         {/* Utilization Percentage */}
-        <div className="group bg-white border border-neutral-100 rounded-xl sm:rounded-2xl p-2 sm:p-3 xl:p-1.5 2xl:p-3 min-h-[60px] sm:min-h-[75px] shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 relative overflow-hidden flex flex-col justify-between min-w-0">
-          <div className="absolute top-0 left-0 w-1 h-full bg-teal-500" />
-          <div className="flex items-center justify-between gap-1 sm:gap-1.5 xl:gap-1 2xl:gap-2">
-            <div className="p-1 sm:p-1.5 xl:p-1 2xl:p-2 bg-teal-50 text-teal-600 rounded-lg group-hover:scale-110 transition-transform duration-300 shrink-0">
-              <TrendingUp className="h-3 w-3 sm:h-4 sm:w-4 xl:h-3 xl:w-3 2xl:h-4 2xl:w-4" />
-            </div>
-            <h3 className="text-sm sm:text-lg lg:text-xl xl:text-sm 2xl:text-lg font-black text-teal-600 leading-none tabular-nums truncate">{kpis.utilizationPercentage}%</h3>
-          </div>
-          <div className="mt-1 sm:mt-1.5">
-            <span className="text-[9px] sm:text-[11px] lg:text-xs xl:text-[9px] 2xl:text-[11px] text-neutral-500 font-bold tracking-wide block leading-snug truncate" title="Utilization">
-              Utilization
-            </span>
-          </div>
-        </div>
-      </div>
+        <BentoCell>
+          <StatCard
+            title="Utilization"
+            value={`${kpis.utilizationPercentage}%`}
+            icon={TrendingUp}
+            color="teal"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+          />
+        </BentoCell>
+      </BentoGrid>
 
       {awaitingAdmissions.length > 0 && (
       <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">

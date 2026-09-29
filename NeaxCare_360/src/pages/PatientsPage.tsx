@@ -673,26 +673,7 @@ export function PatientsPage() {
   const handleDownloadBulkTemplate = async () => {
     setDownloadingTemplate(true);
     try {
-      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1');
-      const apiUrl = `${baseUrl}/patients/bulk-template`;
-      const token = getApiAccessToken();
-      const headers: Record<string, string> = {
-        'Accept': '*/*'
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch(apiUrl, {
-        method: 'GET',
-        headers,
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to download template (Status: ${response.status})`);
-      }
-
-      const blob = await response.blob();
+      const blob = await downloadPatientsBulkTemplateApi();
       saveBlobAsFile(blob, 'patients_bulk_template.xlsx');
       showToast('Template downloaded successfully', 'success');
     } catch (err) {
