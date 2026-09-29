@@ -123,22 +123,18 @@ function resolvePersonDisplayName(
     const raw = label === 'Doctor' ? formatDoctorName(person) : formatPatientName(person);
     if (raw) return raw;
   }
+  const idStr = String(id ?? '').trim();
   if (label === 'Doctor') {
-    const idStr = String(id ?? '').trim();
-    const idNum = Number(idStr.replace(/\D/g, ''));
-    if (!isNaN(idNum) && idNum > 0) {
-      const match = demoDoctors.find(
-        (d: any) =>
-          d.id === `doc-${idNum}` ||
-          d.id === idStr ||
-          String(d.id).replace(/\D/g, '') === String(idNum)
-      );
+    if (idStr && idStr !== 'undefined' && idStr !== 'null') {
+      const match = demoDoctors.find((d: any) => d.id === idStr);
       if (match) return match.name;
+      const cleanDigits = idStr.replace(/\D/g, '');
+      return cleanDigits ? `Doctor #${cleanDigits}` : `Doctor #${idStr}`;
     }
-    return 'Dr. Swaroop Yadav';
+    return 'Doctor Not Assigned';
   }
-  if (id && String(id) !== 'undefined') {
-    return `${label} #${id}`;
+  if (idStr && idStr !== 'undefined' && idStr !== 'null') {
+    return `${label} #${idStr}`;
   }
   return `Unknown ${label}`;
 }
@@ -167,10 +163,26 @@ export function buildAppointmentNameLookups(
     patientsById[String(patient.id)] = patient;
   }
   for (const doctor of doctors) {
-    if (doctor.id != null) doctorsById[String(doctor.id)] = doctor;
-    if (doctor.user_id != null) doctorsById[String(doctor.user_id)] = doctor;
-    if (doctor.doctor_id != null) doctorsById[String(doctor.doctor_id)] = doctor;
-    if (doctor.doctor_code) doctorsById[String(doctor.doctor_code)] = doctor;
+    const dId = String(doctor.id ?? '').trim();
+    const cleanId = dId.replace(/\D/g, '');
+    if (doctor.id != null) doctorsById[dId] = doctor;
+    if (cleanId) doctorsById[cleanId] = doctor;
+    if (doctor.user_id != null) {
+      const uId = String(doctor.user_id).trim();
+      doctorsById[uId] = doctor;
+      const cleanUId = uId.replace(/\D/g, '');
+      if (cleanUId) doctorsById[cleanUId] = doctor;
+    }
+    if (doctor.doctor_id != null) {
+      const docId = String(doctor.doctor_id).trim();
+      doctorsById[docId] = doctor;
+      const cleanDocId = docId.replace(/\D/g, '');
+      if (cleanDocId) doctorsById[cleanDocId] = doctor;
+    }
+    if (doctor.doctor_code) {
+      doctorsById[String(doctor.doctor_code)] = doctor;
+      doctorsById[String(doctor.doctor_code).toLowerCase()] = doctor;
+    }
   }
 
   return { patientsById, doctorsById };
@@ -349,16 +361,33 @@ export function mapApiAppointmentToFrontend(
   }
 
   let doctorName = '';
-  if (item.doctor) {
-    doctorName = formatDoctorName(item.doctor);
+  let foundDoctor: any = item.doctor;
+
+  if (foundDoctor) {
+    doctorName = formatDoctorName(foundDoctor);
   } else if (item.doctor_name) {
     const rawName = String(item.doctor_name).trim();
-    doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
-  } else if (lookups?.doctorsById?.[String(item.doctor_id)]) {
-    doctorName = formatDoctorName(lookups.doctorsById[String(item.doctor_id)]);
+    const isMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park)$/i.test(rawName);
+    if (rawName && !isMock) {
+      doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
+    }
+  }
+
+  if (!doctorName && item.doctor_id != null && lookups?.doctorsById) {
+    const docIdStr = String(item.doctor_id).trim();
+    const docIdDigits = docIdStr.replace(/\D/g, '');
+    const matched =
+      lookups.doctorsById[docIdStr] ||
+      (docIdDigits ? lookups.doctorsById[docIdDigits] : undefined) ||
+      lookups.doctorsById[docIdStr.toLowerCase()];
+    if (matched) {
+      foundDoctor = matched;
+      doctorName = formatDoctorName(matched);
+    }
   }
 
   const specialty =
+    foundDoctor?.specialization ||
     item.doctor?.specialization ||
     lookups?.doctorsById?.[String(item.doctor_id)]?.specialization ||
     item.specialty ||

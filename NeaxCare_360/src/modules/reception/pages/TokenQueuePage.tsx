@@ -14,7 +14,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary } from '../services/tokenService';
+import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLookup, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt, isAppointmentConfirmed, isAppointmentCheckedOut, markAppointmentConfirmed, markTokenCompleted, getLatestTodaySummary } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { normalizeAppLanguage } from '@/i18n';
@@ -982,6 +982,8 @@ export function TokenQueuePage() {
       markAppointmentConfirmed(token.appointmentId);
       if (cleanApptId) markAppointmentConfirmed(cleanApptId);
 
+      clearApiCache('/appointments');
+
       let resMessage = 'Appointment confirmed successfully';
       try {
         const res = await confirmAppointmentApi({ appointment_id: numId });
@@ -994,6 +996,7 @@ export function TokenQueuePage() {
 
       await updateTokenStatus(token.tokenId || token.appointmentId, 'Confirmed');
       showSuccess(resMessage);
+      clearApiCache('/appointments');
       await loadTokens(doctorFilter, departmentFilter, statusFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -1003,7 +1006,7 @@ export function TokenQueuePage() {
   };
 
   const handleCompleteQueueToken = async (token: QueueToken) => {
-    if (!isAppointmentCheckedOut(token.appointmentId)) {
+    if (!isAppointmentCheckedOut(token.appointmentId) && token.status !== 'Checked Out') {
       setError('Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete.');
       return;
     }
@@ -1011,6 +1014,12 @@ export function TokenQueuePage() {
     try {
       const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
       const targetId = cleanApptId || token.appointmentId;
+
+      markTokenCompleted(token.appointmentId);
+      if (cleanApptId) markTokenCompleted(cleanApptId);
+      if (token.tokenId) markTokenCompleted(token.tokenId);
+
+      clearApiCache('/appointments');
 
       let resMessage = 'Token completed successfully';
       try {
@@ -1024,6 +1033,7 @@ export function TokenQueuePage() {
 
       await updateTokenStatus(token.tokenId, 'Completed');
       showSuccess(resMessage);
+      clearApiCache('/appointments');
       await loadTokens(doctorFilter, departmentFilter, statusFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -1158,11 +1168,10 @@ export function TokenQueuePage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
         <div
           onClick={() => setStatusFilter('All')}
-          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
-            statusFilter === 'All'
-              ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
-              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
-          }`}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'All'
+            ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
+            : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+            }`}
           title={`Click to view all tokens (${stats.total} total)`}
         >
           <StatCard
@@ -1177,11 +1186,10 @@ export function TokenQueuePage() {
 
         <div
           onClick={() => setStatusFilter(statusFilter === 'Pending' ? 'All' : 'Pending')}
-          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
-            statusFilter === 'Pending'
-              ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
-              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
-          }`}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Pending'
+            ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
+            : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+            }`}
           title={`Click to filter Pending appointments (${stats.pending} pending)`}
         >
           <StatCard
@@ -1196,11 +1204,10 @@ export function TokenQueuePage() {
 
         <div
           onClick={() => setStatusFilter(statusFilter === 'Waiting' ? 'All' : 'Waiting')}
-          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
-            statusFilter === 'Waiting'
-              ? 'ring-2 ring-amber-500 shadow-md scale-[1.02]'
-              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
-          }`}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Waiting'
+            ? 'ring-2 ring-amber-500 shadow-md scale-[1.02]'
+            : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+            }`}
           title={`Click to filter Waiting tokens (${stats.waiting} in queue)`}
         >
           <StatCard
@@ -1216,11 +1223,10 @@ export function TokenQueuePage() {
 
         <div
           onClick={() => setStatusFilter(statusFilter === 'Cancelled' ? 'All' : 'Cancelled')}
-          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
-            statusFilter === 'Cancelled'
-              ? 'ring-2 ring-rose-500 shadow-md scale-[1.02]'
-              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
-          }`}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Cancelled'
+            ? 'ring-2 ring-rose-500 shadow-md scale-[1.02]'
+            : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+            }`}
           title={`Click to filter Cancelled tokens (${stats.cancelled} cancelled)`}
         >
           <StatCard
@@ -1235,11 +1241,10 @@ export function TokenQueuePage() {
 
         <div
           onClick={() => setStatusFilter(statusFilter === 'Completed' ? 'All' : 'Completed')}
-          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
-            statusFilter === 'Completed'
-              ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
-              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
-          }`}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Completed'
+            ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
+            : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+            }`}
           title={`Click to filter Completed tokens (${stats.completed} completed)`}
         >
           <StatCard
@@ -1394,30 +1399,42 @@ export function TokenQueuePage() {
                 render: (row) => (
                   <div className="flex items-center gap-1.5 py-1 whitespace-nowrap">
                     {/* 1. Confirm / Complete Button (First) */}
-                    {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
-                      <button
-                        type="button"
-                        disabled={actionLoading}
-                        title={t('tokenQueuePage.actions.confirm')}
-                        onClick={() => handleConfirmAppointment(row)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
-                      >
-                        <CheckCircle2 size={12} className="stroke-[2.5]" />
-                        {t('tokenQueuePage.actions.confirm')}
-                      </button>
-                    )}
-                    {row.status === 'Confirmed' && (
-                      <button
-                        type="button"
-                        disabled={actionLoading || !isAppointmentCheckedOut(row.appointmentId)}
-                        title={!isAppointmentCheckedOut(row.appointmentId) ? 'Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete' : 'Complete Token Flow'}
-                        onClick={() => handleCompleteQueueToken(row)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <CheckCircle2 size={12} className="stroke-[2.5]" />
-                        {t('tokenQueuePage.actions.complete')}
-                      </button>
-                    )}
+                    {(() => {
+                      const isConfirmed = isAppointmentConfirmed(row.appointmentId, row.status) || row.status === 'Confirmed' || row.status === 'Checked In' || row.status === 'Checked Out';
+                      const isCompleted = row.status === 'Completed';
+                      const isCancelled = row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show';
+                      const isCheckedOut = isAppointmentCheckedOut(row.appointmentId) || row.status === 'Checked Out';
+
+                      if (isCompleted || isCancelled) return null;
+
+                      if (!isConfirmed) {
+                        return (
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            title={t('tokenQueuePage.actions.confirm')}
+                            onClick={() => handleConfirmAppointment(row)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+                          >
+                            <CheckCircle2 size={12} className="stroke-[2.5]" />
+                            {t('tokenQueuePage.actions.confirm')}
+                          </button>
+                        );
+                      }
+
+                      return (
+                        <button
+                          type="button"
+                          disabled={actionLoading || !isCheckedOut}
+                          title={!isCheckedOut ? 'Patient must complete Check-Out on Check-In / Check-Out page first before marking Complete' : t('tokenQueuePage.actions.complete')}
+                          onClick={() => handleCompleteQueueToken(row)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          <CheckCircle2 size={12} className="stroke-[2.5]" />
+                          {t('tokenQueuePage.actions.complete')}
+                        </button>
+                      );
+                    })()}
 
                     {/* 2. View Appointment Eye Icon Button (Second) */}
                     <button

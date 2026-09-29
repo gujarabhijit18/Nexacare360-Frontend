@@ -1,8 +1,8 @@
-import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi, clearApiCache } from '@/api/api';
 import { mapApiAppointmentToFrontend, demoAppointments } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
-import { updateTokenStatus, markAppointmentConfirmed, markAppointmentCheckedOut, isAppointmentConfirmed, isAppointmentCheckedOut, isPatientCheckedInForAppt } from './tokenService';
+import { updateTokenStatus, markAppointmentConfirmed, markAppointmentCheckedIn, markAppointmentCheckedOut, isAppointmentConfirmed, isAppointmentCheckedOut, isPatientCheckedInForAppt, isTokenCompletedForAppt } from './tokenService';
 
 const VISIT_PREFIX = '[VISIT_STATUS:';
 
@@ -99,7 +99,7 @@ function deriveVisitStatusFromAppointment(
     }
   }
 
-  // 1. Explicit Checked Out fields
+  // 1. Explicit Checked Out fields or storage
   if (
     rawItem?.checked_out_at ||
     rawItem?.check_out_time ||
@@ -109,13 +109,14 @@ function deriveVisitStatusFromAppointment(
     s === 'checked out' ||
     visitStatusRaw === 'checked-out' ||
     visitStatusRaw === 'checked_out' ||
-    visitStatusRaw === 'checked out'
+    visitStatusRaw === 'checked out' ||
+    (apptId && isAppointmentCheckedOut(apptId))
   ) {
     return 'Checked Out';
   }
 
   // 2. Completed / In Consultation
-  if (s === 'completed' || s === 'success' || s === 'paid' || visitStatusRaw === 'completed') {
+  if (s === 'completed' || s === 'success' || s === 'paid' || visitStatusRaw === 'completed' || (apptId && isTokenCompletedForAppt(apptId))) {
     return 'Completed';
   }
   if (
@@ -131,46 +132,44 @@ function deriveVisitStatusFromAppointment(
     return 'In Consultation';
   }
 
-  // 3. Explicit Checked In fields / Confirmed
+  // 3. Explicit Checked In fields
   if (
     rawItem?.checked_in_at ||
     rawItem?.check_in_time ||
     rawItem?.checked_in === true ||
     rawItem?.is_checked_in === true ||
-    rawItem?.token_number ||
-    rawItem?.queue_token ||
     s === 'checked-in' ||
     s === 'checked_in' ||
     s === 'checked in' ||
-    s === 'confirmed' ||
-    s === 'confirm' ||
     visitStatusRaw === 'checked-in' ||
     visitStatusRaw === 'checked_in' ||
     visitStatusRaw === 'checked in' ||
-    visitStatusRaw === 'confirmed' ||
-    visitStatusRaw === 'waiting' ||
-    visitStatusRaw === 'arrived'
+    (apptId && isPatientCheckedInForAppt(apptId))
   ) {
     return 'Checked In';
   }
 
-  // 4. Embedded visit status in notes tag [VISIT_STATUS:...]
+  // 4. Confirmed status from API or Token page confirmation
+  if (
+    s === 'confirmed' ||
+    s === 'confirm' ||
+    visitStatusRaw === 'confirmed' ||
+    (apptId && isAppointmentConfirmed(apptId))
+  ) {
+    return 'Confirmed';
+  }
+
+  // 5. Embedded visit status in notes tag [VISIT_STATUS:...]
   const fromNotes = parseVisitStatusFromNotes(notes);
   if (fromNotes) {
     return fromNotes;
   }
 
-  // 5. Fallback override from storage / token status
+  // 6. Fallback override from storage
   if (apptId) {
     const override = getVisitStatusOverride(String(apptId));
     if (override) {
       return override;
-    }
-    if (isAppointmentCheckedOut(apptId)) {
-      return 'Checked Out';
-    }
-    if (isAppointmentConfirmed(apptId) || isPatientCheckedInForAppt(apptId)) {
-      return 'Checked In';
     }
   }
 
@@ -433,7 +432,7 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
           }
         }
       }
-    } catch {}
+    } catch { }
 
     if (rawItems.length > 0) {
       const visits = unwrapAppointmentList(rawItems);
@@ -561,7 +560,7 @@ export function isAppointmentBeforeScheduledTime(dateStr?: string, timeStr?: str
       if (!isNaN(d.getTime())) {
         scheduledDate = d;
       }
-    } catch {}
+    } catch { }
   }
 
   if (!scheduledDate) {
@@ -644,11 +643,11 @@ export function isAppointmentBeforeScheduledTime(dateStr?: string, timeStr?: str
 }
 
 const NEXT_STATUS: Partial<Record<VisitStatus, VisitStatus>> = {
+  Confirmed: 'Checked In',
   Scheduled: 'Checked In',
   Arrived: 'Checked In',
   'Checked In': 'Checked Out',
   'In Consultation': 'Checked Out',
-  Completed: 'Checked Out',
 };
 
 export function getNextVisitStatus(current: VisitStatus): VisitStatus | null {
@@ -679,6 +678,10 @@ export async function advanceVisitStatus(
   if (newStatus === 'Checked In') {
     markAppointmentConfirmed(visit.appointmentId);
     markAppointmentConfirmed(targetId);
+    markAppointmentCheckedIn(visit.appointmentId);
+    markAppointmentCheckedIn(targetId);
+    clearApiCache('/appointments');
+
     const payload: Record<string, unknown> = {};
     if (extra?.notes) payload.notes = appendVisitStatusToNotes(extra.notes, newStatus);
     if (extra?.doctorId) payload.doctor_id = extra.doctorId;
@@ -696,6 +699,10 @@ export async function advanceVisitStatus(
       }
     }
   } else if (newStatus === 'Checked Out' || newStatus === 'Completed') {
+    markAppointmentCheckedOut(visit.appointmentId);
+    markAppointmentCheckedOut(targetId);
+    clearApiCache('/appointments');
+
     let apiError: any = null;
     let apiSuccess = false;
 
@@ -722,9 +729,6 @@ export async function advanceVisitStatus(
     if (!apiSuccess && apiError) {
       throw apiError;
     }
-
-    markAppointmentCheckedOut(visit.appointmentId);
-    markAppointmentCheckedOut(targetId);
   } else {
     try {
       const payload: Record<string, unknown> = {

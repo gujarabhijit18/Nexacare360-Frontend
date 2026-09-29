@@ -902,15 +902,15 @@ export function PharmacyDashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title="Total Medicines" value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || "Current catalog count"} icon={Package} color="blue" />
-        <StatCard title="Expired Alerts" value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || "Near expiry and expired"} icon={ClipboardList} color="rose" />
-        <StatCard title="Today Sales" value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || "Today's generated bill amount"} icon={IndianRupee} color="emerald" />
-        <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || "Selected filter revenue"} icon={Wallet} color="teal" />
-        <StatCard title="Pending Purchases" value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || "Awaiting completion"} icon={Truck} color="amber" />
-        <StatCard title="Total Suppliers" value={`${suppliersCount}`} hint={dashboardSummary?.total_suppliers_subtext || "Active + inactive partners"} icon={ShoppingCart} color="purple" />
-        <StatCard title="Prescriptions" value={`${prescriptionsCount}`} hint={dashboardSummary?.prescriptions_subtext || "Today and backlog queue"} icon={ClipboardList} color="indigo" />
-        <StatCard title="Low Stock Alerts" value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext || "Needs reorder attention"} icon={AlertTriangle} color="orange" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <StatCard title="Total Medicines" value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || "Current catalog count"} icon={Package} color="blue" className="h-full" />
+        <StatCard title="Expired Alerts" value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || "Near expiry and expired"} icon={ClipboardList} color="rose" className="h-full" />
+        <StatCard title="Today Sales" value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || "Today's generated bill amount"} icon={IndianRupee} color="emerald" className="h-full" />
+        <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || "Selected filter revenue"} icon={Wallet} color="teal" className="h-full" />
+        <StatCard title="Pending Purchases" value={`${pendingPOCount}`} hint={dashboardSummary?.pending_purchases_subtext || "Awaiting completion"} icon={Truck} color="amber" className="h-full" />
+        <StatCard title="Total Suppliers" value={`${suppliersCount}`} hint={dashboardSummary?.total_suppliers_subtext || "Active + inactive partners"} icon={ShoppingCart} color="purple" className="h-full" />
+        <StatCard title="Prescriptions" value={`${prescriptionsCount}`} hint={dashboardSummary?.prescriptions_subtext || "Today and backlog queue"} icon={ClipboardList} color="indigo" className="h-full" />
+        <StatCard title="Low Stock Alerts" value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_alerts_subtext || dashboardSummary?.low_stock_subtext || "Needs reorder attention"} icon={AlertTriangle} color="orange" className="h-full" />
       </div>
 
       {/* Expiry and Stock Alert Banner */}
@@ -1011,7 +1011,7 @@ export function PharmacyDashboardPage() {
         </div>
 
         {/* Status Mix Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {/* In Stock */}
           <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/80 space-y-2">
             <div className="flex items-center justify-between">

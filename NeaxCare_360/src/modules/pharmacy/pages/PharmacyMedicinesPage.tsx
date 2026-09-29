@@ -1092,11 +1092,11 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       )}
 
       {/* Summary KPI Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Medicines" value={totalMedsCount} hint="Current catalog count" icon={Layers} color="indigo" />
-        <StatCard title="In Stock" value={medicines.filter(m => m.status === 'In Stock').length} hint="Available for dispensing" icon={CheckCircle} color="emerald" />
-        <StatCard title="Low Stock Alerts" value={lowStockCount} hint="Needs reorder attention" icon={AlertTriangle} color="amber" />
-        <StatCard title="Expired / Expiring Soon" value={expiryAlertCount} hint="Check batch expiry dates" icon={Clock} color="rose" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <StatCard title="Total Medicines" value={totalMedsCount} hint="Current catalog count" icon={Layers} color="indigo" className="h-full" />
+        <StatCard title="In Stock" value={medicines.filter(m => m.status === 'In Stock').length} hint="Available for dispensing" icon={CheckCircle} color="emerald" className="h-full" />
+        <StatCard title="Low Stock Alerts" value={lowStockCount} hint="Needs reorder attention" icon={AlertTriangle} color="amber" className="h-full" />
+        <StatCard title="Expired / Expiring Soon" value={expiryAlertCount} hint="Check batch expiry dates" icon={Clock} color="rose" className="h-full" />
       </div>
 
       {error && (

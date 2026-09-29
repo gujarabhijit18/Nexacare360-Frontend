@@ -374,11 +374,11 @@ export function PharmacyDispensePage() {
       )}
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Awaiting Dispense" value={pendingCount} hint="Queue pending" icon={Clock} color="amber" />
-        <StatCard title="Reserved Stock" value={reservedCount} hint="Held in pharmacy" icon={Package} color="indigo" />
-        <StatCard title="Dispensed" value={dispensedCount} hint="Completed & billed" icon={CheckCircle2} color="emerald" />
-        <StatCard title="Returns Processed" value={returnsList.length} hint="Stock restored" icon={RotateCcw} color="purple" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <StatCard title="Awaiting Dispense" value={pendingCount} hint="Queue pending" icon={Clock} color="amber" className="h-full" />
+        <StatCard title="Reserved Stock" value={reservedCount} hint="Held in pharmacy" icon={Package} color="indigo" className="h-full" />
+        <StatCard title="Dispensed" value={dispensedCount} hint="Completed & billed" icon={CheckCircle2} color="emerald" className="h-full" />
+        <StatCard title="Returns Processed" value={returnsList.length} hint="Stock restored" icon={RotateCcw} color="purple" className="h-full" />
       </div>
 
       {activeTab === 'dispense' ? (

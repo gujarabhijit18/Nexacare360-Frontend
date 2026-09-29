@@ -841,11 +841,11 @@ export function PharmacySuppliersPage() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Suppliers" value={suppliers.length} hint="Registered vendor partners" icon={Truck} color="indigo" />
-        <StatCard title="Active Suppliers" value={suppliers.filter(s => s.status === 'Active').length} hint="Current supply partners" icon={CheckCircle2} color="emerald" />
-        <StatCard title="Inactive Suppliers" value={suppliers.filter(s => s.status === 'Inactive').length} hint="Suspended vendor accounts" icon={XCircle} color="rose" />
-        <StatCard title="Total Orders" value={suppliers.reduce((sum, s) => sum + (s.totalOrders || 0), 0)} hint="Purchase orders placed" icon={ShoppingCart} color="purple" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <StatCard title="Total Suppliers" value={suppliers.length} hint="Registered vendor partners" icon={Truck} color="indigo" className="h-full" />
+        <StatCard title="Active Suppliers" value={suppliers.filter(s => s.status === 'Active').length} hint="Current supply partners" icon={CheckCircle2} color="emerald" className="h-full" />
+        <StatCard title="Inactive Suppliers" value={suppliers.filter(s => s.status === 'Inactive').length} hint="Suspended vendor accounts" icon={XCircle} color="rose" className="h-full" />
+        <StatCard title="Total Orders" value={suppliers.reduce((sum, s) => sum + (s.totalOrders || 0), 0)} hint="Purchase orders placed" icon={ShoppingCart} color="purple" className="h-full" />
       </div>
 
       {(error || pageError) && (

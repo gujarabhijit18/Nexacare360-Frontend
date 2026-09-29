@@ -107,7 +107,7 @@ function getDateTimeParts(dateStr?: string, timeStr?: string, locale = 'en-IN'):
 
 function isFutureDate(dateStr?: string): boolean {
   if (!dateStr || !dateStr.trim()) return false;
-  
+
   const now = new Date();
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -121,7 +121,7 @@ function isFutureDate(dateStr?: string): boolean {
 
   const parsed = new Date(cleanDate);
   if (isNaN(parsed.getTime())) return false;
-  
+
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const parsedStart = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
   return parsedStart.getTime() > todayStart.getTime();
@@ -217,7 +217,7 @@ export function CheckInCheckOutPage() {
 
   // Pre-load doctors list on mount for name lookup/resolution
   useEffect(() => {
-    fetchDoctors().then(setDoctors).catch(() => {});
+    fetchDoctors().then(setDoctors).catch(() => { });
   }, []);
 
   const enrichVisitList = useCallback((list: VisitAppointment[]) => {
@@ -597,11 +597,10 @@ export function CheckInCheckOutPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div
           onClick={() => setStatusFilter('ALL')}
-          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
-            statusFilter === 'ALL'
-              ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
-              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
-          }`}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'ALL'
+            ? 'ring-2 ring-indigo-500 shadow-md scale-[1.02]'
+            : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+            }`}
           title="Click to view all appointments"
         >
           <StatCard
@@ -615,11 +614,10 @@ export function CheckInCheckOutPage() {
         </div>
         <div
           onClick={() => setStatusFilter(statusFilter === 'Checked In' ? 'ALL' : 'Checked In')}
-          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
-            statusFilter === 'Checked In'
-              ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
-              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
-          }`}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Checked In'
+            ? 'ring-2 ring-emerald-500 shadow-md scale-[1.02]'
+            : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+            }`}
           title="Click to filter Checked In"
         >
           <StatCard
@@ -633,11 +631,10 @@ export function CheckInCheckOutPage() {
         </div>
         <div
           onClick={() => setStatusFilter(statusFilter === 'Checked Out' ? 'ALL' : 'Checked Out')}
-          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${
-            statusFilter === 'Checked Out'
-              ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
-              : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
-          }`}
+          className={`h-full flex flex-col cursor-pointer rounded-xl transition-all duration-200 ${statusFilter === 'Checked Out'
+            ? 'ring-2 ring-sky-500 shadow-md scale-[1.02]'
+            : 'hover:scale-[1.01] hover:shadow-sm opacity-90 hover:opacity-100'
+            }`}
           title="Click to filter Checked Out"
         >
           <StatCard
@@ -729,13 +726,13 @@ export function CheckInCheckOutPage() {
                 className: 'whitespace-nowrap text-right',
                 render: (row) => {
                   const s = row.visitStatus;
-                  if (s === 'Checked Out') {
+                  if (s === 'Checked Out' || s === 'Completed') {
                     return <span className="text-neutral-400 font-medium text-xs px-2">—</span>;
                   }
 
-                  const isCheckedInOrCompleted = s === 'Checked In' || s === 'In Consultation' || s === 'Completed';
-                  const buttonText = isCheckedInOrCompleted ? t('checkInCheckOutPage.actions.checkOut') : t('checkInCheckOutPage.actions.checkIn');
-                  const isCheckOut = isCheckedInOrCompleted;
+                  const isCheckedIn = s === 'Checked In' || s === 'In Consultation';
+                  const buttonText = isCheckedIn ? t('checkInCheckOutPage.actions.checkOut') : t('checkInCheckOutPage.actions.checkIn');
+                  const isCheckOut = isCheckedIn;
                   const isConfirmed = isAppointmentConfirmed(row.appointmentId, row.visitStatus);
                   const isCheckOutBeforeTime = isCheckOut && isAppointmentBeforeScheduledTime(row.appointmentDate, row.appointmentTime);
                   const isButtonDisabled = actionLoading || (!isCheckOut && !isConfirmed) || isCheckOutBeforeTime;
@@ -753,11 +750,10 @@ export function CheckInCheckOutPage() {
                             : `${buttonText} Patient`
                       }
                       onClick={() => handleSimpleAdvance(row)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                        isCheckOut
-                          ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
-                          : 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-500/30'
-                      }`}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${isCheckOut
+                        ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
+                        : 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-500/30'
+                        }`}
                     >
                       {isCheckOut ? <LogOut size={13} /> : <LogIn size={13} />}
                       {buttonText}

@@ -30,7 +30,6 @@ import {
 } from '../services/receptionBillingService';
 
 import { getVisitStatusOverride } from '../data/mockVisits';
-import { demoDoctors } from '@/data/doctors';
 import { toast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -95,15 +94,36 @@ export function ReceptionBillingPage() {
   const [search, setSearch] = useState('');
   const [doctors, setDoctors] = useState<any[]>([]);
 
-  useEffect(() => {
-    listDoctorsApi({ page: 1, size: 1000 }).then((res: any) => {
+  const loadDoctors = useCallback(async () => {
+    try {
+      const res: any = await listDoctorsApi({ page: 1, size: 1000 });
       const rawObj = res?.data ?? res;
-      const items = Array.isArray(rawObj)
+      let items = Array.isArray(rawObj)
         ? rawObj
         : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
-      setDoctors(items);
-    }).catch(() => { });
+
+      const totalPages = Number(rawObj?.pages) || 1;
+      if (totalPages > 1) {
+        const more = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) => listDoctorsApi({ page: i + 2, size: 1000 }))
+        );
+        more.forEach((mRes: any) => {
+          const mRaw = mRes?.data ?? mRes;
+          const mItems = Array.isArray(mRaw)
+            ? mRaw
+            : (Array.isArray(mRaw?.items) ? mRaw.items : (Array.isArray(mRaw?.data) ? mRaw.data : []));
+          items = [...items, ...mItems];
+        });
+      }
+
+      const active = items.filter((d: any) => !d.is_deleted && !d.deleted);
+      setDoctors(active);
+    } catch { }
   }, []);
+
+  useEffect(() => {
+    loadDoctors();
+  }, [loadDoctors]);
   const [creatorFilter, setCreatorFilter] = useState('All Bills');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
@@ -176,6 +196,7 @@ export function ReceptionBillingPage() {
   const [genPatientName, setGenPatientName] = useState('');
   const [genPatientId, setGenPatientId] = useState('');
   const [genAppointmentId, setGenAppointmentId] = useState('');
+  const [genDoctorId, setGenDoctorId] = useState('');
   const [genFee, setGenFee] = useState('0');
   const [genTax, setGenTax] = useState('');
   const [genDiscountPercent, setGenDiscountPercent] = useState('0');
@@ -193,6 +214,7 @@ export function ReceptionBillingPage() {
     setGenPatientName('');
     setGenPatientId('');
     setGenAppointmentId('');
+    setGenDoctorId('');
     setGenFee('0');
     setGenTax('');
     setGenDiscountPercent('0');
@@ -209,6 +231,7 @@ export function ReceptionBillingPage() {
   const handleOpenGenerateModal = () => {
     resetGenerateForm();
     loadPatients();
+    loadDoctors();
     setGenerateOpen(true);
   };
 
@@ -591,56 +614,36 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const isHardcodedDemoDoctor = (name: string): boolean => {
+    if (!name) return false;
+    const clean = name.toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+    return (
+      clean === 'swaroop yadav' ||
+      clean === 'alexander ross' ||
+      clean === 'sarah vance' ||
+      clean === 'emily chen' ||
+      clean === 'james wilson' ||
+      clean === 'lisa park'
+    );
+  };
+
   const getAppointmentDoctorName = (appt: any, doctorsList: any[] = []): string => {
-    if (!appt) return 'Dr. Swaroop Yadav';
+    if (!appt) return 'Doctor Not Assigned';
 
-    const directName = String(
-      appt.doctorName ||
-      appt.doctor_name ||
-      appt.physician ||
-      appt.physicianName ||
-      appt.doctor?.name ||
-      appt.doctor_info?.name ||
-      `${appt.doctor?.first_name || ''} ${appt.doctor?.last_name || ''}`.trim() ||
-      ''
-    ).trim();
-
-    const isPlaceholderOrNumeric =
-      !directName ||
-      directName.toLowerCase() === 'unknown doctor' ||
-      directName.toLowerCase() === 'doctor' ||
-      directName.toLowerCase() === 'doctor #' ||
-      directName.toLowerCase().startsWith('doctor #') ||
-      /^(dr\.\s*)?doctor\s*#?\d+$/i.test(directName) ||
-      /^(dr\.\s*)?#?\d+$/i.test(directName) ||
-      /^(dr\.\s*)?undefined$/i.test(directName) ||
-      /^(dr\.\s*)?null$/i.test(directName);
-
-    // If directName is a legitimate full name, return it
-    if (!isPlaceholderOrNumeric) {
-      return directName.toLowerCase().startsWith('dr.') ? directName : `Dr. ${directName}`;
-    }
-
-    // Try extracting doctor ID from appointment or directName string
-    const extractedNumFromDirect = directName.match(/#?(\d+)/)?.[1] || '';
     const rawApptDocId = String(
       appt.doctorId ||
       appt.doctor_id ||
       appt.doctor?.id ||
       appt.doctor_info?.id ||
-      extractedNumFromDirect ||
       ''
     ).trim();
-
     const cleanApptNum = rawApptDocId.replace(/\D/g, '');
 
-    const combinedDoctors = [
-      ...(Array.isArray(doctorsList) ? doctorsList : []),
-      ...demoDoctors,
-    ];
+    const effectiveDoctors = Array.isArray(doctorsList) && doctorsList.length > 0 ? doctorsList : doctors;
 
-    if (rawApptDocId && combinedDoctors.length > 0) {
-      const matched = combinedDoctors.find((d: any) => {
+    // 1. First priority: match against real doctors list by ID or code
+    if (rawApptDocId && effectiveDoctors.length > 0) {
+      const matched = effectiveDoctors.find((d: any) => {
         const dId = String(d.id || d.doctorId || d.doctor_id || '').trim();
         const dUserId = String(d.user_id || d.userId || '').trim();
         const dCode = String(d.doctor_code || d.doctorCode || '').trim().toLowerCase();
@@ -657,61 +660,84 @@ export function ReceptionBillingPage() {
       });
 
       if (matched) {
-        const matchedName = String(
-          matched.name ||
-          matched.doctor_name ||
-          matched.doctorName ||
-          matched.full_name ||
-          `${matched.first_name || ''} ${matched.last_name || ''}`.trim() ||
-          ''
-        ).trim();
-
-        if (
-          matchedName &&
-          matchedName.toLowerCase() !== 'unknown doctor' &&
-          !matchedName.toLowerCase().startsWith('doctor #') &&
-          !/^(dr\.\s*)?doctor\s*#?\d+$/i.test(matchedName)
-        ) {
-          return matchedName.toLowerCase().startsWith('dr.') ? matchedName : `Dr. ${matchedName}`;
+        const fullName = `${matched.first_name || ''} ${matched.last_name || ''}`.trim() ||
+                          matched.name ||
+                          matched.doctor_name ||
+                          matched.full_name;
+        if (fullName) {
+          return fullName.toLowerCase().startsWith('dr.') ? fullName : `Dr. ${fullName}`;
         }
       }
     }
 
-    // Try matching by appointment department or specialty
+    // 2. Second priority: embedded doctor object on appointment
+    if (appt.doctor && typeof appt.doctor === 'object') {
+      const embeddedName = `${appt.doctor.first_name || ''} ${appt.doctor.last_name || ''}`.trim() ||
+                           appt.doctor.name ||
+                           appt.doctor.full_name;
+      if (embeddedName && !isHardcodedDemoDoctor(embeddedName)) {
+        return embeddedName.toLowerCase().startsWith('dr.') ? embeddedName : `Dr. ${embeddedName}`;
+      }
+    }
+
+    // 3. Third priority: direct doctorName if not a placeholder or hardcoded demo name
+    const directName = String(
+      appt.doctorName ||
+      appt.doctor_name ||
+      appt.physician ||
+      appt.physicianName ||
+      ''
+    ).trim();
+
+    const isPlaceholder =
+      !directName ||
+      directName.toLowerCase() === 'unknown doctor' ||
+      directName.toLowerCase() === 'doctor' ||
+      directName.toLowerCase() === 'doctor #' ||
+      directName.toLowerCase().startsWith('doctor #') ||
+      /^(dr\.\s*)?doctor\s*#?\d+$/i.test(directName) ||
+      /^(dr\.\s*)?#?\d+$/i.test(directName) ||
+      /^(dr\.\s*)?undefined$/i.test(directName) ||
+      /^(dr\.\s*)?null$/i.test(directName);
+
+    if (!isPlaceholder) {
+      if (!isHardcodedDemoDoctor(directName)) {
+        return directName.toLowerCase().startsWith('dr.') ? directName : `Dr. ${directName}`;
+      }
+      // If it matches a demo name, check if a real doctor in doctors list actually has that name
+      if (effectiveDoctors.length > 0) {
+        const realDocMatch = effectiveDoctors.find((d: any) => {
+          const dName = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || '';
+          return dName.toLowerCase().replace(/^(dr\.\s*)/i, '').trim() === directName.toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+        });
+        if (realDocMatch) {
+          return directName.toLowerCase().startsWith('dr.') ? directName : `Dr. ${directName}`;
+        }
+      }
+    }
+
+    // 4. Fourth priority: match by specialty or department in real doctors list
     const apptSpecialty = String(appt.specialty || appt.department || appt.departmentId || '').toLowerCase();
-    if (apptSpecialty && combinedDoctors.length > 0) {
-      const specialtyMatched = combinedDoctors.find((d: any) => {
+    if (apptSpecialty && effectiveDoctors.length > 0) {
+      const specialtyMatched = effectiveDoctors.find((d: any) => {
         const dSpec = String(d.specialization || d.specialty || d.department || '').toLowerCase();
         return dSpec && (dSpec.includes(apptSpecialty) || apptSpecialty.includes(dSpec));
       });
       if (specialtyMatched) {
-        const sName = String(
-          specialtyMatched.name ||
-          specialtyMatched.doctor_name ||
-          specialtyMatched.full_name ||
-          `${specialtyMatched.first_name || ''} ${specialtyMatched.last_name || ''}`.trim() ||
-          ''
-        ).trim();
+        const sName = `${specialtyMatched.first_name || ''} ${specialtyMatched.last_name || ''}`.trim() ||
+                      specialtyMatched.name ||
+                      specialtyMatched.doctor_name;
         if (sName && !sName.toLowerCase().startsWith('doctor #')) {
           return sName.toLowerCase().startsWith('dr.') ? sName : `Dr. ${sName}`;
         }
       }
     }
 
-    // Safe fallback to first doctor in list or Dr. Swaroop Yadav (never show Doctor #ID)
-    if (combinedDoctors.length > 0) {
-      const firstDoc = combinedDoctors[0];
-      const firstName = String(
-        firstDoc.name ||
-        firstDoc.doctor_name ||
-        firstDoc.full_name ||
-        `${firstDoc.first_name || ''} ${firstDoc.last_name || ''}`.trim() ||
-        'Dr. Swaroop Yadav'
-      ).trim();
-      return firstName.toLowerCase().startsWith('dr.') ? firstName : `Dr. ${firstName}`;
+    // 5. Final fallback: never show hardcoded fake doctor
+    if (cleanApptNum) {
+      return `Doctor #${cleanApptNum}`;
     }
-
-    return 'Dr. Swaroop Yadav';
+    return 'Doctor Not Assigned';
   };
 
   const blockInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -720,11 +746,34 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const handleDoctorChange = (docId: string) => {
+    setGenDoctorId(docId);
+    if (!docId) return;
+    const cleanDocId = docId.replace(/\D/g, '');
+    const doc = doctors.find((d: any) => {
+      const dId = String(d.id || d.doctorId || d.doctor_id || '').trim();
+      const cleanDId = dId.replace(/\D/g, '');
+      return dId === docId || (cleanDocId && cleanDId && cleanDId === cleanDocId);
+    });
+    if (doc) {
+      const docFee = doc.consultation_fee ?? (doc as any).consultationFee ?? (doc as any).fee ?? (doc as any).consultation_charge ?? (doc as any).consultationCharge;
+      if (docFee != null && !isNaN(Number(docFee)) && Number(docFee) >= 0) {
+        setGenFee(String(docFee));
+        const percent = Number(genDiscountPercent) || 0;
+        if (percent > 0) {
+          const calculatedAmount = (Number(docFee) * percent) / 100;
+          setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
+        }
+      }
+    }
+  };
+
   const handleAppointmentChange = (apptId: string) => {
     setGenAppointmentId(apptId);
     if (!apptId) {
       setGenFee('0');
       setGenDiscount('0');
+      setGenDoctorId('');
       return;
     }
 
@@ -755,30 +804,31 @@ export function ReceptionBillingPage() {
         (appt as any).doctor?.fee;
 
       const apptDocId = String(appt.doctorId || (appt as any).doctor_id || (appt as any).doctor?.id || '').trim();
-      const apptDocName = String(
-        appt.doctorName ||
-        (appt as any).doctor_name ||
-        (appt as any).physician ||
-        (appt as any).physicianName ||
-        (appt as any).doctor?.name ||
-        `${(appt as any).doctor?.first_name || ''} ${(appt as any).doctor?.last_name || ''}`.trim() ||
-        ''
-      ).toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+      const cleanApptDocId = apptDocId.replace(/\D/g, '');
 
       const doc = doctors.find((d: any) => {
-        const dIdStr = String(d.id || d.doctorId || d.doctor_id || '').trim();
-        return Boolean(dIdStr && apptDocId && dIdStr === apptDocId);
-      }) ||
-        doctors.find((d: any) => {
-          const cleanDName = String(d.name || d.doctor_name || d.doctorName || `${d.first_name || ''} ${d.last_name || ''}`.trim() || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-          return Boolean(apptDocName && cleanDName && (cleanDName.includes(apptDocName) || apptDocName.includes(cleanDName)));
-        });
+        const dId = String(d.id || d.doctorId || d.doctor_id || '').trim();
+        const dUserId = String(d.user_id || d.userId || '').trim();
+        const dCode = String(d.doctor_code || d.doctorCode || '').trim().toLowerCase();
+        const cleanDId = dId.replace(/\D/g, '');
+        const cleanDUserId = dUserId.replace(/\D/g, '');
+        return Boolean(
+          (dId && apptDocId && dId === apptDocId) ||
+          (dUserId && apptDocId && dUserId === apptDocId) ||
+          (dCode && apptDocId && dCode === apptDocId.toLowerCase()) ||
+          (cleanApptDocId && cleanDId && cleanApptDocId === cleanDId) ||
+          (cleanApptDocId && cleanDUserId && cleanApptDocId === cleanDUserId)
+        );
+      });
 
       if (doc) {
+        setGenDoctorId(String(doc.id || doc.doctorId || doc.doctor_id));
         const docFee = doc.consultation_fee ?? (doc as any).consultationFee ?? (doc as any).fee ?? (doc as any).consultation_charge ?? (doc as any).consultationCharge;
         if (docFee != null && !isNaN(Number(docFee)) && Number(docFee) > 0) {
           fee = docFee;
         }
+      } else if (apptDocId) {
+        setGenDoctorId(apptDocId);
       }
 
       const finalFee = (fee != null && !isNaN(Number(fee)) && Number(fee) >= 0) ? Number(fee) : 0;
@@ -797,6 +847,7 @@ export function ReceptionBillingPage() {
       setGenPatientName('');
       setGenPatientId('');
       setGenAppointmentId('');
+      setGenDoctorId('');
       setGenFee('0');
       return;
     }
@@ -809,6 +860,7 @@ export function ReceptionBillingPage() {
     setGenPatientName(name);
     setGenPatientId(patientId);
     setGenAppointmentId('');
+    setGenDoctorId('');
     setGenFee('0');
     setGenDiscount('0');
   };
@@ -831,12 +883,28 @@ export function ReceptionBillingPage() {
   }, [appointments, selectedPatientId, genPatientName]);
 
   const selectedApptDoctorName = useMemo(() => {
+    // 1. If a doctor was selected in genDoctorId, use that doctor's name
+    if (genDoctorId) {
+      const doc = doctors.find((d: any) => {
+        const dId = String(d.id || d.doctorId || d.doctor_id || '').trim();
+        const cleanDocId = genDoctorId.replace(/\D/g, '');
+        const cleanDId = dId.replace(/\D/g, '');
+        return dId === genDoctorId || (cleanDocId && cleanDId && cleanDocId === cleanDId);
+      });
+      if (doc) {
+        const dName = `${doc.first_name || ''} ${doc.last_name || ''}`.trim() || doc.name || doc.doctor_name;
+        if (dName) {
+          return dName.toLowerCase().startsWith('dr.') ? dName : `Dr. ${dName}`;
+        }
+      }
+    }
+    // 2. Otherwise resolve from appointment
     if (!genAppointmentId) return '';
     const appt = patientAppointments.find((a) => String(a.id) === String(genAppointmentId)) ||
                  appointments.find((a) => String(a.id) === String(genAppointmentId));
     if (!appt) return '';
     return getAppointmentDoctorName(appt, doctors);
-  }, [genAppointmentId, patientAppointments, appointments, doctors]);
+  }, [genDoctorId, genAppointmentId, patientAppointments, appointments, doctors]);
 
   const allActivePatients = useMemo(() => {
     const map = new Map<string, any>();
@@ -1573,6 +1641,8 @@ export function ReceptionBillingPage() {
         patientId: genPatientId.trim(),
         patientName: genPatientName.trim(),
         appointmentId: genAppointmentId.trim() || undefined,
+        doctorId: genDoctorId || undefined,
+        doctorName: selectedApptDoctorName || undefined,
         consultationFee: fee,
         tax: gstRate,
         discountPercent,
@@ -2070,7 +2140,30 @@ export function ReceptionBillingPage() {
                     </>
                   )}
                 </select>
-                {Boolean(genAppointmentId) && selectedApptDoctorName && (
+              </div>
+              <div>
+                <label className="text-[10px] uppercase font-bold text-neutral-500 block mb-1">
+                  {t('receptionBilling.modals.doctor', 'Consulting Doctor *')}
+                </label>
+                <select
+                  value={genDoctorId}
+                  onChange={(e) => handleDoctorChange(e.target.value)}
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-medium cursor-pointer"
+                >
+                  <option value="">{t('receptionBilling.modals.selectDoctorPlaceholder', '-- Select Consulting Doctor --')}</option>
+                  {doctors.map((d: any) => {
+                    const dName = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`;
+                    const formatted = dName.toLowerCase().startsWith('dr.') ? dName : `Dr. ${dName}`;
+                    const spec = d.specialization || d.department || '';
+                    const feeVal = d.consultation_fee ?? d.fee;
+                    return (
+                      <option key={d.id} value={String(d.id)}>
+                        {formatted} {spec ? `(${spec})` : ''} {feeVal != null && Number(feeVal) > 0 ? `- ₹${feeVal}` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+                {Boolean(selectedApptDoctorName) && (
                   <div className="mt-2 p-2.5 rounded-lg bg-indigo-50/90 border border-indigo-200/80 flex items-center justify-between text-xs shadow-2xs">
                     <div className="flex items-center gap-2">
                       <User size={14} className="text-indigo-600 shrink-0" />
