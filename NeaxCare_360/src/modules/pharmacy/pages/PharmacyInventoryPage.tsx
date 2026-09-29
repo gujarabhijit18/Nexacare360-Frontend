@@ -76,7 +76,7 @@ import {
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
-import type { InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
+import type { Invoice, InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 
@@ -1788,6 +1788,101 @@ export function PharmacyInventoryPage() {
     loadDashboardStats();
   }, []);
 
+  // Helper to filter invoices accurately by period
+  const filterInvoicesByPeriod = useCallback((
+    invoicesList: Invoice[],
+    period: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'
+  ): Invoice[] => {
+    if (period === 'all') return invoicesList;
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    const currentDate = now.getDate();
+
+    return invoicesList.filter((inv) => {
+      const rawDate = inv.date || (inv as any).created_at || (inv as any).createdAt || (inv as any).invoice_date || (inv as any).created_date;
+      if (!rawDate) return false;
+      const invDate = new Date(rawDate);
+      if (isNaN(invDate.getTime())) return false;
+
+      if (period === 'daily') {
+        return (
+          invDate.getFullYear() === currentYear &&
+          invDate.getMonth() === currentMonth &&
+          invDate.getDate() === currentDate
+        );
+      }
+      if (period === 'weekly') {
+        const oneWeekAgo = new Date(currentYear, currentMonth, currentDate - 6, 0, 0, 0, 0);
+        const endOfToday = new Date(currentYear, currentMonth, currentDate, 23, 59, 59, 999);
+        return invDate >= oneWeekAgo && invDate <= endOfToday;
+      }
+      if (period === 'monthly') {
+        return invDate.getMonth() === currentMonth && invDate.getFullYear() === currentYear;
+      }
+      if (period === 'yearly') {
+        return invDate.getFullYear() === currentYear;
+      }
+      return true;
+    });
+  }, []);
+
+  const computeSalesReportFromInvoices = useCallback((
+    invoicesList: Invoice[],
+    period: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all'
+  ): SalesReportData => {
+    const filtered = filterInvoicesByPeriod(invoicesList, period);
+    const totalSales = filtered.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
+    const invoiceCount = filtered.length;
+
+    const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
+    filtered.forEach((inv) => {
+      let invItems: any[] = Array.isArray(inv.items) && inv.items.length > 0 ? inv.items : [];
+      if (invItems.length === 0 && (inv.medicines || (inv as any).medicine_name)) {
+        const medName = String((inv as any).medicine_name || inv.medicines || 'Prescribed Medicine');
+        const matchQty = medName.match(/\((\d+)\)/);
+        const parsedQ = matchQty ? Number(matchQty[1]) : 1;
+        const cleanName = medName.replace(/\(\d+\)/, '').trim();
+        const tot = Number(inv.totalAmount || (inv as any).total_amount || 0);
+        invItems = [{
+          medicineName: cleanName || medName,
+          quantity: parsedQ,
+          lineTotal: tot,
+          totalPrice: tot,
+          unitPrice: tot > 0 ? tot / parsedQ : 0,
+        }];
+      }
+
+      const invTotal = Number(inv.totalAmount || (inv as any).total_amount || 0);
+
+      invItems.forEach((item: any) => {
+        const name = String(item.medicineName || item.medicine_name || item.name || item.item_name || `Medicine #${item.medicineId || item.medicine_id || 1}`);
+        const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
+        const q = Number(item.quantity ?? item.qty ?? item.quantity_sold ?? item.units ?? item.count ?? 1) || 1;
+        let p = Number(item.totalPrice ?? item.lineTotal ?? item.total_price ?? item.total ?? item.amount ?? 0);
+        const u = Number(item.unitPrice ?? item.unit_price ?? item.price ?? item.rate ?? 0);
+
+        if (p <= 0 && u > 0) {
+          p = u * q;
+        } else if (p <= 0 && invTotal > 0 && invItems.length === 1) {
+          p = invTotal;
+        }
+        existing.quantity_sold += q;
+        existing.total_revenue += p;
+        medMap.set(name, existing);
+      });
+    });
+
+    const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
+
+    return {
+      period,
+      total_sales: Math.round(totalSales * 100) / 100,
+      invoice_count: invoiceCount,
+      top_medicines: topMeds,
+    };
+  }, [filterInvoicesByPeriod]);
+
   const fetchSalesReportDirect = useCallback(async (periodToFetch: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all' = selectedPeriod) => {
     setLoadingSalesReport(true);
     setSalesReportError(null);
@@ -1799,7 +1894,13 @@ export function PharmacyInventoryPage() {
         rawObj = rawObj.data;
       }
 
-      if (rawObj && typeof rawObj === 'object') {
+      const isValidApiReport = Boolean(
+        rawObj &&
+        typeof rawObj === 'object' &&
+        (rawObj.period !== undefined || rawObj.total_sales !== undefined || rawObj.totalSales !== undefined || rawObj.invoice_count !== undefined || rawObj.total_revenue !== undefined)
+      );
+
+      if (isValidApiReport) {
         let itemsList: any[] = [];
         if (Array.isArray(rawObj.top_medicines)) {
           itemsList = rawObj.top_medicines;
@@ -1813,11 +1914,52 @@ export function PharmacyInventoryPage() {
           itemsList = rawObj;
         }
 
-        const mappedTopMeds = itemsList.map((it: any, idx: number) => ({
-          medicine_name: String(it.medicine_name || it.medicineName || it.name || it.item_name || `Medicine #${idx + 1}`),
-          quantity_sold: Number(it.quantity_sold ?? it.quantitySold ?? it.total_quantity ?? it.quantity ?? it.qty ?? 0),
-          total_revenue: Number(it.total_revenue ?? it.totalRevenue ?? it.total_sales ?? it.totalSales ?? it.revenue ?? it.amount ?? 0),
-        }));
+        const mappedTopMeds = itemsList.map((it: any, idx: number) => {
+          const name = String(it.medicine_name || it.medicineName || it.name || it.item_name || `Medicine #${idx + 1}`);
+          let qty = Number(
+            it.quantity_sold ??
+            it.quantitySold ??
+            it.total_quantity ??
+            it.totalQuantity ??
+            it.quantity ??
+            it.qty ??
+            it.units_sold ??
+            it.units ??
+            it.sold_quantity ??
+            it.count ??
+            0
+          );
+          let rev = Number(
+            it.total_revenue ??
+            it.totalRevenue ??
+            it.total_sales ??
+            it.totalSales ??
+            it.revenue ??
+            it.total_amount ??
+            it.totalAmount ??
+            it.total_price ??
+            it.totalPrice ??
+            it.amount ??
+            it.total ??
+            0
+          );
+          const uPrice = Number(it.unit_price ?? it.unitPrice ?? it.price ?? it.rate ?? 0);
+
+          if (qty <= 0) {
+            qty = 1;
+          }
+          if (rev <= 0 && uPrice > 0) {
+            rev = uPrice * qty;
+          } else if (rev <= 0 && parsedSales > 0 && itemsList.length === 1) {
+            rev = parsedSales;
+          }
+
+          return {
+            medicine_name: name,
+            quantity_sold: qty,
+            total_revenue: rev,
+          };
+        });
 
         const parsedSales = Number(
           rawObj.total_sales ??
@@ -1839,7 +1981,7 @@ export function PharmacyInventoryPage() {
         );
 
         const reportResult: SalesReportData = {
-          period: String(rawObj.period || periodToFetch),
+          period: periodToFetch,
           total_sales: parsedSales,
           invoice_count: parsedInvoices,
           top_medicines: mappedTopMeds,
@@ -1847,15 +1989,33 @@ export function PharmacyInventoryPage() {
 
         setSalesReportData(reportResult);
         return reportResult;
+      } else {
+        // Backend did not return a structured sales report for this period, compute dynamically from live invoices
+        const computed = computeSalesReportFromInvoices(invoices, periodToFetch);
+        setSalesReportData(computed);
+        return computed;
       }
     } catch (err: any) {
       console.error('[PharmacyInventoryPage] Error fetching sales report:', err);
-      setSalesReportError(err?.message || 'Failed to fetch sales report from API');
+      const computed = computeSalesReportFromInvoices(invoices, periodToFetch);
+      setSalesReportData(computed);
+      return computed;
     } finally {
       setLoadingSalesReport(false);
     }
-    return null;
-  }, [selectedPeriod]);
+  }, [selectedPeriod, invoices, computeSalesReportFromInvoices]);
+
+  const lastFetchedReportRef = useRef<string>('');
+
+  const handlePeriodChange = useCallback((newPeriod: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'all') => {
+    setSelectedPeriod(newPeriod);
+    setSalesReportData(null);
+    lastFetchedReportRef.current = `sales-report-${newPeriod}`;
+    fetchSalesReportDirect(newPeriod);
+    if (typeof fetchSalesReport === 'function') {
+      fetchSalesReport(newPeriod);
+    }
+  }, [fetchSalesReportDirect, fetchSalesReport]);
 
   useEffect(() => {
     if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
@@ -1865,10 +2025,16 @@ export function PharmacyInventoryPage() {
       }
     }
     if (activeTab === 'sales-report') {
-      fetchSalesReportDirect(selectedPeriod);
-      if (typeof fetchSalesReport === 'function') {
-        fetchSalesReport(selectedPeriod);
+      const key = `sales-report-${selectedPeriod}`;
+      if (lastFetchedReportRef.current !== key) {
+        lastFetchedReportRef.current = key;
+        fetchSalesReportDirect(selectedPeriod);
+        if (typeof fetchSalesReport === 'function') {
+          fetchSalesReport(selectedPeriod);
+        }
       }
+    } else {
+      lastFetchedReportRef.current = '';
     }
   }, [activeTab, selectedPeriod, fetchSalesReportDirect, fetchSalesReport]);
 
@@ -2180,112 +2346,77 @@ export function PharmacyInventoryPage() {
 
   // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {
-    // 1. Prioritize direct sales report fetched from API for the selected period
+    // 1. Prioritize direct sales report fetched from API specifically for the selected period
     if (salesReportData && (salesReportData.period === selectedPeriod || selectedPeriod === 'all')) {
       return salesReportData;
     }
-    // 2. Any direct sales report data if available
-    if (salesReportData) {
-      return salesReportData;
-    }
-    // 3. Next check context sales report if it matches the selected period
-    if (salesReport && (salesReport.period === selectedPeriod || selectedPeriod === 'all' || !salesReport.period)) {
+    // 2. Next check context sales report if it explicitly matches the selected period
+    if (salesReport && salesReport.period === selectedPeriod) {
       return salesReport;
     }
-    // 4. Any context sales report
-    if (salesReport) {
-      return salesReport;
-    }
-
+    // 3. Fallback: dynamically compute from invoices for the selected period
     if (invoices && invoices.length > 0) {
+      return computeSalesReportFromInvoices(invoices, selectedPeriod);
+    }
+    // 4. Fallback: if no invoices exist, check transactions filtered by period
+    if (transactions && transactions.length > 0) {
       const now = new Date();
-      const filteredInvoices = invoices.filter((inv) => {
-        if (!inv.date) return true;
-        const invDate = new Date(inv.date);
-        if (isNaN(invDate.getTime())) return true;
+      const currentYear = now.getFullYear();
+      const currentMonth = now.getMonth();
+      const currentDate = now.getDate();
+
+      const outwardTx = transactions.filter(t => {
+        if (String(t.transaction_type || '').toUpperCase() !== 'OUTWARD') return false;
+        if (selectedPeriod === 'all') return true;
+        const rawDate = t.transaction_date || (t as any).created_at || (t as any).createdAt || (t as any).date;
+        if (!rawDate) return false;
+        const d = new Date(rawDate);
+        if (isNaN(d.getTime())) return false;
         if (selectedPeriod === 'daily') {
-          return invDate.toDateString() === now.toDateString();
+          return d.getFullYear() === currentYear && d.getMonth() === currentMonth && d.getDate() === currentDate;
         }
         if (selectedPeriod === 'weekly') {
-          const oneWeekAgo = new Date();
-          oneWeekAgo.setDate(now.getDate() - 7);
-          return invDate >= oneWeekAgo && invDate <= now;
+          const oneWeekAgo = new Date(currentYear, currentMonth, currentDate - 6, 0, 0, 0, 0);
+          const endOfToday = new Date(currentYear, currentMonth, currentDate, 23, 59, 59, 999);
+          return d >= oneWeekAgo && d <= endOfToday;
         }
         if (selectedPeriod === 'monthly') {
-          return invDate.getMonth() === now.getMonth() && invDate.getFullYear() === now.getFullYear();
+          return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
         }
         if (selectedPeriod === 'yearly') {
-          return invDate.getFullYear() === now.getFullYear();
+          return d.getFullYear() === currentYear;
         }
         return true;
       });
 
-      const totalSales = filteredInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
-      const invoiceCount = filteredInvoices.length;
-
       const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
-      filteredInvoices.forEach((inv) => {
-        if (Array.isArray(inv.items)) {
-          inv.items.forEach((item) => {
-            const name = item.medicineName || (item as any).medicine_name || `Medicine #${item.medicineId || (item as any).medicine_id}`;
-            const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
-            const q = Number(item.quantity || 1);
-            const p = Number(item.totalPrice || (item as any).lineTotal || (q * Number(item.unitPrice || 0)));
-            existing.quantity_sold += q;
-            existing.total_revenue += p;
-            medMap.set(name, existing);
-          });
-        }
+      outwardTx.forEach((tx) => {
+        const foundItem = inventoryItems.find(i => String(i.id) === String(tx.item_id));
+        const name = String(foundItem?.name || tx.item_name || `Item #${tx.item_id}`);
+        const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
+        const qty = Number(tx.quantity || 0);
+        const rev = qty * Number(tx.unit_cost || 0);
+        existing.quantity_sold += qty;
+        existing.total_revenue += rev;
+        medMap.set(name, existing);
       });
 
       const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
-
-      if (totalSales > 0 || invoiceCount > 0 || topMeds.length > 0) {
-        return {
-          period: selectedPeriod,
-          total_sales: totalSales,
-          invoice_count: invoiceCount,
-          top_medicines: topMeds,
-        };
-      }
-    }
-
-    if (Array.isArray(apiConsumptionReport) && apiConsumptionReport.length > 0) {
-      const totalRev = apiConsumptionReport.reduce((sum, item) => sum + Number(item.total_cost || item.total_revenue || item.total_amount || 0), 0);
-      const topMeds = apiConsumptionReport.map((item) => ({
-        medicine_name: String(item.item_name || item.name || `Item #${item.item_id || item.id}`),
-        quantity_sold: Number(item.total_quantity || item.quantity_sold || item.quantity || 0),
-        total_revenue: Number(item.total_cost || item.total_revenue || 0),
-      }));
       return {
         period: selectedPeriod,
-        total_sales: totalRev,
-        invoice_count: apiConsumptionReport.length,
+        total_sales: Math.round(Array.from(medMap.values()).reduce((sum, m) => sum + m.total_revenue, 0) * 100) / 100,
+        invoice_count: outwardTx.length,
         top_medicines: topMeds,
       };
     }
 
-    const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
-    transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').forEach((tx) => {
-      const foundItem = inventoryItems.find(i => String(i.id) === String(tx.item_id));
-      const name = String(foundItem?.name || tx.item_name || `Item #${tx.item_id}`);
-      const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
-      const qty = Number(tx.quantity || 0);
-      const rev = qty * Number(tx.unit_cost || 0);
-      existing.quantity_sold += qty;
-      existing.total_revenue += rev;
-      medMap.set(name, existing);
-    });
-
-    const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
-
     return {
       period: selectedPeriod,
-      total_sales: Array.from(medMap.values()).reduce((sum, m) => sum + m.total_revenue, 0),
-      invoice_count: transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').length,
-      top_medicines: topMeds,
+      total_sales: 0,
+      invoice_count: 0,
+      top_medicines: [],
     };
-  }, [apiConsumptionReport, salesReportData, salesReport, invoices, transactions, inventoryItems, selectedPeriod]);
+  }, [salesReportData, salesReport, invoices, transactions, inventoryItems, selectedPeriod, computeSalesReportFromInvoices]);
 
   // Dynamic Most Selling Medicines derived from API or transactions
   const dynamicMostSellingMedicines: MostSellingMedicine[] = useMemo(() => {
@@ -3137,123 +3268,94 @@ export function PharmacyInventoryPage() {
             </div>
           </div>
 
-          {/* Section 3: High-Contrast Navigation Tabs for the 3 Key Functions */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-1.5 bg-neutral-100/80 rounded-2xl border border-neutral-200">
-            {/* View 1: Current Stock Catalog */}
-            <button
-              type="button"
-              onClick={() => {
-                setInventorySubView('items');
-                setShowLowStockOnly(false);
-              }}
-              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
-                inventorySubView === 'items' && !showLowStockOnly
-                  ? 'bg-white shadow-sm border border-teal-200 ring-2 ring-teal-500/20'
-                  : 'hover:bg-white/60 text-neutral-600'
-              }`}
-            >
-              <div
-                className={`p-2 rounded-lg shrink-0 ${
-                  inventorySubView === 'items' && !showLowStockOnly
-                    ? 'bg-teal-600 text-white'
-                    : 'bg-neutral-200/80 text-neutral-600'
+          {/* Section 3: Navigation Tabs for Inventory Sub-Views */}
+          <div className="border border-neutral-200 bg-white rounded-2xl p-2 shadow-xs">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2" role="tablist" aria-label="Inventory Sections">
+              {/* Tab 1: Current Stock Catalog */}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inventorySubView === 'items'}
+                onClick={() => {
+                  setInventorySubView('items');
+                  setShowLowStockOnly(false);
+                }}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                  inventorySubView === 'items'
+                    ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
+                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                 }`}
               >
-                <Package size={18} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-bold text-neutral-900">
-                    1. Current Stock Catalog
-                  </span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-                    {combinedInventoryItems.length || inventoryItems.length}
-                  </span>
-                </div>
-                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
-                  On-hand quantities, unit costs & instant restock
-                </p>
-              </div>
-            </button>
+                <Package size={16} />
+                <span>Current Stock Catalog</span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
+                    inventorySubView === 'items'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-teal-50 text-teal-700 border border-teal-200'
+                  }`}
+                >
+                  {combinedInventoryItems.length || inventoryItems.length}
+                </span>
+              </button>
 
-            {/* View 2: Stock Movement Ledger */}
-            <button
-              type="button"
-              onClick={() => {
-                setInventorySubView('movements');
-                setSelectedItemTxFilter(null);
-              }}
-              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
-                inventorySubView === 'movements' || inventorySubView === 'transactions'
-                  ? 'bg-white shadow-sm border border-purple-200 ring-2 ring-purple-500/20'
-                  : 'hover:bg-white/60 text-neutral-600'
-              }`}
-            >
-              <div
-                className={`p-2 rounded-lg shrink-0 ${
+              {/* Tab 2: Stock Movement Ledger */}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inventorySubView === 'movements' || inventorySubView === 'transactions'}
+                onClick={() => {
+                  setInventorySubView('movements');
+                  setSelectedItemTxFilter(null);
+                }}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                   inventorySubView === 'movements' || inventorySubView === 'transactions'
-                    ? 'bg-purple-600 text-white'
-                    : 'bg-neutral-200/80 text-neutral-600'
+                    ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
+                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                 }`}
               >
-                <ArrowUpRight size={18} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-bold text-neutral-900">
-                    2. Stock Movement Ledger
-                  </span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
-                    {transactions.length}
-                  </span>
-                </div>
-                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
-                  Chronological audit of Inward (+) and Outward (-) stock
-                </p>
-              </div>
-            </button>
+                <ArrowUpRight size={16} />
+                <span>Stock Movement Ledger</span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
+                    inventorySubView === 'movements' || inventorySubView === 'transactions'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-purple-50 text-purple-700 border border-purple-200'
+                  }`}
+                >
+                  {transactions.length}
+                </span>
+              </button>
 
-            {/* View 3: Low Stock Alerts */}
-            <button
-              type="button"
-              onClick={() => {
-                setInventorySubView('alerts');
-              }}
-              className={`p-3.5 rounded-xl text-left transition-all cursor-pointer flex items-start gap-3 ${
-                inventorySubView === 'alerts'
-                  ? 'bg-white shadow-sm border border-amber-300 ring-2 ring-amber-500/20'
-                  : 'hover:bg-white/60 text-neutral-600'
-              }`}
-            >
-              <div
-                className={`p-2 rounded-lg shrink-0 ${
+              {/* Tab 3: Low Stock & Reorder Alerts */}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inventorySubView === 'alerts'}
+                onClick={() => {
+                  setInventorySubView('alerts');
+                }}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                   inventorySubView === 'alerts'
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-neutral-200/80 text-neutral-600'
+                    ? 'bg-amber-500 text-white shadow-md ring-2 ring-amber-500/30'
+                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                 }`}
               >
-                <AlertTriangle size={18} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-bold text-neutral-900">
-                    3. Low Stock & Reorder Alerts
-                  </span>
-                  <span
-                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                      activeLowStockAlerts.length > 0
-                        ? 'bg-amber-100 text-amber-800 border border-amber-300 font-bold'
-                        : 'bg-neutral-100 text-neutral-600'
-                    }`}
-                  >
-                    {activeLowStockAlerts.length}
-                  </span>
-                </div>
-                <p className="text-[11px] text-neutral-500 mt-0.5 line-clamp-1">
-                  Items below threshold requiring immediate supplier reorder
-                </p>
-              </div>
-            </button>
+                <AlertTriangle size={16} />
+                <span>Low Stock & Reorder Alerts</span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
+                    inventorySubView === 'alerts'
+                      ? 'bg-white/25 text-white'
+                      : activeLowStockAlerts.length > 0
+                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                      : 'bg-neutral-100 text-neutral-600'
+                  }`}
+                >
+                  {activeLowStockAlerts.length}
+                </span>
+              </button>
+            </div>
           </div>
 
           {/* SUB-VIEW 1: CURRENT STOCK CATALOG */}
@@ -3955,74 +4057,35 @@ export function PharmacyInventoryPage() {
                   </div>
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-neutral-100 text-neutral-700 border border-neutral-200 shadow-2xs">
-                    <span className={`w-2 h-2 rounded-full ${loadingSalesReport ? 'bg-amber-400 animate-ping' : 'bg-emerald-500'}`} />
-                    GET /api/v1/pharmacy/sales-reports?period={selectedPeriod}
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    <span className={`w-2 h-2 rounded-full ${loadingSalesReport ? 'bg-amber-400 animate-pulse' : 'bg-emerald-500'}`} />
+                    {loadingSalesReport ? 'Updating Report...' : 'Live Sales Analytics'}
                   </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 capitalize">
-                    Period: {activeSalesReport.period || selectedPeriod}
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-neutral-100 text-neutral-700 border border-neutral-200 capitalize">
+                    Period: {selectedPeriod}
                   </span>
                 </div>
               </div>
 
               {/* Filter controls */}
               <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                {/* Quick Period Pill Buttons */}
-                <div className="flex items-center bg-neutral-100 p-1 rounded-xl border border-neutral-200 shadow-2xs">
-                  {(
-                    [
-                      { id: 'daily', label: 'Daily' },
-                      { id: 'weekly', label: 'Weekly' },
-                      { id: 'monthly', label: 'Monthly' },
-                      { id: 'yearly', label: 'Yearly' },
-                      { id: 'all', label: 'All Time' },
-                    ] as const
-                  ).map((p) => {
-                    const isActive = selectedPeriod === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedPeriod(p.id);
-                          fetchSalesReportDirect(p.id);
-                          if (typeof fetchSalesReport === 'function') {
-                            fetchSalesReport(p.id);
-                          }
-                        }}
-                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                          isActive
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
                 {/* Period Select Dropdown */}
-                <select
-                  id="inventory-period-select"
-                  value={selectedPeriod}
-                  onChange={(e) => {
-                    const newPeriod = e.target.value as any;
-                    setSelectedPeriod(newPeriod);
-                    fetchSalesReportDirect(newPeriod);
-                    if (typeof fetchSalesReport === 'function') {
-                      fetchSalesReport(newPeriod);
-                    }
-                  }}
-                  className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs text-neutral-800 font-semibold outline-none focus:border-emerald-500 shadow-2xs cursor-pointer"
-                >
-                  <option value="daily">Daily</option>
-                  <option value="weekly">Weekly</option>
-                  <option value="monthly">Monthly</option>
-                  <option value="yearly">Yearly</option>
-                  <option value="all">All Time</option>
-                </select>
+                <div className="flex items-center gap-2 bg-neutral-50 px-3 py-2 rounded-xl border border-neutral-200 shadow-2xs">
+                  <span className="text-xs font-semibold text-neutral-600">Period:</span>
+                  <select
+                    id="inventory-period-select"
+                    value={selectedPeriod}
+                    onChange={(e) => handlePeriodChange(e.target.value as any)}
+                    className="bg-transparent text-xs text-neutral-800 font-bold outline-none cursor-pointer pr-1"
+                  >
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                    <option value="all">All Time</option>
+                  </select>
+                </div>
 
                 {/* Refresh Button */}
                 <button
@@ -4060,13 +4123,6 @@ export function PharmacyInventoryPage() {
               </div>
             )}
 
-            {/* Live Loading Indicator */}
-            {loadingSalesReport && (
-              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 flex items-center gap-2.5 text-xs text-emerald-800 font-medium">
-                <RefreshCw size={14} className="animate-spin text-emerald-600" />
-                <span>Loading latest sales report for <strong className="capitalize">{selectedPeriod}</strong> from server...</span>
-              </div>
-            )}
 
             {/* Metric KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -4187,8 +4243,8 @@ export function PharmacyInventoryPage() {
                     render: (row: any) => {
                       const q = Number(row.quantity_sold ?? row.quantity ?? 1) || 1;
                       const r = Number(row.total_revenue ?? row.revenue ?? 0);
-                      const avg = Math.round(r / q);
-                      return <span className="text-neutral-500 font-mono text-xs">Rs. {avg.toLocaleString()}</span>;
+                      const avg = q > 0 && r > 0 ? (r / q) : (Number(row.unit_price || row.unitPrice || row.price || 0) || 0);
+                      return <span className="text-neutral-700 font-mono font-medium text-xs">Rs. {Number(avg.toFixed(2)).toLocaleString()}</span>;
                     },
                   },
                 ]}

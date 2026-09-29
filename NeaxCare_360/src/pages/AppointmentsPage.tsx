@@ -46,6 +46,7 @@ import {
   hasActiveBedAllocation,
 } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
 import { RefreshButton } from '@/components/ui/RefreshButton';

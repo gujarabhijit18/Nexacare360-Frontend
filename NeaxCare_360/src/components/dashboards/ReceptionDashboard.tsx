@@ -18,6 +18,7 @@ import { demoDoctors } from '@/data/doctors';
 import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DashboardError } from '@/components/common/DashboardError';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 
 // Queue item interface
 interface QueueItem {
@@ -1059,10 +1060,12 @@ export function ReceptionDashboard() {
   return (
     <ResponsiveLayout className="space-y-6 text-left relative" fullWidth padding="none" noOverflow>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">{t('receptionDashboard.title')}</h1>
-          <p className="text-xs text-neutral-400 mt-1">{t('receptionDashboard.subtitle')}</p>
-        </div>
+        <PageTitleBlock
+          title={t('receptionDashboard.title')}
+          subtitle={t('receptionDashboard.subtitle')}
+          titleClassName="text-2xl md:text-3xl font-extrabold text-white tracking-tight"
+          subtitleClassName="text-xs text-neutral-400 mt-1"
+        />
 
         <div className="flex items-center gap-2">
           <button

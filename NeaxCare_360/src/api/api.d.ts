@@ -2214,6 +2214,12 @@ export declare const listNursePatientsApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const listNursePatientLabTestsApi: (
+  nurseId: number | string,
+  patientId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
 export interface ApiNurseTask {
   id: number;
   title: string;

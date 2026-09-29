@@ -3,6 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { StatCard } from '@/components/cards/StatCard';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { AISmartTable } from '@/components/ai/AISmartTable';
 import {
   listAppointmentsApi,
   listFloorsApi,
@@ -1438,30 +1442,23 @@ export function IpdAdmissionsPage() {
 
 
   return (
-    <div className="w-full min-w-0 max-w-[96rem] mx-auto px-3 py-4 sm:px-4 sm:py-5 md:px-6 md:py-6 space-y-4 sm:space-y-5 md:space-y-6 text-neutral-900 overflow-x-clip">
-      {/* Top Banner & Header — stack until xl so title is never squeezed beside tab buttons */}
-      <div className="flex flex-col gap-4 sm:gap-5 xl:flex-row xl:items-center xl:justify-between bg-white p-4 sm:p-5 md:p-6 rounded-xl sm:rounded-2xl border border-neutral-200 shadow-sm min-w-0">
-        <div className="flex items-start gap-3 sm:gap-4 w-full min-w-0 xl:flex-1">
-          <div className="p-2.5 sm:p-3.5 bg-cyan-50 border border-cyan-100 rounded-xl sm:rounded-2xl text-cyan-600 shadow-sm shrink-0">
-            <DoorOpen className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-neutral-900 leading-snug break-normal [overflow-wrap:normal] text-balance">
-              {t('ipdAdmissionsPage.title', 'IPD Admissions & Ward Management')}
-            </h1>
-            <p className="text-[11px] sm:text-xs text-neutral-500 mt-1.5 font-medium leading-relaxed break-normal">
-              {t('ipdAdmissionsPage.subtitle', 'Admitted IPD patients with allocated beds')}
-            </p>
-          </div>
+    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+      <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
+        <div className="min-w-0 flex-1 [&>div]:!mb-0">
+          <PageHeader
+            title={t('ipdAdmissionsPage.title', 'IPD Admissions & Ward Management')}
+            subtitle={t('ipdAdmissionsPage.subtitle', 'Admitted IPD patients with allocated beds')}
+          />
         </div>
-        <RefreshButton
-          onRefresh={loadAdmissions}
-          loading={loading}
-          title={t('common.refresh')}
-          text={t('common.refresh')}
-          refreshingText={t('common.refreshing')}
-          className="w-full sm:w-auto shrink-0 self-start xl:self-center"
-        />
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
+          <RefreshButton
+            onRefresh={loadAdmissions}
+            loading={loading}
+            title={t('common.refresh')}
+            text={t('common.refresh')}
+            refreshingText={t('common.refreshing')}
+          />
+        </div>
       </div>
 
       {message && (
@@ -1504,16 +1501,17 @@ export function IpdAdmissionsPage() {
         </div>
       )}
 
-      {/* KPI Stats — 1 col phone · 2 col large phone · 3 col tablet/laptop · 6 col wide desktop */}
-      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3 min-w-0 auto-rows-fr">
-        <StatCard
-          title={t('ipdAdmissionsPage.kpi.totalInpatients', 'Total Inpatients')}
-          value={admissions.length}
-          icon={Users}
-          color="cyan"
-          hint={t('ipdAdmissionsPage.kpi.activeBeds', 'Active Beds')}
-          className="min-[400px]:col-span-2 md:col-span-1"
-        />
+      <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 xl:!grid-cols-6 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+        <BentoCell>
+          <StatCard
+            title={t('ipdAdmissionsPage.kpi.totalInpatients', 'Total Inpatients')}
+            value={admissions.length}
+            icon={Users}
+            color="cyan"
+            hint={t('ipdAdmissionsPage.kpi.activeBeds', 'Active Beds')}
+            className="h-full"
+          />
+        </BentoCell>
 
         {([1, 2, 3, 4, 5] as TriageLevel[]).map((level) => {
           const triage = TRIAGE_CONFIG[level];
@@ -1525,17 +1523,19 @@ export function IpdAdmissionsPage() {
             'rose';
             
           return (
-            <StatCard
-              key={level}
-              title={`L${level} · ${triage.label}`}
-              value={countByTriageLevel(level)}
-              icon={Activity}
-              color={statColor as any}
-              hint={triage.colorName}
-            />
+            <BentoCell key={level}>
+              <StatCard
+                title={`L${level} · ${triage.label}`}
+                value={countByTriageLevel(level)}
+                icon={Activity}
+                color={statColor as any}
+                hint={triage.colorName}
+                className="h-full"
+              />
+            </BentoCell>
           );
         })}
-      </div>
+      </BentoGrid>
       <div className="space-y-4">
           {/* Light Mode Filters Bar */}
           <div className="bg-white p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-neutral-200 shadow-sm grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 min-w-0">
@@ -1580,97 +1580,104 @@ export function IpdAdmissionsPage() {
             </div>
           </div>
 
-          {/* Pure White Table Card */}
-          <div className="bg-white rounded-xl sm:rounded-2xl border border-neutral-200 shadow-sm overflow-hidden min-w-0 max-w-full">
-            <p className="sr-only">Admissions table. Scroll horizontally on small screens to view all columns.</p>
-            <div
-              className="w-full max-w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]"
-              role="region"
-              aria-label="IPD admissions table"
-              tabIndex={0}
-            >
-              <table className="w-full min-w-[44rem] lg:min-w-[56rem] table-auto text-left text-[11px] sm:text-xs border-collapse">
-                <thead className="bg-neutral-50 uppercase font-bold text-[10px] sm:text-[11px] tracking-wider text-neutral-500 border-b border-neutral-200">
-                  <tr>
-                    <th className="p-2 sm:p-3 md:p-3.5 pl-3 sm:pl-5 w-12 sm:w-16 text-center whitespace-nowrap">{t('ipdAdmissionsPage.table.srNo', 'Sr No')}</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">{t('ipdAdmissionsPage.table.patientName', 'Patient Name')}</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">{t('ipdAdmissionsPage.table.doctorName', 'Doctor Name')}</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[8rem]">{t('ipdAdmissionsPage.table.diagnosis', 'Diagnosis')}</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 min-w-[7rem]">{t('ipdAdmissionsPage.table.bedInfo', 'Bed Info')}</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 whitespace-nowrap min-w-[5.5rem]">{t('ipdAdmissionsPage.table.admitDate', 'Admit Date')}</th>
-                    <th className="p-2 sm:p-3 md:p-3.5 whitespace-nowrap">{t('ipdAdmissionsPage.table.los', 'LOS')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100">
-                  {filteredAdmissions.map((adm, index) => (
-                    <tr key={adm.admissionId} className="group hover:bg-neutral-50/80 transition">
-                      <td className="p-2 sm:p-3 md:p-3.5 pl-3 sm:pl-5 text-center font-bold text-neutral-500 tabular-nums">{index + 1}</td>
-                      <td className="p-2 sm:p-3 md:p-3.5 min-w-0">
-                        <div className="font-bold text-neutral-900 break-normal">{adm.patientName}</div>
-                        {(adm.age > 0 || (adm.gender && adm.gender !== '—')) && (
+          <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
+            <div className="min-w-0 w-full overflow-x-auto">
+              <AISmartTable
+                title=""
+                columns={[
+                  { key: 'srNo', label: t('ipdAdmissionsPage.table.srNo', 'Sr No') },
+                  { 
+                    key: 'patientName', 
+                    label: t('ipdAdmissionsPage.table.patientName', 'Patient Name'),
+                    render: (r: any) => (
+                      <div className="min-w-0">
+                        <div className="font-bold text-neutral-900 break-normal">{r.adm.patientName}</div>
+                        {(r.adm.age > 0 || (r.adm.gender && r.adm.gender !== '—')) && (
                           <div className="text-[10px] text-neutral-500 mt-0.5">
-                            {[adm.age > 0 ? `${adm.age}y` : null, adm.gender !== '—' ? adm.gender : null]
+                            {[r.adm.age > 0 ? `${r.adm.age}y` : null, r.adm.gender !== '—' ? r.adm.gender : null]
                               .filter(Boolean)
                               .join(' · ')}
                           </div>
                         )}
-                      </td>
-                      <td className="p-2 sm:p-3 md:p-3.5 min-w-0">
+                      </div>
+                    )
+                  },
+                  { 
+                    key: 'doctorName', 
+                    label: t('ipdAdmissionsPage.table.doctorName', 'Doctor Name'),
+                    render: (r: any) => (
+                      <div className="min-w-0">
                         <div
                           className={
-                            adm.doctorName === '—'
+                            r.adm.doctorName === '—'
                               ? 'font-medium text-neutral-400'
                               : 'font-semibold text-neutral-800 break-normal'
                           }
                         >
-                          {adm.doctorName}
+                          {r.adm.doctorName}
                         </div>
-                        {adm.doctorName !== '—' && adm.department && adm.department !== '—' && (
-                          <div className="text-[10px] text-neutral-500 mt-0.5">{adm.department}</div>
+                        {r.adm.doctorName !== '—' && r.adm.department && r.adm.department !== '—' && (
+                          <div className="text-[10px] text-neutral-500 mt-0.5">{r.adm.department}</div>
                         )}
-                      </td>
-                      <td className="p-2 sm:p-3 md:p-3.5 min-w-0 max-w-[14rem] sm:max-w-[16rem]">
-                        <div
-                          className={
-                            adm.diagnosis === '—'
-                              ? 'font-medium text-neutral-400'
-                              : 'font-medium text-neutral-800 line-clamp-2 break-words'
-                          }
-                          title={adm.diagnosis !== '—' ? adm.diagnosis : undefined}
-                        >
-                          {adm.diagnosis}
-                        </div>
-                      </td>
-                      <td className="p-2 sm:p-3 md:p-3.5 min-w-0">
+                      </div>
+                    )
+                  },
+                  { 
+                    key: 'diagnosis', 
+                    label: t('ipdAdmissionsPage.table.diagnosis', 'Diagnosis'),
+                    render: (r: any) => (
+                      <div
+                        className={
+                          r.adm.diagnosis === '—'
+                            ? 'font-medium text-neutral-400'
+                            : 'font-medium text-neutral-800 line-clamp-2 break-words'
+                        }
+                        title={r.adm.diagnosis !== '—' ? r.adm.diagnosis : undefined}
+                      >
+                        {r.adm.diagnosis}
+                      </div>
+                    )
+                  },
+                  { 
+                    key: 'bedInfo', 
+                    label: t('ipdAdmissionsPage.table.bedInfo', 'Bed Info'),
+                    render: (r: any) => (
+                      <div className="min-w-0">
                         <div className="inline-flex flex-wrap items-center gap-1.5 font-bold text-neutral-800 break-normal max-w-full">
                           <Bed className="h-3.5 w-3.5 text-cyan-600 shrink-0" />
-                          <span>{adm.ward !== '—' ? adm.ward : t('ipdAdmissionsPage.table.allocatedBed', 'Allocated bed')}</span>
+                          <span>{r.adm.ward !== '—' ? r.adm.ward : t('ipdAdmissionsPage.table.allocatedBed', 'Allocated bed')}</span>
                         </div>
                         <div className="text-[10px] text-neutral-500 mt-0.5">
-                          {[adm.room !== '—' ? `${t('ipdAdmissionsPage.table.room', 'Room')} ${adm.room}` : null, adm.bed !== '—' ? adm.bed : null]
+                          {[r.adm.room !== '—' ? `${t('ipdAdmissionsPage.table.room', 'Room')} ${r.adm.room}` : null, r.adm.bed !== '—' ? r.adm.bed : null]
                             .filter(Boolean)
                             .join(' · ') || t('ipdAdmissionsPage.table.bedAllocated', 'Bed allocated')}
                         </div>
-                      </td>
-                      <td className="p-2 sm:p-3 md:p-3.5 text-neutral-600 text-[10px] sm:text-[11px] whitespace-nowrap">{adm.admissionDate}</td>
-                      <td className="p-2 sm:p-3 md:p-3.5 text-neutral-700 font-semibold whitespace-nowrap tabular-nums">
-                        {adm.expectedLos > 0
-                          ? `${adm.expectedLos} ${adm.expectedLos === 1 ? t('ipdAdmissionsPage.table.day', 'day') : t('ipdAdmissionsPage.table.days', 'days')}`
+                      </div>
+                    )
+                  },
+                  { 
+                    key: 'admitDate', 
+                    label: t('ipdAdmissionsPage.table.admitDate', 'Admit Date'),
+                    render: (r: any) => <span className="text-neutral-600 text-[10px] sm:text-[11px] whitespace-nowrap">{r.adm.admissionDate}</span>
+                  },
+                  { 
+                    key: 'los', 
+                    label: t('ipdAdmissionsPage.table.los', 'LOS'),
+                    render: (r: any) => (
+                      <span className="text-neutral-700 font-semibold whitespace-nowrap tabular-nums">
+                        {r.adm.expectedLos > 0
+                          ? `${r.adm.expectedLos} ${r.adm.expectedLos === 1 ? t('ipdAdmissionsPage.table.day', 'day') : t('ipdAdmissionsPage.table.days', 'days')}`
                           : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                  {!loading && filteredAdmissions.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="p-12 text-center">
-                        <Bed className="mx-auto h-8 w-8 text-neutral-300" />
-                        <p className="mt-2 text-sm font-bold text-neutral-600">{t('ipdAdmissionsPage.table.noRecords', 'No IPD appointments with an allocated bed')}</p>
-                        <p className="mt-1 text-xs text-neutral-400">{t('ipdAdmissionsPage.table.noRecordsHint', 'Only admitted IPD patients that already have a bed assigned appear in this list.')}</p>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                      </span>
+                    )
+                  },
+                ]}
+                data={filteredAdmissions.map((adm, index) => ({
+                  id: adm.admissionId,
+                  srNo: index + 1,
+                  adm: adm,
+                }))}
+              />
             </div>
           </div>
         </div>
@@ -2080,6 +2087,6 @@ export function IpdAdmissionsPage() {
         )
       }
 
-    </div >
+    </ResponsiveLayout>
   );
 }

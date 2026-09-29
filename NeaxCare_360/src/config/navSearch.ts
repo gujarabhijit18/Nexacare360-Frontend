@@ -84,6 +84,7 @@ const PAGE_KEYWORDS: Partial<Record<PageId | string, string[]>> = {
   appointments: ['appointment', 'schedule', 'booking', 'slot'],
   'confirm-visit-list': ['confirm', 'visit', 'completed'],
   billing: ['billing', 'payment', 'invoice'],
+  'pharmacy-billing': ['pharma', 'billing', 'pharmacy', 'invoice', 'medicine'],
   inventory: ['inventory', 'stock', 'resource'],
   reports: ['report', 'analytics', 'insight'],
   'bed-allocation': ['bed', 'ward', 'room'],
@@ -306,7 +307,10 @@ export function getNavSearchResults(role: string | undefined, query: string): Na
   const results: NavSearchResult[] = [];
 
   for (const pageId of pageIds) {
-    const label = PAGE_LABELS[pageId] || pageId;
+    const label =
+      validRole === 'pharmacy' && pageId === 'pharmacy-billing'
+        ? 'Pharma Billing'
+        : PAGE_LABELS[pageId] || pageId;
     const keywords = PAGE_KEYWORDS[pageId] || [];
     const score = scoreMatch(q, pageId, label, keywords);
     if (score > 0) {
