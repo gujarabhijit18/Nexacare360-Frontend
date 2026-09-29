@@ -2755,7 +2755,7 @@ export const InventoryPage: React.FC = () => {
 
     const rawLowStock = n(s.low_stock_count);
     const rawStockAlerts = n(s.stock_alerts);
-    const dashAlerts = n(dashboardData.stock_alerts ?? dashboardData.low_stock_count ?? dashboardData.low_stock);
+    const dashAlerts = n(dashboardData?.stock_alerts ?? dashboardData?.low_stock_count ?? dashboardData?.low_stock);
     const liveLowStock = items.filter(
       (item) => item.status === 'Low Stock' || (Number(item.quantity ?? 0) <= Number(item.minRequired ?? 10) && Number(item.quantity ?? 0) > 0)
     ).length;
@@ -2773,16 +2773,16 @@ export const InventoryPage: React.FC = () => {
           : (reorderAlerts.length > 0 ? reorderAlerts.length : (liveLowStock > 0 ? liveLowStock : 0)));
 
     return {
-      totalItems: n(s.total_items) > 0 ? n(s.total_items) : (items.length > 0 ? total : n(dashboardData.total_registered_items)),
+      totalItems: n(s.total_items) > 0 ? n(s.total_items) : (items.length > 0 ? total : n(dashboardData?.total_registered_items)),
       totalQuantity: n(s.total_quantity),
       lowStock: effectiveLowStock,
       expiredCount: n(s.expired_count),
       totalValue: n(s.total_value),
-      registeredItems: n(s.total_registered_items) > 0 ? n(s.total_registered_items) : (n(dashboardData.total_registered_items) > 0 ? n(dashboardData.total_registered_items) : (items.length > 0 ? total : 0)),
+      registeredItems: n(s.total_registered_items) > 0 ? n(s.total_registered_items) : (n(dashboardData?.total_registered_items) > 0 ? n(dashboardData?.total_registered_items) : (items.length > 0 ? total : 0)),
       stockAlerts: effectiveStockAlerts,
-      activeWarehouses: n(s.active_warehouse_units) > 0 ? n(s.active_warehouse_units) : n(dashboardData.active_warehouse_units),
+      activeWarehouses: n(s.active_warehouse_units) > 0 ? n(s.active_warehouse_units) : n(dashboardData?.active_warehouse_units),
       inactiveWarehouses: n(s.inactive_warehouse_units),
-      totalVendors: n(s.total_vendors) > 0 ? n(s.total_vendors) : (n(dashboardData.total_vendors) > 0 ? n(dashboardData.total_vendors) : vendors.length),
+      totalVendors: n(s.total_vendors) > 0 ? n(s.total_vendors) : (n(dashboardData?.total_vendors) > 0 ? n(dashboardData?.total_vendors) : vendors.length),
     };
   }, [stockSummary, reorderAlerts, items, dashboardData, total, vendors.length]);
 

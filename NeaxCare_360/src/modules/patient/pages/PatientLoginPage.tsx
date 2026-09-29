@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { loginApi, sendOtpApi, forgotPasswordApi, resetPasswordApi, getApiErrorMessage } from '@/api/api';
+import { loginApi, sendOtpApi, forgotPasswordApi, resetPasswordApi, getApiErrorMessage, getMeApi } from '@/api/api';
 import { LoginHeroPanel } from './patient-login/LoginHeroPanel';
 import { LoginSupportLinks } from './patient-login/LoginSupportLinks';
 import { PatientLoginFormCard } from './patient-login/PatientLoginFormCard';
@@ -183,8 +183,73 @@ export function PatientLoginPage() {
     try {
       const response = await performLogin();
       if (response?.success) {
+        // Enforce patient role only
+        const userRole = (
+          response?.data?.user?.role_name ||
+          response?.user?.role_name ||
+          response?.data?.role_name ||
+          response?.role_name ||
+          response?.data?.user?.role ||
+          response?.user?.role ||
+          response?.data?.role ||
+          response?.role ||
+          response?.data?.user?.user_type ||
+          response?.user?.user_type ||
+          response?.data?.user_type ||
+          response?.user_type
+        )?.toString().toLowerCase();
+
+        let finalRole = userRole;
+
         const accessToken =
           response?.data?.access_token || response?.access_token || response?.data?.token || response?.token;
+
+        if (accessToken) {
+          try {
+            const meRes = await getMeApi(accessToken);
+            const profile = meRes?.data || meRes;
+            if (profile) {
+              const p = profile as any;
+              const apiRole = (
+                p.role_name ||
+                p.role ||
+                p.user_type ||
+                p.data?.role_name ||
+                p.data?.role ||
+                p.data?.user_type ||
+                ''
+              ).toString().toLowerCase();
+              if (apiRole) {
+                finalRole = apiRole;
+              }
+            }
+          } catch (e) {
+            console.error('Failed to fetch user profile for role check', e);
+          }
+        }
+
+        if (!finalRole && accessToken) {
+          try {
+            const payloadBase64 = accessToken.split('.')[1];
+            if (payloadBase64) {
+              const decodedPayload = JSON.parse(atob(payloadBase64));
+              finalRole = (
+                decodedPayload.role_name ||
+                decodedPayload.role ||
+                decodedPayload.user_type ||
+                ''
+              ).toString().toLowerCase();
+            }
+          } catch (e) {
+            console.error('Failed to decode token for role check', e);
+          }
+        }
+
+        if (finalRole && finalRole !== 'patient') {
+          setError('Access denied. This portal is only for patients.');
+          return;
+        }
+
         if (accessToken) {
           setSuccessMessage(response?.message || 'Login successful');
           const identifier = loginMethod.includes('email') ? trimmedEmail : trimmedPhone.replace(/\D/g, '');
@@ -442,7 +507,7 @@ export function PatientLoginPage() {
         <div className="flex flex-1 flex-col items-center justify-center p-4 sm:p-6 lg:p-8">
           <div className="w-full max-w-[420px]">
             <h2 className="mb-6 text-left text-[28px] font-bold text-[#111827]">Patient Login</h2>
-            
+
             <PatientLoginFormCard
               authView={authView}
               forgotStep={forgotStep}
