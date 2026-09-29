@@ -452,6 +452,10 @@ export function PatientsPage() {
   const [apiActiveCount, setApiActiveCount] = useState<number | null>(null);
   const [apiInactiveCount, setApiInactiveCount] = useState<number | null>(null);
   const [apiCityCount, setApiCityCount] = useState<number | null>(null);
+  const [apiThisMonthCount, setApiThisMonthCount] = useState<number | null>(null);
+  const [apiIpdCount, setApiIpdCount] = useState<number | null>(null);
+  const [apiOpdCount, setApiOpdCount] = useState<number | null>(null);
+  const [apiTodayDischargeCount, setApiTodayDischargeCount] = useState<number | null>(null);
   const [allPatientsForCount, setAllPatientsForCount] = useState<PatientApi[]>([]);
 
   const applyPatientApiCounts = useCallback((res: any, isUnfiltered: boolean = false) => {
@@ -468,6 +472,18 @@ export function PatientsPage() {
     }
     if (typeof data.cities_count === 'number') {
       setApiCityCount(data.cities_count);
+    }
+    if (typeof data.this_month === 'number') {
+      setApiThisMonthCount(data.this_month);
+    }
+    if (typeof data.ipd === 'number') {
+      setApiIpdCount(data.ipd);
+    }
+    if (typeof data.opd === 'number') {
+      setApiOpdCount(data.opd);
+    }
+    if (typeof data.today_discharge === 'number') {
+      setApiTodayDischargeCount(data.today_discharge);
     }
   }, []);
 
@@ -1607,6 +1623,7 @@ export function PatientsPage() {
   }, [apiInactiveCount, allPatients]);
 
   const thisMonthCount = useMemo(() => {
+    if (typeof apiThisMonthCount === 'number') return apiThisMonthCount;
     const now = new Date();
     const listToUse = allPatientsForCount.length > 0 ? allPatientsForCount : (allPatients.length > 0 ? allPatients : patients);
     return listToUse.filter((p) => {
@@ -1615,7 +1632,7 @@ export function PatientsPage() {
       if (isNaN(d.getTime())) return false;
       return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
     }).length;
-  }, [allPatientsForCount, allPatients, patients]);
+  }, [apiThisMonthCount, allPatientsForCount, allPatients, patients]);
 
   const cityCount = useMemo(() => {
     if (typeof apiCityCount === 'number') {
@@ -1639,16 +1656,19 @@ export function PatientsPage() {
   );
 
   const todayDischargeCount = useMemo(() => {
+    if (typeof apiTodayDischargeCount === 'number') return apiTodayDischargeCount;
     return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
-  }, [countSourcePatients, todayStr]);
+  }, [apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
+    if (typeof apiIpdCount === 'number') return apiIpdCount;
     return countSourcePatients.filter(hasActiveBedAllocation).length;
-  }, [countSourcePatients]);
+  }, [apiIpdCount, countSourcePatients]);
 
   const opdCount = useMemo(() => {
+    if (typeof apiOpdCount === 'number') return apiOpdCount;
     return countSourcePatients.filter((p) => p.status === 'active' && !hasActiveBedAllocation(p)).length;
-  }, [countSourcePatients]);
+  }, [apiOpdCount, countSourcePatients]);
 
   const newTodayCount = useMemo(() => {
     return countSourcePatients.filter((p) => String(p.created_at || '').split('T')[0] === todayStr).length;
