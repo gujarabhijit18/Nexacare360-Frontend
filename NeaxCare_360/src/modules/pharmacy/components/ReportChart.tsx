@@ -13,6 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { BarChart3 } from 'lucide-react';
 
 interface ReportChartProps {
   title: string;
@@ -43,7 +44,7 @@ export function ReportChart({
   formatValue,
   headerAction,
 }: ReportChartProps) {
-  const isMultiItem = data.length > 4;
+  const isMultiItem = data && data.length > 4;
 
   const formatTooltipValue = (val: any) => {
     if (formatValue) return formatValue(val);
@@ -55,69 +56,108 @@ export function ReportChart({
     return `Rs. ${val.toLocaleString('en-IN')}`;
   };
 
+  const hasData = Array.isArray(data) && data.length > 0;
+
   return (
     <div className="h-84 w-full rounded-2xl border border-neutral-200 bg-white p-4 shadow-2xs flex flex-col justify-between">
       <div className="flex items-center justify-between mb-2 min-h-[28px]">
         <p className="text-sm font-bold text-neutral-900">{title}</p>
         {headerAction && <div className="flex items-center gap-1.5">{headerAction}</div>}
       </div>
-      <ResponsiveContainer width="100%" height="90%" minWidth={0}>
-        {type === 'line' ? (
-          <LineChart data={data} margin={{ top: 8, right: 12, left: -10, bottom: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-            <XAxis dataKey={xKey} tick={{ fill: '#64748b', fontSize: 11 }} />
-            <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: '#ffffff',
-                borderRadius: '12px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                fontSize: '12px',
-              }}
-              formatter={(val: any) => [formatTooltipValue(val), valueLabel || 'Value']}
-            />
-            <Line
-              type="monotone"
-              dataKey={yKey}
-              stroke="#6366f1"
-              strokeWidth={2.5}
-              dot={{ r: 4, fill: '#6366f1' }}
-              activeDot={{ r: 6 }}
-            />
-          </LineChart>
-        ) : type === 'bar' ? (
-          <BarChart data={data} margin={{ top: 8, right: 12, left: -10, bottom: isMultiItem ? 25 : 8 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-            <XAxis
-              dataKey={xKey}
-              tick={{ fill: '#64748b', fontSize: 10 }}
-              interval={0}
-              angle={isMultiItem ? -25 : 0}
-              textAnchor={isMultiItem ? 'end' : 'middle'}
-              height={isMultiItem ? 45 : 30}
-            />
-            <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
-            <Tooltip
-              contentStyle={{
-                backgroundColor: '#ffffff',
-                borderRadius: '12px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                fontSize: '12px',
-              }}
-              formatter={(val: any) => [formatTooltipValue(val), valueLabel || 'Value']}
-            />
-            <Bar dataKey={yKey} fill="#10b981" radius={[6, 6, 0, 0]}>
-              {data.map((entry, index) => (
-                <Cell
-                  key={`bar-cell-${index}`}
-                  fill={entry.color || colors[index % colors.length]}
-                />
-              ))}
-            </Bar>
-          </BarChart>
-        ) : (
+
+      {!hasData ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-6 text-neutral-400">
+          <div className="p-3 rounded-2xl bg-neutral-50 border border-neutral-100 mb-2 text-neutral-400">
+            <BarChart3 size={28} className="stroke-[1.6]" />
+          </div>
+          <p className="text-xs font-bold text-neutral-700">No chart data available</p>
+          <p className="text-[11px] text-neutral-400 mt-0.5 max-w-[200px]">
+            No sales or medicine records found for the selected period
+          </p>
+        </div>
+      ) : (
+        <ResponsiveContainer width="100%" height="90%" minWidth={0}>
+          {type === 'line' ? (
+            <LineChart data={data} margin={{ top: 8, right: 12, left: -10, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis dataKey={xKey} tick={{ fill: '#64748b', fontSize: 11 }} />
+              <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: '#ffffff',
+                  borderRadius: '12px',
+                  border: '1px solid #e2e8f0',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                  fontSize: '12px',
+                }}
+                formatter={(val: any) => [formatTooltipValue(val), valueLabel || 'Value']}
+              />
+              <Line
+                type="monotone"
+                dataKey={yKey}
+                stroke="#6366f1"
+                strokeWidth={2.5}
+                dot={{ r: 4, fill: '#6366f1' }}
+                activeDot={{ r: 6 }}
+              />
+            </LineChart>
+          ) : type === 'bar' ? (
+            <BarChart data={data} margin={{ top: 8, right: 12, left: -10, bottom: isMultiItem ? 25 : 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis
+                dataKey={xKey}
+                tick={{ fill: '#64748b', fontSize: 10 }}
+                interval={0}
+                angle={isMultiItem ? -25 : 0}
+                textAnchor={isMultiItem ? 'end' : 'middle'}
+                height={isMultiItem ? 45 : 30}
+              />
+              <YAxis tick={{ fill: '#64748b', fontSize: 11 }} />
+              <Tooltip
+                content={({ active, payload }) => {
+                  if (active && payload && payload.length) {
+                    const item = payload[0];
+                    const entry = item.payload;
+                    const val = item.value;
+                    return (
+                      <div className="bg-white px-3 py-2.5 rounded-xl shadow-lg border border-neutral-200 text-xs">
+                        <p className="font-bold text-neutral-900 border-b border-neutral-100 pb-1 mb-1.5">
+                          {entry.fullName || entry[xKey] || 'Medicine'}
+                        </p>
+                        <div className="space-y-1">
+                          <p className="font-semibold text-indigo-600 flex items-center justify-between gap-4">
+                            <span className="text-neutral-500 font-normal">{valueLabel || 'Value'}:</span>
+                            <span>{formatTooltipValue(val)}</span>
+                          </p>
+                          {entry.quantity !== undefined && yKey !== 'quantity' && (
+                            <p className="text-neutral-700 flex items-center justify-between gap-4 text-[11px]">
+                              <span className="text-neutral-500 font-normal">Units Sold:</span>
+                              <span className="font-mono font-semibold">{Number(entry.quantity).toLocaleString()} units</span>
+                            </p>
+                          )}
+                          {entry.revenue !== undefined && yKey !== 'revenue' && (
+                            <p className="text-neutral-700 flex items-center justify-between gap-4 text-[11px]">
+                              <span className="text-neutral-500 font-normal">Total Revenue:</span>
+                              <span className="font-mono font-semibold text-emerald-600">Rs. {Number(entry.revenue).toLocaleString('en-IN')}</span>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
+              />
+              <Bar dataKey={yKey} fill="#10b981" radius={[6, 6, 0, 0]}>
+                {data.map((entry, index) => (
+                  <Cell
+                    key={`bar-cell-${index}`}
+                    fill={entry.color || colors[index % colors.length]}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          ) : (
           <PieChart>
             <Tooltip
               content={({ active, payload }) => {
@@ -168,6 +208,7 @@ export function ReportChart({
           </PieChart>
         )}
       </ResponsiveContainer>
+      )}
     </div>
   );
 }

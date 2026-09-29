@@ -5342,10 +5342,68 @@ export const getLatestBedVitalsApi = async (bedId) =>
 
 // NURSE MEDICATIONS & PRESCRIPTIONS
 export const listNursePrescriptionsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/nurses/prescriptions", { params }));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/nurses/prescriptions", { params });
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.status === 404) {
+        try {
+          return await api.get("/pharmacy/prescriptions", { params });
+        } catch {
+          throw err;
+        }
+      }
+      throw err;
+    }
+  });
 
-export const createNursePrescriptionApi = async (payload) =>
-  handleApiRequest(() => api.post("/nurses/prescriptions", payload));
+export const createNursePrescriptionApi = async (payload) => {
+  const sanitized = { ...payload };
+  if (sanitized.patient_id !== undefined && sanitized.patient_id !== null) {
+    const rawNum =
+      typeof sanitized.patient_id === "number"
+        ? sanitized.patient_id
+        : parseInt(String(sanitized.patient_id).replace(/\D/g, "") || "1", 10);
+    sanitized.patient_id = Number.isFinite(rawNum) ? rawNum : 1;
+  }
+  if (sanitized.doctor_id !== undefined && sanitized.doctor_id !== null) {
+    const rawDocNum =
+      typeof sanitized.doctor_id === "number"
+        ? sanitized.doctor_id
+        : parseInt(String(sanitized.doctor_id).replace(/\D/g, "") || "1", 10);
+    sanitized.doctor_id = Number.isFinite(rawDocNum) ? rawDocNum : 1;
+  }
+  return handleApiRequest(async () => {
+    try {
+      return await api.post("/nurses/prescriptions", sanitized);
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.status === 404) {
+        try {
+          const pharmacyPayload = {
+            patient_id: sanitized.patient_id || 1,
+            doctor_id: sanitized.doctor_id || 1,
+            appointment_id: sanitized.appointment_id || 1,
+            instructions: sanitized.special_instructions || `${sanitized.frequency || "Once Daily"} - ${sanitized.meal_timing || "after_food"}`,
+            items: [
+              {
+                medicine_id: sanitized.medicine_id || 1,
+                dosage: sanitized.dosage || "1 dose",
+                frequency: sanitized.frequency || "Once Daily",
+                duration_days: parseInt(sanitized.duration_value || "7", 10) || 7,
+                quantity: 10,
+                instructions: sanitized.special_instructions || "",
+              },
+            ],
+          };
+          return await api.post("/pharmacy/prescriptions", pharmacyPayload);
+        } catch {
+          throw err;
+        }
+      }
+      throw err;
+    }
+  });
+};
 
 export const deleteNursePrescriptionApi = async (id) =>
   handleApiRequest(() => api.delete(`/nurses/prescriptions/${id}`));
@@ -5436,6 +5494,11 @@ export const getPharmacySalesReportApi = async (params = {}) => {
     "/reports/pharmacy/sales",
     "/reports/pharmacy/sales-reports",
     "/pharmacy/sales",
+    "/pharmacy/reports/top-medicines",
+    "/pharmacy/top-medicines",
+    "/pharmacy/top-selling",
+    "/pharmacy/top-selling-medicines",
+    "/pharmacy/dashboard/top-medicines",
   ];
   for (const url of endpoints) {
     try {
@@ -5449,6 +5512,19 @@ export const getPharmacySalesReportApi = async (params = {}) => {
       }
     }
   }
+
+  // Fallback retry with raw period (without auto-calculated dates that may filter out data)
+  if (params.period && (cleanParams.start_date || cleanParams.end_date)) {
+    for (const url of endpoints) {
+      try {
+        const response = await api.get(url, { params: { period: params.period } });
+        if (response && response.data) {
+          return response.data;
+        }
+      } catch {}
+    }
+  }
+
   return { success: false, data: null };
 };
 

@@ -181,6 +181,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const { role } = useParams<{ role: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+  const userRole = (role || currentUser?.role || 'admin') as UserRole;
 
   const getPageLabel = (id: PageId | string): string => {
     const fallback = (LABELS as Record<string, string>)[id] || String(id);
@@ -192,6 +193,9 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         return String(t('sidebar.receptionBilling', 'Basic Billing Information'));
       case 'billing':
       case 'pharmacy-billing':
+        if (userRole === 'pharmacy') {
+          return String(t('sidebar.pharmaBilling', 'Pharma Billing'));
+        }
         return String(t('sidebar.billing', fallback));
       case 'appointments':
         return String(t('sidebar.appointments', fallback));
@@ -305,7 +309,6 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
   const rawAvatar = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
   const avatarSrc = resolveUserAvatarUrl(rawAvatar);
-  const userRole = (role || currentUser?.role || 'admin') as UserRole;
   const showAiModules = userRole === 'admin' || userRole === 'reception' || userRole === 'doctor';
   const showClinicalMonitoring = userRole === 'admin' || userRole === 'doctor' || userRole === 'nurse';
   const menuItems = ROLE_NAV_ITEMS[userRole] || ROLE_NAV_ITEMS.admin;

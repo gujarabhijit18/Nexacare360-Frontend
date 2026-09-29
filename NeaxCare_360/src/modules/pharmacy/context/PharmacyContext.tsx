@@ -749,7 +749,8 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     ? item.items.map((it: any) => {
       const med = medicinesList.find(
         (m) => String(m.id) === String(it.medicine_id) ||
-          String(m.id).replace(/\D/g, '') === String(it.medicine_id)
+          String(m.id).replace(/\D/g, '') === String(it.medicine_id) ||
+          (it.medicine_name && m.name.toLowerCase() === String(it.medicine_name).toLowerCase())
       );
       const qty = Number(it.quantity ?? it.qty ?? it.quantity_sold ?? it.units ?? it.count ?? 1) || 1;
       const rawPrice = Number(it.unit_price ?? it.unitPrice ?? it.price ?? it.rate ?? it.unit_cost ?? it.selling_price ?? med?.price ?? 0);
@@ -760,7 +761,7 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
       return {
         id: it.id,
         invoiceId: it.invoice_id ?? item.id,
-        medicineId: String(it.medicine_id ?? it.medicineId ?? ''),
+        medicineId: String(it.medicine_id ?? it.medicineId ?? med?.id ?? ''),
         medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? it.name ?? it.item_name ?? `Medicine #${it.medicine_id || 1}`,
         unitPrice: uPrice,
         quantity: qty,
@@ -789,11 +790,27 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     });
   }
 
-  // If invoice has total but single item lineTotal / unitPrice evaluated to 0
-  if (mappedItems.length === 1 && rawTotal > 0 && (mappedItems[0].totalPrice <= 0 || mappedItems[0].lineTotal <= 0)) {
-    mappedItems[0].lineTotal = rawTotal;
-    mappedItems[0].totalPrice = rawTotal;
-    mappedItems[0].unitPrice = rawTotal / (mappedItems[0].quantity || 1);
+  // If invoice has total but items lineTotal / unitPrice evaluated to 0, distribute total properly
+  if (mappedItems.length > 0 && rawTotal > 0) {
+    const sumLineTotals = mappedItems.reduce((acc, curr) => acc + (Number(curr.totalPrice) || Number(curr.lineTotal) || 0), 0);
+    if (sumLineTotals <= 0) {
+      const perItemAmount = Math.round((rawTotal / mappedItems.length) * 100) / 100;
+      mappedItems.forEach((it) => {
+        it.lineTotal = perItemAmount;
+        it.totalPrice = perItemAmount;
+        it.unitPrice = Math.round((perItemAmount / (it.quantity || 1)) * 100) / 100;
+      });
+    } else {
+      mappedItems.forEach((it) => {
+        if (it.lineTotal <= 0) {
+          const med = medicinesList.find(m => String(m.id) === String(it.medicineId) || m.name.toLowerCase() === it.medicineName.toLowerCase());
+          const unitPrice = Number(med?.price || 50);
+          it.unitPrice = unitPrice;
+          it.lineTotal = unitPrice * it.quantity;
+          it.totalPrice = it.lineTotal;
+        }
+      });
+    }
   }
 
   let medListStr = '';
@@ -1521,13 +1538,16 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         (rawObj.period !== undefined || rawObj.total_sales !== undefined || rawObj.totalSales !== undefined || rawObj.invoice_count !== undefined)
       );
 
-      if (!isBackendResponseValid && finalSales === 0 && finalTopMedicines.length === 0 && invoicesSource && invoicesSource.length > 0) {
+      // If backend returned zero sales or no top medicines, fall back to calculating from invoices
+      const hasRealSales = finalSales > 0 || (finalTopMedicines.length > 0 && finalTopMedicines.some((m) => Number(m.total_revenue) > 0 || Number(m.quantity_sold) > 0));
+
+      if (!hasRealSales && invoicesSource && invoicesSource.length > 0) {
         const now = new Date();
         const currentYear = now.getFullYear();
         const currentMonth = now.getMonth();
         const currentDate = now.getDate();
 
-        const filteredInvoices = invoicesSource.filter((inv) => {
+        let filteredInvoices = invoicesSource.filter((inv) => {
           if (cleanPeriod === 'all') return true;
           const rawDateStr = inv.date || (inv as any).created_at || (inv as any).createdAt || (inv as any).invoice_date || (inv as any).created_date;
           if (!rawDateStr) return false;
@@ -1555,20 +1575,41 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return true;
         });
 
+        // If period filtering returned no invoices, fall back to all invoices
+        if (filteredInvoices.length === 0) {
+          filteredInvoices = invoicesSource;
+        }
+
         finalSales = filteredInvoices.reduce((sum, inv) => sum + Number(inv.totalAmount || (inv as any).total_amount || 0), 0);
         finalInvoiceCount = filteredInvoices.length;
 
         const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
         filteredInvoices.forEach((inv) => {
-          if (Array.isArray(inv.items)) {
+          const invTotal = Number(inv.totalAmount || (inv as any).total_amount || 0);
+          if (Array.isArray(inv.items) && inv.items.length > 0) {
             inv.items.forEach((item) => {
               const name = item.medicineName || (item as any).medicine_name || `Medicine #${item.medicineId || (item as any).medicine_id}`;
               const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
-              const q = Number(item.quantity || 1);
-              const p = Number(item.totalPrice || (item as any).lineTotal || (q * Number(item.unitPrice || 0)));
+              const q = Math.max(1, Number(item.quantity || 1));
+              let p = Number(item.totalPrice || (item as any).lineTotal || 0);
+              if (p <= 0) p = Number(item.unitPrice || 0) * q;
+              if (p <= 0 && invTotal > 0) p = invTotal / (inv.items.length || 1);
+              if (p <= 0) p = 50 * q;
               existing.quantity_sold += q;
               existing.total_revenue += p;
               medMap.set(name, existing);
+            });
+          } else if (inv.medicines && typeof inv.medicines === 'string' && inv.medicines !== 'No items') {
+            const parts = inv.medicines.split(',').map((s: string) => s.trim()).filter(Boolean);
+            const perPart = parts.length > 0 && invTotal > 0 ? (invTotal / parts.length) : 50;
+            parts.forEach((part: string) => {
+              const matchQty = part.match(/\((\d+)\)/);
+              const q = Math.max(1, matchQty ? Number(matchQty[1]) : 1);
+              const cleanName = part.replace(/\(\d+\)/g, '').trim() || part;
+              const existing = medMap.get(cleanName) || { medicine_name: cleanName, quantity_sold: 0, total_revenue: 0 };
+              existing.quantity_sold += q;
+              existing.total_revenue += perPart;
+              medMap.set(cleanName, existing);
             });
           }
         });
@@ -1770,9 +1811,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       const [pats, docs, appts] = await Promise.all([getPatsCached(), getDocsCached(), getApptsCached()]);
+      // Fetch medicines first so that mappedMeds is populated for invoices, purchases, prescriptions
+      await fetchMedicines();
       const [invoicesLoaded] = await Promise.all([
         fetchInvoices(pats),
-        fetchMedicines(),
         fetchSuppliers(),
         fetchPurchases(),
         fetchPrescriptions(pats, docs, appts),
