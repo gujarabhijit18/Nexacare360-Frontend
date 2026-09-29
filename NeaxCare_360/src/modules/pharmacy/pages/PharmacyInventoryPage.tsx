@@ -76,7 +76,7 @@ import {
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
-import type { InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
+import type { Invoice, InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData, MostSellingMedicine, DateWiseMedicine } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 

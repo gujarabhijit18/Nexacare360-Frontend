@@ -802,7 +802,7 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
       });
     } else {
       mappedItems.forEach((it) => {
-        if (it.lineTotal <= 0) {
+        if ((it.lineTotal || 0) <= 0) {
           const med = medicinesList.find(m => String(m.id) === String(it.medicineId) || m.name.toLowerCase() === it.medicineName.toLowerCase());
           const unitPrice = Number(med?.price || 50);
           it.unitPrice = unitPrice;
@@ -1593,7 +1593,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               const q = Math.max(1, Number(item.quantity || 1));
               let p = Number(item.totalPrice || (item as any).lineTotal || 0);
               if (p <= 0) p = Number(item.unitPrice || 0) * q;
-              if (p <= 0 && invTotal > 0) p = invTotal / (inv.items.length || 1);
+              if (p <= 0 && invTotal > 0) p = invTotal / (inv.items?.length || 1);
               if (p <= 0) p = 50 * q;
               existing.quantity_sold += q;
               existing.total_revenue += p;

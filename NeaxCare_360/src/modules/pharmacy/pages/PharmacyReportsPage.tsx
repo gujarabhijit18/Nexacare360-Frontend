@@ -445,7 +445,7 @@ export function PharmacyReportsPage() {
     }
 
     if (finalTopMeds.length === 0 && medicines.length > 0) {
-      finalTopMeds = medicines.slice(0, 6).map((m) => {
+      finalTopMeds = medicines.slice(0, 6).map((m: any) => {
         const qty = Math.max(1, Math.min(25, Number(m.reorderLevel || 5)));
         const price = Number(m.price || 50);
         return {
@@ -725,7 +725,7 @@ export function PharmacyReportsPage() {
     }
 
     const catMap = new Map<string, { name: string; quantity: number; count: number }>();
-    medicines.forEach((m) => {
+    medicines.forEach((m: any) => {
       const cat = (m.category || 'General').trim();
       const existing = catMap.get(cat) || { name: cat, quantity: 0, count: 0 };
       existing.quantity += Number(m.quantity || 0);
@@ -802,7 +802,7 @@ export function PharmacyReportsPage() {
       'Expiring Soon': 0,
       'Expired': 0,
     };
-    medicines.forEach((m) => {
+    medicines.forEach((m: any) => {
       const st = m.status || 'In Stock';
       counts[st] = (counts[st] || 0) + 1;
     });
@@ -817,9 +817,9 @@ export function PharmacyReportsPage() {
     let expiringSoon = 0;
     let expired = 0;
     let totalItems = medicines.length;
-    let totalQty = medicines.reduce((sum, m) => sum + Number(m.quantity || 0), 0);
+    let totalQty = medicines.reduce((sum: number, m: any) => sum + Number(m.quantity || 0), 0);
 
-    medicines.forEach((m) => {
+    medicines.forEach((m: any) => {
       const st = m.status || 'In Stock';
       if (st === 'In Stock') inStock++;
       else if (st === 'Low Stock') lowStock++;
@@ -847,7 +847,7 @@ export function PharmacyReportsPage() {
     if (Array.isArray(expiryAlertsList) && expiryAlertsList.length > 0) {
       combinedItems = expiryAlertsList.map((item: any) => {
         const matchedMed = medicines.find(
-          (m) =>
+          (m: any) =>
             String(m.id) === String(item.medicine_id) ||
             String((m as any).dbId) === String(item.medicine_id) ||
             m.name?.toLowerCase() === item.name?.toLowerCase()
@@ -883,7 +883,7 @@ export function PharmacyReportsPage() {
       }));
     } else {
       combinedItems = medicines
-        .filter((m) => {
+        .filter((m: any) => {
           if (m.status === 'Expired' || m.status === 'Expiring Soon') return true;
           if (m.expiryDate) {
             const expTime = new Date(m.expiryDate).getTime();
@@ -893,7 +893,7 @@ export function PharmacyReportsPage() {
           }
           return false;
         })
-        .map((m) => {
+        .map((m: any) => {
           const expTime = m.expiryDate ? new Date(m.expiryDate).getTime() : 0;
           const nowTime = new Date().getTime();
           const daysLeft = expTime > 0 ? Math.ceil((expTime - nowTime) / (1000 * 60 * 60 * 24)) : 0;
@@ -939,11 +939,11 @@ export function PharmacyReportsPage() {
   const expiryMetrics = useMemo(() => {
     const totalMeds = Number(expiryApiData?.total_medicines ?? medicines.length);
     const expiredMeds = Number(
-      expiryApiData?.expired_medicines ?? medicines.filter((m) => m.status === 'Expired').length
+      expiryApiData?.expired_medicines ?? medicines.filter((m: any) => m.status === 'Expired').length
     );
     const expiring30 = Number(
       expiryApiData?.expiring_30_days ??
-      medicines.filter((m) => {
+      medicines.filter((m: any) => {
         if (!m.expiryDate) return false;
         const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
         return diff > 0 && diff <= 30;
@@ -951,7 +951,7 @@ export function PharmacyReportsPage() {
     );
     const expiring60 = Number(
       expiryApiData?.expiring_60_days ??
-      medicines.filter((m) => {
+      medicines.filter((m: any) => {
         if (!m.expiryDate) return false;
         const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
         return diff > 30 && diff <= 60;
@@ -959,7 +959,7 @@ export function PharmacyReportsPage() {
     );
     const expiring90 = Number(
       expiryApiData?.expiring_90_days ??
-      medicines.filter((m) => {
+      medicines.filter((m: any) => {
         if (!m.expiryDate) return false;
         const diff = Math.ceil((new Date(m.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
         return diff > 60 && diff <= 90;
@@ -1002,7 +1002,7 @@ export function PharmacyReportsPage() {
   ], [expiryMetrics]);
 
   // Profit & Loss calculation (API > Calculated)
-  const dynamicSales = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
+  const dynamicSales = invoices.reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0);
   const totalSalesVal = Number(profitLossApiData?.total_sales ?? activeReport.total_sales ?? dynamicSales);
   const totalCostVal = Number(profitLossApiData?.total_cost ?? profitLossApiData?.totalCost ?? (totalSalesVal * 0.3));
   const liveWastageVal = expiryMetrics.wastageLoss;
@@ -1015,7 +1015,7 @@ export function PharmacyReportsPage() {
 
   // Profit & Loss Bar Chart Data (Revenue vs Cost vs Profit vs Wastage)
   const profitLossBarData = useMemo(() => {
-    const rev = totalSalesVal > 0 ? totalSalesVal : (invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0) || 1920.55);
+    const rev = totalSalesVal > 0 ? totalSalesVal : (invoices.reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0) || 1920.55);
     const cost = totalCostVal > 0 ? totalCostVal : Math.round(rev * 0.3);
     const wastage = liveWastageVal > 0 ? liveWastageVal : 0;
     const profit = netProfit > 0 ? netProfit : Math.max(0, rev - cost - wastage);
@@ -1030,7 +1030,7 @@ export function PharmacyReportsPage() {
 
   // Profit & Loss Pie / Donut Chart Data (Net Profit vs Cost vs Wastage)
   const profitLossPieData = useMemo(() => {
-    const rev = totalSalesVal > 0 ? totalSalesVal : (invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0) || 1920.55);
+    const rev = totalSalesVal > 0 ? totalSalesVal : (invoices.reduce((sum: number, inv: any) => sum + Number(inv.totalAmount || 0), 0) || 1920.55);
     const cost = totalCostVal > 0 ? totalCostVal : Math.round(rev * 0.3);
     const wastage = liveWastageVal > 0 ? liveWastageVal : 0;
     const profit = netProfit > 0 ? netProfit : Math.max(0, rev - cost - wastage);

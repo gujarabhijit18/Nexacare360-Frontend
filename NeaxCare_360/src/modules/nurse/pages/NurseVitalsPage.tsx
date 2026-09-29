@@ -42,7 +42,6 @@ import {
   listPatientVitalsApi,
   recordPatientVitalsApi,
   parseNurseId,
-  type PatientVitalCreate,
 } from '@/api/api';
 
 interface PatientOption {
@@ -378,7 +377,7 @@ export function NurseVitalsPage() {
       ? rawTempInput
       : parseFloat(((rawTempInput * 9 / 5) + 32).toFixed(1));
 
-    const payload: PatientVitalCreate = {
+    const payload: any = {
       temperature: tempCelsius,
       blood_pressure: bpTrimmed,
       pulse_rate: pulseNum,

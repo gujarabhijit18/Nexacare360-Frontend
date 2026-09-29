@@ -666,7 +666,7 @@ export function NurseLabPage() {
       collection_date: isoDate,
       status: 'collected',
       volume: sampleForm.volume?.trim() || '5 ml',
-      notes: sampleForm.notes?.trim() || null,
+      notes: sampleForm.notes?.trim() || undefined,
     };
 
     try {
