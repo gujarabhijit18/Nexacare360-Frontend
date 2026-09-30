@@ -4766,6 +4766,36 @@ export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =
     return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, cleanPayload);
   });
 
+// PUT /api/v1/nurses/patient-vitals/{vital_id} (Update Patient Vital)
+export const updatePatientVitalApi = async (vitalId, payload = {}) =>
+  handleApiRequest(async () => {
+    const vId = typeof vitalId === "number" ? vitalId : parseInt(String(vitalId).replace(/\D/g, ""), 10) || 1;
+
+    let temp = typeof payload.temperature === "number" ? payload.temperature : parseFloat(String(payload.temperature || "").replace(/[^\d.]/g, ""));
+    if (isNaN(temp) || temp <= 0) temp = 37.0;
+    if (temp > 50) {
+      temp = parseFloat(((temp - 32) * (5 / 9)).toFixed(1));
+    }
+
+    const bp = String(payload.blood_pressure || payload.bloodPressure || "120/80").trim();
+    const pulse = Math.round(Number(payload.pulse_rate || payload.pulseRate || payload.heart_rate || payload.heartRate || 72));
+    const spo2 = typeof payload.oxygen_saturation === "number"
+      ? payload.oxygen_saturation
+      : parseFloat(String(payload.oxygen_saturation || payload.oxygenLevel || payload.oxygen_level || 98));
+    const recAt = payload.recorded_at || payload.recordedAt || new Date().toISOString();
+
+    const cleanPayload = {
+      temperature: temp,
+      blood_pressure: bp,
+      pulse_rate: isNaN(pulse) || pulse < 1 ? 72 : pulse,
+      oxygen_saturation: isNaN(spo2) ? 98 : Math.min(100, Math.max(0, spo2)),
+      recorded_at: recAt,
+      ...(payload.notes !== undefined ? { notes: String(payload.notes || "").trim() } : {}),
+    };
+
+    return await api.put(`/nurses/patient-vitals/${vId}`, cleanPayload);
+  });
+
 export const listPatientVitalsApi = async (patientId, params = {}) =>
   handleApiRequest(async () => {
     const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
@@ -4775,10 +4805,17 @@ export const listPatientVitalsApi = async (patientId, params = {}) =>
 export const listNursesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/nurses", { params }));
 
-export const assignPatientToNurseApi = async (nurseId, payload) =>
+export const assignPatientToNurseApi = async (nurseId, payload = {}) =>
   handleApiRequest(async () => {
     const nId = parseNurseId(nurseId);
-    return await api.post(`/nurses/${nId}/assignments`, payload);
+    const rawPid = payload.patient_id ?? payload.patientId ?? payload.id;
+    const pId = typeof rawPid === "number" ? rawPid : parseInt(String(rawPid).replace(/\D/g, ""), 10) || 1;
+    const cleanPayload = {
+      patient_id: pId,
+      ...(payload.patient_status ? { patient_status: String(payload.patient_status) } : {}),
+      ...(payload.notes ? { notes: String(payload.notes) } : {}),
+    };
+    return await api.post(`/nurses/${nId}/assignments`, cleanPayload);
   });
 
 export const listNursePatientsApi = async (nurseId, params = {}) =>
@@ -4842,10 +4879,21 @@ export const parseNurseId = (nurseId) => {
     }
   }
   try {
+    const sessionStr = localStorage.getItem("nexacare_session");
+    if (sessionStr) {
+      const s = JSON.parse(sessionStr);
+      const u = s?.user;
+      const uCandidate = u?.nurseId || u?.nurse_id || u?.staffId || u?.staff_id || u?.dbId || s?.userId || u?.id;
+      if (uCandidate) {
+        const num = parseInt(String(uCandidate).replace(/\D/g, ""), 10);
+        if (!isNaN(num) && num > 0) return num;
+      }
+    }
     const fromStorage =
       localStorage.getItem("nexacare_current_nurse_id") ||
       localStorage.getItem("user_id") ||
-      localStorage.getItem("db_id");
+      localStorage.getItem("db_id") ||
+      localStorage.getItem("staff_id");
     if (fromStorage) {
       const digits = String(fromStorage).replace(/\D/g, "");
       if (digits) {
@@ -4915,129 +4963,128 @@ export const deleteNurseTaskApi = async (nurseId, taskId) =>
     return await api.delete(`/nurses/${id}/tasks/${tId}`);
   });
 
-// NURSE SHIFTS & SHIFT DETAILS
+// GET /api/v1/nurses/{nurse_id}/shift-details (Swagger: Get Nurse Shift Details)
+// OperationId: get_nurse_shift_details_api_v1_nurses__nurse_id__shift_details_get
 export const getNurseShiftDetailsApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
-    const id = nurseId || 1;
-    const endpoints = [
-      `/nurses/${id}/shift-details`,
-      `/nurses/${id}/shift_details`,
-      `/nurses/${id}/shifts`,
-      `/nurses/shift-details`,
-      `/nurses/shift_details`,
-      `/nurses/shifts`,
-    ];
-    let lastError = null;
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url, { params });
-        if (res && res.data !== undefined) return res;
-      } catch (err) {
-        lastError = err;
-        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
-          throw err;
-        }
-      }
-    }
-    if (lastError) throw lastError;
-    return { data: null };
-  });
-
-export const listNurseShiftsApi = async (nurseId, params = {}) =>
-  handleApiRequest(async () => {
-    const id = nurseId || 1;
-    const endpoints = [
-      `/nurses/${id}/shifts`,
-      `/nurses/${id}/shift-details`,
-      `/nurses/${id}/shift_details`,
-      `/nurses/shifts`,
-    ];
-    let lastError = null;
-    for (const url of endpoints) {
-      try {
-        const res = await api.get(url, { params });
-        if (res && res.data !== undefined) return res;
-      } catch (err) {
-        lastError = err;
-        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
-          throw err;
-        }
-      }
-    }
-    if (lastError) throw lastError;
-    return { data: [] };
-  });
-
-export const createNurseShiftApi = async (nurseId, payload) =>
-  handleApiRequest(async () => {
-    const id = nurseId || 1;
+    const id = parseNurseId(nurseId);
     try {
-      return await api.post(`/nurses/${id}/shifts`, payload);
+      return await api.get(`/nurses/${id}/shift-details`, { params });
     } catch (err) {
       if (err.response?.status === 404 || err.response?.status === 405) {
-        try {
-          return await api.post(`/nurses/shifts`, payload);
-        } catch (_) { }
+        return { data: null };
       }
       throw err;
     }
+  });
+
+// GET /api/v1/nurses/{nurse_id}/shifts (Swagger: List Nurse Shifts)
+// OperationId: list_nurse_shifts_api_v1_nurses__nurse_id__shifts_get
+export const listNurseShiftsApi = async (nurseId, params = {}) =>
+  handleApiRequest(async () => {
+    const id = parseNurseId(nurseId);
+    const queryParams = {};
+    if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
+    if (params.start_date) queryParams.start_date = params.start_date;
+    if (params.end_date) queryParams.end_date = params.end_date;
+    if (params.shift_name && params.shift_name !== "All") queryParams.shift_name = params.shift_name;
+    if (params.sort_by) queryParams.sort_by = params.sort_by;
+    if (params.sort_order) queryParams.sort_order = params.sort_order;
+
+    try {
+      return await api.get(`/nurses/${id}/shifts`, { params: queryParams });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return { data: { items: [], total: 0 } };
+      }
+      if (err.response?.status === 422 || err.response?.status === 400) {
+        try {
+          return await api.get(`/nurses/${id}/shifts`);
+        } catch (_) {}
+        return { data: { items: [], total: 0 } };
+      }
+      throw err;
+    }
+  });
+
+// POST /api/v1/nurses/{nurse_id}/shifts (Swagger: Create Nurse Shift)
+// OperationId: create_nurse_shift_api_v1_nurses__nurse_id__shifts_post
+export const createNurseShiftApi = async (nurseId, payload = {}) =>
+  handleApiRequest(async () => {
+    const id = parseNurseId(nurseId);
+    const formatTime = (t, defaultVal) => {
+      if (!t) return defaultVal;
+      const parts = String(t).trim().split(":");
+      if (parts.length === 2) return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}:00`;
+      if (parts.length === 3) return `${parts[0].padStart(2, "0")}:${parts[1].padStart(2, "0")}:${parts[2].padStart(2, "0")}`;
+      return t;
+    };
+
+    const formattedPayload = {
+      shift_name: payload.shift_name || "Day Shift",
+      start_time: formatTime(payload.start_time, "07:00:00"),
+      end_time: formatTime(payload.end_time, "19:00:00"),
+      shift_date: payload.shift_date || new Date().toISOString().split("T")[0],
+      start_date: payload.start_date || undefined,
+      end_date: payload.end_date || undefined,
+      notes: payload.notes || null,
+    };
+
+    return await api.post(`/nurses/${id}/shifts`, formattedPayload);
   });
 
 export const updateNurseShiftApi = async (nurseId, shiftId, payload) =>
   handleApiRequest(async () => {
-    const id = nurseId || 1;
-    try {
-      return await api.put(`/nurses/${id}/shifts/${shiftId}`, payload);
-    } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 405) {
-        try {
-          return await api.put(`/nurses/shifts/${shiftId}`, payload);
-        } catch (_) { }
-      }
-      throw err;
-    }
+    const id = parseNurseId(nurseId);
+    return await api.put(`/nurses/${id}/shifts/${shiftId}`, payload);
   });
 
+// GET /api/v1/nurses/{nurse_id}/attendance (Swagger: List Nurse Attendance)
+// OperationId: list_nurse_attendance_api_v1_nurses__nurse_id__attendance_get
 export const listNurseAttendanceApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
-    const id = nurseId || 1;
+    const id = parseNurseId(nurseId);
+    const queryParams = {};
+    if (params.page !== undefined && params.page !== null) queryParams.page = Number(params.page);
+    if (params.size !== undefined && params.size !== null) queryParams.size = Number(params.size);
+    if (params.start_date) queryParams.start_date = params.start_date;
+    if (params.end_date) queryParams.end_date = params.end_date;
+    if (params.status && params.status !== "All") queryParams.status = params.status;
+    if (params.sort_by) queryParams.sort_by = params.sort_by;
+    if (params.sort_order) queryParams.sort_order = params.sort_order;
+
     try {
-      return await api.get(`/nurses/${id}/attendance`, { params });
+      return await api.get(`/nurses/${id}/attendance`, { params: queryParams });
     } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 405) {
-        try {
-          return await api.get(`/nurses/attendance`, { params });
-        } catch (_) { }
+      if (err.response?.status === 404) {
+        return { data: { items: [], total: 0 } };
       }
       throw err;
     }
   });
 
-export const recordNurseAttendanceApi = async (nurseId, payload) =>
+// POST /api/v1/nurses/{nurse_id}/attendance (Swagger: Create Nurse Attendance)
+export const recordNurseAttendanceApi = async (nurseId, payload = {}) =>
   handleApiRequest(async () => {
-    const id = nurseId || 1;
-    try {
-      return await api.post(`/nurses/${id}/attendance`, payload);
-    } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 405) {
-        try {
-          return await api.post(`/nurses/attendance`, payload);
-        } catch (_) { }
-      }
-      throw err;
-    }
+    const id = parseNurseId(nurseId);
+    const action = payload.action || (payload.check_out ? 'check_out' : 'check_in');
+    const formattedPayload = {
+      action,
+      notes: payload.notes || null,
+      ...(payload.attendance_date ? { attendance_date: payload.attendance_date } : {}),
+    };
+    return await api.post(`/nurses/${id}/attendance`, formattedPayload);
   });
 
 export const listNurseHandoverNotesApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
-    const id = nurseId || 1;
+    const id = parseNurseId(nurseId);
     try {
       return await api.get(`/nurses/${id}/handover-notes`, { params });
     } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 405) {
-        try {
-          return await api.get(`/nurses/handover-notes`, { params });
-        } catch (_) { }
+      if (err.response?.status === 404) {
+        return { data: { items: [], total: 0 } };
       }
       throw err;
     }
@@ -5045,17 +5092,8 @@ export const listNurseHandoverNotesApi = async (nurseId, params = {}) =>
 
 export const createNurseHandoverNoteApi = async (nurseId, payload) =>
   handleApiRequest(async () => {
-    const id = nurseId || 1;
-    try {
-      return await api.post(`/nurses/${id}/handover-notes`, payload);
-    } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 405) {
-        try {
-          return await api.post(`/nurses/handover-notes`, payload);
-        } catch (_) { }
-      }
-      throw err;
-    }
+    const id = parseNurseId(nurseId);
+    return await api.post(`/nurses/${id}/handover-notes`, payload);
   });
 
 // GET /api/v1/nurses/{nurse_id}/notifications

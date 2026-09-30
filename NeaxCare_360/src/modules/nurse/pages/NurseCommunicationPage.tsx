@@ -309,7 +309,7 @@ export function NurseCommunicationPage() {
 
           {/* Send Patient Update */}
           <GlassCard>
-            <h4 className="font-bold text-sm text-white mb-3">Record Patient Update (POST /nurse/patient-updates)</h4>
+            <h4 className="font-bold text-sm text-white mb-3">Record Patient Clinical Update</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
               <select
                 className="w-full rounded-xl bg-[#0b0f19] border border-white/10 px-3 py-2 text-xs text-white"

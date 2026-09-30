@@ -73,6 +73,8 @@ export interface ReceptionBill {
   department?: string;
   notes?: string;
   dueDate?: string;
+  billDate?: string;
+  itemsList?: ReceptionBillItem[];
   is_deleted?: boolean;
   is_pharmacy?: boolean;
 }

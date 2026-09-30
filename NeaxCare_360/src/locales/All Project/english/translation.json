@@ -1445,6 +1445,7 @@
     "actions": {
       "checkIn": "Check-In",
       "checkOut": "Check-Out",
+      "complete": "Complete",
       "assignDoctor": "Assign Doctor"
     }
   },

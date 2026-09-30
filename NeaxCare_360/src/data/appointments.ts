@@ -138,13 +138,12 @@ function resolvePersonDisplayName(
 ): string {
   if (person) {
     const raw = label === 'Doctor' ? formatDoctorName(person) : formatPatientName(person);
-    if (raw) return raw;
+    const isMock = label === 'Doctor' && /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(raw);
+    if (raw && !isMock) return raw;
   }
   const idStr = String(id ?? '').trim();
   if (label === 'Doctor') {
     if (idStr && idStr !== 'undefined' && idStr !== 'null') {
-      const match = demoDoctors.find((d: any) => d.id === idStr);
-      if (match) return match.name;
       const cleanDigits = idStr.replace(/\D/g, '');
       return cleanDigits ? `Doctor #${cleanDigits}` : `Doctor #${idStr}`;
     }
@@ -416,28 +415,40 @@ export function mapApiAppointmentToFrontend(
   }
 
   let doctorName = '';
-  let foundDoctor: any = item.doctor;
+  let foundDoctor: any = null;
 
-  if (foundDoctor) {
-    doctorName = formatDoctorName(foundDoctor);
+  if (item.doctor) {
+    const formatted = formatDoctorName(item.doctor);
+    const isMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(formatted);
+    if (formatted && !isMock) {
+      foundDoctor = item.doctor;
+      doctorName = formatted;
+    }
   } else if (item.doctor_name) {
     const rawName = String(item.doctor_name).trim();
-    const isMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park)$/i.test(rawName);
+    const isMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(rawName);
     if (rawName && !isMock) {
       doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
     }
   }
 
-  if (!doctorName && item.doctor_id != null && lookups?.doctorsById) {
-    const docIdStr = String(item.doctor_id).trim();
+  const rawDocId = item.doctor_id ?? item.doctorId ?? item.doctor?.id;
+  if (!doctorName && rawDocId != null && lookups?.doctorsById) {
+    const docIdStr = String(rawDocId).trim();
     const docIdDigits = docIdStr.replace(/\D/g, '');
     const matched =
       lookups.doctorsById[docIdStr] ||
       (docIdDigits ? lookups.doctorsById[docIdDigits] : undefined) ||
-      lookups.doctorsById[docIdStr.toLowerCase()];
+      lookups.doctorsById[docIdStr.toLowerCase()] ||
+      (docIdDigits ? lookups.doctorsById[`d-${docIdDigits}`] : undefined) ||
+      (docIdDigits ? lookups.doctorsById[`doc-${docIdDigits}`] : undefined);
     if (matched) {
-      foundDoctor = matched;
-      doctorName = formatDoctorName(matched);
+      const formattedMatched = formatDoctorName(matched);
+      const isMatchedMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(formattedMatched);
+      if (formattedMatched && !isMatchedMock) {
+        foundDoctor = matched;
+        doctorName = formattedMatched;
+      }
     }
   }
 
@@ -541,7 +552,6 @@ export function mapApiAppointmentToFrontend(
   const normalizedBedAllocation = normalizeBedAllocation(rawBedAllocation);
   const bedAllocation = hasActiveBedAllocation(normalizedBedAllocation) ? normalizedBedAllocation : null;
 
-  const rawDocId = item.doctor_id ?? item.doctorId ?? item.doctor?.id;
   const docIdStr = rawDocId != null && String(rawDocId).trim() !== '' && String(rawDocId) !== 'undefined' && String(rawDocId) !== 'null' ? String(rawDocId).trim() : (foundDoctor?.id != null ? String(foundDoctor.id) : undefined);
 
   const rawConsultationFee =

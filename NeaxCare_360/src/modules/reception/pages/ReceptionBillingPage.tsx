@@ -26,6 +26,8 @@ import {
   fetchReceptionBills,
   generateBillSummary,
   isPharmacyBill,
+  isToday,
+  saveStoredLocalBill,
   sendBillToBillingDepartment,
   updateReceptionBill,
 } from '../services/receptionBillingService';
@@ -809,6 +811,16 @@ export function ReceptionBillingPage() {
 
     const appt = patientAppointments.find((a) => String(a.id) === String(apptId)) || appointments.find((a) => String(a.id) === String(apptId));
     if (appt) {
+      const apptPid = String(appt.patientId || (appt as any).patient_id || '').trim();
+      if (!genPatientId && apptPid) {
+        setGenPatientId(apptPid);
+        setSelectedPatientId(apptPid);
+      }
+      if (!genPatientName) {
+        const pName = appt.patientName || (appt as any).patient_name;
+        if (pName) setGenPatientName(pName);
+      }
+
       const rawDate = (appt as any).createdAt || (appt as any).created_at || (appt as any).date || (appt as any).appointmentDate || (appt as any).appointment_date;
       let apptDateStr = '';
       if (rawDate) {
@@ -1132,6 +1144,19 @@ export function ReceptionBillingPage() {
     if (bPid && deletedPatientIds.has(bPid)) return false;
     if (bPidDigits && deletedPatientIds.has(bPidDigits)) return false;
 
+    // 2.1 Always display today's generated bills or reception-created bills in the billing table
+    const rawDate = b.createdAt || b.billDate || (b as any).created_at || (b as any).bill_date || (b as any).date;
+    const isTodayBill = isToday(rawDate);
+    const isReceptionBill = (b.source ?? '').toLowerCase() === 'reception' ||
+                            (b.createdBy ?? '').toLowerCase() === 'reception' ||
+                            (b.department ?? '').toLowerCase() === 'reception' ||
+                            (b.billId ?? '').startsWith('REC-') ||
+                            (b.billNumber ?? '').startsWith('REC-');
+
+    if (isTodayBill || isReceptionBill) {
+      return true;
+    }
+
     // 3. Match against existing active patient registry
     if (activePatientRegistry.idSet.size > 0 || activePatientRegistry.nameSet.size > 0) {
       const matchById = Boolean(bPid && (activePatientRegistry.idSet.has(bPid) || activePatientRegistry.codeSet.has(bPid)));
@@ -1377,50 +1402,119 @@ export function ReceptionBillingPage() {
           b.billId.toLowerCase().includes(search.toLowerCase()) ||
           (b.billNumber ?? '').toLowerCase().includes(search.toLowerCase()) ||
           b.patientName.toLowerCase().includes(search.toLowerCase()) ||
-          (b.appointmentId ?? '').toLowerCase().includes(search.toLowerCase());
-        const matchesStatus = statusFilter === 'All' || b.paymentStatus === statusFilter;
+          (b.patientId ?? '').toLowerCase().includes(search.toLowerCase()) ||
+          (b.appointmentId ?? '').toLowerCase().includes(search.toLowerCase()) ||
+          (b.doctorName ?? '').toLowerCase().includes(search.toLowerCase()) ||
+          (b.paymentMode ?? '').toLowerCase().includes(search.toLowerCase());
+
+        const matchesStatus =
+          statusFilter === 'All' ||
+          b.paymentStatus?.toLowerCase() === statusFilter.toLowerCase() ||
+          (statusFilter.toLowerCase() === 'pending' && (b.paymentStatus?.toLowerCase() === 'unpaid' || b.paymentStatus?.toLowerCase() === 'due')) ||
+          (statusFilter.toLowerCase() === 'paid' && b.paymentStatus?.toLowerCase() === 'completed');
 
         let matchesDate = true;
-        if (dateFilter !== 'All' || startDate || endDate) {
-          const raw = b.createdAt;
-          if (raw) {
-            const billDate = parseApiDate(raw);
-            if (billDate && !isNaN(billDate.getTime())) {
-              const now = new Date();
-              const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-              const billDateStr = `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`;
+        if (dateFilter !== 'All') {
+          const raw = b.createdAt || (b as any).created_at || b.billDate || (b as any).bill_date || (b as any).date;
+          const isBillFromToday = isToday(raw);
 
-              if (dateFilter === 'Today') {
-                matchesDate = billDateStr === todayStr;
-              } else if (dateFilter === 'Yesterday') {
-                const y = new Date(now);
-                y.setDate(y.getDate() - 1);
-                const yStr = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
-                matchesDate = billDateStr === yStr;
-              } else if (dateFilter === 'Last 1 Month' || dateFilter === 'Last 30 days') {
+          if (dateFilter === 'Today') {
+            const billDate = parseApiDate(raw);
+            const now = new Date();
+            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const billDateStr = (billDate && !isNaN(billDate.getTime()))
+              ? `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`
+              : (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.substring(0, 10) : '');
+
+            matchesDate = isBillFromToday || (billDateStr !== '' && billDateStr === todayStr) || (typeof raw === 'string' && raw.startsWith(todayStr));
+          } else if (dateFilter === 'Yesterday') {
+            const now = new Date();
+            const y = new Date(now);
+            y.setDate(y.getDate() - 1);
+            const yStr = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+            const billDate = parseApiDate(raw);
+            const billDateStr = (billDate && !isNaN(billDate.getTime()))
+              ? `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`
+              : (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.substring(0, 10) : '');
+            matchesDate = billDateStr === yStr;
+          } else if (dateFilter === 'Last 1 Month' || dateFilter === 'Last 30 days') {
+            if (isBillFromToday) {
+              matchesDate = true;
+            } else if (raw) {
+              const billDate = parseApiDate(raw);
+              if (billDate && !isNaN(billDate.getTime())) {
+                const now = new Date();
                 const thirtyDaysAgo = new Date(now);
                 thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
                 thirtyDaysAgo.setHours(0, 0, 0, 0);
                 const endOfToday = new Date(now);
                 endOfToday.setHours(23, 59, 59, 999);
                 matchesDate = billDate >= thirtyDaysAgo && billDate <= endOfToday;
-              } else if (dateFilter === 'Last 3 Months') {
+              } else {
+                matchesDate = false;
+              }
+            } else {
+              matchesDate = false;
+            }
+          } else if (dateFilter === 'Last 3 Months') {
+            if (isBillFromToday) {
+              matchesDate = true;
+            } else if (raw) {
+              const billDate = parseApiDate(raw);
+              if (billDate && !isNaN(billDate.getTime())) {
+                const now = new Date();
                 const ninetyDaysAgo = new Date(now);
                 ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
                 ninetyDaysAgo.setHours(0, 0, 0, 0);
                 const endOfToday = new Date(now);
                 endOfToday.setHours(23, 59, 59, 999);
                 matchesDate = billDate >= ninetyDaysAgo && billDate <= endOfToday;
-              } else if (dateFilter === 'Quarterly') {
+              } else {
+                matchesDate = false;
+              }
+            } else {
+              matchesDate = false;
+            }
+          } else if (dateFilter === 'Quarterly') {
+            if (isBillFromToday) {
+              matchesDate = true;
+            } else if (raw) {
+              const billDate = parseApiDate(raw);
+              if (billDate && !isNaN(billDate.getTime())) {
+                const now = new Date();
                 const currentQuarterStartMonth = Math.floor(now.getMonth() / 3) * 3;
                 const startOfQuarter = new Date(now.getFullYear(), currentQuarterStartMonth, 1, 0, 0, 0, 0);
                 const endOfQuarter = new Date(now.getFullYear(), currentQuarterStartMonth + 3, 0, 23, 59, 59, 999);
                 matchesDate = billDate >= startOfQuarter && billDate <= endOfQuarter;
-              } else if (dateFilter === 'Yearly') {
+              } else {
+                matchesDate = false;
+              }
+            } else {
+              matchesDate = false;
+            }
+          } else if (dateFilter === 'Yearly') {
+            if (isBillFromToday) {
+              matchesDate = true;
+            } else if (raw) {
+              const billDate = parseApiDate(raw);
+              if (billDate && !isNaN(billDate.getTime())) {
+                const now = new Date();
                 const startOfYear = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
                 const endOfYear = new Date(now.getFullYear(), 11, 31, 23, 59, 59, 999);
                 matchesDate = billDate >= startOfYear && billDate <= endOfYear;
-              } else if (dateFilter === 'This Week') {
+              } else {
+                matchesDate = false;
+              }
+            } else {
+              matchesDate = false;
+            }
+          } else if (dateFilter === 'This Week') {
+            if (isBillFromToday) {
+              matchesDate = true;
+            } else if (raw) {
+              const billDate = parseApiDate(raw);
+              if (billDate && !isNaN(billDate.getTime())) {
+                const now = new Date();
                 const startOfWeek = new Date(now);
                 const day = startOfWeek.getDay();
                 const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1);
@@ -1430,21 +1524,38 @@ export function ReceptionBillingPage() {
                 endOfWeek.setDate(endOfWeek.getDate() + 6);
                 endOfWeek.setHours(23, 59, 59, 999);
                 matchesDate = billDate >= startOfWeek && billDate <= endOfWeek;
-              } else if (dateFilter === 'This Month') {
+              } else {
+                matchesDate = false;
+              }
+            } else {
+              matchesDate = false;
+            }
+          } else if (dateFilter === 'This Month') {
+            if (isBillFromToday) {
+              matchesDate = true;
+            } else if (raw) {
+              const billDate = parseApiDate(raw);
+              if (billDate && !isNaN(billDate.getTime())) {
+                const now = new Date();
                 matchesDate = billDate.getFullYear() === now.getFullYear() && billDate.getMonth() === now.getMonth();
+              } else {
+                matchesDate = false;
               }
-
-              if (startDate && matchesDate) {
-                const start = new Date(`${startDate}T00:00:00`);
-                if (!isNaN(start.getTime())) {
-                  matchesDate = billDate >= start;
-                }
+            } else {
+              matchesDate = false;
+            }
+          } else if (dateFilter === 'Custom' || dateFilter === 'Custom range') {
+            const billDate = parseApiDate(raw);
+            if (startDate && billDate && !isNaN(billDate.getTime())) {
+              const start = new Date(`${startDate}T00:00:00`);
+              if (!isNaN(start.getTime())) {
+                matchesDate = matchesDate && billDate >= start;
               }
-              if (endDate && matchesDate) {
-                const end = new Date(`${endDate}T23:59:59`);
-                if (!isNaN(end.getTime())) {
-                  matchesDate = billDate <= end;
-                }
+            }
+            if (endDate && billDate && !isNaN(billDate.getTime())) {
+              const end = new Date(`${endDate}T23:59:59`);
+              if (!isNaN(end.getTime())) {
+                matchesDate = matchesDate && billDate <= end;
               }
             }
           }
@@ -1457,9 +1568,13 @@ export function ReceptionBillingPage() {
           (b.department ?? '').toLowerCase() === 'reception' ||
           (b.billId ?? '').startsWith('B-') ||
           (b.billNumber ?? '').startsWith('B-') ||
+          (b.billId ?? '').startsWith('REC-') ||
+          (b.billNumber ?? '').startsWith('REC-') ||
           (b.notes ?? '').toLowerCase().includes('reception') ||
           (b.notes ?? '').toLowerCase().includes('appointment') ||
-          b.consultationFee > 0
+          isToday(b.createdAt || b.billDate || (b as any).created_at) ||
+          Boolean(b.appointmentId) ||
+          (b.consultationFee !== undefined && b.consultationFee >= 0)
         );
 
         let matchesCreator = true;
@@ -1468,6 +1583,11 @@ export function ReceptionBillingPage() {
         }
 
         return matchesSearch && matchesStatus && matchesDate && matchesCreator;
+      })
+      .sort((a, b) => {
+        const da = a.createdAt ? new Date(a.createdAt).getTime() : (a.billDate ? new Date(a.billDate).getTime() : 0);
+        const db = b.createdAt ? new Date(b.createdAt).getTime() : (b.billDate ? new Date(b.billDate).getTime() : 0);
+        return db - da;
       });
   }, [bills, search, statusFilter, dateFilter, startDate, endDate, creatorFilter, isBillForExistingPatient, resolvePatientName]);
 
@@ -1798,10 +1918,22 @@ export function ReceptionBillingPage() {
         notes: genNotes.trim() || undefined,
       });
       if (created) {
+        saveStoredLocalBill(created);
         setBills((prev) => [created, ...prev.filter(b => b.billId !== created.billId && b.billNumber !== created.billNumber)]);
         showSuccess(`Bill summary generated for ${created.patientName}`);
         handleCloseGenerateModal();
+        setSearch('');
+        if (dateFilter !== 'All' && dateFilter !== 'Today') {
+          setDateFilter('Today');
+        }
+        if (statusFilter !== 'All' && statusFilter !== created.paymentStatus) {
+          setStatusFilter('All');
+        }
         await loadBills(false);
+        setBills((prev) => {
+          const exists = prev.some(b => b.billId === created.billId || b.billNumber === created.billNumber || (created.id != null && b.id === created.id));
+          return exists ? prev : [created, ...prev];
+        });
         loadDailyReport(dailyReportDate);
       }
     } catch (err) {
@@ -2001,12 +2133,18 @@ export function ReceptionBillingPage() {
                     value: d,
                     label: getDateFilterLabel(d),
                   })),
-                  onChange: setDateFilter,
+                  onChange: (val: string) => {
+                    setDateFilter(val);
+                    if (val !== 'Custom' && val !== 'Custom range') {
+                      setStartDate('');
+                      setEndDate('');
+                    }
+                  },
                 },
               ]}
             />
 
-            {(dateFilter === 'Custom' || dateFilter === 'Custom range' || startDate || endDate) && (
+            {(dateFilter === 'Custom' || dateFilter === 'Custom range') && (
               <div className="flex items-center gap-2 flex-wrap text-xs text-slate-300 bg-black/20 px-2.5 py-1 rounded-xl border border-white/10">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[10px] uppercase font-bold text-neutral-500">{t('receptionBilling.filters.from', 'From')}</span>
@@ -2086,17 +2224,18 @@ export function ReceptionBillingPage() {
                 key: 'date',
                 header: t('receptionBilling.table.billDate', 'Bill Date'),
                 render: (row) => {
-                  if (!row.createdAt) return <span className="text-neutral-400">—</span>;
+                  const rawDate = row.createdAt || (row as any).created_at || row.billDate || (row as any).bill_date || row.dueDate || (row as any).date;
+                  if (!rawDate) return <span className="text-neutral-400">—</span>;
                   try {
-                    const d = parseApiDate(row.createdAt);
-                    if (!d || isNaN(d.getTime())) return <span className="text-neutral-600 font-medium">{row.createdAt}</span>;
+                    const d = parseApiDate(rawDate);
+                    if (!d || isNaN(d.getTime())) return <span className="text-neutral-600 font-medium">{rawDate}</span>;
                     return (
                       <span className="text-neutral-600 font-medium text-xs">
                         {new Intl.DateTimeFormat(dateLocale, { day: '2-digit', month: 'short', year: 'numeric' }).format(d)}
                       </span>
                     );
                   } catch {
-                    return <span className="text-neutral-600 font-medium">{row.createdAt}</span>;
+                    return <span className="text-neutral-600 font-medium">{rawDate}</span>;
                   }
                 },
               },

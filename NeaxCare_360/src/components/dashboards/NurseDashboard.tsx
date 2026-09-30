@@ -21,8 +21,12 @@ import {
   TrendingDown,
   TrendingUp,
   Minus,
+  LayoutGrid,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
+import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { StatCard } from '@/components/cards/StatCard';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -73,6 +77,7 @@ export function NurseDashboard() {
   const [liveAssignedPatients, setLiveAssignedPatients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
+  const [tableView, setTableView] = useState<'all' | 'patients' | 'medications' | 'activities' | 'census'>('all');
 
   useEffect(() => {
     let isMounted = true;
@@ -336,416 +341,610 @@ export function NurseDashboard() {
         </div>
       </div>
 
-      {/* 8 Metric KPI Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <KpiCard
-          title="Assigned Patients"
-          value={loading ? '...' : `${assignedCount}`}
-          change="Total under care"
-          icon={Users}
-          color="blue"
-          onClick={() => goTo('patients')}
-        />
-        <KpiCard
-          title="Today's Patients"
-          value={loading ? '...' : `${todayPatientsCount}`}
-          change="Active this shift"
-          icon={Calendar}
-          color="cyan"
-          onClick={() => goTo('nurse-shifts')}
-        />
-        <KpiCard
-          title="Critical Patients"
-          value={loading ? '...' : `${criticalCount}`}
-          change="Requires priority triage"
-          icon={AlertTriangle}
-          color="rose"
-          onClick={() => goTo('nurse-vitals')}
-        />
-        <KpiCard
-          title="Pending Medications"
-          value={loading ? '...' : `${medsDueCount}`}
-          change="Doses scheduled"
-          icon={Pill}
-          color="amber"
-          onClick={() => goTo('nurse-medications')}
-        />
-        <KpiCard
-          title="Doctor Instructions"
-          value={loading ? '...' : `${pendingTasksCount}`}
-          change="Pending orders"
-          icon={ClipboardCheck}
-          color="purple"
-          onClick={() => goTo('nurse-tasks')}
-        />
-        <KpiCard
-          title="Critical Alerts"
-          value={loading ? '...' : `${unreadAlertsCount}`}
-          change="Real-time triage"
-          icon={Bell}
-          color="rose"
-          onClick={() => goTo('notifications')}
-        />
-        <KpiCard
-          title="Occupied Beds"
-          value={loading ? '...' : `${occupiedBedsCount}`}
-          change={`Census ${Math.round((occupiedBedsCount / totalBedsCount) * 100)}%`}
-          icon={Bed}
-          color="amber"
-        />
-        <KpiCard
-          title="Available Beds"
-          value={loading ? '...' : `${availableBedsCount}`}
-          change="Ready for admission"
-          icon={Heart}
-          color="emerald"
-        />
-      </div>
+      {/* 8 Metric KPI Cards Grid matching Patient Management BentoGrid */}
+      <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 xl:!grid-cols-8 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+        <BentoCell>
+          <StatCard
+            title="Assigned Patients"
+            value={loading ? '...' : assignedCount}
+            icon={Users}
+            color="blue"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => goTo('patients')}
+          />
+        </BentoCell>
+        <BentoCell>
+          <StatCard
+            title="Today's Patients"
+            value={loading ? '...' : todayPatientsCount}
+            icon={Calendar}
+            color="cyan"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => goTo('nurse-shifts')}
+          />
+        </BentoCell>
+        <BentoCell>
+          <StatCard
+            title="Critical Patients"
+            value={loading ? '...' : criticalCount}
+            icon={AlertTriangle}
+            color="rose"
+            showAlertDot={criticalCount > 0}
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => goTo('nurse-vitals')}
+          />
+        </BentoCell>
+        <BentoCell>
+          <StatCard
+            title="Pending Meds"
+            value={loading ? '...' : medsDueCount}
+            icon={Pill}
+            color="amber"
+            showAlertDot={medsDueCount > 0}
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => goTo('nurse-medications')}
+          />
+        </BentoCell>
+        <BentoCell>
+          <StatCard
+            title="Doctor Orders"
+            value={loading ? '...' : pendingTasksCount}
+            icon={ClipboardCheck}
+            color="purple"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => goTo('nurse-tasks')}
+          />
+        </BentoCell>
+        <BentoCell>
+          <StatCard
+            title="Critical Alerts"
+            value={loading ? '...' : unreadAlertsCount}
+            icon={Bell}
+            color="rose"
+            showAlertDot={unreadAlertsCount > 0}
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => goTo('notifications')}
+          />
+        </BentoCell>
+        <BentoCell>
+          <StatCard
+            title="Occupied Beds"
+            value={loading ? '...' : occupiedBedsCount}
+            icon={Bed}
+            color="indigo"
+            className="transition-all duration-200 h-full"
+          />
+        </BentoCell>
+        <BentoCell>
+          <StatCard
+            title="Available Beds"
+            value={loading ? '...' : availableBedsCount}
+            icon={Heart}
+            color="emerald"
+            className="transition-all duration-200 h-full"
+          />
+        </BentoCell>
+      </BentoGrid>
 
-      {/* INLINE TABLES ROW 1: Assigned Patients Status & Upcoming Medications */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
-        {/* Table 1: Assigned Patients Status */}
-        <GlassCard className="flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                  <Users size={16} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                    Assigned Patients Status
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                      {displayPatients.length} Under Care
-                    </span>
-                  </h3>
-                  <p className="text-[11px] text-neutral-400">Current inpatients assigned to your station</p>
-                </div>
-              </div>
-              <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('patients')}>
-                View All Patients
-              </Button>
+      {/* CLINICAL INPATIENT TABLES SECTION WITH INLINE VIEW SELECTOR */}
+      <div className="space-y-4">
+        {/* Section Header & Inline View Switcher */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-white dark:bg-white/[0.02] border border-neutral-200/80 dark:border-white/5 p-3.5 rounded-2xl shadow-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 shrink-0">
+              <ClipboardCheck size={18} />
             </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-neutral-900 dark:text-white tracking-tight">Clinical Inpatient Station Tables</h2>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 font-bold">
+                  4 Live Tables Inline
+                </span>
+              </div>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Assigned inpatients, scheduled medications, real-time audit log, and station bed census</p>
+            </div>
+          </div>
 
-            <div className="overflow-x-auto max-h-[320px] overflow-y-auto">
-              <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
-                <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
-                  <tr>
-                    <th className="px-3 py-2.5">Patient & Code</th>
-                    <th className="px-3 py-2.5">Room / Bed</th>
-                    <th className="px-3 py-2.5">Attending Doctor</th>
-                    <th className="px-3 py-2.5 text-center">Triage</th>
-                    <th className="px-3 py-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {displayPatients.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-neutral-500 italic">No assigned patients recorded.</td>
-                    </tr>
-                  ) : (
-                    displayPatients.map((p) => {
-                      const isSelected = p.id === selectedId;
-                      return (
-                        <tr
-                          key={p.id}
-                          onClick={() => setSelectedId(p.id)}
-                          className={`hover:bg-white/[0.04] transition-colors cursor-pointer ${isSelected ? 'bg-cyan-500/[0.06] border-l-2 border-cyan-400' : ''}`}
-                        >
-                          <td className="px-3 py-2.5 font-medium text-white">
-                            <div className="font-semibold text-white">{p.name}</div>
-                            <div className="text-[10px] text-neutral-400 font-mono">{p.code}</div>
+          {/* Inline Tab Controls - Guaranteed Single Line */}
+          <div className="flex flex-nowrap items-center gap-1 p-1 bg-neutral-100/90 dark:bg-neutral-900/90 rounded-xl border border-neutral-200/80 dark:border-white/10 text-xs shadow-2xs shrink-0 overflow-x-auto max-w-full">
+            <button
+              type="button"
+              onClick={() => setTableView('all')}
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                tableView === 'all'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
+              )}
+            >
+              <LayoutGrid size={13} className="shrink-0" />
+              <span>All Tables</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableView('patients')}
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                tableView === 'patients'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
+              )}
+            >
+              <Users size={13} className="shrink-0" />
+              <span>Patients</span>
+              <span
+                data-badge={tableView === 'patients' ? 'active' : 'inactive'}
+                className={cn(
+                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
+                  tableView === 'patients'
+                    ? 'tab-badge-active bg-white text-blue-700 shadow-2xs'
+                    : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
+                )}
+              >
+                {displayPatients.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableView('medications')}
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                tableView === 'medications'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
+              )}
+            >
+              <Pill size={13} className="shrink-0" />
+              <span>Meds</span>
+              <span
+                data-badge={tableView === 'medications' ? 'active' : 'inactive'}
+                className={cn(
+                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
+                  tableView === 'medications'
+                    ? 'tab-badge-active bg-white text-blue-700 shadow-2xs'
+                    : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
+                )}
+              >
+                {upcomingMeds.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableView('activities')}
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                tableView === 'activities'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
+              )}
+            >
+              <History size={13} className="shrink-0" />
+              <span>Activity</span>
+              <span
+                data-badge={tableView === 'activities' ? 'active' : 'inactive'}
+                className={cn(
+                  'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
+                  tableView === 'activities'
+                    ? 'tab-badge-active bg-white text-blue-700 shadow-2xs'
+                    : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
+                )}
+              >
+                {recentActivities.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTableView('census')}
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0',
+                tableView === 'census'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'text-neutral-700 hover:text-neutral-950 hover:bg-white dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 font-semibold'
+              )}
+            >
+              <Bed size={13} className="shrink-0" />
+              <span>Bed Census</span>
+            </button>
+          </div>
+        </div>
+
+        {/* INLINE ROW 1: Assigned Patients Status & Upcoming Medications */}
+        {(tableView === 'all' || tableView === 'patients' || tableView === 'medications') && (
+          <div className={cn(
+            'grid gap-5 items-stretch',
+            tableView === 'all' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
+          )}>
+            {/* Table 1: Assigned Patients Status */}
+            {(tableView === 'all' || tableView === 'patients') && (
+              <GlassCard className="flex flex-col justify-between h-full">
+                <div>
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                        <Users size={16} />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                          Assigned Patients Status
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                            {displayPatients.length} Under Care
+                          </span>
+                        </h3>
+                        <p className="text-[11px] text-neutral-400">Current inpatients assigned to your station</p>
+                      </div>
+                    </div>
+                    <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('patients')}>
+                      View All Patients
+                    </Button>
+                  </div>
+
+                  <div className="overflow-x-auto min-h-[280px] max-h-[320px] overflow-y-auto">
+                    <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
+                      <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
+                        <tr>
+                          <th className="px-3 py-2.5">Patient & Code</th>
+                          <th className="px-3 py-2.5">Room / Bed</th>
+                          <th className="px-3 py-2.5">Attending Doctor</th>
+                          <th className="px-3 py-2.5 text-center">Triage</th>
+                          <th className="px-3 py-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {displayPatients.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-neutral-500 italic">No assigned patients recorded.</td>
+                          </tr>
+                        ) : (
+                          displayPatients.map((p) => {
+                            const isSelected = p.id === selectedId;
+                            return (
+                              <tr
+                                key={p.id}
+                                onClick={() => setSelectedId(p.id)}
+                                className={`hover:bg-white/[0.04] transition-colors cursor-pointer ${isSelected ? 'bg-cyan-500/[0.06] border-l-2 border-cyan-400' : ''}`}
+                              >
+                                <td className="px-3 py-2.5 font-medium text-white">
+                                  <div className="font-semibold text-white">{p.name}</div>
+                                  <div className="text-[10px] text-neutral-400 font-mono">{p.code}</div>
+                                </td>
+                                <td className="px-3 py-2.5 text-neutral-300">
+                                  <div className="font-medium text-white">{p.room}</div>
+                                  <div className="text-[10px] text-neutral-500">{p.assignmentStatus}</div>
+                                </td>
+                                <td className="px-3 py-2.5 text-neutral-400">
+                                  <span className="truncate block max-w-[130px]">{p.doctor}</span>
+                                </td>
+                                <td className="px-3 py-2.5 text-center">
+                                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] border ${STATUS_BADGES[p.status] || STATUS_BADGES.Stable}`}>
+                                    {p.status}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2.5 text-right">
+                                  <ViewActionButton
+                                    onClick={() => {
+                                      setSelectedId(p.id);
+                                      toast.info(`Viewing live vitals for ${p.name}`);
+                                    }}
+                                    title="Monitor Vitals Telemetry"
+                                    variant="dark"
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
+                  <span>Click any patient to focus live telemetry</span>
+                  <span className="font-semibold text-neutral-300">Selected: {patient?.name || 'None'}</span>
+                </div>
+              </GlassCard>
+            )}
+
+            {/* Table 2: Upcoming Medications Schedule */}
+            {(tableView === 'all' || tableView === 'medications') && (
+              <GlassCard className="flex flex-col justify-between h-full">
+                <div>
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        <Pill size={16} />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                          Upcoming Medications
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                            {upcomingMeds.length} Doses Due
+                          </span>
+                        </h3>
+                        <p className="text-[11px] text-neutral-400">Scheduled inpatient doses for this shift</p>
+                      </div>
+                    </div>
+                    <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-medications')}>
+                      Manage Schedule
+                    </Button>
+                  </div>
+
+                  <div className="overflow-x-auto min-h-[280px] max-h-[320px] overflow-y-auto">
+                    <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
+                      <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
+                        <tr>
+                          <th className="px-3 py-2.5">Medication & Dose</th>
+                          <th className="px-3 py-2.5">Patient & Bed</th>
+                          <th className="px-3 py-2.5 text-center">Scheduled Time</th>
+                          <th className="px-3 py-2.5 text-center">Status</th>
+                          <th className="px-3 py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {upcomingMeds.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-neutral-500 italic">No upcoming medication doses due.</td>
+                          </tr>
+                        ) : (
+                          upcomingMeds.map((med, idx) => (
+                            <tr key={`med-row-${idx}`} className="hover:bg-white/[0.04] transition-colors">
+                              <td className="px-3 py-2.5">
+                                <div className="font-semibold text-white flex items-center gap-1.5">
+                                  <Pill size={12} className="text-amber-400 shrink-0" />
+                                  <span className="truncate max-w-[140px]">{med.medicine_name}</span>
+                                </div>
+                                <div className="text-[10px] text-neutral-400 font-mono">{med.dosage} · {med.route}</div>
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <div className="font-medium text-white truncate max-w-[130px]">{med.patient_name}</div>
+                                <div className="text-[10px] text-neutral-400">{med.room}</div>
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-400 font-mono text-[10px] font-semibold border border-amber-500/20">
+                                  <Clock size={10} /> {med.scheduled_time}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${med.status === 'Due Soon' ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold' : 'bg-blue-500/10 text-blue-400 border-blue-500/20'}`}>
+                                  {med.status}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 px-2 text-[10px] text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10 border border-cyan-500/20 cursor-pointer"
+                                  onClick={() => {
+                                    toast.success(`Administered ${med.medicine_name} for ${med.patient_name}`);
+                                    goTo('nurse-medications');
+                                  }}
+                                >
+                                  Administer
+                                </Button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
+                  <span>Verify dose & patient wristband before dispensing</span>
+                  <span className="font-semibold text-amber-400">Next Due: {upcomingMeds[0]?.scheduled_time || 'None'}</span>
+                </div>
+              </GlassCard>
+            )}
+          </div>
+        )}
+
+        {/* INLINE ROW 2: Recent Station Activity & Shift / Bed Census */}
+        {(tableView === 'all' || tableView === 'activities' || tableView === 'census') && (
+          <div className={cn(
+            'grid gap-5 items-stretch',
+            tableView === 'all' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
+          )}>
+            {/* Table 3: Recent Station Activity */}
+            {(tableView === 'all' || tableView === 'activities') && (
+              <GlassCard className="flex flex-col justify-between h-full">
+                <div>
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                        <History size={16} />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                          Recent Station Activity
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                            <span className="h-1.5 w-1.5 rounded-full bg-purple-400 animate-pulse" /> Live Stream
+                          </span>
+                        </h3>
+                        <p className="text-[11px] text-neutral-400">Real-time audit log of station clinical actions</p>
+                      </div>
+                    </div>
+                    <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-tasks')}>
+                      View Activity Stream
+                    </Button>
+                  </div>
+
+                  <div className="overflow-x-auto min-h-[280px] max-h-[320px] overflow-y-auto">
+                    <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
+                      <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
+                        <tr>
+                          <th className="px-3 py-2.5">Event / Action</th>
+                          <th className="px-3 py-2.5">Resource</th>
+                          <th className="px-3 py-2.5">Details</th>
+                          <th className="px-3 py-2.5 text-right">Time</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {recentActivities.map((act, idx) => (
+                          <tr key={`act-${idx}`} className="hover:bg-white/[0.04] transition-colors">
+                            <td className="px-3 py-2.5">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border uppercase tracking-wider ${getActionBadgeClass(act.action)}`}>
+                                {act.action}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 font-medium text-white">
+                              <span className="text-neutral-200 capitalize">{act.resource ? act.resource.replace(/_/g, ' ') : 'Station'}</span>
+                            </td>
+                            <td className="px-3 py-2.5 text-neutral-400">
+                              <span className="truncate block max-w-[180px]">{act.details || 'Station task recorded'}</span>
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono text-neutral-400 text-[10px]">
+                              {act.created_at ? new Date(act.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
+                  <span>Continuous background synchronization</span>
+                  <span className="text-emerald-400 font-medium flex items-center gap-1">
+                    <CheckCircle2 size={12} /> Log synced
+                  </span>
+                </div>
+              </GlassCard>
+            )}
+
+            {/* Table 4: Shift Handoff & Bed Census */}
+            {(tableView === 'all' || tableView === 'census') && (
+              <GlassCard className="flex flex-col justify-between h-full">
+                <div>
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                        <Clock size={16} />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-sm text-white flex items-center gap-2">
+                          Shift Handoff & Bed Census
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            {activeShiftItem?.status || 'Active On Duty'}
+                          </span>
+                        </h3>
+                        <p className="text-[11px] text-neutral-400">Duty roster details and current inpatient bed allocation</p>
+                      </div>
+                    </div>
+                    <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-shifts')}>
+                      Shift Schedule
+                    </Button>
+                  </div>
+
+                  {/* Shift Roster Inline Info Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3 bg-neutral-50 dark:bg-white/[0.02] px-3 py-1.5 rounded-xl border border-neutral-200/80 dark:border-white/5 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-bold">Duty Nurse:</span>
+                      <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[120px]">{currentUser?.name || 'Krishna (RN)'}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-bold">Shift:</span>
+                      <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[150px]">{shiftText}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-bold">Ward:</span>
+                      <span className="text-blue-600 dark:text-cyan-400 font-semibold">{activeShiftItem?.ward || 'ICU & Inpatient'}</span>
+                    </div>
+                  </div>
+
+                  {/* Inpatient Bed Status Inline Table */}
+                  <div className="overflow-x-auto min-h-[225px] max-h-[320px] overflow-y-auto">
+                    <table className="w-full min-w-[500px] text-left text-xs text-neutral-300 table-auto">
+                      <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
+                        <tr>
+                          <th className="px-3 py-2.5">Bed Category & Ward</th>
+                          <th className="px-3 py-2.5 text-center">Census</th>
+                          <th className="px-3 py-2.5 text-center">Occupancy Rate</th>
+                          <th className="px-3 py-2.5 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        <tr className="hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2.5 font-medium text-white flex items-center gap-2">
+                            <Bed size={14} className="text-amber-400 shrink-0" />
+                            <div>
+                              <div className="font-semibold text-white">Occupied Inpatient Beds</div>
+                              <div className="text-[10px] text-neutral-400">General ward and private care</div>
+                            </div>
                           </td>
-                          <td className="px-3 py-2.5 text-neutral-300">
-                            <div className="font-medium text-white">{p.room}</div>
-                            <div className="text-[10px] text-neutral-500">{p.assignmentStatus}</div>
-                          </td>
-                          <td className="px-3 py-2.5 text-neutral-400">
-                            <span className="truncate block max-w-[130px]">{p.doctor}</span>
-                          </td>
-                          <td className="px-3 py-2.5 text-center">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] border ${STATUS_BADGES[p.status] || STATUS_BADGES.Stable}`}>
-                              {p.status}
-                            </span>
-                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-amber-400">{occupiedBedsCount}</td>
+                          <td className="px-3 py-2.5 text-center font-mono">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</td>
                           <td className="px-3 py-2.5 text-right">
-                            <ViewActionButton
-                              onClick={() => {
-                                setSelectedId(p.id);
-                                toast.info(`Viewing live vitals for ${p.name}`);
-                              }}
-                              title="Monitor Vitals Telemetry"
-                              variant="dark"
-                            />
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">Active Care</span>
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-            <span>Click any patient to focus live telemetry</span>
-            <span className="font-semibold text-neutral-300">Selected: {patient?.name || 'None'}</span>
-          </div>
-        </GlassCard>
-
-        {/* Table 2: Upcoming Medications Schedule */}
-        <GlassCard className="flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                  <Pill size={16} />
+                        <tr className="hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2.5 font-medium text-white flex items-center gap-2">
+                            <Heart size={14} className="text-emerald-400 shrink-0" />
+                            <div>
+                              <div className="font-semibold text-white">Available Beds (Sanitized)</div>
+                              <div className="text-[10px] text-neutral-400">Ready for incoming patient admission</div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-400">{availableBedsCount}</td>
+                          <td className="px-3 py-2.5 text-center font-mono">{Math.round((availableBedsCount / totalBedsCount) * 100)}%</td>
+                          <td className="px-3 py-2.5 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">Ready</span>
+                          </td>
+                        </tr>
+                        <tr className="hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2.5 font-medium text-white flex items-center gap-2">
+                            <AlertTriangle size={14} className="text-rose-400 shrink-0" />
+                            <div>
+                              <div className="font-semibold text-white">Critical / ICU Ward Beds</div>
+                              <div className="text-[10px] text-neutral-400">High-dependency intensive telemetry</div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-400">{criticalCount}</td>
+                          <td className="px-3 py-2.5 text-center font-mono">{Math.round((criticalCount / totalBedsCount) * 100)}%</td>
+                          <td className="px-3 py-2.5 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold">Priority Triage</span>
+                          </td>
+                        </tr>
+                        <tr className="hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2.5 font-medium text-white flex items-center gap-2">
+                            <Clock size={14} className="text-cyan-400 shrink-0" />
+                            <div>
+                              <div className="font-semibold text-white">Observation & Post-Op Recovery</div>
+                              <div className="text-[10px] text-neutral-400">Post-surgical recovery monitoring</div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono font-bold text-cyan-400">{Math.max(1, Math.round(totalBedsCount * 0.15))}</td>
+                          <td className="px-3 py-2.5 text-center font-mono">{Math.round((Math.max(1, Math.round(totalBedsCount * 0.15)) / totalBedsCount) * 100)}%</td>
+                          <td className="px-3 py-2.5 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-semibold">Monitored</span>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                    Upcoming Medications
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                      {upcomingMeds.length} Doses Due
-                    </span>
-                  </h3>
-                  <p className="text-[11px] text-neutral-400">Scheduled inpatient doses for this shift</p>
+                <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
+                  <span>Total Station Capacity: <strong className="text-white">{totalBedsCount} Beds</strong></span>
+                  <span className="font-semibold text-emerald-400">{availableBedsCount} Available For Admission</span>
                 </div>
-              </div>
-              <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-medications')}>
-                Manage Schedule
-              </Button>
-            </div>
-
-            <div className="overflow-x-auto max-h-[320px] overflow-y-auto">
-              <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
-                <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
-                  <tr>
-                    <th className="px-3 py-2.5">Medication & Dose</th>
-                    <th className="px-3 py-2.5">Patient & Bed</th>
-                    <th className="px-3 py-2.5 text-center">Scheduled Time</th>
-                    <th className="px-3 py-2.5 text-center">Status</th>
-                    <th className="px-3 py-2.5 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {upcomingMeds.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-neutral-500 italic">No upcoming medication doses due.</td>
-                    </tr>
-                  ) : (
-                    upcomingMeds.map((med, idx) => (
-                      <tr key={`med-row-${idx}`} className="hover:bg-white/[0.04] transition-colors">
-                        <td className="px-3 py-2.5">
-                          <div className="font-semibold text-white flex items-center gap-1.5">
-                            <Pill size={12} className="text-amber-400 shrink-0" />
-                            <span className="truncate max-w-[140px]">{med.medicine_name}</span>
-                          </div>
-                          <div className="text-[10px] text-neutral-400 font-mono">{med.dosage} · {med.route}</div>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <div className="font-medium text-white truncate max-w-[130px]">{med.patient_name}</div>
-                          <div className="text-[10px] text-neutral-400">{med.room}</div>
-                        </td>
-                        <td className="px-3 py-2.5 text-center">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-400 font-mono text-[10px] font-semibold border border-amber-500/20">
-                            <Clock size={10} /> {med.scheduled_time}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 text-center">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${med.status === 'Due Soon' ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold' : 'bg-blue-500/10 text-blue-400 border-blue-500/20'}`}>
-                            {med.status}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5 text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-6 px-2 text-[10px] text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10 border border-cyan-500/20 cursor-pointer"
-                            onClick={() => {
-                              toast.success(`Administered ${med.medicine_name} for ${med.patient_name}`);
-                              goTo('nurse-medications');
-                            }}
-                          >
-                            Administer
-                          </Button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+              </GlassCard>
+            )}
           </div>
-          <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-            <span>Verify dose & patient wristband before dispensing</span>
-            <span className="font-semibold text-amber-400">Next Due: {upcomingMeds[0]?.scheduled_time || 'None'}</span>
-          </div>
-        </GlassCard>
-      </div>
-
-      {/* INLINE TABLES ROW 2: Recent Station Activity & Shift / Bed Census */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
-        {/* Table 3: Recent Station Activity */}
-        <GlassCard className="flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                  <History size={16} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                    Recent Station Activity
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                      <span className="h-1.5 w-1.5 rounded-full bg-purple-400 animate-pulse" /> Live Stream
-                    </span>
-                  </h3>
-                  <p className="text-[11px] text-neutral-400">Real-time audit log of station actions</p>
-                </div>
-              </div>
-              <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-tasks')}>
-                View Activity Stream
-              </Button>
-            </div>
-
-            <div className="overflow-x-auto max-h-[320px] overflow-y-auto">
-              <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
-                <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
-                  <tr>
-                    <th className="px-3 py-2.5">Event / Action</th>
-                    <th className="px-3 py-2.5">Resource</th>
-                    <th className="px-3 py-2.5">Details</th>
-                    <th className="px-3 py-2.5 text-right">Time</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {recentActivities.map((act, idx) => (
-                    <tr key={`act-${idx}`} className="hover:bg-white/[0.04] transition-colors">
-                      <td className="px-3 py-2.5">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border uppercase tracking-wider ${getActionBadgeClass(act.action)}`}>
-                          {act.action}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 font-medium text-white">
-                        <span className="text-neutral-200 capitalize">{act.resource ? act.resource.replace(/_/g, ' ') : 'Station'}</span>
-                      </td>
-                      <td className="px-3 py-2.5 text-neutral-400">
-                        <span className="truncate block max-w-[180px]">{act.details || 'Station task recorded'}</span>
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-neutral-400 text-[10px]">
-                        {act.created_at ? new Date(act.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-            <span>Continuous background synchronization</span>
-            <span className="text-emerald-400 font-medium flex items-center gap-1">
-              <CheckCircle2 size={12} /> Log synced
-            </span>
-          </div>
-        </GlassCard>
-
-        {/* Table 4: Shift & Inpatient Bed Census */}
-        <GlassCard className="flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                  <Clock size={16} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                    Shift Handoff & Bed Census
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      {activeShiftItem?.status || 'Active On Duty'}
-                    </span>
-                  </h3>
-                  <p className="text-[11px] text-neutral-400">Duty roster details and current inpatient bed allocation</p>
-                </div>
-              </div>
-              <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-shifts')}>
-                Shift Schedule
-              </Button>
-            </div>
-
-            {/* Shift Roster Summary Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4 bg-white/[0.02] p-3 rounded-xl border border-white/5 text-xs">
-              <div>
-                <p className="text-[10px] text-neutral-500 uppercase font-bold">Duty Nurse</p>
-                <p className="text-white font-semibold truncate">{currentUser?.name || 'Krishna (RN)'}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-neutral-500 uppercase font-bold">Shift Schedule</p>
-                <p className="text-white font-semibold truncate">{shiftText}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-neutral-500 uppercase font-bold">Facility</p>
-                <p className="text-white font-semibold truncate">{currentUser?.hospitalName || 'NexaCare Central'}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-neutral-500 uppercase font-bold">Assigned Ward</p>
-                <p className="text-white font-semibold truncate">{activeShiftItem?.ward || 'ICU & Inpatient'}</p>
-              </div>
-            </div>
-
-            {/* Inpatient Bed Status Inline Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-neutral-300 table-auto">
-                <thead className="bg-white/[0.03] text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10">
-                  <tr>
-                    <th className="px-3 py-2">Bed Category</th>
-                    <th className="px-3 py-2 text-center">Count</th>
-                    <th className="px-3 py-2 text-center">Occupancy</th>
-                    <th className="px-3 py-2 text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  <tr className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-3 py-2.5 font-medium text-white flex items-center gap-1.5">
-                      <Bed size={13} className="text-amber-400" /> Occupied Inpatient Beds
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono font-bold text-amber-400">{occupiedBedsCount}</td>
-                    <td className="px-3 py-2.5 text-center font-mono">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</td>
-                    <td className="px-3 py-2.5 text-right">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">Active Care</span>
-                    </td>
-                  </tr>
-                  <tr className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-3 py-2.5 font-medium text-white flex items-center gap-1.5">
-                      <Heart size={13} className="text-emerald-400" /> Available Beds (Clean)
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-400">{availableBedsCount}</td>
-                    <td className="px-3 py-2.5 text-center font-mono">{Math.round((availableBedsCount / totalBedsCount) * 100)}%</td>
-                    <td className="px-3 py-2.5 text-right">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">Ready</span>
-                    </td>
-                  </tr>
-                  <tr className="hover:bg-white/[0.02] transition-colors">
-                    <td className="px-3 py-2.5 font-medium text-white flex items-center gap-1.5">
-                      <AlertTriangle size={13} className="text-rose-400" /> Critical / ICU Ward Beds
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-400">{criticalCount}</td>
-                    <td className="px-3 py-2.5 text-center font-mono">{Math.round((criticalCount / totalBedsCount) * 100)}%</td>
-                    <td className="px-3 py-2.5 text-right">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold">Priority</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-            <span>Total Station Capacity: <strong className="text-white">{totalBedsCount} Beds</strong></span>
-            <span className="font-semibold text-emerald-400">{availableBedsCount} Available For Admission</span>
-          </div>
-        </GlassCard>
+        )}
       </div>
 
       {/* INLINE ROW 3: Real-Time Patient Health Monitor & AI Alert Center */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
         {/* Left: Patient Telemetry & Health Monitor */}
         <GlassCard glow="cyan" className="flex flex-col justify-between">
           <div>
@@ -872,7 +1071,7 @@ export function NurseDashboard() {
       </div>
 
       {/* INLINE ROW 4: Inpatient Bed Monitoring Chart & Quick Navigation */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
         {/* Bed Monitoring Analytics Chart */}
         <AIPredictionChart
           title="Inpatient Bed Occupancy & Capacity Trend"

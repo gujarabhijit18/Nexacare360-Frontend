@@ -2240,8 +2240,8 @@ export function PharmacyBillingPage() {
           <SheetContent className="bg-[#0b0f19] border-white/10 sm:max-w-[680px]">
             <SheetHeader className="border-white/10 pb-3">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/20 border border-emerald-500/30">
-                  POST /api/v1/pharmacy/prescriptions/{lastDispenseResponse.prescriptionId}/dispense
+                <span className="px-2 py-0.5 rounded text-[10px] font-medium text-emerald-400 bg-emerald-500/20 border border-emerald-500/30">
+                  Prescription Dispense Synced
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-extrabold text-slate-950 bg-emerald-400">
                   200 OK

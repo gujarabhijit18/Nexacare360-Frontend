@@ -24,6 +24,7 @@ import {
   AssignDoctorModal,
   CheckInModal,
   CheckOutConfirmModal,
+  CompleteVisitConfirmModal,
   VisitStatusBadge,
 } from '../components';
 import {
@@ -47,7 +48,7 @@ const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Arrived: 'Check-In',
   'Checked In': 'Check-Out',
   'In Consultation': 'Check-Out',
-  Completed: 'Check-Out',
+  'Checked Out': 'Complete',
 };
 
 function getDateTimeParts(dateStr?: string, timeStr?: string, locale = 'en-IN'): { formattedDate: string; formattedTime: string } {
@@ -155,6 +156,9 @@ export function CheckInCheckOutPage() {
 
   const [checkOutOpen, setCheckOutOpen] = useState(false);
   const [checkOutVisit, setCheckOutVisit] = useState<VisitAppointment | null>(null);
+
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const [completeVisit, setCompleteVisit] = useState<VisitAppointment | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | VisitStatus>('ALL');
   const [todaySummary, setTodaySummary] = useState<TodayVisitsSummary | null>(null);
@@ -277,7 +281,6 @@ export function CheckInCheckOutPage() {
         s === 'in consultation' ||
         s === 'in-progress' ||
         s === 'in_consultation' ||
-        s === 'completed' ||
         s === 'arrived' ||
         s === 'confirmed' ||
         s === 'waiting'
@@ -289,7 +292,8 @@ export function CheckInCheckOutPage() {
       return (
         s === 'checked out' ||
         s === 'checked-out' ||
-        s === 'checked_out'
+        s === 'checked_out' ||
+        s === 'completed'
       );
     };
 
@@ -346,7 +350,6 @@ export function CheckInCheckOutPage() {
             s === 'in consultation' ||
             s === 'in-progress' ||
             s === 'in_consultation' ||
-            s === 'completed' ||
             s === 'arrived' ||
             s === 'confirmed' ||
             s === 'waiting'
@@ -356,6 +359,10 @@ export function CheckInCheckOutPage() {
           }
         } else if (statusFilter === 'Checked Out') {
           if (s !== 'checked out' && s !== 'checked-out' && s !== 'checked_out') {
+            return false;
+          }
+        } else if (statusFilter === 'Completed') {
+          if (s !== 'completed') {
             return false;
           }
         } else if (statusFilter === 'Scheduled') {
@@ -437,6 +444,11 @@ export function CheckInCheckOutPage() {
       setCheckOutOpen(true);
       return;
     }
+    if (next === 'Completed') {
+      setCompleteVisit(visit);
+      setCompleteOpen(true);
+      return;
+    }
 
     setActionLoading(true);
     try {
@@ -455,7 +467,7 @@ export function CheckInCheckOutPage() {
     if (targetStatus === visit.visitStatus) return;
 
     const currentLower = String(visit.visitStatus || '').toLowerCase();
-    if (currentLower === 'checked out' || currentLower === 'checked-out' || currentLower === 'cancelled' || currentLower === 'canceled') {
+    if (currentLower === 'completed' || currentLower === 'cancelled' || currentLower === 'canceled') {
       setError('Finalized appointment status cannot be changed.');
       return;
     }
@@ -482,6 +494,11 @@ export function CheckInCheckOutPage() {
       }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
+      return;
+    }
+    if (targetStatus === 'Completed') {
+      setCompleteVisit(visit);
+      setCompleteOpen(true);
       return;
     }
 
@@ -552,6 +569,23 @@ export function CheckInCheckOutPage() {
       showSuccess(`${checkOutVisit.patientName} checked out`);
       setCheckOutOpen(false);
       setCheckOutVisit(null);
+      await loadVisits();
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCompleteConfirm = async () => {
+    if (!completeVisit) return;
+    setActionLoading(true);
+    try {
+      const updated = await advanceVisitStatus(completeVisit, 'Completed');
+      updateVisitInList(updated);
+      showSuccess(`${completeVisit.patientName} — Completed`);
+      setCompleteOpen(false);
+      setCompleteVisit(null);
       await loadVisits();
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -726,8 +760,26 @@ export function CheckInCheckOutPage() {
                 className: 'whitespace-nowrap text-right',
                 render: (row) => {
                   const s = row.visitStatus;
-                  if (s === 'Checked Out' || s === 'Completed') {
+                  if (s === 'Completed') {
                     return <span className="text-neutral-400 font-medium text-xs px-2">—</span>;
+                  }
+
+                  if (s === 'Checked Out') {
+                    return (
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        title={`Complete Visit for ${row.patientName}`}
+                        onClick={() => {
+                          setCompleteVisit(row);
+                          setCompleteOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-500/30"
+                      >
+                        <CheckCircle2 size={13} />
+                        {t('checkInCheckOutPage.actions.complete', 'Complete')}
+                      </button>
+                    );
                   }
 
                   const isCheckedIn = s === 'Checked In' || s === 'In Consultation';
@@ -799,6 +851,17 @@ export function CheckInCheckOutPage() {
         onClose={() => {
           setCheckOutOpen(false);
           setCheckOutVisit(null);
+        }}
+        submitting={actionLoading}
+      />
+
+      <CompleteVisitConfirmModal
+        open={completeOpen}
+        visit={completeVisit}
+        onConfirm={handleCompleteConfirm}
+        onClose={() => {
+          setCompleteOpen(false);
+          setCompleteVisit(null);
         }}
         submitting={actionLoading}
       />

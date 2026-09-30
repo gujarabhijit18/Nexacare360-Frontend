@@ -2,7 +2,19 @@ import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, lis
 import { mapApiAppointmentToFrontend, demoAppointments } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
-import { updateTokenStatus, markAppointmentConfirmed, markAppointmentCheckedIn, markAppointmentCheckedOut, isAppointmentConfirmed, isAppointmentCheckedOut, isPatientCheckedInForAppt, isTokenCompletedForAppt } from './tokenService';
+import {
+  updateTokenStatus,
+  markAppointmentConfirmed,
+  markAppointmentCheckedIn,
+  markAppointmentCheckedOut,
+  markAppointmentCompleted,
+  markTokenCompleted,
+  isAppointmentConfirmed,
+  isAppointmentCheckedOut,
+  isAppointmentCompleted,
+  isPatientCheckedInForAppt,
+  isTokenCompletedForAppt,
+} from './tokenService';
 
 const VISIT_PREFIX = '[VISIT_STATUS:';
 
@@ -99,23 +111,31 @@ function deriveVisitStatusFromAppointment(
     }
   }
 
-  // 1. Explicit Checked Out fields or storage
-  if (
-    rawItem?.checked_out_at ||
-    rawItem?.check_out_time ||
+  // 1. Explicit Completed (from explicit storage or manual completion action)
+  if (apptId && isAppointmentCompleted(apptId)) {
+    return 'Completed';
+  }
+
+  // 2. Explicit Checked Out fields or storage
+  // Note: An appointment that has been checked out MUST stay "Checked Out"
+  // until the user explicitly clicks the "Complete" button!
+  const isCheckedOut =
+    Boolean(apptId && isAppointmentCheckedOut(apptId)) ||
+    Boolean(rawItem?.checked_out_at) ||
+    Boolean(rawItem?.check_out_time) ||
     rawItem?.checked_out === true ||
     s === 'checked-out' ||
     s === 'checked_out' ||
     s === 'checked out' ||
     visitStatusRaw === 'checked-out' ||
     visitStatusRaw === 'checked_out' ||
-    visitStatusRaw === 'checked out' ||
-    (apptId && isAppointmentCheckedOut(apptId))
-  ) {
+    visitStatusRaw === 'checked out';
+
+  if (isCheckedOut && !(apptId && isAppointmentCompleted(apptId))) {
     return 'Checked Out';
   }
 
-  // 2. Completed / In Consultation
+  // 3. Completed / In Consultation (from backend or token queue if not checked out)
   if (s === 'completed' || s === 'success' || s === 'paid' || visitStatusRaw === 'completed' || (apptId && isTokenCompletedForAppt(apptId))) {
     return 'Completed';
   }
@@ -648,6 +668,7 @@ const NEXT_STATUS: Partial<Record<VisitStatus, VisitStatus>> = {
   Arrived: 'Checked In',
   'Checked In': 'Checked Out',
   'In Consultation': 'Checked Out',
+  'Checked Out': 'Completed',
 };
 
 export function getNextVisitStatus(current: VisitStatus): VisitStatus | null {
@@ -659,7 +680,7 @@ export async function advanceVisitStatus(
   newStatus: VisitStatus,
   extra?: { doctorId?: string; doctorName?: string; notes?: string }
 ): Promise<VisitAppointment> {
-  if (newStatus === 'Checked Out' || newStatus === 'Completed') {
+  if (newStatus === 'Checked Out') {
     if (isAppointmentBeforeScheduledTime(visit.appointmentDate, visit.appointmentTime)) {
       throw new Error(`Appointment cannot be checked out before its scheduled time (${visit.appointmentTime || 'scheduled time'}).`);
     }
@@ -698,7 +719,7 @@ export async function advanceVisitStatus(
         // Fallback
       }
     }
-  } else if (newStatus === 'Checked Out' || newStatus === 'Completed') {
+  } else if (newStatus === 'Checked Out') {
     markAppointmentCheckedOut(visit.appointmentId);
     markAppointmentCheckedOut(targetId);
     clearApiCache('/appointments');
@@ -728,6 +749,29 @@ export async function advanceVisitStatus(
 
     if (!apiSuccess && apiError) {
       throw apiError;
+    }
+  } else if (newStatus === 'Completed') {
+    markAppointmentCompleted(visit.appointmentId);
+    markAppointmentCompleted(targetId);
+    markTokenCompleted(visit.appointmentId);
+    markTokenCompleted(targetId);
+    clearApiCache('/appointments');
+
+    try {
+      await completeQueueTokenApi(targetId);
+    } catch (err) {
+      console.warn(`completeQueueTokenApi failed for ${targetId}:`, err);
+    }
+
+    try {
+      const payload: Record<string, unknown> = {
+        notes: appendVisitStatusToNotes(extra?.notes ?? '', 'Completed'),
+        appointment_status: 'Completed',
+      };
+      if (extra?.doctorId) payload.doctor_id = extra.doctorId;
+      await updateAppointmentApi(targetId, payload as any);
+    } catch (updateErr) {
+      console.warn(`updateAppointmentApi for Completed failed for ${targetId}:`, updateErr);
     }
   } else {
     try {

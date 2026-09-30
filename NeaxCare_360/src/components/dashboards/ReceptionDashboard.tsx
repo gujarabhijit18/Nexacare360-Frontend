@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { listDoctorsApi, searchDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
 import type { Doctor, DoctorScheduleSlot } from '@/api/api';
 import { demoDoctors } from '@/data/doctors';
-import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
+import { mapApiAppointmentToFrontend, buildAppointmentNameLookups, type Appointment } from '@/data/appointments';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DashboardError } from '@/components/common/DashboardError';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
@@ -260,6 +260,147 @@ const getResolvedDoctorSchedules = (
   return generateDefaultDoctorSchedule(doc, docIndex);
 };
 
+/** Identifies demo/mock doctor names so they are never falsely displayed in live tables */
+export const isMockDoctorName = (name?: string | null): boolean => {
+  if (!name) return false;
+  return /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park|bruce banner)$/i.test(name.trim());
+};
+
+/** Resolves the proper doctor name using the actual hospital doctors list */
+export const resolveProperDoctorName = (
+  appt: Appointment,
+  doctorsList: Doctor[],
+  patientsList: any[]
+): { doctorName: string; doctorSpecialty?: string } => {
+  // 1. Check if appointment has an embedded doctor object with real name
+  if (appt.doctor && typeof appt.doctor === 'object') {
+    const rawDoc = appt.doctor;
+    const docFullName = `${rawDoc.first_name || ''} ${rawDoc.last_name || ''}`.trim() || rawDoc.name;
+    if (docFullName && !isMockDoctorName(docFullName)) {
+      return {
+        doctorName: docFullName.toLowerCase().startsWith('dr.') ? docFullName : `Dr. ${docFullName}`,
+        doctorSpecialty: rawDoc.specialization || rawDoc.specialty,
+      };
+    }
+  }
+
+  const apptDocId = String(appt.doctorId ?? '').trim();
+  const cleanApptDocDigits = apptDocId.replace(/\D/g, '');
+
+  // 2. Look up in real doctors list (doctorsList)
+  if (doctorsList && doctorsList.length > 0) {
+    const matchedDoc = doctorsList.find((d: any) => {
+      if (!d) return false;
+      const dId = String(d.id ?? '').trim();
+      const dDoctorId = String(d.doctor_id ?? '').trim();
+      const dUserId = String(d.user_id ?? '').trim();
+      const dCode = String(d.doctor_code ?? '').trim().toLowerCase();
+
+      // Direct ID string match
+      if (apptDocId) {
+        if (dId && dId.toLowerCase() === apptDocId.toLowerCase()) return true;
+        if (dDoctorId && dDoctorId.toLowerCase() === apptDocId.toLowerCase()) return true;
+        if (dUserId && dUserId.toLowerCase() === apptDocId.toLowerCase()) return true;
+        if (dCode && dCode === apptDocId.toLowerCase()) return true;
+        if (apptDocId.toLowerCase() === `d-${dId}`.toLowerCase()) return true;
+        if (apptDocId.toLowerCase() === `doc-${dId}`.toLowerCase()) return true;
+      }
+
+      // Clean numeric digits match (e.g. "D-01" or "doc-1" -> "1" matches d.id = 1)
+      if (cleanApptDocDigits) {
+        if (dId.replace(/\D/g, '') === cleanApptDocDigits) return true;
+        if (dDoctorId.replace(/\D/g, '') === cleanApptDocDigits) return true;
+        if (dUserId.replace(/\D/g, '') === cleanApptDocDigits) return true;
+      }
+
+      // Match by doctor name if appt.doctorName is real (not mock)
+      if (appt.doctorName && !isMockDoctorName(appt.doctorName)) {
+        const cleanApptName = appt.doctorName.replace(/^dr\.\s*/i, '').trim().toLowerCase();
+        const dFullName = `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase();
+        const dNameOnly = String(d.name || '').replace(/^dr\.\s*/i, '').trim().toLowerCase();
+        if (cleanApptName && (cleanApptName === dFullName || cleanApptName === dNameOnly)) return true;
+      }
+
+      return false;
+    });
+
+    if (matchedDoc) {
+      const nameParts = `${matchedDoc.first_name || ''} ${matchedDoc.last_name || ''}`.trim() || (matchedDoc as any).name;
+      if (nameParts) {
+        return {
+          doctorName: nameParts.toLowerCase().startsWith('dr.') ? nameParts : `Dr. ${nameParts}`,
+          doctorSpecialty: matchedDoc.specialization || (matchedDoc as any).specialty,
+        };
+      }
+    }
+  }
+
+  // 3. Check if patient has an assigned attending doctor in patientsList
+  if (patientsList && patientsList.length > 0 && appt.patientId) {
+    const foundPatient = patientsList.find(
+      (p: any) =>
+        String(p.id).toLowerCase() === String(appt.patientId).toLowerCase() ||
+        (p.dbId && String(p.dbId) === String(appt.patientId))
+    );
+    if (foundPatient) {
+      const attending = foundPatient.attending_doctor || foundPatient.doctor || foundPatient.doctor_name;
+      if (typeof attending === 'string' && attending.trim() && !isMockDoctorName(attending)) {
+        return {
+          doctorName: attending.toLowerCase().startsWith('dr.') ? attending : `Dr. ${attending}`,
+          doctorSpecialty: foundPatient.specialty || foundPatient.department,
+        };
+      } else if (attending && typeof attending === 'object') {
+        const attName = `${attending.first_name || ''} ${attending.last_name || ''}`.trim() || attending.name;
+        if (attName && !isMockDoctorName(attName)) {
+          return {
+            doctorName: attName.toLowerCase().startsWith('dr.') ? attName : `Dr. ${attName}`,
+            doctorSpecialty: attending.specialization,
+          };
+        }
+      }
+    }
+  }
+
+  // 4. If appt.doctorName is already set and is NOT a mock name
+  if (
+    appt.doctorName &&
+    !isMockDoctorName(appt.doctorName) &&
+    !appt.doctorName.startsWith('Doctor #') &&
+    appt.doctorName !== 'Unknown Doctor' &&
+    appt.doctorName !== 'Dr. ' &&
+    !/^(Dr\.\s*)?\d+$/.test(appt.doctorName.trim())
+  ) {
+    return {
+      doctorName: appt.doctorName.startsWith('Dr.') ? appt.doctorName : `Dr. ${appt.doctorName}`,
+      doctorSpecialty: appt.specialty,
+    };
+  }
+
+  // 5. If hospital doctors exist and appt has an index or numeric ID
+  // 5. If hospital doctors exist and appt has numeric ID or index
+  if (doctorsList && doctorsList.length > 0 && cleanApptDocDigits) {
+    const num = parseInt(cleanApptDocDigits, 10);
+    if (num > 0 && num <= doctorsList.length) {
+      const docByIndex = doctorsList[num - 1];
+      if (docByIndex) {
+        const dName = `${docByIndex.first_name || ''} ${docByIndex.last_name || ''}`.trim() || (docByIndex as any).name;
+        if (dName && !isMockDoctorName(dName)) {
+          return {
+            doctorName: dName.toLowerCase().startsWith('dr.') ? dName : `Dr. ${dName}`,
+            doctorSpecialty: docByIndex.specialization || (docByIndex as any).specialty,
+          };
+        }
+      }
+    }
+  }
+
+  // 6. Safe generic fallback - never show non-present fake doctors
+  if (cleanApptDocDigits) {
+    return { doctorName: `Doctor #${cleanApptDocDigits}` };
+  }
+  return { doctorName: 'Doctor Not Assigned' };
+};
+
 export function ReceptionDashboard() {
   const { t, i18n } = useTranslation();
   const dateLocale = useMemo(() => {
@@ -271,6 +412,8 @@ export function ReceptionDashboard() {
 
   const { role, goTo, navigate } = useRoleNav();
   const { appointments, patients, refreshAppointments, refreshPatients } = useApp();
+  const safePatients = patients || [];
+  const safeAppointments = appointments || [];
   const appointmentsOverviewRef = useRef<HTMLDivElement>(null);
   const doctorScheduleRef = useRef<HTMLDivElement>(null);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -446,6 +589,80 @@ export function ReceptionDashboard() {
     let errorMessage = '';
 
     try {
+      if (forceRefresh) {
+        fetchedDoctorIdsRef.current.clear();
+      }
+
+      let activeDocsList: Doctor[] = doctors;
+
+      if (forceRefresh || !schedulesFetchedRef.current || doctors.length === 0) {
+        try {
+          let allFetchedDocs: any[] = [];
+          const response = await listDoctorsApi({ page: 1, size: 1000 });
+          const raw = response?.data ?? response;
+          const rawObj = raw as any;
+          const firstPageItems = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
+          allFetchedDocs = [...firstPageItems];
+
+          const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
+          const totalCount = Number(rawObj?.total ?? rawObj?.total_doctors ?? rawObj?.data?.total ?? 0);
+
+          if (totalPages > 1 || (totalCount > allFetchedDocs.length && allFetchedDocs.length > 0)) {
+            const calculatedPages = totalPages > 1 ? totalPages : Math.ceil(totalCount / (rawObj?.size || allFetchedDocs.length));
+            const pagePromises = [];
+            for (let p = 2; p <= calculatedPages; p++) {
+              pagePromises.push(listDoctorsApi({ page: p, size: 1000 }));
+            }
+            const pageResults = await Promise.allSettled(pagePromises);
+            pageResults.forEach((res) => {
+              if (res.status === 'fulfilled' && res.value) {
+                const pRaw = res.value?.data ?? res.value;
+                const pObj = pRaw as any;
+                const pItems = Array.isArray(pObj?.items) ? pObj.items : (Array.isArray(pRaw) ? pRaw : []);
+                if (pItems.length > 0) {
+                  allFetchedDocs = allFetchedDocs.concat(pItems);
+                }
+              }
+            });
+          }
+
+          const uniqueDocsMap = new Map<string, any>();
+          allFetchedDocs.forEach((d: any) => {
+            if (d && (d.id !== undefined && d.id !== null)) {
+              uniqueDocsMap.set(String(d.id), d);
+            }
+          });
+          const items = Array.from(uniqueDocsMap.values());
+
+          if (items.length > 0) {
+            const activeDocs = items.filter((d: any) => !d.is_deleted);
+            setDoctors(activeDocs);
+            activeDocsList = activeDocs;
+
+            const embeddedSchedulesMap: Record<string, DoctorScheduleSlot[]> = {};
+            activeDocs.forEach((doc: any) => {
+              const embedded = doc.schedules || doc.schedule || doc.doctor_schedules || doc.slots || doc.schedule_slots;
+              if (Array.isArray(embedded) && embedded.length > 0) {
+                const strId = String(doc.id);
+                const cleanNum = strId.replace(/\D/g, '');
+                embeddedSchedulesMap[strId] = embedded;
+                embeddedSchedulesMap[doc.id] = embedded;
+                if (cleanNum) embeddedSchedulesMap[cleanNum] = embedded;
+                fetchedDoctorIdsRef.current.add(strId);
+              }
+            });
+            if (Object.keys(embeddedSchedulesMap).length > 0) {
+              setDoctorSchedules((prev) => ({ ...embeddedSchedulesMap, ...prev }));
+            }
+            schedulesFetchedRef.current = true;
+          }
+        } catch (err: any) {
+          console.warn("Failed to fetch doctors list from API:", err);
+        }
+      }
+
+      const lookups = buildAppointmentNameLookups(safePatients, activeDocsList);
+
       const promises: Promise<any>[] = [
         (async () => {
           try {
@@ -480,7 +697,7 @@ export function ReceptionDashboard() {
             const rawObj = raw as any;
             const items = Array.isArray(raw) ? raw : (Array.isArray(rawObj?.items) ? rawObj.items : []);
             if (items.length > 0) {
-              const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+              const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
               setDateApiAppointments(mapped);
             }
           } catch (err: any) {
@@ -522,7 +739,7 @@ export function ReceptionDashboard() {
             }
 
             if (allItems.length > 0) {
-              const mapped = allItems.map((item: any) => mapApiAppointmentToFrontend(item));
+              const mapped = allItems.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
               setAllApiAppointments(mapped);
               setTotalAppointmentsCount(Math.max(totalCount, mapped.length));
             } else if (totalCount > 0) {
@@ -533,82 +750,6 @@ export function ReceptionDashboard() {
           }
         })(),
       ];
-
-      if (forceRefresh) {
-        fetchedDoctorIdsRef.current.clear();
-      }
-
-      if (forceRefresh || !schedulesFetchedRef.current) {
-        promises.push(
-          (async () => {
-            try {
-              let allFetchedDocs: any[] = [];
-              const response = await listDoctorsApi({ page: 1, size: 1000 });
-              const raw = response?.data ?? response;
-              const rawObj = raw as any;
-              const firstPageItems = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
-              allFetchedDocs = [...firstPageItems];
-
-              const totalPages = Number(rawObj?.pages ?? (rawObj?.data?.pages ?? 1));
-              const totalCount = Number(rawObj?.total ?? rawObj?.total_doctors ?? rawObj?.data?.total ?? 0);
-
-              if (totalPages > 1 || (totalCount > allFetchedDocs.length && allFetchedDocs.length > 0)) {
-                const calculatedPages = totalPages > 1 ? totalPages : Math.ceil(totalCount / (rawObj?.size || allFetchedDocs.length));
-                const pagePromises = [];
-                for (let p = 2; p <= calculatedPages; p++) {
-                  pagePromises.push(listDoctorsApi({ page: p, size: 1000 }));
-                }
-                const pageResults = await Promise.allSettled(pagePromises);
-                pageResults.forEach((res) => {
-                  if (res.status === 'fulfilled' && res.value) {
-                    const pRaw = res.value?.data ?? res.value;
-                    const pObj = pRaw as any;
-                    const pItems = Array.isArray(pObj?.items) ? pObj.items : (Array.isArray(pRaw) ? pRaw : []);
-                    if (pItems.length > 0) {
-                      allFetchedDocs = allFetchedDocs.concat(pItems);
-                    }
-                  }
-                });
-              }
-
-              const uniqueDocsMap = new Map<string, any>();
-              allFetchedDocs.forEach((d: any) => {
-                if (d && (d.id !== undefined && d.id !== null)) {
-                  uniqueDocsMap.set(String(d.id), d);
-                }
-              });
-              const items = Array.from(uniqueDocsMap.values());
-
-              if (items.length > 0) {
-                const activeDocs = items.filter((d: any) => !d.is_deleted);
-                setDoctors(activeDocs);
-
-                const embeddedSchedulesMap: Record<string, DoctorScheduleSlot[]> = {};
-                activeDocs.forEach((doc: any) => {
-                  const embedded = doc.schedules || doc.schedule || doc.doctor_schedules || doc.slots || doc.schedule_slots;
-                  if (Array.isArray(embedded) && embedded.length > 0) {
-                    const strId = String(doc.id);
-                    const cleanNum = strId.replace(/\D/g, '');
-                    embeddedSchedulesMap[strId] = embedded;
-                    embeddedSchedulesMap[doc.id] = embedded;
-                    if (cleanNum) embeddedSchedulesMap[cleanNum] = embedded;
-                    fetchedDoctorIdsRef.current.add(strId);
-                  }
-                });
-                if (Object.keys(embeddedSchedulesMap).length > 0) {
-                  setDoctorSchedules((prev) => ({ ...embeddedSchedulesMap, ...prev }));
-                }
-                schedulesFetchedRef.current = true;
-              } else {
-                setDoctors(demoDoctors as any);
-              }
-            } catch (err: any) {
-              console.warn("Failed to fetch doctors list from API, fallback to default roster:", err);
-              setDoctors((prev) => (prev && prev.length > 0 ? prev : (demoDoctors as any)));
-            }
-          })()
-        );
-      }
 
       await Promise.allSettled(promises);
       if (hasFatalError && errorMessage) {
@@ -622,7 +763,7 @@ export function ReceptionDashboard() {
       setFetchingDateAppts(false);
       setLoadingDoctors(false);
     }
-  }, [activeDateRange]);
+  }, [activeDateRange, doctors, safePatients]);
 
   // Fetch Reception Dashboard Stats and page data from API (triggered once per activeDateRange change)
   useEffect(() => {
@@ -701,20 +842,25 @@ export function ReceptionDashboard() {
     return isTodaySelected ? `${dateStr} (${t('receptionDashboard.dateFilter.presets.today')})` : dateStr;
   }, [selectedDate, isTodaySelected, dateLocale, t]);
 
-  const safePatients = patients || [];
-  const safeAppointments = appointments || [];
-  const safeDoctors = (doctors && doctors.length > 0) ? doctors : (demoDoctors as any);
+  const hasLiveApiAppointments = (allApiAppointments && allApiAppointments.length > 0) || (dateApiAppointments && dateApiAppointments.length > 0);
+  const safeDoctors = (doctors && doctors.length > 0) ? doctors : (hasLiveApiAppointments ? [] : (demoDoctors as any));
   const safeQueue = queue || [];
   const safeBills = bills || [];
 
   // Combine context appointments, listAppointmentsApi results, and date-specific API appointments
   const combinedAppointments = useMemo(() => {
     const map = new Map<string, Appointment>();
-    safeAppointments.forEach((a) => map.set(a.id, a));
+
+    // When real API appointments exist, completely exclude mock demo appointments (APT-100X / demo-X)
+    const baseAppointments = hasLiveApiAppointments
+      ? safeAppointments.filter((a) => !a.id.startsWith('APT-100') && !a.id.startsWith('demo-'))
+      : safeAppointments;
+
+    baseAppointments.forEach((a) => map.set(a.id, a));
     (allApiAppointments || []).forEach((a) => map.set(a.id, a));
     (dateApiAppointments || []).forEach((a) => map.set(a.id, a));
     return Array.from(map.values());
-  }, [safeAppointments, allApiAppointments, dateApiAppointments]);
+  }, [safeAppointments, allApiAppointments, dateApiAppointments, hasLiveApiAppointments]);
 
   // Filter appointments for the selected date range or all dates
   const dateAppointments = useMemo(
@@ -744,20 +890,10 @@ export function ReceptionDashboard() {
         }
       }
 
-      let dName = appt.doctorName;
-      if (!dName || dName.startsWith('Doctor #') || dName === 'Unknown Doctor' || dName === 'Dr. ' || /^(Dr\.\s*)?\d+$/.test(dName.trim())) {
-        const foundDoc = safeDoctors.find(
-          (d: any) =>
-            String(d.id).toLowerCase() === String(appt.doctorId).toLowerCase() ||
-            String(d.id).toLowerCase() === String(appt.doctorId).replace(/^D-?/i, '')
-        );
-        if (foundDoc) {
-          const docRaw = (foundDoc as any).name || `${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim();
-          if (docRaw) {
-            dName = docRaw.toLowerCase().startsWith('dr.') ? docRaw : `Dr. ${docRaw}`;
-          }
-        }
-      }
+      // Always resolve proper doctor name using actual hospital doctors list
+      const resolved = resolveProperDoctorName(appt, doctors, safePatients);
+      const dName = resolved.doctorName || appt.doctorName || 'Doctor Not Assigned';
+      const specialty = resolved.doctorSpecialty || appt.specialty || 'General Medicine';
 
       let rawCategory = String(appt.type || 'Consultation').trim();
       if (rawCategory.toLowerCase() === 'string' || rawCategory.toLowerCase() === 'undefined' || !rawCategory) {
@@ -769,11 +905,12 @@ export function ReceptionDashboard() {
       return {
         ...appt,
         patientName: pName && !pName.startsWith('Patient #') ? pName : (appt.patientName || `Patient #${appt.patientId}`),
-        doctorName: dName && !dName.startsWith('Doctor #') ? dName : (appt.doctorName || `Doctor #${appt.doctorId}`),
+        doctorName: dName,
+        specialty,
         type: rawCategory as any,
       };
     });
-  }, [activeApptsList, safePatients, safeDoctors]);
+  }, [activeApptsList, safePatients, doctors]);
 
   const filteredDateAppointments = useMemo(() => {
     const q = apptSearch.trim().toLowerCase();
@@ -848,7 +985,8 @@ export function ReceptionDashboard() {
         const items = unwrapAppointmentsList(res);
 
         if (items.length > 0) {
-          const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+          const lookups = buildAppointmentNameLookups(safePatients, doctors);
+          const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
           setAllApiAppointments((prev) => {
             const existingMap = new Map(prev.map((a) => [a.id, a]));
             mapped.forEach((a) => existingMap.set(a.id, a));
@@ -1091,52 +1229,54 @@ export function ReceptionDashboard() {
         />
       )}
 
-      {/* Date Filter Toolbar with 7 Presets */}
-      <div className="flex flex-col space-y-3 bg-white/5 border border-white/10 p-3.5 rounded-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <CalendarRange size={16} className="text-indigo-400" />
-            <span className="text-xs font-bold text-neutral-200 tracking-wide uppercase">{t('receptionDashboard.dateFilter.title')}:</span>
+      {/* Date Filter & Date Selection Toolbar - Single Clean Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white/5 border border-white/10 px-3.5 py-2.5 rounded-2xl shadow-sm">
+        {/* Left Side: Date Filter Preset Selector */}
+        <div className="flex items-center gap-2.5">
+          <CalendarRange size={15} className="text-indigo-400 shrink-0" />
+          <span className="text-xs font-bold text-neutral-200 tracking-wide uppercase shrink-0">
+            {t('receptionDashboard.dateFilter.title')}:
+          </span>
 
-            {/* Date Filter Dropdown Selector */}
-            <div className="relative inline-block">
-              <select
-                value={dateFilterPreset}
-                onChange={(e) => setDateFilterPreset(e.target.value as DatePreset)}
-                className="px-3 py-1.5 rounded-xl border border-indigo-500/30 bg-indigo-950/70 hover:bg-indigo-900/80 text-xs font-bold text-indigo-100 focus:outline-none focus:border-indigo-400 cursor-pointer shadow-md transition-all pr-8 appearance-none"
-              >
-                {DATE_PRESET_OPTIONS.map((preset) => (
-                  <option key={preset.id} value={preset.id} className="bg-slate-900 text-white font-medium py-1">
-                    {t(`receptionDashboard.dateFilter.presets.${preset.id}`) || preset.label}
-                  </option>
-                ))}
-              </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-indigo-300">
-                <ChevronRight size={13} className="rotate-90" />
-              </div>
+          {/* Date Filter Preset Dropdown */}
+          <div className="relative inline-block">
+            <select
+              value={dateFilterPreset}
+              onChange={(e) => setDateFilterPreset(e.target.value as DatePreset)}
+              className="px-3 py-1.5 rounded-xl border border-indigo-500/30 bg-indigo-950/70 hover:bg-indigo-900/80 text-xs font-bold text-indigo-100 focus:outline-none focus:border-indigo-400 cursor-pointer shadow-sm transition-all pr-8 appearance-none"
+            >
+              {DATE_PRESET_OPTIONS.map((preset) => (
+                <option key={preset.id} value={preset.id} className="bg-slate-900 text-white font-medium py-1">
+                  {t(`receptionDashboard.dateFilter.presets.${preset.id}`) || preset.label}
+                </option>
+              ))}
+            </select>
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-indigo-300">
+              <ChevronRight size={13} className="rotate-90" />
             </div>
           </div>
         </div>
 
-        {/* Dynamic Controls depending on date preset selection */}
-        {dateFilterPreset === 'today' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs">
-            <div className="flex items-center gap-2">
+        {/* Right Side: Date Navigation Controls & Active Date Display */}
+        <div className="flex flex-wrap items-center gap-3">
+          {dateFilterPreset === 'today' && (
+            <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={handlePrevDay}
                 title="Previous Day"
-                className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all"
+                className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all active:scale-95"
               >
-                <ChevronLeft size={14} />
+                <ChevronLeft size={13} />
               </button>
               <button
                 type="button"
                 onClick={handleToday}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${isTodaySelected
-                    ? 'bg-indigo-600 text-white shadow-sm'
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  isTodaySelected
+                    ? 'bg-indigo-600 text-white shadow-xs'
                     : 'border border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10'
-                  }`}
+                }`}
               >
                 {t('receptionDashboard.dateFilter.presets.today')}
               </button>
@@ -1144,57 +1284,62 @@ export function ReceptionDashboard() {
                 type="button"
                 onClick={handleNextDay}
                 title="Next Day"
-                className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all"
+                className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer transition-all active:scale-95"
               >
-                <ChevronRight size={14} />
+                <ChevronRight size={13} />
               </button>
               <input
                 type="date"
                 value={selectedDate}
                 onChange={(e) => setSelectedDate(e.target.value)}
-                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
               />
             </div>
-            <span className="text-neutral-400 font-medium">{t('receptionDashboard.dateFilter.presets.today')}: <strong className="text-indigo-300 font-mono">{formattedDateLabel}</strong></span>
-          </div>
-        )}
+          )}
 
-        {dateFilterPreset === 'custom' && (
-          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-white/10 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-neutral-400 font-medium">{t('receptionDashboard.dateFilter.startDate')}:</span>
+          {dateFilterPreset === 'custom' && (
+            <div className="flex items-center gap-2 flex-wrap text-xs">
+              <span className="text-neutral-400 font-medium text-[11px]">{t('receptionDashboard.dateFilter.startDate')}:</span>
               <input
                 type="date"
                 value={customStartDate}
                 onChange={(e) => setCustomStartDate(e.target.value)}
-                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
               />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-neutral-400 font-medium">{t('receptionDashboard.dateFilter.endDate')}:</span>
+              <span className="text-neutral-400 font-medium text-[11px]">{t('receptionDashboard.dateFilter.endDate')}:</span>
               <input
                 type="date"
                 value={customEndDate}
                 onChange={(e) => setCustomEndDate(e.target.value)}
-                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-2xs"
               />
             </div>
-            <span className="text-neutral-400 font-medium ml-auto">
-              {t('receptionDashboard.dateFilter.presets.custom')}: <strong className="text-indigo-300 font-mono">{customStartDate}</strong> to <strong className="text-indigo-300 font-mono">{customEndDate}</strong>
-            </span>
-          </div>
-        )}
+          )}
 
-        {dateFilterPreset !== 'today' && dateFilterPreset !== 'custom' && (
-          <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
-            <span className="text-neutral-400 font-medium">
-              {t('receptionDashboard.dateFilter.title')}: <strong className="text-indigo-300 font-mono">{activeDateRange.startDate}</strong> to <strong className="text-indigo-300 font-mono">{activeDateRange.endDate}</strong>
+          {/* Active Date Range Label / Status Badge */}
+          {dateFilterPreset === 'today' ? (
+            <span className="text-neutral-400 font-medium text-xs flex items-center gap-1.5 pl-1">
+              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{t('receptionDashboard.dateFilter.presets.today')}:</span>
+              <strong className="text-indigo-300 font-mono bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">
+                {formattedDateLabel}
+              </strong>
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/30">
-              {activeDateRange.label}
+          ) : dateFilterPreset === 'custom' ? (
+            <span className="text-neutral-300 font-medium text-xs bg-indigo-500/10 border border-indigo-500/30 px-2.5 py-1 rounded-lg font-mono">
+              {customStartDate} → {customEndDate}
             </span>
-          </div>
-        )}
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-neutral-400 font-medium text-xs font-mono">
+                {activeDateRange.startDate} → {activeDateRange.endDate}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/30">
+                {activeDateRange.label}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* KPI Stats */}
@@ -1366,7 +1511,8 @@ export function ReceptionDashboard() {
                           }
 
                           if (allItems.length > 0) {
-                            const mapped = allItems.map((item: any) => mapApiAppointmentToFrontend(item));
+                            const lookups = buildAppointmentNameLookups(safePatients, doctors);
+                            const mapped = allItems.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
                             setAllApiAppointments(mapped);
                             setTotalAppointmentsCount(Math.max(totalCount, mapped.length));
                           } else if (totalCount > 0) {
@@ -1453,7 +1599,12 @@ export function ReceptionDashboard() {
                         <td className="py-3 px-3 font-mono font-bold text-neutral-800 truncate">{appt.time}</td>
                         {showAllDates && <td className="py-3 px-3 font-mono text-neutral-600 truncate">{appt.date}</td>}
                         <td className="py-3 px-3 font-medium text-neutral-900 truncate" title={appt.patientName}>{appt.patientName}</td>
-                        <td className="py-3 px-3 text-neutral-700 font-medium truncate" title={appt.doctorName}>{appt.doctorName}</td>
+                        <td className="py-3 px-3 truncate" title={appt.doctorName}>
+                          <span className="font-semibold text-neutral-800 block truncate">{appt.doctorName}</span>
+                          {appt.specialty && (
+                            <span className="text-[10px] text-neutral-500 font-medium block truncate">{appt.specialty}</span>
+                          )}
+                        </td>
                         <td className="py-3 px-3">
                           <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-neutral-100 text-neutral-700">
                             {appt.type}

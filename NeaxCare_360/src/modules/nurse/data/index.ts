@@ -48,6 +48,7 @@ export interface ShiftEntry {
   shift: string;
   ward: string;
   status: 'Scheduled' | 'Completed' | 'Absent';
+  notes?: string | null;
 }
 
 export interface AttendanceRecord {
@@ -56,6 +57,9 @@ export interface AttendanceRecord {
   checkIn: string;
   checkOut?: string;
   status: 'Present' | 'Late' | 'Absent';
+  notes?: string | null;
+  nurseId?: number | string;
+  source?: string;
 }
 
 export interface HandoverNote {

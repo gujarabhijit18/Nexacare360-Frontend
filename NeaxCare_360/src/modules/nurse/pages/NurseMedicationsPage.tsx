@@ -25,6 +25,8 @@ import {
   DetailViewGrid,
 } from '@/components/ui/detail-view';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -869,52 +871,66 @@ export function NurseMedicationsPage() {
         </div>
       </div>
 
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 flex items-center justify-between bg-white border border-neutral-200 rounded-2xl shadow-sm">
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Total Prescriptions</p>
-            <h3 className="text-2xl font-black text-neutral-900">{medications.length}</h3>
-            <p className="text-[9px] text-neutral-400">Active prescription records</p>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
-            <FileSpreadsheet size={20} />
-          </div>
-        </div>
+      {/* Statistics Cards matching Patient Management BentoGrid */}
+      <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+        <BentoCell>
+          <StatCard
+            title="Total Prescriptions"
+            value={medications.length}
+            hint="Active prescription records"
+            icon={FileSpreadsheet}
+            color="blue"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => { setActiveTab('ehr'); setSearch(''); }}
+          />
+        </BentoCell>
 
-        <div className="p-5 flex items-center justify-between bg-white border border-neutral-200 rounded-2xl shadow-sm">
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Given Today</p>
-            <h3 className="text-2xl font-black text-emerald-600">{adminCount}</h3>
-            <p className="text-[9px] text-neutral-400">Doses administered today</p>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
-            <UserCheck size={20} />
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Given Today"
+            value={adminCount}
+            hint="Doses administered today"
+            icon={UserCheck}
+            color="emerald"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => { setActiveTab('schedule'); setSearch('Administered'); }}
+          />
+        </BentoCell>
 
-        <div className="p-5 flex items-center justify-between bg-white border border-neutral-200 rounded-2xl shadow-sm">
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Pending / Due Doses</p>
-            <h3 className="text-2xl font-black text-amber-600">{dueCount}</h3>
-            <p className="text-[9px] text-neutral-400">Awaiting nurse action</p>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600">
-            <Clock size={20} />
-          </div>
-        </div>
+        <BentoCell>
+          <StatCard
+            title="Pending / Due"
+            value={dueCount}
+            hint="Awaiting nurse action"
+            icon={Clock}
+            color="amber"
+            showAlertDot={dueCount > 0}
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => { setActiveTab('schedule'); setSearch('Due Soon'); }}
+          />
+        </BentoCell>
 
-        <div className="p-5 flex items-center justify-between bg-white border border-neutral-200 rounded-2xl shadow-sm">
-          <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Missed Doses</p>
-            <h3 className="text-2xl font-black text-rose-600">{missedCount}</h3>
-            <p className="text-[9px] text-neutral-400">Missed/delayed doses</p>
-          </div>
-          <div className="h-10 w-10 rounded-xl bg-rose-50 flex items-center justify-center text-rose-600">
-            <AlertCircle size={20} />
-          </div>
-        </div>
-      </div>
+        <BentoCell>
+          <StatCard
+            title="Missed Doses"
+            value={missedCount}
+            hint="Missed/delayed doses"
+            icon={AlertCircle}
+            color="rose"
+            showAlertDot={missedCount > 0}
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => { setActiveTab('schedule'); setSearch('Missed'); }}
+          />
+        </BentoCell>
+      </BentoGrid>
 
       {/* Tabs switches */}
       <div className="flex border-b border-neutral-200 gap-4">
@@ -978,10 +994,10 @@ export function NurseMedicationsPage() {
                 <tr>
                   <th className="py-3.5 px-4">Log ID</th>
                   <th className="py-3.5 px-4">Medication ID</th>
-                  <th className="py-3.5 px-4">Patient</th>
+                  <th className="py-3.5 px-4">Patient Name</th>
                   <th className="py-3.5 px-4">Medicine & Dosage</th>
                   <th className="py-3.5 px-4 text-center">Scheduled Time</th>
-                  <th className="py-3.5 px-4">Given By</th>
+                  <th className="py-3.5 px-4">Nurse Name</th>
                   <th className="py-3.5 px-4">Given Time</th>
                   <th className="py-3.5 px-4 text-center">Status</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>

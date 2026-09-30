@@ -1445,6 +1445,7 @@
     "actions": {
       "checkIn": "चेक-इन",
       "checkOut": "चेक-आउट",
+      "complete": "पूर्ण करा",
       "assignDoctor": "डॉक्टर नियुक्त करा"
     }
   },
