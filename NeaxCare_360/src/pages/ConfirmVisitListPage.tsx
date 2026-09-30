@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -167,7 +168,7 @@ const getQueueStatusStyle = (qStatus?: string | null) => {
   return 'bg-neutral-100 border border-neutral-200 text-neutral-700 font-semibold';
 };
 
-const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string => {
+const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any, t?: any): string => {
   const apptNo = item.appointment_number || `#${item.appointment_id}`;
   const patName = item.patient_name || 'N/A';
   const patId = item.patient_id ? `#${item.patient_id}` : 'N/A';
@@ -175,7 +176,7 @@ const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string
   const deptName = item.department_name || 'N/A';
   const dateVal = formatDateDisplay(item.appointment_date);
   const timeVal = formatTimeDisplay(item.appointment_time);
-  const statusVal = item.status || 'Confirmed';
+  const statusVal = item.status ? (t ? t('status.' + item.status.toLowerCase().replace(/_([a-z])/g, g => g[1].toUpperCase()), { defaultValue: item.status }) : item.status) : (t ? t('confirmVisitList.status.confirmed') : 'Confirmed');
   const checkInVal = formatDateTimeDisplay(item.check_in_time);
   const queueVal = item.queue_status || 'N/A';
   const symptomsVal = detail?.symptoms || item.symptoms || 'No symptoms specified.';
@@ -322,26 +323,26 @@ const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string
   <div class="report-card">
     <div class="header">
       <h1>NEXACARE <span>360</span></h1>
-      <p>Confirmed Clinical Visit Record</p>
-      <div class="ref-id">Appt No: ${apptNo}</div>
+      <p>${t ? t('confirmVisitList.details.headerSubtitle') : 'Confirmed Clinical Visit Record'}</p>
+      <div class="ref-id">${t ? t('confirmVisitList.details.apptNo') : 'Appt No'}: ${apptNo}</div>
     </div>
     
     <div class="section-title">Patient & Doctor Information</div>
     <div class="info-grid">
       <div class="info-item">
-        <div class="info-label">Patient Name</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.patientName') : 'Patient Name'}</div>
         <div class="info-value">${patName}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Patient ID</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.patientId') : 'Patient ID'}</div>
         <div class="info-value">${patId}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Attending Doctor</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.doctorName') : 'Attending Doctor'}</div>
         <div class="info-value">${docName}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Department</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.departmentName') : 'Department'}</div>
         <div class="info-value">${deptName}</div>
       </div>
     </div>
@@ -349,37 +350,37 @@ const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string
     <div class="section-title">Visit Schedule & Status</div>
     <div class="info-grid">
       <div class="info-item">
-        <div class="info-label">Appointment Date & Time</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.appointmentDate') : 'Appointment Date'} & Time</div>
         <div class="info-value">${dateVal} @ ${timeVal}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Status</div>
+        <div class="info-label">${t ? t('confirmVisitList.table.status') : 'Status'}</div>
         <div class="info-value"><span class="badge">${statusVal}</span></div>
       </div>
       <div class="info-item">
-        <div class="info-label">Check-in Time</div>
+        <div class="info-label">${t ? t('confirmVisitList.table.checkInTime') : 'Check-in Time'}</div>
         <div class="info-value">${checkInVal}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Queue Status</div>
+        <div class="info-label">${t ? t('confirmVisitList.table.queueStatus') : 'Queue Status'}</div>
         <div class="info-value">${queueVal}</div>
       </div>
     </div>
 
-    <div class="section-title">Symptoms Presentation</div>
+    <div class="section-title">${t ? t('confirmVisitList.details.symptomsTitle') : 'Symptoms Presentation'}</div>
     <div class="notes-box">${symptomsVal}</div>
 
-    <div class="section-title">Clinical Notes</div>
+    <div class="section-title">${t ? t('confirmVisitList.details.notesTitle') : 'Clinical Notes'}</div>
     <div class="notes-box">${notesVal}</div>
 
     <div class="footer">
       <div>
-        <span class="badge">Verified Backend Record</span>
+        <span class="badge">${t ? t('confirmVisitList.details.verifiedRecord') : 'Verified Backend Record'}</span>
         <div style="font-size: 9px; color: #94a3b8; margin-top: 6px;">Generated: ${new Date().toLocaleString()}</div>
       </div>
       <div class="signature-box">
         <div class="signature-line"></div>
-        <div class="signature-label">Authorized Signature</div>
+        <div class="signature-label">${t ? t('confirmVisitList.details.authorizedSignature') : 'Authorized Signature'}</div>
       </div>
     </div>
   </div>
@@ -388,6 +389,7 @@ const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string
 };
 
 export const ConfirmVisitListPage: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeRole } = useApp();
 
@@ -535,11 +537,11 @@ export const ConfirmVisitListPage: React.FC = () => {
           setTotalItems(res.data.total ?? items.length);
           setTotalPages(res.data.pages ?? 1);
         } else {
-          setError(res?.message || 'Unable to load confirmed visits.');
+          setError(res?.message || t('confirmVisitList.errors.loadFailed'));
           setVisitsList([]);
         }
       } catch (err: any) {
-        setError(err?.message || 'Unable to load confirmed visits.');
+        setError(err?.message || t('confirmVisitList.errors.loadFailed'));
         setVisitsList([]);
       } finally {
         setLoading(false);
@@ -608,7 +610,7 @@ export const ConfirmVisitListPage: React.FC = () => {
   const handlePrintReport = (visitItem: ConfirmedVisitItem) => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
-    const reportHtml = generateVisitReportHtml(visitItem, visitDetail);
+    const reportHtml = generateVisitReportHtml(visitItem, visitDetail, t);
     printWindow.document.write(reportHtml);
     printWindow.document.close();
     printWindow.focus();
@@ -641,8 +643,8 @@ export const ConfirmVisitListPage: React.FC = () => {
         </button>
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
           <PageHeader
-            title="Confirmed Visits"
-            subtitle="View and manage patients with confirmed appointments."
+            title={t("confirmVisitList.title")}
+            subtitle={t("confirmVisitList.subtitle")}
             action={
               <RefreshButton
                 onRefresh={handleRefresh}
@@ -665,13 +667,13 @@ export const ConfirmVisitListPage: React.FC = () => {
               onClick={() => fetchConfirmedVisits()}
               className="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-bold text-[10px] hover:bg-rose-700 cursor-pointer whitespace-nowrap"
             >
-              Try Again
+              {t("common.refresh") || "Try Again"}
             </button>
             <button
               onClick={() => setError(null)}
               className="text-rose-500 hover:text-rose-700 font-bold text-[10px] whitespace-nowrap"
             >
-              Dismiss
+              {t("common.close") || "Dismiss"}
             </button>
           </div>
         </div>
@@ -682,7 +684,7 @@ export const ConfirmVisitListPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 min-w-0">
             <Filter size={14} className="text-indigo-600 shrink-0" />
-            <span>Filter Visits</span>
+            <span>{t("confirmVisitList.filters.title")}</span>
           </div>
           {hasActiveFilters && (
             <button
@@ -703,7 +705,7 @@ export const ConfirmVisitListPage: React.FC = () => {
             />
             <input
               type="text"
-              placeholder="Search patient, appointment number..."
+              placeholder={t("confirmVisitList.filters.searchPlaceholder")}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -735,7 +737,7 @@ export const ConfirmVisitListPage: React.FC = () => {
               }}
               className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer truncate"
             >
-              <option value="">All Doctors</option>
+              <option value="">{t("confirmVisitList.filters.allDoctors")}</option>
               {mergedDoctorsList.map((doc) => (
                 <option key={doc.id} value={String(doc.id)}>
                   Dr. {doc.first_name || ''} {doc.last_name || doc.name || ''}
@@ -758,7 +760,7 @@ export const ConfirmVisitListPage: React.FC = () => {
               }}
               className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer truncate"
             >
-              <option value="">All Departments</option>
+              <option value="">{t("confirmVisitList.filters.allDepartments")}</option>
               {mergedDepartmentsList.map((dept) => (
                 <option key={dept.department_id || dept.id} value={String(dept.department_id || dept.id)}>
                   {dept.department_name || dept.name}
@@ -796,15 +798,15 @@ export const ConfirmVisitListPage: React.FC = () => {
           <table className="w-full min-w-[56rem] border-collapse text-left">
             <thead>
               <tr className="border-b border-neutral-100 bg-neutral-50/80 text-[10px] font-bold text-neutral-400 uppercase tracking-wider sticky top-0 z-10">
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 w-10 sm:w-12 whitespace-nowrap">Sr No</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">Appointment</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">Patient</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">Doctor & Dept</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[9rem]">Date & Time</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[5.5rem]">Status</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[6rem]">Queue Status</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">Check-in Time</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 text-right min-w-[4.5rem] whitespace-nowrap">Actions</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 w-10 sm:w-12 whitespace-nowrap">{t("confirmVisitList.table.srNo")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">{t("confirmVisitList.table.appointment")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">{t("confirmVisitList.table.patient")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">{t("confirmVisitList.table.doctorDept")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[9rem]">{t("confirmVisitList.table.dateTime")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[5.5rem]">${t ? t('confirmVisitList.table.status') : 'Status'}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[6rem]">${t ? t('confirmVisitList.table.queueStatus') : 'Queue Status'}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">${t ? t('confirmVisitList.table.checkInTime') : 'Check-in Time'}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 text-right min-w-[4.5rem] whitespace-nowrap">{t("confirmVisitList.table.actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100 text-[11px] sm:text-xs text-neutral-700">
@@ -854,10 +856,10 @@ export const ConfirmVisitListPage: React.FC = () => {
                         <User size={24} />
                       </div>
                       <h3 className="font-extrabold text-neutral-800 text-sm">
-                        No confirmed visits found
+                        {t("confirmVisitList.table.emptyTitle")}
                       </h3>
                       <p className="text-xs text-neutral-400 max-w-[250px] mx-auto">
-                        There are no confirmed appointments matching the selected filters.
+                        {t("confirmVisitList.table.emptySubtitle")}
                       </p>
                       {hasActiveFilters && (
                         <button
@@ -934,7 +936,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                         <span
                           className={`text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusBadgeClass}`}
                         >
-                          {item.status || 'Confirmed'}
+                          {item.status ? t(`status.${item.status.toLowerCase().replace(/_([a-z])/g, g => g[1].toUpperCase())}`, item.status) : t("confirmVisitList.status.confirmed")}
                         </span>
                       </td>
 
@@ -943,7 +945,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded-lg ${queueBadgeClass}`}
                         >
-                          {item.queue_status || 'Not Started'}
+                          {item.queue_status || t("confirmVisitList.status.notStarted")}
                         </span>
                       </td>
 
@@ -957,7 +959,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                         <div className="flex items-center justify-end gap-2">
                           <ViewActionButton
                             onClick={() => handleViewVisit(item)}
-                            title="View Visit Details"
+                            title={t("common.view")}
                             size={12}
                           />
                         </div>
@@ -1009,7 +1011,7 @@ export const ConfirmVisitListPage: React.FC = () => {
               <div className="flex flex-col items-center justify-center py-16 text-neutral-400">
                 <RefreshCw size={24} className="animate-spin text-indigo-500 mb-3" />
                 <p className="text-xs font-semibold">
-                  Fetching visit details from API...
+                  {t("confirmVisitList.details.fetching")}
                 </p>
               </div>
             ) : (
@@ -1031,63 +1033,63 @@ export const ConfirmVisitListPage: React.FC = () => {
                         </p>
                         <div className="flex items-center justify-center gap-2 mt-1 flex-wrap px-2">
                           <span className="text-[10px] text-indigo-600 font-mono bg-indigo-50 px-2 py-0.5 rounded font-bold break-all text-center">
-                            Appt No: {item.appointment_number || `#${item.appointment_id}`}
+                            ${t ? t('confirmVisitList.details.apptNo') : 'Appt No'}: {item.appointment_number || `#${item.appointment_id}`}
                           </span>
                         </div>
                       </div>
 
                       <DetailViewGrid>
                         <DetailViewField
-                          label="Appointment ID"
+                          label={t("confirmVisitList.details.appointmentId")}
                           value={`#${item.appointment_id}`}
                           variant="mono"
                         />
                         <DetailViewField
-                          label="Appointment Number"
+                          label={t("confirmVisitList.details.appointmentNumber")}
                           value={item.appointment_number || 'N/A'}
                           variant="mono"
                         />
                         <DetailViewField
-                          label="Patient Name"
+                          label={t("confirmVisitList.details.patientName")}
                           value={item.patient_name}
                           fullWidth
                         />
                         <DetailViewField
-                          label="Patient ID"
+                          label={t("confirmVisitList.details.patientId")}
                           value={`#${item.patient_id}`}
                           variant="highlight"
                         />
                         <DetailViewField
-                          label="Doctor Name"
+                          label={t("confirmVisitList.details.doctorName")}
                           value={item.doctor_name}
                         />
                         <DetailViewField
-                          label="Department Name"
+                          label={t("confirmVisitList.details.departmentName")}
                           value={item.department_name}
                         />
                         <DetailViewField
-                          label="Appointment Date"
+                          label={t("confirmVisitList.details.appointmentDate")}
                           value={formatDateDisplay(item.appointment_date)}
                           variant="mono"
                         />
                         <DetailViewField
-                          label="Appointment Time"
+                          label={t("confirmVisitList.details.appointmentTime")}
                           value={formatTimeDisplay(item.appointment_time)}
                           variant="mono"
                         />
                         <DetailViewField
-                          label="Status"
-                          value={item.status || 'Confirmed'}
+                          label={t("confirmVisitList.table.status")}
+                          value={item.status ? t(`status.${item.status.toLowerCase().replace(/_([a-z])/g, g => g[1].toUpperCase())}`, item.status) : t("confirmVisitList.status.confirmed")}
                           variant="badge"
                           badgeActive={item.status?.toLowerCase() === 'confirmed' || item.status?.toLowerCase() === 'completed'}
                         />
                         <DetailViewField
-                          label="Queue Status"
-                          value={item.queue_status || 'Not Started'}
+                          label={t("confirmVisitList.table.queueStatus")}
+                          value={item.queue_status || t("confirmVisitList.status.notStarted")}
                           variant="highlight"
                         />
                         <DetailViewField
-                          label="Check-in Time"
+                          label={t("confirmVisitList.table.checkInTime")}
                           value={formatDateTimeDisplay(item.check_in_time)}
                           variant="mono"
                           fullWidth
@@ -1101,7 +1103,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                             Symptoms Presentation
                           </h4>
                           <p className="text-xs text-neutral-600 bg-neutral-50 p-2.5 rounded-lg border border-neutral-100 leading-relaxed">
-                            {detail.symptoms || item.symptoms || 'No symptoms specified.'}
+                            {detail.symptoms || item.symptoms || t("confirmVisitList.details.noSymptoms")}
                           </p>
                         </div>
 
@@ -1111,7 +1113,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                           </h4>
                           <div className="text-xs text-neutral-700 bg-neutral-50 p-3 rounded-lg border border-neutral-100 leading-relaxed whitespace-pre-wrap">
                             <ExpandableText
-                              text={detail.notes || item.notes || 'No notes available.'}
+                              text={detail.notes || item.notes || t('confirmVisitList.details.noNotes')}
                               maxLength={100}
                             />
                           </div>
@@ -1148,7 +1150,7 @@ export const ConfirmVisitListPage: React.FC = () => {
               className="w-full sm:w-auto px-4 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all font-bold text-xs text-neutral-700 shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Printer size={12} className="shrink-0" />
-              <span>Print / Save PDF</span>
+              <span>{t("confirmVisitList.details.printBtn")}</span>
             </button>
             <button
               onClick={() => {

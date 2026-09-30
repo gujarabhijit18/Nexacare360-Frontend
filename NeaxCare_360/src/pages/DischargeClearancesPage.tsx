@@ -523,7 +523,6 @@ const ACTIVE_DISCHARGE_STATUS_FILTERS = [
   { value: 'billing_pending', label: 'Billing' },
   { value: 'payment_pending', label: 'Payment' },
   { value: 'doctor_pending', label: 'Doctor' },
-  { value: 'ready', label: 'Ready' },
 ] as const;
 
 const getConditionBadgeClass = (condition: string | null | undefined): string => {
@@ -3104,13 +3103,7 @@ const DischargeClearancesPage: React.FC = () => {
       pharmacyPending: activeDischarges.filter((d) => !d.pharmacy_cleared).length,
       billingPending: activeDischarges.filter((d) => !d.billing_cleared).length,
       paymentPending: activeDischarges.filter((d) => !d.payment_cleared).length,
-      ready: activeDischarges.filter(
-        (d) =>
-          d.pharmacy_cleared &&
-          d.billing_cleared &&
-          d.payment_cleared &&
-          d.doctor_approved
-      ).length,
+      doctorPending: activeDischarges.filter((d) => !d.doctor_approved).length,
     };
   }, [activeDischarges]);
 
@@ -3126,14 +3119,14 @@ const DischargeClearancesPage: React.FC = () => {
         const bedLine = resolveDischargeBedLine(row).toLowerCase();
         const doctorName = resolveDischargeDoctorName(row).toLowerCase();
         return (
-          d.discharge_number.toLowerCase().includes(q) ||
+          String(d.discharge_number || '').toLowerCase().includes(q) ||
           patientName.includes(q) ||
           bedLine.includes(q) ||
           doctorName.includes(q) ||
-          d.patient_id.toString().includes(q) ||
-          d.appointment_id.toString().includes(q) ||
-          d.doctor_id.toString().includes(q) ||
-          d.bed_id.toString().includes(q) ||
+          String(d.patient_id || '').includes(q) ||
+          String(d.appointment_id || '').includes(q) ||
+          String(d.doctor_id || '').includes(q) ||
+          String(d.bed_id || '').includes(q) ||
           String(d.gate_pass_number || '').toLowerCase().includes(q)
         );
       });
@@ -3195,7 +3188,7 @@ const DischargeClearancesPage: React.FC = () => {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input
               type="text"
-              placeholder={t('dischargeClearancesPage.page.searchPlaceholder', 'Search...')}
+              placeholder={t('dischargeClearancesPage.page.searchPlaceholder', 'Search by patient name...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full sm:w-auto min-w-0 pl-9 pr-4 py-2 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-xs"
@@ -3222,30 +3215,40 @@ const DischargeClearancesPage: React.FC = () => {
               value={stats.active}
               icon={LogOut}
               color="blue"
+              onClick={() => { setSelectedTab('active'); setStatusFilter('all'); }}
+              className="cursor-pointer hover:-translate-y-0.5 transition-all"
             />
             <StatCard
               title={t('dischargeClearancesPage.stats.pharmacyPending', 'Pharmacy Pending')}
               value={stats.pharmacyPending}
               icon={Pill}
               color="amber"
+              onClick={() => { setSelectedTab('active'); setStatusFilter('pharmacy_pending'); }}
+              className="cursor-pointer hover:-translate-y-0.5 transition-all"
             />
             <StatCard
               title={t('dischargeClearancesPage.stats.billingPending', 'Billing Pending')}
               value={stats.billingPending}
               icon={Receipt}
               color="amber"
+              onClick={() => { setSelectedTab('active'); setStatusFilter('billing_pending'); }}
+              className="cursor-pointer hover:-translate-y-0.5 transition-all"
             />
             <StatCard
               title={t('dischargeClearancesPage.stats.paymentPending', 'Payment Pending')}
               value={stats.paymentPending}
               icon={CreditCard}
               color="rose"
+              onClick={() => { setSelectedTab('active'); setStatusFilter('payment_pending'); }}
+              className="cursor-pointer hover:-translate-y-0.5 transition-all"
             />
             <StatCard
-              title={t('dischargeClearancesPage.stats.readyForDischarge', 'Ready for Discharge')}
-              value={stats.ready}
-              icon={CheckCircle}
+              title={t('dischargeClearancesPage.stats.doctorPending', 'Doctor Approval Pending')}
+              value={stats.doctorPending}
+              icon={UserCheck}
               color="emerald"
+              onClick={() => { setSelectedTab('active'); setStatusFilter('doctor_pending'); }}
+              className="cursor-pointer hover:-translate-y-0.5 transition-all"
             />
           </div>
 
