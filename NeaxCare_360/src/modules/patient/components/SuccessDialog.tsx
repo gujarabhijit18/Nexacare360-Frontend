@@ -3,6 +3,15 @@ import { Check } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { Appointment } from '../types';
 import { patientDialogContent } from '../styles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface SuccessDialogProps {
   open: boolean;

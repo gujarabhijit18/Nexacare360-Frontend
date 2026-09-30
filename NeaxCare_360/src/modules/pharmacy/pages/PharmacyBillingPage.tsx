@@ -13,6 +13,15 @@ import { showApiError } from '@/utils/showApiError';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { StatCard } from '@/components/cards/StatCard';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export interface DispenseResponseBodyUI {
   dispenseId: string;

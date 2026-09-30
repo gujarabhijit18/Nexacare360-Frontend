@@ -53,6 +53,15 @@ import type {
 } from '@/api/api';
 
 import { StaffScheduleManagement } from '@/components/staff/StaffScheduleManagement';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const STAFF_ROLES = ['Nurse', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician'] as const;
 

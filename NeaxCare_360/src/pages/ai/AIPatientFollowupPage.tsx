@@ -10,6 +10,15 @@ import {
   followupRecommendations,
   followupActivity,
 } from '@/data/aiFollowup';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIPatientFollowupPage() {
   return (

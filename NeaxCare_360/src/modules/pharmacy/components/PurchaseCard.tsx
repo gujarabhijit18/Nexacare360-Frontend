@@ -2,6 +2,15 @@ import { Edit2, Trash2 } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import type { PurchaseOrder } from '../types';
 import { StatusBadge } from './StatusBadge';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PurchaseCardProps {
   purchase: PurchaseOrder;

@@ -42,6 +42,15 @@ import {
 import { isAppointmentConfirmed } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { normalizeAppLanguage } from '@/i18n';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Scheduled: 'Check-In',

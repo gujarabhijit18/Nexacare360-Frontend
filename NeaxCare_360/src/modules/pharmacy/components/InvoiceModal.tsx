@@ -1,6 +1,15 @@
 import { Printer, Download } from 'lucide-react';
 import type { InvoiceItem } from '../types';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface InvoiceModalProps {
   open: boolean;

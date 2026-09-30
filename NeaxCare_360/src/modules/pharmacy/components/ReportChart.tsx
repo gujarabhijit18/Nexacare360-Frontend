@@ -14,6 +14,15 @@ import {
   YAxis,
 } from 'recharts';
 import { BarChart3 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface ReportChartProps {
   title: string;

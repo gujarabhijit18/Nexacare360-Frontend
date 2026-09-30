@@ -1,4 +1,13 @@
 import type { PortalLanguage } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export interface TranslationStrings {
   welcomeTitle: string;

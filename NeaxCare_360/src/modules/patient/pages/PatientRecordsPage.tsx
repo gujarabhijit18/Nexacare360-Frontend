@@ -10,6 +10,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 function formatVisitDate(value: string): string {
   const d = new Date(value);

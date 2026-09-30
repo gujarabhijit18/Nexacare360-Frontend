@@ -61,6 +61,15 @@ import {
 import { useApp } from '@/context/AppContext';
 import { demoPatients } from '@/data/patients';
 import { demoDoctors } from '@/data/doctors';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PharmacyContextType {
   medicines: Medicine[];

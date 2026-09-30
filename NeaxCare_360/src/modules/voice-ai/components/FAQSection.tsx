@@ -17,6 +17,15 @@ import { FAQDialog } from './FAQDialog';
 import { FAQSkeleton } from './VoiceAISkeletons';
 import { lightInputClassName, lightSelectClassName } from './lightFormStyles';
 import { cn } from '@/lib/utils';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface FAQSectionProps {
   faqs: VoiceFaq[];

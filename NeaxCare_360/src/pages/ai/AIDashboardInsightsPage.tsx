@@ -6,6 +6,15 @@ import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIInsightCard } from '@/components/ai/AIInsightCard';
 import { roleInsights, roleRecommendations } from '@/data/aiInsights';
 import { occupancyForecast } from '@/data/forecast';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const adminInsights = roleInsights.admin;
 const adminRecs = roleRecommendations.admin;

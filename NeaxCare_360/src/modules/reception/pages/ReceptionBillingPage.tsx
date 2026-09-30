@@ -36,6 +36,15 @@ import { getVisitStatusOverride } from '../data/mockVisits';
 import { toast } from '@/hooks/useToast';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue', 'Refunded'];
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'Last 1 Month', 'Last 3 Months', 'Quarterly', 'Yearly', 'Custom range'];

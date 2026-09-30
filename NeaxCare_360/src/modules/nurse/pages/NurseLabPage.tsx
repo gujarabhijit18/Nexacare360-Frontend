@@ -58,6 +58,15 @@ import {
   type LabReport as ApiLabReport,
   type LabSample as ApiLabSample,
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const SAMPLE_TYPES = [
   'Blood (Venous / Whole Blood)',

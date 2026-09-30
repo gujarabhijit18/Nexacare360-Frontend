@@ -45,6 +45,15 @@ import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PrescriptionItemSummary {
   name: string;

@@ -13,6 +13,15 @@ import {
   revenueRecommendations,
   revenueActivity,
 } from '@/data/aiRevenue';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIRevenueForecastPage() {
   return (

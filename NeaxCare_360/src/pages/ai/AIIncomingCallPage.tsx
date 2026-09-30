@@ -36,6 +36,15 @@ import {
   fetchDoctorsList,
   createRealAppointment
 } from '@/data/aiIncomingCall';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIIncomingCallPage() {
   const [liveCalls, setLiveCalls] = useState(initialLiveCalls);

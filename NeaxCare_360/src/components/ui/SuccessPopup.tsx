@@ -135,7 +135,7 @@ export function SuccessPopup({
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.9, y: 20, opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="relative w-full max-w-md bg-white border border-neutral-100 dark:border-neutral-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 text-center cursor-default max-h-[min(90dvh,calc(100vh-2rem))] overflow-y-auto"
+            className="relative w-full max-w-md bg-white dark:bg-[#0b0f19] border border-neutral-100 dark:border-white/10 rounded-3xl shadow-xl p-6 text-center cursor-default max-h-[min(90dvh,calc(100vh-2rem))] overflow-y-auto"
             data-overlay-scrollable
             onClick={(e) => e.stopPropagation()}
           >
@@ -172,10 +172,10 @@ export function SuccessPopup({
               />
             </div>
 
-            <h3 className="text-2xl font-bold bg-gradient-to-r from-neutral-900 to-neutral-700 bg-clip-text text-transparent">
+            <h3 className="text-2xl font-bold bg-gradient-to-r from-neutral-900 to-neutral-700 dark:from-white dark:to-neutral-300 bg-clip-text text-transparent">
               {title}
             </h3>
-            <p className="text-sm text-neutral-500 mt-2 font-medium">
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-2 font-medium">
               {message || getDefaultMessage(entityType, type)}
             </p>
 
@@ -184,9 +184,9 @@ export function SuccessPopup({
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className={`mt-6 p-4 border rounded-2xl text-left flex items-center gap-4 ${theme.cardBg}`}
+                className={`mt-6 p-4 border dark:border-white/10 rounded-2xl text-left flex items-center gap-4 ${theme.cardBg}`}
               >
-                <div className="relative shrink-0 w-16 h-16 rounded-xl bg-neutral-200 border border-neutral-300 overflow-hidden flex items-center justify-center">
+                <div className="relative shrink-0 w-16 h-16 rounded-xl bg-neutral-200 dark:bg-white/10 border border-neutral-300 dark:border-white/5 overflow-hidden flex items-center justify-center">
                   {!isPatient && doctorInfo?.profile_image ? (
                     <img
                       src={doctorInfo.profile_image}
@@ -204,7 +204,7 @@ export function SuccessPopup({
                   {isPatient && patientInfo ? (
                     <>
                       <h4
-                        className={`text-base font-bold text-neutral-800 flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-neutral-500' : ''}`}
+                        className={`text-base font-bold text-neutral-800 dark:text-white flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-neutral-500 dark:text-neutral-400' : ''}`}
                       >
                         {patientInfo.first_name} {patientInfo.last_name}
                         {!isDelete && <Sparkles size={14} className="text-amber-500 fill-amber-500 shrink-0" />}
@@ -229,7 +229,7 @@ export function SuccessPopup({
                   ) : doctorInfo ? (
                     <>
                       <h4
-                        className={`text-base font-bold text-neutral-800 flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-neutral-500' : ''}`}
+                        className={`text-base font-bold text-neutral-800 dark:text-white flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-neutral-500 dark:text-neutral-400' : ''}`}
                       >
                         Dr. {doctorInfo.first_name} {doctorInfo.last_name}
                         {!isDelete && <Sparkles size={14} className="text-amber-500 fill-amber-500 shrink-0" />}

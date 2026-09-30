@@ -4,6 +4,15 @@ import { StaffScheduleManagement } from '@/components/staff/StaffScheduleManagem
 import { listStaffApi } from '@/api/api';
 import type { Staff } from '@/api/api';
 import { useApp } from '@/context/AppContext';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function StaffSchedulePage() {
   const { currentUser } = useApp();

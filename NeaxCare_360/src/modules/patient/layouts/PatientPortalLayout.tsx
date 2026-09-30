@@ -7,6 +7,15 @@ import { Button } from '@/components/ui/button';
 import { PatientSidebar } from '../components/PatientSidebar';
 import { PatientHeader } from '../components/PatientHeader';
 import { useRegisterScrollLockRoot } from '@/hooks/useRegisterScrollLockRoot';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function PatientPortalLayout() {
   const [mobileNav, setMobileNav] = useState(false);

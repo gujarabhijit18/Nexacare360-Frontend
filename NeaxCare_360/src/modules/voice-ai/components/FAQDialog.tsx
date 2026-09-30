@@ -6,6 +6,15 @@ import { Input } from '@/components/ui/input';
 import type { VoiceFaq } from '../types';
 import { LANGUAGE_CODE_OPTIONS } from '../types';
 import { lightInputClassName, lightSelectClassName, lightTextareaClassName } from './lightFormStyles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface FAQDialogProps {
   open: boolean;

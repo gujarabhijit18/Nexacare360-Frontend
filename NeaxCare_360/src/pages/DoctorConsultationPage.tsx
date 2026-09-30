@@ -39,6 +39,15 @@ import {
   Layers,
   Heart
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PrescriptionItem {
   medicineName: string;

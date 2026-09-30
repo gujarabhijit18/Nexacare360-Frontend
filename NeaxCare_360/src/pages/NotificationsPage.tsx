@@ -27,6 +27,15 @@ import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { useToast } from '@/hooks/useToast';
 import { PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const PUSH_SUBSCRIPTION_STORAGE_KEY = 'nexacare_web_push_subscription';
 const PUSH_SW_URL = '/push-sw.js';

@@ -14,6 +14,15 @@ import {
   forecastRecommendations,
   forecastActivity,
 } from '@/data/aiForecast';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIDemandForecastPage() {
   return (

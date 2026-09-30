@@ -3,6 +3,15 @@ import { ScanLine, Upload } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import { documentScans, ocrKpis, ocrPreviewText, ocrActivity } from '@/data/aiOCR';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIDocumentScannerPage() {
   const [selected, setSelected] = useState(documentScans[0]);

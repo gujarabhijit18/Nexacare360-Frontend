@@ -13,6 +13,15 @@ import {
   billingRecommendations,
   billingActivity,
 } from '@/data/aiBilling';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIBillingSuggestionsPage() {
   const lastUpdated = new Date().toLocaleString();

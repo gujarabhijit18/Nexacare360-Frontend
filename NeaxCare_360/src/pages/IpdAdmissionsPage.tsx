@@ -53,6 +53,15 @@ import {
   Loader2,
   Info
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export type TriageLevel = 1 | 2 | 3 | 4 | 5;
 export type TriageLabel = 'Critical' | 'Severe' | 'Moderate' | 'Mild' | 'Stable';

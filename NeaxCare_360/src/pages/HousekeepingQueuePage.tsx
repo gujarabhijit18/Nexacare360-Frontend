@@ -22,6 +22,15 @@ import {
   ShieldAlert,
   FileText
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export interface HousekeepingTask {
   id: string;

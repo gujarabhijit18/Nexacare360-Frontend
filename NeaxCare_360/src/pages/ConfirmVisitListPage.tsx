@@ -40,6 +40,15 @@ import {
 } from '../api/api';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export interface ConfirmedVisitItem {
   appointment_id: number;

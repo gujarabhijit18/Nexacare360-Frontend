@@ -19,6 +19,7 @@ import type { PageId } from '@/context/AppContext';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
 import { LanguageDropdown } from '@/components/layout/LanguageDropdown';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { PROFILE_UPDATED_EVENT, resolveUserAvatarUrl } from '@/utils/userProfileSync';
 import { toTitleCase } from '@/utils/formatDisplayText';
 
@@ -187,10 +188,6 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
         {onOpenMenu && (
           <span className="font-bold text-[13px] sm:text-sm text-neutral-800 dark:text-cyan-400 md:hidden truncate">NexaCare AI 360</span>
         )}
-        <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border border-indigo-100 dark:border-white/10 bg-indigo-50/50 dark:bg-white/5 text-indigo-700 dark:text-indigo-300 text-xs font-bold shadow-xs">
-          <Activity size={15} className="text-indigo-600 dark:text-indigo-400 animate-pulse" />
-          <span>NexaCare System Online</span>
-        </div>
       </div>
 
       {/* Right Controls Container */}
@@ -212,20 +209,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
         {/* AI Quick Actions Removed */}        <LanguageDropdown isDark={isDark} />
 
         {/* Dark/Light Mode Switcher */}
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={toggleTheme}
-          aria-label="Toggle theme"
-          title="Dark/Light Mode"
-          className={`h-9 w-9 rounded-xl border transition-all cursor-pointer ${
-            isDark
-              ? 'border-white/10 bg-white/5 text-amber-400 hover:bg-white/10'
-              : 'border-neutral-200/80 bg-neutral-50 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
-          }`}
-        >
-          {isDark ? <Sun size={16} /> : <Moon size={16} />}
-        </Button>
+        <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
 
         {/* Notifications Button & Dropdown */}
         <div className="relative" ref={notificationsRef}>

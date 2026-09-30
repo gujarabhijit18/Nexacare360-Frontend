@@ -44,6 +44,15 @@ import {
   getNurseDashboardApi,
   parseNurseId,
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PatientOption {
   id: number;

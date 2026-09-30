@@ -70,6 +70,15 @@ import type {
 } from '../types';
 import { API_LANGUAGE_CODES, LANGUAGE_DISPLAY_TO_CODE } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 function nowIso() {
   return new Date().toISOString();

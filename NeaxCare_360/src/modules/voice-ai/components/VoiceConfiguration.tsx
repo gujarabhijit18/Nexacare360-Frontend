@@ -6,6 +6,15 @@ import { cn } from '@/lib/utils';
 import type { VoiceConfiguration } from '../types';
 import { VOICE_LANGUAGES, VOICE_PROFILES } from '../data';
 import { lightInputClassName, lightSelectClassName } from './lightFormStyles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 interface VoiceConfigurationProps {
   value: VoiceConfiguration;
   onChange: (next: VoiceConfiguration) => void;

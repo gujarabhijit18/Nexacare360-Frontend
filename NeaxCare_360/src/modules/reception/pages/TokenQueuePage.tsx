@@ -18,6 +18,15 @@ import { callNextPatient, fetchTokens, fetchDoctorsLookup, fetchDepartmentsLooku
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { normalizeAppLanguage } from '@/i18n';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const STATUS_FILTERS = ['All', 'Pending', 'Waiting', 'Confirmed', 'Completed', 'Cancelled'];
 

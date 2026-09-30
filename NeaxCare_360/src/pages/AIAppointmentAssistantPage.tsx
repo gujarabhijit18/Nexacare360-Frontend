@@ -43,6 +43,15 @@ import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIAppointmentAssistantPage() {
   const { theme, appointments, bookAppointment, patients } = useApp();

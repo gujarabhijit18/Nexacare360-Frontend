@@ -4,6 +4,15 @@ import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { cmsReportsKpis, cmsReportTypes } from '@/data/cms';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/useToast';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function CmsReportsPage() {
   const { toast } = useToast();

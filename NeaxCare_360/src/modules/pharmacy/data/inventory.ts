@@ -1,4 +1,13 @@
 import type { CategoryPoint, DailySalesPoint, InventoryMovement } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const inventoryMovements: InventoryMovement[] = [
   { id: 'MOV-001', medicineId: 'MED-001', medicineName: 'Dolo 650 Tablet', type: 'Stock In', quantity: 300, date: '2026-05-20', reference: 'PO-2201' },

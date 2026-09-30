@@ -3,6 +3,15 @@ import { Bell, Search, ChevronDown, Hospital as HospitalIcon, User, RefreshCw, L
 import { useNavigate } from 'react-router-dom';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function PatientHeader() {
   const {

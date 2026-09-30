@@ -1,4 +1,13 @@
 import type { CategoryPoint, DailySalesPoint, MonthlySalesPoint } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const dailySalesReport: DailySalesPoint[] = [
   { label: '09:00', sales: 3200 },

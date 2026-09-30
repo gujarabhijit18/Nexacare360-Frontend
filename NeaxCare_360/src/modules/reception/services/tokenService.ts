@@ -14,6 +14,15 @@ import {
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
 import { setMockVisitStatus, getVisitStatusOverride } from '../data/mockVisits';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export async function fetchTokenCancelReason(appointmentId: string): Promise<string | null> {
   if (!appointmentId) return null;

@@ -1,4 +1,13 @@
 import type { VisitAppointment, VisitStatus } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const STORAGE_KEY = 'reception_visit_status_overrides_v1';
 

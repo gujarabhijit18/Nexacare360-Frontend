@@ -1,5 +1,14 @@
 import type { PortalLanguage } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const labels: Record<PortalLanguage, string> = { en: 'EN', hi: 'हि', mr: 'म' };
 

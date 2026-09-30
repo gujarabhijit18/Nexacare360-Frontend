@@ -1,6 +1,15 @@
 import { Loader2 } from 'lucide-react';
 import type { DoctorOption, VisitAppointment } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface AssignDoctorModalProps {
   open: boolean;

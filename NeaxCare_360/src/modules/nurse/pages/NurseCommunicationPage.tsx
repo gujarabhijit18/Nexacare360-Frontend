@@ -18,6 +18,15 @@ import {
   parseNurseId,
   type NurseNotificationItem,
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function NurseCommunicationPage() {
   const {

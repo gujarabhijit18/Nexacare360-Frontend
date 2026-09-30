@@ -1,3 +1,11 @@
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
 export type AppointmentStatus = 'Upcoming' | 'Completed' | 'Cancelled' | 'Today';
 export type ConsultationType = 'In-Person' | 'Video' | 'Follow-up';
 export type LabReportStatus = 'Pending' | 'Completed';

@@ -1,4 +1,13 @@
 import type { AppointmentStatus, LabReportStatus } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const statusStyles: Record<string, string> = {
   Upcoming: 'bg-blue-50 text-blue-700 border border-blue-100',

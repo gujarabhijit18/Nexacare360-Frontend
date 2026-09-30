@@ -6,6 +6,15 @@ import { PatientPageHeader, SkeletonCard } from '../components';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { patientCard, patientSectionHeader } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 function formatDate(value: string): string {
   const d = new Date(value);

@@ -59,6 +59,15 @@ import {
 } from '../api/api';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 function extractApiError(err: any): { message: string; fieldErrors?: Record<string, string> } {
     if (!err) return { message: 'An unexpected error occurred' };

@@ -13,6 +13,15 @@ import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { demoPatients } from '@/data/patients';
 import { demoDoctors } from '@/data/doctors';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function PharmacyPrescriptionsPage() {
   const { medicines, prescriptions, patients, doctors, getPrescription, loadAllData, loading } = usePharmacy();

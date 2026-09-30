@@ -90,6 +90,15 @@ import {
   ProcedureCharge,
 } from '@/types/discharge';
 import { DialogDescription } from '@radix-ui/react-dialog';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 // Utility functions
 const formatDateTime = (isoString: string | null | undefined): string => {

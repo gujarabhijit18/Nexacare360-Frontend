@@ -12,6 +12,15 @@ import { Edit3, AlertCircle, RefreshCw } from 'lucide-react';
 import { AxiosError } from 'axios';
 import { useApp } from '@/context/AppContext';
 import { writeProfileOverrideCache } from '@/utils/userProfileSync';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const ProfilePage: React.FC = () => {
   const { toast } = useToast();

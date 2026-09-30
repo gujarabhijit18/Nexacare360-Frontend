@@ -1,5 +1,14 @@
 import { cn } from '@/lib/utils';
 import type { VoiceAiSectionId } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const VOICE_AI_SECTIONS: Array<{ id: VoiceAiSectionId; label: string }> = [
   { id: 'voice-configuration', label: 'Voice Configuration' },

@@ -15,6 +15,15 @@ import { UserSettings, AppointmentSettings, BillingSettings } from '@/types/sett
 import { toast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { formatApiTimeForInput, formatTimeForApi } from '@/utils/settingsTimeUtils';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void; disabled?: boolean }> = ({ enabled, onChange, disabled }) => (
   <button 

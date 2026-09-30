@@ -34,6 +34,15 @@ import {
   Trash2,
   Edit3
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export interface EdVitals {
   bpSystolic: number;

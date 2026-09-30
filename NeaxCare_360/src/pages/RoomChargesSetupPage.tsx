@@ -34,6 +34,15 @@ import type { RoomTariff } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { useApp } from '@/context/AppContext';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const ROOM_TYPES = ['General', 'General Ward', 'ICU', 'Emergency', 'Deluxe', 'Private', 'Semi-Private', 'Special'] as const;
 

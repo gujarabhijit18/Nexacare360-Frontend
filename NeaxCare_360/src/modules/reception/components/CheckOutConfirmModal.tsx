@@ -2,6 +2,15 @@ import type { VisitAppointment } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { isAppointmentBeforeScheduledTime } from '../services/checkInService';
 import { AlertCircle } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface CheckOutConfirmModalProps {
   open: boolean;

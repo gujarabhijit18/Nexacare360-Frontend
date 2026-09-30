@@ -11,6 +11,15 @@ import {
   clearApiCache,
 } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionBillItem, ReceptionPaymentStatus } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
   const s = String(raw ?? 'Pending').toLowerCase().trim();

@@ -3,6 +3,15 @@ import { HelpCircle, Send } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import { faqKpis, suggestedQuestions, queryAnalytics, faqActivity, faqCannedResponses } from '@/data/aiFaq';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIFAQSupportBotPage() {
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; text: string }[]>([

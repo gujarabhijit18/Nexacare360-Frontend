@@ -12,6 +12,14 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend
 } from 'recharts';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
 import {
   getPendingAdmissionsApi,
   listPatientsApi,
@@ -877,12 +885,8 @@ export function BedAllocationPage() {
   const { activeRole } = useApp();
   const [floors, setFloors] = useState<Floor[]>([]);
   const [patients, setPatients] = useState<PatientInfo[]>([]);
-  const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
-  const [logsLoading, setLogsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [analyticsSummary, setAnalyticsSummary] = useState<BedAnalyticsSummary | null>(null);
-  const [icuAnalytics, setIcuAnalytics] = useState<BedIcuAnalytics | null>(null);
   const [awaitingAdmissions, setAwaitingAdmissions] = useState<AwaitingAdmission[]>([]);
   const [pendingQueueStats, setPendingQueueStats] = useState({
     apiTotal: 0,
@@ -973,31 +977,65 @@ export function BedAllocationPage() {
     return items;
   }, []);
 
-  const refreshLogs = useCallback(async (floorList: Floor[]) => {
-    const res = await listBedActivityLogsApi();
-    const rawLogs = unwrapList<BedActivityLogApi>(res).map(mapApiLogToLog);
+  const {
+    data: logs = [],
+    isLoading: isLogsLoading,
+    isFetching: isLogsFetching,
+    error: logsError,
+    refetch: refetchLogs
+  } = useApiQuery({
+    queryKey: ['bed-activity-logs', floors.length],
+    queryFn: async () => {
+      const res = await listBedActivityLogsApi();
+      const rawLogs = unwrapList<BedActivityLogApi>(res).map(mapApiLogToLog);
 
-    const cache = buildActivityLogNameCache(floorList);
-    try {
-      const patientMap = await fetchAllPatientNameMap();
-      patientMap.forEach((name, id) => cache.patients.set(id, name));
-    } catch {
-      /* floor tree + per-id fetch still apply */
-    }
+      const cache = buildActivityLogNameCache(floors);
+      try {
+        const patientMap = await fetchAllPatientNameMap();
+        patientMap.forEach((name, id) => cache.patients.set(id, name));
+      } catch {
+        /* floor tree + per-id fetch still apply */
+      }
 
-    await hydrateMissingActivityLogNames(cache, rawLogs);
+      await hydrateMissingActivityLogNames(cache, rawLogs);
 
-    setLogs(rawLogs.map((log) => enrichActivityLogLabels(log, floorList, cache)));
-  }, []);
+      return rawLogs.map((log) => enrichActivityLogLabels(log, floors, cache));
+    },
+    enabled: activeTab === 'analytics' && floors.length > 0,
+  });
+
+  const { 
+    data: analyticsSummary = null, 
+    isLoading: isAnalyticsLoading, 
+    refetch: refetchSummary,
+    error: analyticsError 
+  } = useApiQuery({
+    queryKey: ['bed-analytics-summary'],
+    queryFn: async () => {
+      const res = await getBedAnalyticsSummaryApi();
+      return unwrapObject<BedAnalyticsSummary>(res);
+    },
+  });
+
+  const { 
+    data: icuAnalytics = null, 
+    isLoading: isIcuAnalyticsLoading, 
+    refetch: refetchIcu,
+    error: icuAnalyticsError 
+  } = useApiQuery({
+    queryKey: ['bed-analytics-icu'],
+    queryFn: async () => {
+      const res = await getBedIcuAnalyticsApi();
+      return unwrapObject<BedIcuAnalytics>(res);
+    },
+  });
 
   const refreshAnalytics = useCallback(async () => {
-    const [summaryRes, icuRes] = await Promise.all([
-      getBedAnalyticsSummaryApi(),
-      getBedIcuAnalyticsApi(),
+    await Promise.all([
+      refetchSummary(),
+      refetchIcu(),
     ]);
-    setAnalyticsSummary(unwrapObject<BedAnalyticsSummary>(summaryRes));
-    setIcuAnalytics(unwrapObject<BedIcuAnalytics>(icuRes));
-  }, []);
+  }, [refetchSummary, refetchIcu]);
 
   const refreshPatients = useCallback(async (floorList: Floor[]) => {
     const res = await listPatientsApi({ page: 1, size: 200 });
@@ -1074,19 +1112,11 @@ export function BedAllocationPage() {
   floorsRef.current = floors;
 
   const refreshActivityLogsData = useCallback(async () => {
-    setLogsLoading(true);
-    try {
-      let floorList = floorsRef.current;
-      if (floorList.length === 0) {
-        floorList = await refreshFloors();
-      }
-      await refreshLogs(floorList);
-    } catch (err) {
-      showApiError(err);
-    } finally {
-      setLogsLoading(false);
+    if (floors.length === 0) {
+      await refreshFloors();
     }
-  }, [refreshFloors, refreshLogs]);
+    await refetchLogs();
+  }, [floors.length, refreshFloors, refetchLogs]);
 
   const refreshForActiveTab = useCallback(async () => {
     if (activeTab === 'analytics') {
@@ -1105,12 +1135,12 @@ export function BedAllocationPage() {
         refreshAdmissionQueue(floorList),
       ]);
       if (activeTab === 'analytics') {
-        await refreshLogs(floorList);
+        await refetchLogs();
       }
     } catch (err) {
       showApiError(err);
     }
-  }, [activeTab, refreshFloors, refreshLogs, refreshAnalytics, refreshPatients, refreshAdmissionQueue]);
+  }, [activeTab, refreshFloors, refetchLogs, refreshAnalytics, refreshPatients, refreshAdmissionQueue]);
 
   useEffect(() => {
     if (activeTab === 'infrastructure') {
@@ -2186,7 +2216,7 @@ export function BedAllocationPage() {
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
           <RefreshButton
             onRefresh={refreshForActiveTab}
-            loading={activeTab === 'analytics' ? logsLoading : loading}
+            loading={activeTab === 'analytics' ? isLogsLoading : loading}
           />
           <button
             onClick={() => navigate(`/${activeRole}/room-charges-setup`)}
@@ -2508,72 +2538,77 @@ export function BedAllocationPage() {
               <p className="text-neutral-400 text-xs mt-1.5 font-medium break-words">{t('bedAllocationPage.forms.auditTimeline')}</p>
             </div>
             <div className="mt-4 sm:mt-6 flex-1 overflow-x-auto min-w-0 -mx-1 px-1">
-              {logsLoading && (
-                <div className="mb-4 flex items-center justify-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 py-6 text-xs font-bold text-indigo-700">
-                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                  {t('common.refreshing')}
-                </div>
+              <InlineRefreshing isRefreshing={isLogsFetching && !isLogsLoading} />
+              
+              {isLogsLoading ? (
+                <TableLoadingSkeleton rows={5} columns={7} />
+              ) : logsError ? (
+                <QueryErrorState 
+                  error={logsError} 
+                  onRetry={() => refetchLogs()} 
+                  message="Failed to load activity logs" 
+                />
+              ) : logs.length === 0 ? (
+                <EmptyDataState 
+                  title="No Activity Logs" 
+                  description="No activity logs found for the current period."
+                  icon={<Activity className="h-8 w-8 text-muted-foreground" />}
+                />
+              ) : (
+                <table className="w-full text-left border-collapse min-w-[640px] sm:min-w-[800px]">
+                  <thead>
+                    <tr className="border-b border-neutral-200">
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider w-40">{t("bedAllocationPage.activity.table.type")}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t("bedAllocationPage.activity.table.message")}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.floor')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.room')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.bed')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('common.patient')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider w-48">{t("bedAllocationPage.activity.table.timestamp")}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100">
+                    {logs.map((log) => (
+                      <tr key={log.id} className="hover:bg-neutral-50/80 transition-colors">
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${log.type === 'allocation' ? 'bg-rose-50 text-rose-600 border-rose-100' :
+                            log.type === 'release' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
+                              log.type === 'transfer' ? 'bg-blue-50 text-blue-600 border-blue-100' :
+                                'bg-neutral-50 text-neutral-600 border-neutral-200'
+                            }`}>
+                            {log.type === 'allocation' ? <UserPlus className="h-3 w-3" /> :
+                              log.type === 'release' ? <UserMinus className="h-3 w-3" /> :
+                                log.type === 'transfer' ? <Move className="h-3 w-3" /> :
+                                  <Info className="h-3 w-3" />}
+                            {log.type}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 min-w-[10rem]">
+                          <p className="text-[13px] font-bold text-neutral-700 leading-relaxed break-words">{log.message}</p>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="text-[12px] font-bold text-neutral-700 break-words">{log.floorName ?? '-'}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="text-[12px] font-bold text-neutral-700 break-words">{log.roomName ?? '-'}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="text-[12px] font-bold text-neutral-700 break-words">{log.bedName ?? '-'}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="text-[12px] font-bold text-neutral-700 break-words">{log.patientName ?? '-'}</span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className="text-[11px] text-neutral-500 font-bold flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 text-neutral-400" />
+                            {log.timestamp}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
-              <table className="w-full text-left border-collapse min-w-[640px] sm:min-w-[800px]">
-                <thead>
-                  <tr className="border-b border-neutral-200">
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider w-40">{t("bedAllocationPage.activity.table.type")}</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t("bedAllocationPage.activity.table.message")}</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.floor')}</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.room')}</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.bed')}</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('common.patient')}</th>
-                    <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider w-48">{t("bedAllocationPage.activity.table.timestamp")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-100">
-                  {logs.map((log) => (
-                    <tr key={log.id} className="hover:bg-neutral-50/80 transition-colors">
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${log.type === 'allocation' ? 'bg-rose-50 text-rose-600 border-rose-100' :
-                          log.type === 'release' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
-                            log.type === 'transfer' ? 'bg-blue-50 text-blue-600 border-blue-100' :
-                              'bg-neutral-50 text-neutral-600 border-neutral-200'
-                          }`}>
-                          {log.type === 'allocation' ? <UserPlus className="h-3 w-3" /> :
-                            log.type === 'release' ? <UserMinus className="h-3 w-3" /> :
-                              log.type === 'transfer' ? <Move className="h-3 w-3" /> :
-                                <Info className="h-3 w-3" />}
-                          {log.type}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 min-w-[10rem]">
-                        <p className="text-[13px] font-bold text-neutral-700 leading-relaxed break-words">{log.message}</p>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="text-[12px] font-bold text-neutral-700 break-words">{log.floorName ?? '-'}</span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="text-[12px] font-bold text-neutral-700 break-words">{log.roomName ?? '-'}</span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="text-[12px] font-bold text-neutral-700 break-words">{log.bedName ?? '-'}</span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="text-[12px] font-bold text-neutral-700 break-words">{log.patientName ?? '-'}</span>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="text-[11px] text-neutral-500 font-bold flex items-center gap-1.5">
-                          <Clock className="h-3.5 w-3.5 text-neutral-400" />
-                          {log.timestamp}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                  {!logsLoading && logs.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="py-12 text-center text-sm font-bold text-neutral-400">
-                        No activity logs found for the current period.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
             </div>
           </div>
         </div>

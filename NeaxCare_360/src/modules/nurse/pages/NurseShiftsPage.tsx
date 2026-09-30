@@ -49,6 +49,15 @@ import {
   parseNurseId,
   type NurseShiftDetail,
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function NurseShiftsPage() {
   const {

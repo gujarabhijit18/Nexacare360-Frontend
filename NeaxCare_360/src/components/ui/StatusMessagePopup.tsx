@@ -50,17 +50,17 @@ export function StatusMessagePopup({
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit max-h-[min(90dvh,calc(100vh-2rem))] overflow-y-auto border border-neutral-200 bg-white text-neutral-800 rounded-2xl p-6 z-[90] shadow-2xl"
+            className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit max-h-[min(90dvh,calc(100vh-2rem))] overflow-y-auto border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-800 dark:text-neutral-100 rounded-2xl p-6 z-[90] shadow-2xl"
             data-overlay-scrollable
           >
             <div className="flex items-center gap-3 mb-4">
               <div
                 className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${
                   type === 'success'
-                    ? 'bg-emerald-50 text-emerald-600'
+                    ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                     : type === 'info'
-                      ? 'bg-indigo-50 text-indigo-600'
-                      : 'bg-rose-50 text-rose-600'
+                      ? 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                      : 'bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400'
                 }`}
               >
                 {type === 'success' ? (
@@ -72,17 +72,17 @@ export function StatusMessagePopup({
                 )}
               </div>
               <div>
-                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900">
+                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900 dark:text-white">
                   {title || (type === 'success' ? 'Success' : type === 'info' ? 'Notice' : 'Error')}
                 </h3>
-                <p className="text-xs text-neutral-500 mt-0.5">
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                   {subtitle ||
                     (type === 'success' ? 'Operation completed.' : type === 'info' ? 'Information' : 'Operation failed.')}
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-neutral-700 font-medium">{text}</p>
+            <p className="text-xs text-neutral-700 dark:text-neutral-300 font-medium">{text}</p>
 
             {!shouldAutoDismiss && (
               <div className="flex justify-end mt-4">

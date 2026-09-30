@@ -20,6 +20,15 @@ import {
   PieChart,
   Pie
 } from 'recharts';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function LabAnalyticsPage() {
   const { testOrders, reports, refreshOrders } = useLab();

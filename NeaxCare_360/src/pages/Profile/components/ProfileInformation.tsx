@@ -3,6 +3,15 @@ import { UserProfile } from '../../../types/profile';
 import { User, Mail, Phone, Calendar, MapPin, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { toTitleCase } from '@/utils/formatDisplayText';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface ProfileInformationProps {
   profile: UserProfile;

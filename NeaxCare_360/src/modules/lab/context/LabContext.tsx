@@ -5,6 +5,15 @@ import { mockTestOrders, mockSamples, mockTestResults, mockReports, mockResultSh
 import { useApp } from '@/context/AppContext';
 import { listLabOrdersApi, createLabOrderApi, listPatientsApi, listLabTestsApi, listDoctorsApi, createPatientApi, hasApiAccessToken, collectSampleApi, listLabSamplesApi, enterLabResultApi, listLabResultsApi, createLabReportApi, listLabReportsApi, approveLabReportApi, downloadLabReportApi, listLabPendingTestsApi, listLabCompletedTestsApi, listLabCriticalAlertsApi, createLabTestApi, getLabSampleByIdApi, updateLabSampleApi, deleteLabSampleApi, getLabResultByIdApi, updateLabResultApi, getLabReportByIdApi, listDepartmentsApi, getLabDashboardApi } from '@/api/api';
 import type { LabDashboardData } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsList: any[], fallbackDoctorName?: string): TestOrder => {
   const patient = patientsList ? patientsList.find(p => String(p.id) === String(apiOrder.patient_id) || String(p.dbId) === String(apiOrder.patient_id)) : null;

@@ -32,6 +32,15 @@ import {
 } from '../data';
 import { computeDashboardStats } from '../data/dashboardData';
 import { sendOtpApi, loginApi, listPatientsApi } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const SESSION_KEY = 'nexacare_patient_portal_session';
 

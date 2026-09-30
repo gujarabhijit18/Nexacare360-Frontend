@@ -85,6 +85,15 @@ import api, {
   getInventoryDashboardApi,
   getApiErrorMessage
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 // Interfaces matching Swagger schema structures
 interface Warehouse {

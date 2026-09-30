@@ -1,5 +1,14 @@
 import type { VitalStatus } from '@/data/cms';
 import { statusStyles } from '@/data/cms';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function CmsStatusBadge({ status }: { status: VitalStatus }) {
   const style = statusStyles[status];

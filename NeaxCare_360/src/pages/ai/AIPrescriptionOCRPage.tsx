@@ -4,6 +4,15 @@ import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { ocrKpis, prescriptionScans, ocrPreviewText, ocrRecommendations, ocrActivity } from '@/data/aiOCR';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIPrescriptionOCRPage() {
   const [scanning, setScanning] = useState(false);

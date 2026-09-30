@@ -12,6 +12,15 @@ import {
   ShieldCheck,
   ChevronLeft
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 export type LoginMethod = 'email-password' | 'email-otp' | 'phone-otp';
 
 export type PatientLoginFormCardProps = {

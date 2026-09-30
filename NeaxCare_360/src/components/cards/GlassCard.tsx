@@ -14,7 +14,7 @@ export function GlassCard({ className, children, glow = 'none', hover = false, o
       className={cn(
         'rounded-2xl p-6 border transition-colors',
         'bg-white border-neutral-200 shadow-sm',
-        'dark:glass-card dark:bento-shadow dark:border-transparent',
+        'dark:bg-[#0b0f19]/80 dark:backdrop-blur-[20px] dark:bento-shadow dark:border-white/10',
         glow === 'blue' && 'dark:neon-glow-blue',
         hover && 'hover:border-neutral-300 dark:hover:border-white/10',
         className

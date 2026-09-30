@@ -5,6 +5,15 @@ import type { AIModuleKpi } from '@/components/ai/AIModulePageShell';
 import { CriticalAlertsPanel } from '@/components/clinical-monitoring/CriticalAlertsPanel';
 import { useApp } from '@/context/AppContext';
 import { useIcuAlertStats, useIcuAlerts } from '@/hooks/useIcuAlerts';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function CmsCriticalAlertsPage() {
   const { currentUser } = useApp();

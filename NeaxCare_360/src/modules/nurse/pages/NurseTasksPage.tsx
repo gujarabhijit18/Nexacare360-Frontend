@@ -40,6 +40,15 @@ import {
   listPatientsApi,
   type NurseTaskResponse,
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const TASK_TYPES: TaskType[] = [
   'Dressing',
