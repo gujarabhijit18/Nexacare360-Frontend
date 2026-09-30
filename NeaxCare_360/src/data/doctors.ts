@@ -16,6 +16,9 @@ export interface Doctor {
   availability: 'available' | 'busy' | 'off-duty';
   patientsToday: number;
   rating: number;
+  consultation_fee?: number;
+  consultationFee?: number;
+  fee?: number;
 }
 
 export const demoDepartments: Department[] = [
@@ -27,9 +30,9 @@ export const demoDepartments: Department[] = [
 ];
 
 export const demoDoctors: Doctor[] = [
-  { id: 'doc-1', name: 'Dr. Alexander Ross', specialty: 'Cardiology', department: 'Cardiology', email: 'ross@nexacare.ai', phone: '+1 555-0101', availability: 'available', patientsToday: 12, rating: 4.9 },
-  { id: 'doc-2', name: 'Dr. Sarah Vance', specialty: 'Emergency Medicine', department: 'Emergency', email: 'vance@nexacare.ai', phone: '+1 555-0102', availability: 'busy', patientsToday: 18, rating: 4.8 },
-  { id: 'doc-3', name: 'Dr. Emily Chen', specialty: 'Pediatrics', department: 'Pediatrics', email: 'chen@nexacare.ai', phone: '+1 555-0103', availability: 'available', patientsToday: 9, rating: 4.95 },
-  { id: 'doc-4', name: 'Dr. James Wilson', specialty: 'Orthopedics', department: 'Orthopedics', email: 'wilson@nexacare.ai', phone: '+1 555-0104', availability: 'off-duty', patientsToday: 0, rating: 4.7 },
-  { id: 'doc-5', name: 'Dr. Lisa Park', specialty: 'Neurology', department: 'Neurology', email: 'park@nexacare.ai', phone: '+1 555-0105', availability: 'available', patientsToday: 7, rating: 4.85 },
+  { id: 'doc-1', name: 'Dr. Alexander Ross', specialty: 'Cardiology', department: 'Cardiology', email: 'ross@nexacare.ai', phone: '+1 555-0101', availability: 'available', patientsToday: 12, rating: 4.9, consultation_fee: 500, fee: 500 },
+  { id: 'doc-2', name: 'Dr. Sarah Vance', specialty: 'Emergency Medicine', department: 'Emergency', email: 'vance@nexacare.ai', phone: '+1 555-0102', availability: 'busy', patientsToday: 18, rating: 4.8, consultation_fee: 650, fee: 650 },
+  { id: 'doc-3', name: 'Dr. Emily Chen', specialty: 'Pediatrics', department: 'Pediatrics', email: 'chen@nexacare.ai', phone: '+1 555-0103', availability: 'available', patientsToday: 9, rating: 4.95, consultation_fee: 450, fee: 450 },
+  { id: 'doc-4', name: 'Dr. James Wilson', specialty: 'Orthopedics', department: 'Orthopedics', email: 'wilson@nexacare.ai', phone: '+1 555-0104', availability: 'off-duty', patientsToday: 0, rating: 4.7, consultation_fee: 600, fee: 600 },
+  { id: 'doc-5', name: 'Dr. Lisa Park', specialty: 'Neurology', department: 'Neurology', email: 'park@nexacare.ai', phone: '+1 555-0105', availability: 'available', patientsToday: 7, rating: 4.85, consultation_fee: 550, fee: 550 },
 ];

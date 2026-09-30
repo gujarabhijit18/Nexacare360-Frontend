@@ -1728,6 +1728,7 @@
       "selectAppointmentPlaceholder": "-- पूर्ण अपॉइंटमेंट निवडा * --",
       "consultedDoctor": "सल्लागार डॉक्टर:",
       "consultationFeeLabel": "सल्लामसलत शुल्क (₹) *",
+      "feeAutoLoaded": "डॉक्टर / भेटीवरून प्राप्त",
       "feeLockedHint": "सल्लामसलत शुल्क लॉक आहे आणि संपादित केले जाऊ शकत नाही.",
       "gstRate": "जीएसटी दर (%)",
       "discountPercent": "सूट (%)",

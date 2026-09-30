@@ -1728,6 +1728,7 @@
       "selectAppointmentPlaceholder": "-- Select Completed Appointment * --",
       "consultedDoctor": "Consulted Doctor:",
       "consultationFeeLabel": "Consultation Fee (₹) *",
+      "feeAutoLoaded": "fetched from doctor / appointment",
       "feeLockedHint": "Consultation fee is locked and cannot be edited.",
       "gstRate": "GST Rate (%)",
       "discountPercent": "Discount (%)",
