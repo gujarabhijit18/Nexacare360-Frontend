@@ -2110,6 +2110,51 @@ export const getPendingPaymentsApi = async (params = {}) =>
 export const getRevenueSummaryApi = async () =>
   handleApiRequest(() => api.get("/billing/revenue-summary"));
 
+export const downloadBillingBulkTemplateApi = async () => {
+  try {
+    const response = await api.get("/billing/bulk-template", {
+      responseType: "blob",
+    });
+    return {
+      blob: response.data,
+      filename:
+        extractFilenameFromDisposition(response.headers) ||
+        "billing_bulk_template.xlsx",
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
+
+export const uploadBillingBulkApi = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  const result = await handleApiRequest(() =>
+    api.post("/billing/bulk-upload", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    })
+  );
+  clearApiCache("/billing");
+  return result;
+};
+
+export const exportBillingsApi = async (params = {}) => {
+  try {
+    const response = await api.get("/billing/export", {
+      params: { format: "excel", ...params },
+      responseType: "blob",
+    });
+    return {
+      blob: response.data,
+      filename:
+        extractFilenameFromDisposition(response.headers) ||
+        "billing_export.xlsx",
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
+
 // TOKEN / QUEUE MANAGEMENT
 export const listTokensApi = async (params = {}) =>
   handleApiRequest(() => api.get("/reception/tokens", { params }));
@@ -3782,8 +3827,8 @@ export const listVendorsApi = async (params = {}) =>
   handleApiRequest(async () => {
     const cleanParams = { ...params };
     const endpoints = [
-      "/inventory/vendors",
       "/vendors",
+      "/inventory/vendors",
       "/pharmacy/suppliers",
       "/suppliers",
     ];
@@ -3863,10 +3908,10 @@ export const createVendorApi = async (payload) =>
     };
 
     const endpoints = [
+      { url: "/vendors", body: vendorPayload },
+      { url: "/inventory/vendors", body: vendorPayload },
       { url: "/pharmacy/suppliers", body: vendorPayload },
       { url: "/suppliers", body: vendorPayload },
-      { url: "/inventory/vendors", body: vendorPayload },
-      { url: "/vendors", body: vendorPayload },
     ];
 
     for (const ep of endpoints) {
@@ -3914,10 +3959,10 @@ export const getVendorByIdApi = async (id) =>
     const numericId = rawId.replace(/\D/g, "") || rawId;
 
     const endpoints = [
+      `/vendors/${numericId}`,
+      `/inventory/vendors/${numericId}`,
       `/pharmacy/suppliers/${numericId}`,
       `/suppliers/${numericId}`,
-      `/inventory/vendors/${numericId}`,
-      `/vendors/${numericId}`,
     ];
 
     for (const ep of endpoints) {
@@ -3960,12 +4005,12 @@ export const updateVendorApi = async (id, payload) =>
     };
 
     const endpoints = [
+      { method: 'put', url: `/vendors/${numericId}` },
+      { method: 'patch', url: `/vendors/${numericId}` },
+      { method: 'put', url: `/inventory/vendors/${numericId}` },
       { method: 'put', url: `/pharmacy/suppliers/${numericId}` },
       { method: 'patch', url: `/pharmacy/suppliers/${numericId}` },
       { method: 'put', url: `/suppliers/${numericId}` },
-      { method: 'put', url: `/inventory/vendors/${numericId}` },
-      { method: 'put', url: `/vendors/${numericId}` },
-      { method: 'patch', url: `/vendors/${numericId}` },
     ];
 
     for (const ep of endpoints) {
@@ -4014,10 +4059,10 @@ export const deleteVendorApi = async (id) =>
     const numericId = rawId.replace(/\D/g, "") || rawId;
 
     const endpoints = [
+      `/vendors/${numericId}`,
+      `/inventory/vendors/${numericId}`,
       `/pharmacy/suppliers/${numericId}`,
       `/suppliers/${numericId}`,
-      `/inventory/vendors/${numericId}`,
-      `/vendors/${numericId}`,
     ];
 
     for (const ep of endpoints) {
@@ -4808,7 +4853,7 @@ export const parseNurseId = (nurseId) => {
         if (!isNaN(num) && num > 0) return num;
       }
     }
-  } catch (_) {}
+  } catch (_) { }
   return 1;
 };
 
@@ -4842,7 +4887,7 @@ export const updateNurseTaskStatusApi = async (nurseId, taskId, status) =>
       if (err.response?.status === 405 || err.response?.status === 404) {
         try {
           return await api.patch(`/nurses/${id}/tasks/${tId}`, body);
-        } catch (_) {}
+        } catch (_) { }
       }
       throw err;
     }
@@ -5249,6 +5294,51 @@ export const deleteVendorPaymentApi = async (id) =>
   handleApiRequest(() => api.delete(`/expenses/vendor-payments/${id}`));
 
 export const createExpenseVendorApi = async (payload) => createVendorApi(payload);
+
+export const downloadExpensesBulkTemplateApi = async () => {
+  try {
+    const response = await api.get("/expenses/bulk-template", {
+      responseType: "blob",
+    });
+    return {
+      blob: response.data,
+      filename:
+        extractFilenameFromDisposition(response.headers) ||
+        "expenses_bulk_template.xlsx",
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
+
+export const uploadExpensesBulkApi = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  const result = await handleApiRequest(() =>
+    api.post("/expenses/bulk-upload", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    })
+  );
+  clearApiCache("/expenses");
+  return result;
+};
+
+export const exportExpensesApi = async (params = {}) => {
+  try {
+    const response = await api.get("/expenses/export", {
+      params: { format: "excel", ...params },
+      responseType: "blob",
+    });
+    return {
+      blob: response.data,
+      filename:
+        extractFilenameFromDisposition(response.headers) ||
+        "expenses_export.xlsx",
+    };
+  } catch (error) {
+    throw await parseBlobApiError(error);
+  }
+};
 
 export const downloadVendorsBulkTemplateApi = async () => {
   try {
