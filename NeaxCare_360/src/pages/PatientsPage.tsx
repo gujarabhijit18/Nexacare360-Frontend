@@ -2076,15 +2076,15 @@ export function PatientsPage() {
               <AISmartTable
                 title=""
                 columns={[
-                  { key: 'srNo', label: 'Sr. No.' },
-                  { key: 'id', label: 'ID' },
-                  { key: 'name', label: 'Name', render: (r) => <ExpandableText text={String(r.name)} maxLength={25} /> },
-                  { key: 'age', label: 'Age' },
-                  { key: 'gender', label: 'Gender' },
-                  { key: 'phone', label: 'Phone' },
+                  { key: 'srNo', label: t('patientsPage.table.srNo') },
+                  { key: 'id', label: t('patientsPage.table.id') },
+                  { key: 'name', label: t('patientsPage.table.name'), render: (r) => <ExpandableText text={String(r.name)} maxLength={25} /> },
+                  { key: 'age', label: t('patientsPage.table.age') },
+                  { key: 'gender', label: t('patientsPage.table.gender') },
+                  { key: 'phone', label: t('patientsPage.table.phone') },
                   {
                     key: 'status',
-                    label: 'Status',
+                    label: t('patientsPage.table.status'),
                     render: (r) => {
                       const numericId = (r as { numericId: number }).numericId;
                       const currentStatus = String(r.status);
@@ -2096,7 +2096,7 @@ export function PatientsPage() {
                           onClick={() => handleToggleStatus(numericId, currentStatus)}
                           className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${isActive ? 'bg-emerald-500' : 'bg-rose-500'
                             } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
-                          title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
+                          title={activeRole !== 'nurse' ? t('patientsPage.table.toggleStatusTitle', 'Click to toggle status') : undefined}
                         >
                           <div
                             className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${isActive ? 'transform translate-x-6' : 'transform translate-x-0'
@@ -2106,13 +2106,13 @@ export function PatientsPage() {
                       );
                     },
                   },
-                  { key: 'room', label: 'City', render: (r) => <ExpandableText text={String(r.room)} maxLength={20} /> },
-                  { key: 'bed', label: 'Bed', render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
-                  { key: 'doctor', label: 'Blood' },
-                  { key: 'lastVisit', label: 'Registered' },
+                  { key: 'room', label: t('patientsPage.table.city'), render: (r) => <ExpandableText text={String(r.room)} maxLength={20} /> },
+                  { key: 'bed', label: t('patientsPage.table.bed'), render: (r) => <ExpandableText text={String((r as { bed?: string }).bed || '—')} maxLength={24} /> },
+                  { key: 'doctor', label: t('patientsPage.table.blood') },
+                  { key: 'lastVisit', label: t('patientsPage.table.registered') },
                   {
                     key: 'actions',
-                    label: 'Actions',
+                    label: t('patientsPage.table.actions'),
                     render: (r) => {
                       const numericId = (r as { numericId: number }).numericId;
                       return (

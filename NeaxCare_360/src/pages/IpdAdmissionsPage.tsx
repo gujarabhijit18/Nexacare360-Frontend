@@ -1525,11 +1525,11 @@ export function IpdAdmissionsPage() {
           return (
             <BentoCell key={level}>
               <StatCard
-                title={`L${level} · ${triage.label}`}
+                title={`L${level} · ${t(`ipdAdmissionsPage.triage.l${level}Label`, triage.label)}`}
                 value={countByTriageLevel(level)}
                 icon={Activity}
                 color={statColor as any}
-                hint={triage.colorName}
+                hint={t(`ipdAdmissionsPage.triage.l${level}Color`, triage.colorName)}
                 className="h-full"
               />
             </BentoCell>
