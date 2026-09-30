@@ -10,7 +10,9 @@ import {
   NotificationItem,
 } from '@/types/notification';
 
-const API_BASE_URL = 'https://api-testing.nexacare360.com/api/v1';
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1');
 
 const createNotificationApi = () => {
   const instance = axios.create({

@@ -1690,6 +1690,37 @@ export declare const getMonthlyReportApi: (params?: Record<string, any>) => Prom
 export declare const getYearlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPendingPaymentsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getRevenueSummaryApi: () => Promise<ApiResponse<any>>;
+export declare const downloadBillingBulkTemplateApi: () => Promise<{
+  blob: Blob;
+  filename: string;
+}>;
+
+export interface BulkUploadBillingData {
+  total_rows?: number;
+  total_bills?: number;
+  created?: number;
+  failed?: number;
+  errors?: string[] | Array<{ row?: number; message?: string; error?: string;[key: string]: any }>;
+  [key: string]: any;
+}
+
+export interface BulkUploadBillingResult {
+  success?: boolean;
+  message?: string;
+  data?: BulkUploadBillingData;
+  [key: string]: any;
+}
+
+export declare const uploadBillingBulkApi: (
+  file: File
+) => Promise<ApiResponse<BulkUploadBillingResult> | BulkUploadBillingResult>;
+
+export declare const exportBillingsApi: (
+  params?: Record<string, any>
+) => Promise<{
+  blob: Blob;
+  filename: string;
+}>;
 
 // Token / Queue Management API declarations
 export declare const listTokensApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
@@ -2998,6 +3029,32 @@ export declare const listExpensesApi: (params?: {
   sort_by?: string;
   sort_order?: string;
 }) => Promise<ApiResponse<PaginatedExpenses>>;
+
+export declare const downloadExpensesBulkTemplateApi: () => Promise<{
+  blob: Blob;
+  filename: string;
+}>;
+
+export interface BulkUploadExpensesResult {
+  success?: boolean;
+  message?: string;
+  total_rows?: number;
+  created?: number;
+  failed?: number;
+  errors?: string[] | Array<{ row?: number; message?: string; error?: string;[key: string]: any }>;
+  [key: string]: any;
+}
+
+export declare const uploadExpensesBulkApi: (
+  file: File
+) => Promise<ApiResponse<BulkUploadExpensesResult> | BulkUploadExpensesResult>;
+
+export declare const exportExpensesApi: (
+  params?: Record<string, any>
+) => Promise<{
+  blob: Blob;
+  filename: string;
+}>;
 
 export declare const getExpenseByIdApi: (
   id: number | string

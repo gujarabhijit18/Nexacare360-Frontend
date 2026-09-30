@@ -22,7 +22,9 @@ import {
     Eye,
     Download,
     Upload,
-    ChevronDown
+    ChevronDown,
+    Layers,
+    FileSpreadsheet
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
@@ -66,6 +68,9 @@ import {
     getVendorByIdApi,
     updateVendorApi,
     deleteVendorApi,
+    downloadExpensesBulkTemplateApi,
+    uploadExpensesBulkApi,
+    exportExpensesApi,
     downloadVendorsBulkTemplateApi,
     uploadVendorsBulkApi,
     exportVendorsApi,
@@ -127,6 +132,26 @@ export const ExpensesPage: React.FC = () => {
     const [vendorTypeFilter, setVendorTypeFilter] = useState<string>('All');
     const [activeVendorBulkAction, setActiveVendorBulkAction] = useState<'download' | 'upload' | 'export' | null>(null);
     const vendorBulkUploadInputRef = useRef<HTMLInputElement>(null);
+
+    // Expense History Bulk Actions State & Ref
+    const [bulkActionsOpen, setBulkActionsOpen] = useState<boolean>(false);
+    const [downloadingExpenseTemplate, setDownloadingExpenseTemplate] = useState<boolean>(false);
+    const [uploadingExpenseBulk, setUploadingExpenseBulk] = useState<boolean>(false);
+    const [exportingExpenses, setExportingExpenses] = useState<boolean>(false);
+    const bulkActionsRef = useRef<HTMLDivElement>(null);
+    const expenseBulkUploadInputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (bulkActionsRef.current && !bulkActionsRef.current.contains(event.target as Node)) {
+                setBulkActionsOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, []);
 
     // Core State
     const [expenses, setExpenses] = useState<Expense[]>([
@@ -1271,6 +1296,101 @@ export const ExpensesPage: React.FC = () => {
         URL.revokeObjectURL(url);
     }, []);
 
+    const handleDownloadExpenseBulkTemplate = useCallback(async () => {
+        if (downloadingExpenseTemplate) return;
+        setDownloadingExpenseTemplate(true);
+        try {
+            const { blob, filename } = await downloadExpensesBulkTemplateApi();
+            triggerBlobDownload(blob, filename || 'expenses_bulk_template.xlsx');
+            toast.success('Template downloaded successfully');
+            setBulkActionsOpen(false);
+        } catch (err) {
+            console.error('Failed to download expense bulk template:', err);
+            showApiError(err, 'Failed to download template.');
+        } finally {
+            setDownloadingExpenseTemplate(false);
+        }
+    }, [downloadingExpenseTemplate, triggerBlobDownload]);
+
+    const handleExpenseBulkFileSelected = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (!file) return;
+
+        setUploadingExpenseBulk(true);
+        try {
+            const res = await uploadExpensesBulkApi(file);
+            const data: any = (res && typeof res === 'object' && 'data' in res && (res as any).data) ? (res as any).data : res;
+
+            if (res && typeof res === 'object' && 'success' in res && (res as any).success === false) {
+                showApiError(res, 'Bulk upload failed.');
+                return;
+            }
+
+            const totalRows = data?.total_rows ?? data?.totalRows;
+            const createdCount = data?.created ?? data?.createdCount;
+            const failedCount = data?.failed ?? data?.failedCount;
+            const errorsList = data?.errors;
+
+            let message = data?.message;
+            if (!message) {
+                if (totalRows !== undefined || createdCount !== undefined || failedCount !== undefined) {
+                    message = `Bulk upload complete: ${createdCount ?? 0} created, ${failedCount ?? 0} failed out of ${totalRows ?? 0} total rows.`;
+                } else {
+                    message = 'Expenses bulk upload processed successfully.';
+                }
+            }
+
+            if (failedCount && Number(failedCount) > 0) {
+                let errorDetails = '';
+                if (Array.isArray(errorsList) && errorsList.length > 0) {
+                    errorDetails = errorsList.map((errObj: any) => {
+                        if (typeof errObj === 'string') return errObj;
+                        if (errObj && typeof errObj === 'object') {
+                            const rowStr = errObj.row !== undefined ? `Row ${errObj.row}: ` : '';
+                            const msgStr = errObj.message || errObj.error || errObj.msg || JSON.stringify(errObj);
+                            return `${rowStr}${msgStr}`;
+                        }
+                        return String(errObj);
+                    }).join(' | ');
+                }
+                toast.error(`${message}${errorDetails ? ` (${errorDetails})` : ''}`);
+            } else {
+                toast.success(message);
+            }
+
+            await fetchExpenses(1);
+            if (typeof getExpensesSummaryApi === 'function') {
+                getExpensesSummaryApi().then(summaryRes => {
+                    if (summaryRes?.success && summaryRes?.data) {
+                        setExpensesSummary(summaryRes.data);
+                    }
+                }).catch(err => console.error("Error refreshing summary after bulk upload:", err));
+            }
+        } catch (err) {
+            console.error('Expense bulk upload failed:', err);
+            showApiError(err, 'Failed to upload expenses.');
+        } finally {
+            setUploadingExpenseBulk(false);
+        }
+    }, [fetchExpenses]);
+
+    const handleExportExpenses = useCallback(async () => {
+        if (exportingExpenses) return;
+        setExportingExpenses(true);
+        setBulkActionsOpen(false);
+        try {
+            const { blob, filename } = await exportExpensesApi({ format: 'excel' });
+            triggerBlobDownload(blob, filename || 'expenses_export.xlsx');
+            toast.success('Expenses exported successfully');
+        } catch (err) {
+            console.error('Expenses export failed:', err);
+            showApiError(err, 'Failed to export expenses.');
+        } finally {
+            setExportingExpenses(false);
+        }
+    }, [exportingExpenses, triggerBlobDownload]);
+
     const handleVendorBulkActionClick = useCallback(async (action: 'download' | 'upload' | 'export') => {
         if (activeVendorBulkAction) return;
 
@@ -1562,12 +1682,91 @@ export const ExpensesPage: React.FC = () => {
                         loading={loadingExpenses || loadingPayments}
                     />
                     {activeTab === 'history' && (
-                        <button
-                            onClick={() => setShowExpenseModal(true)}
-                            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
-                        >
-                            <Plus size={15} /> Record Expense
-                        </button>
+                        <>
+                            <input
+                                ref={expenseBulkUploadInputRef}
+                                type="file"
+                                accept=".xlsx"
+                                className="hidden"
+                                onChange={handleExpenseBulkFileSelected}
+                            />
+                            <div className="relative" ref={bulkActionsRef}>
+                                <button
+                                    type="button"
+                                    disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
+                                    onClick={() => setBulkActionsOpen((prev) => !prev)}
+                                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300 transition-all font-bold text-xs text-neutral-700 shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-75 disabled:cursor-not-allowed"
+                                >
+                                    {downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses ? (
+                                        <Loader2 size={15} className="animate-spin text-indigo-600 shrink-0" />
+                                    ) : (
+                                        <Layers size={15} className="text-indigo-600 shrink-0" />
+                                    )}
+                                    <span>
+                                        {exportingExpenses
+                                            ? 'Exporting...'
+                                            : uploadingExpenseBulk
+                                                ? 'Uploading...'
+                                                : downloadingExpenseTemplate
+                                                    ? 'Downloading...'
+                                                    : 'Bulk Actions'}
+                                    </span>
+                                    <ChevronDown size={14} className={`text-neutral-400 transition-transform duration-200 ${bulkActionsOpen ? 'rotate-180' : ''}`} />
+                                </button>
+                                {bulkActionsOpen && (
+                                    <div className="absolute right-0 mt-2 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl z-50">
+                                        <button
+                                            type="button"
+                                            disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
+                                            onClick={handleDownloadExpenseBulkTemplate}
+                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {downloadingExpenseTemplate ? (
+                                                <Loader2 size={15} className="animate-spin text-indigo-500 shrink-0" />
+                                            ) : (
+                                                <Download size={15} className="text-indigo-500 shrink-0" />
+                                            )}
+                                            <span>{downloadingExpenseTemplate ? 'Downloading Template...' : 'Download Bulk Template'}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
+                                            onClick={() => {
+                                                setBulkActionsOpen(false);
+                                                expenseBulkUploadInputRef.current?.click();
+                                            }}
+                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {uploadingExpenseBulk ? (
+                                                <Loader2 size={15} className="animate-spin text-purple-500 shrink-0" />
+                                            ) : (
+                                                <Upload size={15} className="text-purple-500 shrink-0" />
+                                            )}
+                                            <span>{uploadingExpenseBulk ? 'Uploading Expenses...' : 'Upload Expenses Bulk'}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={downloadingExpenseTemplate || uploadingExpenseBulk || exportingExpenses}
+                                            onClick={handleExportExpenses}
+                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {exportingExpenses ? (
+                                                <Loader2 size={15} className="animate-spin text-emerald-500 shrink-0" />
+                                            ) : (
+                                                <FileSpreadsheet size={15} className="text-emerald-500 shrink-0" />
+                                            )}
+                                            <span>{exportingExpenses ? 'Exporting Expenses...' : 'Export Expenses'}</span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                            <button
+                                onClick={() => setShowExpenseModal(true)}
+                                className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
+                            >
+                                <Plus size={15} /> Record Expense
+                            </button>
+                        </>
                     )}
                 </div>
             </div>
@@ -2164,11 +2363,10 @@ export const ExpensesPage: React.FC = () => {
                                             type="button"
                                             onClick={() => handleVendorBulkActionClick('download')}
                                             disabled={activeVendorBulkAction !== null}
-                                            className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                                                activeVendorBulkAction === 'download'
+                                            className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeVendorBulkAction === 'download'
                                                     ? 'border-emerald-300 bg-emerald-50/40 ring-2 ring-emerald-100'
                                                     : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                            }`}
+                                                }`}
                                         >
                                             <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
                                                 {activeVendorBulkAction === 'download' ? (
@@ -2187,11 +2385,10 @@ export const ExpensesPage: React.FC = () => {
                                             type="button"
                                             onClick={() => handleVendorBulkActionClick('upload')}
                                             disabled={activeVendorBulkAction !== null}
-                                            className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                                                activeVendorBulkAction === 'upload'
+                                            className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeVendorBulkAction === 'upload'
                                                     ? 'border-cyan-300 bg-cyan-50/40 ring-2 ring-cyan-100'
                                                     : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                            }`}
+                                                }`}
                                         >
                                             <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-cyan-50 text-cyan-600 shrink-0">
                                                 {activeVendorBulkAction === 'upload' ? (
@@ -2210,11 +2407,10 @@ export const ExpensesPage: React.FC = () => {
                                             type="button"
                                             onClick={() => handleVendorBulkActionClick('export')}
                                             disabled={activeVendorBulkAction !== null}
-                                            className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${
-                                                activeVendorBulkAction === 'export'
+                                            className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border transition-all text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 ${activeVendorBulkAction === 'export'
                                                     ? 'border-violet-300 bg-violet-50/40 ring-2 ring-violet-100'
                                                     : 'border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300'
-                                            }`}
+                                                }`}
                                         >
                                             <div className="flex items-center gap-3 min-w-0">
                                                 <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-violet-50 text-violet-600 shrink-0">
@@ -2235,119 +2431,119 @@ export const ExpensesPage: React.FC = () => {
                                 </section>
 
                                 <section className="space-y-4">
-                                {vendorViewMode === 'grid' ? (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {vendors.map(vendor => (
-                                            <div key={vendor.id} className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm space-y-3">
-                                                <div className="flex justify-between items-start">
-                                                    <div className="space-y-1">
-                                                        <h4 className="font-bold text-neutral-900">{vendor.name}</h4>
-                                                        <p className="text-[10px] font-mono text-neutral-400">{vendor.contact}</p>
+                                    {vendorViewMode === 'grid' ? (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                            {vendors.map(vendor => (
+                                                <div key={vendor.id} className="p-5 rounded-2xl bg-white border border-neutral-200 shadow-sm space-y-3">
+                                                    <div className="flex justify-between items-start">
+                                                        <div className="space-y-1">
+                                                            <h4 className="font-bold text-neutral-900">{vendor.name}</h4>
+                                                            <p className="text-[10px] font-mono text-neutral-400">{vendor.contact}</p>
+                                                        </div>
+                                                        <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-neutral-100 text-neutral-500'}`}>
+                                                            {vendor.status}
+                                                        </span>
                                                     </div>
-                                                    <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-neutral-100 text-neutral-500'}`}>
-                                                        {vendor.status}
-                                                    </span>
+                                                    <div className="pt-3 border-t border-neutral-100 flex justify-between items-center gap-2">
+                                                        <div className="flex gap-1">
+                                                            <button
+                                                                onClick={() => handleViewVendor(vendor)}
+                                                                className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                                title="View Details"
+                                                            >
+                                                                <Eye size={13} />
+                                                            </button>
+                                                            <button
+                                                                onClick={() => handleStartEditVendor(vendor)}
+                                                                className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                                title="Edit Vendor"
+                                                            >
+                                                                <Edit size={13} />
+                                                            </button>
+                                                            <button
+                                                                onClick={() => handleDeleteVendor(vendor)}
+                                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                                title="Delete Vendor"
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </div>
+                                                        <div className="flex flex-col items-end">
+                                                            <span className="text-[10px] font-bold text-neutral-500 uppercase leading-none mb-1">Total Paid</span>
+                                                            <span className="font-mono text-emerald-600 font-bold leading-none">{formatCurrency(vendor.totalPaid)}</span>
+                                                        </div>
+                                                    </div>
                                                 </div>
-                                                <div className="pt-3 border-t border-neutral-100 flex justify-between items-center gap-2">
-                                                    <div className="flex gap-1">
-                                                        <button
-                                                            onClick={() => handleViewVendor(vendor)}
-                                                            className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex flex-shrink-0"
-                                                            title="View Details"
-                                                        >
-                                                            <Eye size={13} />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleStartEditVendor(vendor)}
-                                                            className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex flex-shrink-0"
-                                                            title="Edit Vendor"
-                                                        >
-                                                            <Edit size={13} />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleDeleteVendor(vendor)}
-                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex flex-shrink-0"
-                                                            title="Delete Vendor"
-                                                        >
-                                                            <Trash2 size={13} />
-                                                        </button>
-                                                    </div>
-                                                    <div className="flex flex-col items-end">
-                                                        <span className="text-[10px] font-bold text-neutral-500 uppercase leading-none mb-1">Total Paid</span>
-                                                        <span className="font-mono text-emerald-600 font-bold leading-none">{formatCurrency(vendor.totalPaid)}</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm">
-                                        <div className="overflow-x-auto">
-                                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
-                                                <thead>
-                                                    <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
-                                                        <th className="py-3 px-3">SR. NO.</th>
-                                                        <th className="py-3 px-3">Name</th>
-                                                        <th className="py-3 px-3">Contact</th>
-                                                        <th className="py-3 px-3">Status</th>
-                                                        <th className="py-3 px-3 text-right">Total Paid</th>
-                                                        <th className="py-3 px-3 text-right">Actions</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-neutral-100">
-                                                    {vendors.map((vendor, idx) => {
-                                                        const srNo = (vendorsPage - 1) * vendorsPageSize + idx + 1;
-                                                        return (
-                                                            <tr key={vendor.id} className="hover:bg-neutral-50/50">
-                                                                <td className="py-3 px-3 font-mono font-semibold text-neutral-500">{srNo}</td>
-                                                                <td className="py-3 px-3 font-semibold text-neutral-900">{vendor.name}</td>
-                                                                <td className="py-3 px-3 font-mono text-neutral-500">{vendor.contact}</td>
-                                                                <td className="py-3 px-3">
-                                                                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-50 text-neutral-500 border-neutral-200'}`}>
-                                                                        {vendor.status}
-                                                                    </span>
-                                                                </td>
-                                                                <td className="py-3 px-3 text-right font-mono font-bold text-neutral-900">
-                                                                    {formatCurrency(vendor.totalPaid)}
-                                                                </td>
-                                                                <td className="py-3 px-3 text-right">
-                                                                    <div className="flex justify-end gap-1.5">
-                                                                        <button onClick={() => handleViewVendor(vendor)} className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex" title="View Details">
-                                                                            <Eye size={13} />
-                                                                        </button>
-                                                                        <button onClick={() => handleStartEditVendor(vendor)} className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex" title="Edit Vendor">
-                                                                            <Edit size={13} />
-                                                                        </button>
-                                                                        <button onClick={() => handleDeleteVendor(vendor)} className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex" title="Delete Vendor">
-                                                                            <Trash2 size={13} />
-                                                                        </button>
-                                                                    </div>
-                                                                </td>
-                                                            </tr>
-                                                        );
-                                                    })}
-                                                    {vendors.length === 0 && (
-                                                        <tr>
-                                                            <td colSpan={6} className="py-8 text-center text-neutral-500 italic">No vendors found.</td>
-                                                        </tr>
-                                                    )}
-                                                </tbody>
-                                            </table>
+                                            ))}
                                         </div>
-                                    </div>
-                                )}
-                                {totalVendorsCount > 0 && (
-                                    <Pagination
-                                        page={vendorsPage}
-                                        totalPages={totalVendorsPages}
-                                        totalItems={totalVendorsCount}
-                                        pageSize={vendorsPageSize}
-                                        onPageChange={(newPage) => {
-                                            setVendorsPage(newPage);
-                                        }}
-                                        className="mt-5 rounded-2xl border border-neutral-200"
-                                    />
-                                )}
+                                    ) : (
+                                        <div className="p-5 rounded-2xl border bg-white border-neutral-200 shadow-sm">
+                                            <div className="overflow-x-auto">
+                                                <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
+                                                    <thead>
+                                                        <tr className="border-b border-neutral-100 text-[10px] uppercase text-neutral-400 font-bold">
+                                                            <th className="py-3 px-3">SR. NO.</th>
+                                                            <th className="py-3 px-3">Name</th>
+                                                            <th className="py-3 px-3">Contact</th>
+                                                            <th className="py-3 px-3">Status</th>
+                                                            <th className="py-3 px-3 text-right">Total Paid</th>
+                                                            <th className="py-3 px-3 text-right">Actions</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-neutral-100">
+                                                        {vendors.map((vendor, idx) => {
+                                                            const srNo = (vendorsPage - 1) * vendorsPageSize + idx + 1;
+                                                            return (
+                                                                <tr key={vendor.id} className="hover:bg-neutral-50/50">
+                                                                    <td className="py-3 px-3 font-mono font-semibold text-neutral-500">{srNo}</td>
+                                                                    <td className="py-3 px-3 font-semibold text-neutral-900">{vendor.name}</td>
+                                                                    <td className="py-3 px-3 font-mono text-neutral-500">{vendor.contact}</td>
+                                                                    <td className="py-3 px-3">
+                                                                        <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-neutral-50 text-neutral-500 border-neutral-200'}`}>
+                                                                            {vendor.status}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td className="py-3 px-3 text-right font-mono font-bold text-neutral-900">
+                                                                        {formatCurrency(vendor.totalPaid)}
+                                                                    </td>
+                                                                    <td className="py-3 px-3 text-right">
+                                                                        <div className="flex justify-end gap-1.5">
+                                                                            <button onClick={() => handleViewVendor(vendor)} className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex" title="View Details">
+                                                                                <Eye size={13} />
+                                                                            </button>
+                                                                            <button onClick={() => handleStartEditVendor(vendor)} className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex" title="Edit Vendor">
+                                                                                <Edit size={13} />
+                                                                            </button>
+                                                                            <button onClick={() => handleDeleteVendor(vendor)} className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex" title="Delete Vendor">
+                                                                                <Trash2 size={13} />
+                                                                            </button>
+                                                                        </div>
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })}
+                                                        {vendors.length === 0 && (
+                                                            <tr>
+                                                                <td colSpan={6} className="py-8 text-center text-neutral-500 italic">No vendors found.</td>
+                                                            </tr>
+                                                        )}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {totalVendorsCount > 0 && (
+                                        <Pagination
+                                            page={vendorsPage}
+                                            totalPages={totalVendorsPages}
+                                            totalItems={totalVendorsCount}
+                                            pageSize={vendorsPageSize}
+                                            onPageChange={(newPage) => {
+                                                setVendorsPage(newPage);
+                                            }}
+                                            className="mt-5 rounded-2xl border border-neutral-200"
+                                        />
+                                    )}
                                 </section>
                             </motion.div>
                         )}
