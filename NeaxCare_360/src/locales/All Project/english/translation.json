@@ -675,7 +675,17 @@
     "triage": {
       "level": "Level",
       "selectedLevel": "Selected Level",
-      "scaleLabel": "Initial Triage Level & Condition (1 - 5 Scale)"
+      "scaleLabel": "Initial Triage Level & Condition (1 - 5 Scale)",
+      "l1Label": "Stable",
+      "l1Color": "Green",
+      "l2Label": "Mild",
+      "l2Color": "Light green / Sky blue",
+      "l3Label": "Moderate",
+      "l3Color": "Yellow/Amber",
+      "l4Label": "Severe",
+      "l4Color": "Orange",
+      "l5Label": "Critical",
+      "l5Color": "Red"
     },
     "filters": {
       "searchPlaceholder": "Search by patient name...",
@@ -1804,6 +1814,12 @@
     "staffManagement": "Staff Management",
     "bedAllocation": "Bed Allocation",
     "roomChargesSetup": "Room Charges Setup",
-    "aiHealthcareModules": "AI Healthcare Modules"
+    "aiHealthcareModules": "AI Healthcare Modules",
+    "admissions": "IPD Admissions",
+    "admissionsNew": "New IPD Admission",
+    "ipd": "IPD Treatment Chart",
+    "discharge": "Discharge Management",
+    "dischargeClearances": "Discharge & Clearances",
+    "consultation": "Doctor Consultation"
   }
 }

@@ -235,6 +235,18 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
         return String(t('sidebar.bedAllocation', fallback));
       case 'room-charges-setup':
         return String(t('sidebar.roomChargesSetup', fallback));
+      case 'admissions':
+        return String(t('sidebar.admissions', fallback));
+      case 'admissions-new':
+        return String(t('sidebar.admissionsNew', fallback));
+      case 'ipd':
+        return String(t('sidebar.ipd', fallback));
+      case 'discharge':
+        return String(t('sidebar.discharge', fallback));
+      case 'discharge-clearances':
+        return String(t('sidebar.dischargeClearances', fallback));
+      case 'consultation':
+        return String(t('sidebar.consultation', fallback));
       default:
         return fallback;
     }

@@ -675,7 +675,17 @@
     "triage": {
       "level": "स्तर",
       "selectedLevel": "निवडलेले स्तर",
-      "scaleLabel": "प्रारंभिक ट्रायेज स्तर आणि स्थिती (1 - 5 स्केल)"
+      "scaleLabel": "प्रारंभिक ट्रायेज स्तर आणि स्थिती (1 - 5 स्केल)",
+      "l1Label": "स्थिर",
+      "l1Color": "हिरवा",
+      "l2Label": "साधारण",
+      "l2Color": "फिकट हिरवा / आकाशी",
+      "l3Label": "मध्यम",
+      "l3Color": "पिवळा / अंबर",
+      "l4Label": "गंभीर",
+      "l4Color": "नारिंगी",
+      "l5Label": "अतिगंभीर",
+      "l5Color": "लाल"
     },
     "filters": {
       "searchPlaceholder": "रुग्णाच्या नावाने शोधा...",
@@ -1804,6 +1814,12 @@
     "staffManagement": "कर्मचारी व्यवस्थापन",
     "bedAllocation": "बेड वाटप",
     "roomChargesSetup": "खोली शुल्क सेटअप",
-    "aiHealthcareModules": "एआय हेल्थकेअर मॉड्यूल्स"
+    "aiHealthcareModules": "एआय हेल्थकेअर मॉड्यूल्स",
+    "admissions": "आयपीडी दाखल",
+    "admissionsNew": "नवीन आयपीडी दाखल",
+    "ipd": "आयपीडी उपचार तक्ता",
+    "discharge": "डिस्चार्ज व्यवस्थापन",
+    "dischargeClearances": "डिस्चार्ज आणि मंजुरी",
+    "consultation": "डॉक्टर सल्लामसलत"
   }
 }
