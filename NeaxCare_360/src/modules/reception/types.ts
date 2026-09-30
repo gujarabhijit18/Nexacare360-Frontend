@@ -1,4 +1,4 @@
-export type TokenStatus = 'Pending' | 'Waiting' | 'Scheduled' | 'Called' | 'Checked In' | 'In Consultation' | 'Confirmed' | 'Completed' | 'Cancelled' | 'No Show';
+export type TokenStatus = 'Pending' | 'Waiting' | 'Scheduled' | 'Called' | 'Checked In' | 'In Consultation' | 'Confirmed' | 'Checked Out' | 'Completed' | 'Cancelled' | 'No Show';
 
 export interface QueueToken {
   tokenId: string;
@@ -23,6 +23,7 @@ export interface QueueToken {
 export type VisitStatus =
   | 'Scheduled'
   | 'Arrived'
+  | 'Confirmed'
   | 'Checked In'
   | 'In Consultation'
   | 'Completed'
@@ -50,6 +51,8 @@ export interface ReceptionBill {
   patientId: string;
   patientName: string;
   appointmentId?: string;
+  doctorId?: string;
+  doctorName?: string;
   consultationFee: number;
   totalAmount: number;
   paidAmount?: number;

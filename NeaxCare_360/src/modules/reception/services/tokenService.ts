@@ -1107,6 +1107,19 @@ export function isAppointmentCheckedOut(appointmentId?: string | number): boolea
   return false;
 }
 
+export function markAppointmentCheckedIn(appointmentId?: string | number): void {
+  if (!appointmentId) return;
+  try {
+    const raw = localStorage.getItem('reception_checked_in_appts_v1');
+    const set: string[] = raw ? JSON.parse(raw) : [];
+    const idStr = String(appointmentId);
+    const cleanId = idStr.replace(/\D/g, '');
+    if (!set.includes(idStr)) set.push(idStr);
+    if (cleanId && !set.includes(cleanId)) set.push(cleanId);
+    localStorage.setItem('reception_checked_in_appts_v1', JSON.stringify(set));
+  } catch { }
+}
+
 export function isPatientCheckedInForAppt(appointmentId?: string | number): boolean {
   if (!appointmentId) return false;
   const apptIdStr = String(appointmentId);
@@ -1125,7 +1138,7 @@ export function isPatientCheckedInForAppt(appointmentId?: string | number): bool
   }
 
   try {
-    const raw = localStorage.getItem('reception_confirmed_appts_v1');
+    const raw = localStorage.getItem('reception_checked_in_appts_v1');
     if (raw) {
       const set: string[] = JSON.parse(raw);
       if (Array.isArray(set) && (set.includes(apptIdStr) || (cleanId && set.includes(cleanId)))) {
@@ -1147,7 +1160,7 @@ export function isPatientCheckedInForAppt(appointmentId?: string | number): bool
         );
         if (found) {
           const st = String(found.status).toLowerCase();
-          return st !== 'cancelled';
+          return st === 'checked in' || st === 'checked-in' || st === 'in consultation' || st === 'checked out' || st === 'checked-out' || st === 'completed';
         }
       }
     }

@@ -675,7 +675,17 @@
     "triage": {
       "level": "स्तर",
       "selectedLevel": "चुना गया स्तर",
-      "scaleLabel": "प्रारंभिक ट्राइएज स्तर और स्थिति (1 - 5 स्केल)"
+      "scaleLabel": "प्रारंभिक ट्राइएज स्तर और स्थिति (1 - 5 स्केल)",
+      "l1Label": "स्थिर",
+      "l1Color": "हरा",
+      "l2Label": "हल्का",
+      "l2Color": "हल्का हरा / आसमानी",
+      "l3Label": "मध्यम",
+      "l3Color": "पीला / एम्बर",
+      "l4Label": "गंभीर",
+      "l4Color": "नारंगी",
+      "l5Label": "अतिगंभीर",
+      "l5Color": "लाल"
     },
     "filters": {
       "searchPlaceholder": "रोगी के नाम से खोजें...",
@@ -1728,6 +1738,7 @@
       "selectAppointmentPlaceholder": "-- पूर्ण अपॉइंटमेंट चुनें * --",
       "consultedDoctor": "परामर्शदाता डॉक्टर:",
       "consultationFeeLabel": "परामर्श शुल्क (₹) *",
+      "feeAutoLoaded": "डॉक्टर / अपॉइंटमेंट से प्राप्त",
       "feeLockedHint": "परामर्श शुल्क लॉक है और संपादित नहीं किया जा सकता।",
       "gstRate": "जीएसटी दर (%)",
       "discountPercent": "छूट (%)",
@@ -1802,6 +1813,12 @@
     "staffManagement": "कर्मचारी प्रबंधन",
     "bedAllocation": "बेड आवंटन",
     "roomChargesSetup": "कमरा शुल्क सेटअप",
-    "aiHealthcareModules": "एआई हेल्थकेयर मॉड्यूल"
+    "aiHealthcareModules": "एआई हेल्थकेयर मॉड्यूल",
+    "admissions": "IPD प्रवेश",
+    "admissionsNew": "नया IPD प्रवेश",
+    "ipd": "IPD उपचार चार्ट",
+    "discharge": "डिस्चार्ज प्रबंधन",
+    "dischargeClearances": "डिस्चार्ज और क्लीयरेंस",
+    "consultation": "डॉक्टर परामर्श"
   }
 }

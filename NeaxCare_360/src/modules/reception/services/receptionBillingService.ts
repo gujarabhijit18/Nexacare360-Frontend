@@ -617,6 +617,8 @@ export async function generateBillSummary(payload: {
   refundAmount?: number;
   refundReason?: string;
   refundMode?: string;
+  doctorId?: string | number;
+  doctorName?: string;
   paymentStatus?: ReceptionPaymentStatus;
   dueDate?: string;
   notes?: string;
@@ -660,11 +662,17 @@ export async function generateBillSummary(payload: {
   const digitsApptId = rawApptId ? rawApptId.replace(/\D/g, '') : null;
   const numericApptId = digitsApptId && !isNaN(Number(digitsApptId)) ? Number(digitsApptId) : null;
 
+  const rawDocId = payload.doctorId ? String(payload.doctorId).trim() : null;
+  const digitsDocId = rawDocId ? rawDocId.replace(/\D/g, '') : null;
+  const numericDocId = digitsDocId && !isNaN(Number(digitsDocId)) ? Number(digitsDocId) : null;
+
   const apiPayload: Record<string, unknown> = {
     patient_id: finalPatientId,
     patientId: finalPatientId,
     appointment_id: numericApptId,
     appointmentId: numericApptId,
+    ...(numericDocId ? { doctor_id: numericDocId, doctorId: numericDocId } : {}),
+    ...(payload.doctorName ? { doctor_name: payload.doctorName, doctorName: payload.doctorName } : {}),
     total_amount: total,
     totalAmount: total,
     paid_amount: netPaid,
@@ -734,6 +742,8 @@ export async function generateBillSummary(payload: {
         billId: numericDbId != null ? String(numericDbId) : bill.billId,
         patientName: payload.patientName,
         appointmentId: payload.appointmentId,
+        doctorId: payload.doctorId ? String(payload.doctorId) : bill.doctorId,
+        doctorName: payload.doctorName || bill.doctorName,
         consultationFee: payload.consultationFee,
         totalAmount: total,
         paidAmount: netPaid,

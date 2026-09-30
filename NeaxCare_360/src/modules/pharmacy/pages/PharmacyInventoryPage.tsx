@@ -2720,16 +2720,16 @@ export function PharmacyInventoryPage() {
           </div>
 
           {/* Overview Metric Cards (Bound directly to GET /api/v1/inventory/stock-summary API with live calculated fallbacks) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
-            <StatCard title="In Stock" value={computedMetrics.inStock} icon={CheckCircle} color="emerald" />
-            <StatCard title="Low Stock" value={computedMetrics.lowStock} icon={AlertTriangle} color="amber" />
-            <StatCard title="Out of Stock" value={computedMetrics.outOfStock} icon={XCircle} color="rose" />
-            <StatCard title="Expiring Soon" value={computedMetrics.expiringSoon} icon={Clock} color="indigo" />
-            <StatCard title="Stock Alerts" value={computedMetrics.stockAlerts} icon={ShieldAlert} color="orange" />
-            <StatCard title="Active Warehouse Units" value={computedMetrics.warehouseCount} icon={Building} color="blue" />
-            <StatCard title="Total Vendors" value={computedMetrics.vendorCount} icon={Layers} color="purple" />
-            <StatCard title="Total Stock Quantity" value={computedMetrics.totalQuantity.toLocaleString()} icon={Package} color="teal" />
-            <StatCard title="Total Inventory Value" value={`Rs. ${computedMetrics.totalValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} icon={TrendingUp} color="emerald" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            <StatCard title="In Stock" value={computedMetrics.inStock} icon={CheckCircle} color="emerald" className="h-full" />
+            <StatCard title="Low Stock" value={computedMetrics.lowStock} icon={AlertTriangle} color="amber" className="h-full" />
+            <StatCard title="Out of Stock" value={computedMetrics.outOfStock} icon={XCircle} color="rose" className="h-full" />
+            <StatCard title="Expiring Soon" value={computedMetrics.expiringSoon} icon={Clock} color="indigo" className="h-full" />
+            <StatCard title="Stock Alerts" value={computedMetrics.stockAlerts} icon={ShieldAlert} color="orange" className="h-full" />
+            <StatCard title="Active Warehouse Units" value={computedMetrics.warehouseCount} icon={Building} color="blue" className="h-full" />
+            <StatCard title="Total Vendors" value={computedMetrics.vendorCount} icon={Layers} color="purple" className="h-full" />
+            <StatCard title="Total Stock Quantity" value={computedMetrics.totalQuantity.toLocaleString()} icon={Package} color="teal" className="h-full" />
+            <StatCard title="Total Inventory Value" value={`Rs. ${computedMetrics.totalValue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} icon={TrendingUp} color="emerald" className="h-full" />
           </div>
 
 
@@ -3032,244 +3032,81 @@ export function PharmacyInventoryPage() {
                 <Plus size={14} />
                 Add New Product
               </button>
-
-              {/* Compact Data Exchange Menu */}
-              <div className="relative">
-                <input
-                  type="file"
-                  ref={bulkFileInputRef}
-                  accept=".csv, .xlsx, .xls, .json"
-                  onChange={handleBulkFileUpload}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowExportDropdown((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs cursor-pointer transition-all"
-                  title="Import, Export, and Download Templates"
-                >
-                  <Download size={14} className="text-neutral-500" />
-                  <span>Import / Export</span>
-                  <ChevronDown size={13} className="text-neutral-400" />
-                </button>
-
-                {showExportDropdown && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setShowExportDropdown(false)}
-                    />
-                    <div className="absolute right-0 mt-1.5 w-64 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-2 space-y-1 text-xs">
-                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                        Bulk Data Operations
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowExportDropdown(false);
-                          handleDownloadTemplate();
-                        }}
-                        disabled={downloadingTemplate}
-                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Download size={14} className="text-emerald-600" />
-                          <span>Download Excel Template</span>
-                        </div>
-                        <span className="text-[10px] text-neutral-400 font-mono">.xlsx</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowExportDropdown(false);
-                          handleTriggerFileUpload();
-                        }}
-                        disabled={uploadingBulkFile}
-                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Upload size={14} className="text-blue-600" />
-                          <span>Upload Filled Excel / CSV</span>
-                        </div>
-                        <span className="text-[10px] text-neutral-400 font-mono">Import</span>
-                      </button>
-                      <div className="border-t border-neutral-100 my-1" />
-                      <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                        Export Current Stock
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowExportDropdown(false);
-                          handleExportInventory('excel');
-                        }}
-                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2">
-                          <FileSpreadsheet size={14} className="text-emerald-600" />
-                          <span>Export as Excel</span>
-                        </div>
-                        <span className="text-[10px] text-neutral-400 font-mono">.xlsx</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowExportDropdown(false);
-                          handleExportInventory('csv');
-                        }}
-                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2">
-                          <FileSpreadsheet size={14} className="text-blue-600" />
-                          <span>Export as CSV</span>
-                        </div>
-                        <span className="text-[10px] text-neutral-400 font-mono">.csv</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowExportDropdown(false);
-                          handleExportInventory('pdf');
-                        }}
-                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-neutral-100 font-semibold text-neutral-700 flex items-center justify-between cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Receipt size={14} className="text-rose-600" />
-                          <span>Export / Print PDF</span>
-                        </div>
-                        <span className="text-[10px] text-neutral-400 font-mono">.pdf</span>
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
             </div>
           </div>
 
           {/* Section 2: Core Inventory & Flow Metrics */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-            {/* 1. Total Catalog Items */}
-            <div className="p-4 rounded-2xl border border-neutral-200 bg-white shadow-2xs flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-neutral-500 font-bold uppercase tracking-wider block">
-                  Catalog Products
-                </span>
-                <h4 className="text-2xl font-extrabold text-neutral-900 mt-1 font-mono">
-                  {combinedInventoryItems.length || inventoryItems.length}
-                </h4>
-                <p className="text-[11px] text-neutral-400 mt-0.5 font-medium">Registered medicine SKUs</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
-                <Package size={20} />
-              </div>
-            </div>
-
-            {/* 2. Physical Stock on Hand */}
-            <div className="p-4 rounded-2xl border border-emerald-100 bg-emerald-50/20 shadow-2xs flex items-center justify-between">
-              <div>
-                <span className="text-[10px] text-emerald-700 font-bold uppercase tracking-wider block">
-                  Stock on Hand
-                </span>
-                <h4 className="text-2xl font-extrabold text-emerald-600 mt-1 font-mono">
-                  {computedMetrics.totalQuantity.toLocaleString()}
-                </h4>
-                <p className="text-[11px] text-emerald-600/80 mt-0.5 font-medium">Total physical units</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700">
-                <PackageCheck size={20} />
-              </div>
-            </div>
-
-            {/* 3. Inward Restocked Units */}
-            <div
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            <StatCard
+              title="Catalog Products"
+              value={combinedInventoryItems.length || inventoryItems.length}
+              hint="Registered medicine SKUs"
+              icon={Package}
+              color="teal"
+              className="h-full"
+            />
+            <StatCard
+              title="Stock on Hand"
+              value={computedMetrics.totalQuantity.toLocaleString()}
+              hint="Total physical units"
+              icon={PackageCheck}
+              color="emerald"
+              className="h-full"
+            />
+            <StatCard
+              title="Inward Restocks (+)"
+              value={`+${transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}`}
+              hint="Units received from vendors"
+              icon={ArrowUpRight}
+              color="purple"
+              className={`cursor-pointer transition-all h-full ${
+                inventorySubView === 'movements' && txTypeFilter === 'INWARD'
+                  ? 'ring-2 ring-purple-500/50 border-purple-500 bg-purple-50/50'
+                  : ''
+              }`}
               onClick={() => {
                 setInventorySubView('movements');
                 setTxTypeFilter('INWARD');
                 setSelectedItemTxFilter(null);
               }}
-              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-purple-300 ${
-                inventorySubView === 'movements' && txTypeFilter === 'INWARD'
-                  ? 'border-purple-300 ring-2 ring-purple-500/30 bg-purple-50/50'
-                  : 'border-purple-100 bg-purple-50/20'
+            />
+            <StatCard
+              title="Outward Issued (-)"
+              value={`-${transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}`}
+              hint="Units dispensed / issued"
+              icon={ArrowDownLeft}
+              color="rose"
+              className={`cursor-pointer transition-all h-full ${
+                inventorySubView === 'movements' && txTypeFilter === 'OUTWARD'
+                  ? 'ring-2 ring-rose-500/50 border-rose-500 bg-rose-50/50'
+                  : ''
               }`}
-              title="Click to view Inward Restock movements"
-            >
-              <div>
-                <span className="text-[10px] text-purple-700 font-bold uppercase tracking-wider block">
-                  Inward Restocks (+)
-                </span>
-                <h4 className="text-2xl font-extrabold text-purple-700 mt-1 font-mono">
-                  +{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
-                </h4>
-                <p className="text-[11px] text-purple-600 mt-0.5 font-medium">Units received from vendors</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-purple-100 text-purple-700">
-                <ArrowUpRight size={20} />
-              </div>
-            </div>
-
-            {/* 4. Outward Issued Units */}
-            <div
               onClick={() => {
                 setInventorySubView('movements');
                 setTxTypeFilter('OUTWARD');
                 setSelectedItemTxFilter(null);
               }}
-              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-rose-300 ${
-                inventorySubView === 'movements' && txTypeFilter === 'OUTWARD'
-                  ? 'border-rose-300 ring-2 ring-rose-500/30 bg-rose-50/50'
-                  : 'border-rose-100 bg-rose-50/20'
+            />
+            <StatCard
+              title="Reorder Alerts"
+              value={activeLowStockAlerts.length}
+              hint="At or below safety limit"
+              icon={AlertTriangle}
+              color="amber"
+              showAlertDot={activeLowStockAlerts.length > 0}
+              className={`cursor-pointer transition-all h-full ${
+                inventorySubView === 'alerts'
+                  ? 'ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50'
+                  : ''
               }`}
-              title="Click to view Outward Issues"
-            >
-              <div>
-                <span className="text-[10px] text-rose-700 font-bold uppercase tracking-wider block">
-                  Outward Issued (-)
-                </span>
-                <h4 className="text-2xl font-extrabold text-rose-700 mt-1 font-mono">
-                  -{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)}
-                </h4>
-                <p className="text-[11px] text-rose-600 mt-0.5 font-medium">Units dispensed / issued</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-rose-100 text-rose-700">
-                <ArrowDownLeft size={20} />
-              </div>
-            </div>
-
-            {/* 5. Reorder Alerts */}
-            <div
               onClick={() => {
                 setInventorySubView('alerts');
               }}
-              className={`p-4 rounded-2xl border shadow-2xs flex items-center justify-between cursor-pointer transition-all hover:border-amber-400 ${
-                inventorySubView === 'alerts'
-                  ? 'border-amber-400 ring-2 ring-amber-500/30 bg-amber-50/60'
-                  : 'border-amber-200 bg-amber-50/20'
-              }`}
-              title="Click to view low stock reorder alerts"
-            >
-              <div>
-                <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider flex items-center gap-1">
-                  Reorder Alerts
-                  {activeLowStockAlerts.length > 0 && (
-                    <span className="text-[9px] bg-amber-500 text-white px-1.5 py-0.2 rounded-full font-bold">
-                      ACTION
-                    </span>
-                  )}
-                </span>
-                <h4 className="text-2xl font-extrabold text-amber-600 mt-1 font-mono">
-                  {activeLowStockAlerts.length}
-                </h4>
-                <p className="text-[11px] text-amber-600 mt-0.5 font-medium">At or below safety limit</p>
-              </div>
-              <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700">
-                <AlertTriangle size={20} />
-              </div>
-            </div>
+            />
           </div>
 
-          {/* Section 3: Navigation Tabs for Inventory Sub-Views */}
-          <div className="border border-neutral-200 bg-white rounded-2xl p-2 shadow-xs">
+          {/* Section 3: Navigation Tabs for Inventory Sub-Views & Bulk Operations */}
+          <div className="border border-neutral-200 bg-white rounded-2xl p-2.5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2" role="tablist" aria-label="Inventory Sections">
               {/* Tab 1: Current Stock Catalog */}
               <button
@@ -3280,13 +3117,13 @@ export function PharmacyInventoryPage() {
                   setInventorySubView('items');
                   setShowLowStockOnly(false);
                 }}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                   inventorySubView === 'items'
                     ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
                     : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                 }`}
               >
-                <Package size={16} />
+                <Package size={15} />
                 <span>Current Stock Catalog</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
@@ -3308,13 +3145,13 @@ export function PharmacyInventoryPage() {
                   setInventorySubView('movements');
                   setSelectedItemTxFilter(null);
                 }}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                   inventorySubView === 'movements' || inventorySubView === 'transactions'
                     ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
                     : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                 }`}
               >
-                <ArrowUpRight size={16} />
+                <ArrowUpRight size={15} />
                 <span>Stock Movement Ledger</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
@@ -3335,13 +3172,13 @@ export function PharmacyInventoryPage() {
                 onClick={() => {
                   setInventorySubView('alerts');
                 }}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all cursor-pointer ${
                   inventorySubView === 'alerts'
                     ? 'bg-amber-500 text-white shadow-md ring-2 ring-amber-500/30'
                     : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'
                 }`}
               >
-                <AlertTriangle size={16} />
+                <AlertTriangle size={15} />
                 <span>Low Stock & Reorder Alerts</span>
                 <span
                   className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full transition-colors ${
@@ -3355,6 +3192,113 @@ export function PharmacyInventoryPage() {
                   {activeLowStockAlerts.length}
                 </span>
               </button>
+            </div>
+
+            {/* Actions Toolbar - Identical to Medicine Management */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-neutral-100 shrink-0">
+              {/* 1. Download Template Button */}
+              <button
+                type="button"
+                onClick={handleDownloadTemplate}
+                disabled={downloadingTemplate}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:border-emerald-300 hover:text-emerald-700 shrink-0 disabled:opacity-50"
+                title="Get the bulk upload template"
+              >
+                {downloadingTemplate ? (
+                  <RefreshCw size={14} className="animate-spin text-emerald-600" />
+                ) : (
+                  <Download size={14} className="text-emerald-600" />
+                )}
+                <span>Download Template</span>
+              </button>
+
+              {/* 2. Upload Stock Button */}
+              <div className="relative">
+                <input
+                  type="file"
+                  ref={bulkFileInputRef}
+                  accept=".csv, .xlsx, .xls"
+                  onChange={handleBulkFileUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleTriggerFileUpload}
+                  disabled={uploadingBulkFile}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer shrink-0 disabled:opacity-50"
+                  title="Upload filled template file"
+                >
+                  {uploadingBulkFile ? (
+                    <RefreshCw size={14} className="animate-spin text-white" />
+                  ) : (
+                    <Upload size={14} className="text-white" />
+                  )}
+                  <span>Upload Stock</span>
+                </button>
+              </div>
+
+              {/* 3. Export Stock Dropdown Button */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowExportDropdown((prev) => !prev)}
+                  disabled={exportingInventory}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:border-indigo-300 hover:text-indigo-700 shrink-0 disabled:opacity-50"
+                  title="Export stock data"
+                >
+                  {exportingInventory ? (
+                    <RefreshCw size={14} className="animate-spin text-indigo-600" />
+                  ) : (
+                    <Download size={14} className="text-indigo-600" />
+                  )}
+                  <span>Export Stock</span>
+                  <ChevronDown size={14} className="text-neutral-400" />
+                </button>
+
+                {showExportDropdown && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setShowExportDropdown(false)}
+                    />
+                    <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-neutral-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('excel');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <span>Export as Excel (.xlsx)</span>
+                        <FileSpreadsheet size={14} className="text-emerald-600" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('csv');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <span>Export as CSV (.csv)</span>
+                        <FileSpreadsheet size={14} className="text-blue-600" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowExportDropdown(false);
+                          handleExportInventory('pdf');
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <span>Export / Print PDF (.pdf)</span>
+                        <Receipt size={14} className="text-rose-600" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
@@ -3704,57 +3648,31 @@ export function PharmacyInventoryPage() {
               )}
 
               {/* Movement Summary KPIs */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/30 p-4 shadow-2xs flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                      Inward Movements (+)
-                    </span>
-                    <div className="text-2xl font-extrabold text-emerald-700 font-mono mt-1">
-                      +{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
-                    </div>
-                    <div className="text-[10px] font-medium text-emerald-600 mt-0.5">
-                      Restocked into inventory
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-emerald-100 text-emerald-700">
-                    <ArrowUpRight size={20} />
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-rose-100 bg-rose-50/30 p-4 shadow-2xs flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
-                      Outward Movements (-)
-                    </span>
-                    <div className="text-2xl font-extrabold text-rose-700 font-mono mt-1">
-                      -{transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
-                    </div>
-                    <div className="text-[10px] font-medium text-rose-600 mt-0.5">
-                      Dispensed / Deducted stock
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-rose-100 text-rose-700">
-                    <ArrowDownLeft size={20} />
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-purple-100 bg-purple-50/30 p-4 shadow-2xs flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700">
-                      Total Movement Records
-                    </span>
-                    <div className="text-2xl font-extrabold text-purple-700 font-mono mt-1">
-                      {transactions.length}
-                    </div>
-                    <div className="text-[10px] font-medium text-purple-600 mt-0.5">
-                      Logged in movement ledger
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-purple-100 text-purple-700">
-                    <Receipt size={20} />
-                  </div>
-                </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                <StatCard
+                  title="Inward Movements (+)"
+                  value={`+${transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units`}
+                  hint="Restocked into inventory"
+                  icon={ArrowUpRight}
+                  color="emerald"
+                  className="h-full"
+                />
+                <StatCard
+                  title="Outward Movements (-)"
+                  value={`-${transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units`}
+                  hint="Dispensed / Deducted stock"
+                  icon={ArrowDownLeft}
+                  color="rose"
+                  className="h-full"
+                />
+                <StatCard
+                  title="Total Movement Records"
+                  value={transactions.length}
+                  hint="Logged in movement ledger"
+                  icon={Receipt}
+                  color="purple"
+                  className="h-full"
+                />
               </div>
 
               {/* Filter & Action Bar */}
@@ -4125,70 +4043,43 @@ export function PharmacyInventoryPage() {
 
 
             {/* Metric KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Total Sales */}
-              <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 flex items-center justify-between shadow-2xs">
-                <div>
-                  <p className="text-[11px] uppercase text-emerald-700 font-bold tracking-wider">Total Sales ({selectedPeriod})</p>
-                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
-                    Rs. {Number(activeSalesReport.total_sales ?? 0).toLocaleString()}
-                  </h4>
-                  <p className="text-[10px] text-emerald-600 mt-1">
-                    {Number(activeSalesReport.total_sales ?? 0) === 0 ? 'No revenue recorded' : 'Gross sales volume'}
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-emerald-600 text-white shadow-xs">
-                  <TrendingUp size={20} />
-                </div>
-              </div>
-
-              {/* Invoice Count */}
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 flex items-center justify-between shadow-2xs">
-                <div>
-                  <p className="text-[11px] uppercase text-indigo-700 font-bold tracking-wider">Invoice Count</p>
-                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
-                    {activeSalesReport.invoice_count ?? 0} Invoices
-                  </h4>
-                  <p className="text-[10px] text-indigo-600 mt-1">
-                    Total billing transactions
-                  </p>
-                </div>
-                <div className="p-3 rounded-xl bg-indigo-600 text-white shadow-xs">
-                  <Receipt size={20} />
-                </div>
-              </div>
-
-              {/* Average Invoice Value */}
-              <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-4 flex items-center justify-between shadow-2xs">
-                <div>
-                  <p className="text-[11px] uppercase text-amber-700 font-bold tracking-wider">Avg Ticket Size</p>
-                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
-                    Rs. {Math.round(
-                      (activeSalesReport.invoice_count ?? 0) > 0
-                        ? Number(activeSalesReport.total_sales ?? 0) / Number(activeSalesReport.invoice_count)
-                        : 0
-                    ).toLocaleString()}
-                  </h4>
-                  <p className="text-[10px] text-amber-600 mt-1">Average per invoice</p>
-                </div>
-                <div className="p-3 rounded-xl bg-amber-500 text-white shadow-xs">
-                  <Award size={20} />
-                </div>
-              </div>
-
-              {/* Top Medicines Count */}
-              <div className="rounded-xl border border-sky-100 bg-sky-50/50 p-4 flex items-center justify-between shadow-2xs">
-                <div>
-                  <p className="text-[11px] uppercase text-sky-700 font-bold tracking-wider">Top Medicines</p>
-                  <h4 className="text-2xl text-neutral-900 font-extrabold mt-1 font-mono">
-                    {activeSalesReport.top_medicines?.length || 0} Ranked
-                  </h4>
-                  <p className="text-[10px] text-sky-600 mt-1">Leading sales items</p>
-                </div>
-                <div className="p-3 rounded-xl bg-sky-600 text-white shadow-xs">
-                  <PackageCheck size={20} />
-                </div>
-              </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+              <StatCard
+                title={`Total Sales (${selectedPeriod})`}
+                value={`Rs. ${Number(activeSalesReport.total_sales ?? 0).toLocaleString()}`}
+                hint={Number(activeSalesReport.total_sales ?? 0) === 0 ? 'No revenue recorded' : 'Gross sales volume'}
+                icon={TrendingUp}
+                color="emerald"
+                className="h-full"
+              />
+              <StatCard
+                title="Invoice Count"
+                value={`${activeSalesReport.invoice_count ?? 0} Invoices`}
+                hint="Total billing transactions"
+                icon={Receipt}
+                color="indigo"
+                className="h-full"
+              />
+              <StatCard
+                title="Avg Ticket Size"
+                value={`Rs. ${Math.round(
+                  (activeSalesReport.invoice_count ?? 0) > 0
+                    ? Number(activeSalesReport.total_sales ?? 0) / Number(activeSalesReport.invoice_count)
+                    : 0
+                ).toLocaleString()}`}
+                hint="Average per invoice"
+                icon={Award}
+                color="amber"
+                className="h-full"
+              />
+              <StatCard
+                title="Top Medicines"
+                value={`${activeSalesReport.top_medicines?.length || 0} Ranked`}
+                hint="Leading sales items"
+                icon={PackageCheck}
+                color="cyan"
+                className="h-full"
+              />
             </div>
 
             {/* Top Selling Medicines */}
@@ -4261,38 +4152,22 @@ export function PharmacyInventoryPage() {
       {activeTab === 'warehouses' && (
         <div className="space-y-4">
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-xs text-neutral-500 font-semibold uppercase">Total Warehouses</p>
-                <h4 className="text-2xl font-bold text-neutral-800 mt-1 font-mono">{warehouses.length}</h4>
-              </div>
-              <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
-                <Building size={20} />
-              </div>
-            </div>
-            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-xs text-neutral-500 font-semibold uppercase">Active Count</p>
-                <h4 className="text-2xl font-bold text-emerald-600 mt-1 font-mono">
-                  {warehouses.filter((w) => w.is_active !== false && String(w.status || '').toUpperCase() !== 'INACTIVE').length}
-                </h4>
-              </div>
-              <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
-                <CheckCircle size={20} />
-              </div>
-            </div>
-            <div className="p-4 rounded-xl border border-neutral-200 bg-white shadow-xs flex items-center justify-between">
-              <div>
-                <p className="text-xs text-neutral-500 font-semibold uppercase">Inactive Count</p>
-                <h4 className="text-2xl font-bold text-rose-600 mt-1 font-mono">
-                  {warehouses.filter((w) => w.is_active === false || String(w.status || '').toUpperCase() === 'INACTIVE').length}
-                </h4>
-              </div>
-              <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600">
-                <XCircle size={20} />
-              </div>
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            <StatCard title="Total Warehouses" value={warehouses.length} icon={Building} color="blue" className="h-full" />
+            <StatCard
+              title="Active Count"
+              value={warehouses.filter((w) => w.is_active !== false && String(w.status || '').toUpperCase() !== 'INACTIVE').length}
+              icon={CheckCircle}
+              color="emerald"
+              className="h-full"
+            />
+            <StatCard
+              title="Inactive Count"
+              value={warehouses.filter((w) => w.is_active === false || String(w.status || '').toUpperCase() === 'INACTIVE').length}
+              icon={XCircle}
+              color="rose"
+              className="h-full"
+            />
           </div>
 
           <div className="flex items-center justify-between">

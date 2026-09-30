@@ -956,11 +956,11 @@ export function PharmacyBillingPage() {
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Invoices" value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" />
-        <StatCard title="Total Revenue" value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" />
-        <StatCard title="Paid Invoices" value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" />
-        <StatCard title="Pending Payment" value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <StatCard title="Total Invoices" value={invoices.length} hint="Generated billing records" icon={Receipt} color="indigo" className="h-full" />
+        <StatCard title="Total Revenue" value={`Rs. ${invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total collected & pending" icon={IndianRupee} color="emerald" className="h-full" />
+        <StatCard title="Paid Invoices" value={invoices.filter(i => i.paymentStatus === 'Paid').length} hint="Settled bills" icon={CheckCircle2} color="teal" className="h-full" />
+        <StatCard title="Pending Payment" value={invoices.filter(i => i.paymentStatus === 'Pending').length} hint="Awaiting settlement" icon={Clock} color="amber" className="h-full" />
       </div>
 
       <div className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-5 shadow-sm">

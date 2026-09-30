@@ -54,7 +54,7 @@ import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard } from '@/components/cards/StatCard';
 import { Pagination } from '@/components/ui/Pagination';
-import {
+import api, {
   listInventoryItemsApi,
   getInventoryItemByIdApi,
   createInventoryItemApi,
@@ -1845,24 +1845,49 @@ export const InventoryPage: React.FC = () => {
         // Create Payload matches exact POST /inventory/items schema
         const createPayload = {
           name: itemName.trim(),
-          sku: itemSku.trim(),
-          barcode: itemBarcode.trim(),
-          category: itemCategory,
-          quantity: Number(itemQuantity),
-          unit: itemUnit.trim(),
-          unit_cost: Number(itemPricePerUnit),
-          reorder_level: Number(itemMinRequired),
+          sku: itemSku.trim() || 'SKU-' + Date.now().toString().slice(-6),
+          barcode: itemBarcode.trim() || 'BAR-' + Date.now().toString().slice(-6),
+          category: itemCategory || 'General',
+          quantity: Number(itemQuantity) || 0,
+          unit: itemUnit.trim() || 'Box',
+          unit_cost: Number(itemPricePerUnit) || 0,
+          reorder_level: Number(itemMinRequired) || 0,
           expiry_date: itemExpiryDate || undefined,
-          warehouse_id: Number(itemWarehouseId),
-          vendor_id: Number(itemVendorId),
-          department_id: Number(itemDepartmentId),
-          description: itemDescription.trim(),
-          is_active: itemIsActive,
+          warehouse_id: Number(itemWarehouseId) || 1,
+          vendor_id: Number(itemVendorId) || 1,
+          department_id: Number(itemDepartmentId) || 1,
+          description: itemDescription.trim() || 'New Item'
         };
 
-        const res = await createInventoryItemApi(createPayload);
+        const response = await api.post('/inventory/items', createPayload);
+        const res = response.data;
+        
         if (res?.success !== false) {
           toast.success("Inventory item registered successfully.");
+          if (res?.data) {
+             const newItem: InventoryItem = {
+                id: String(res.data.id),
+                name: res.data.name,
+                sku: res.data.sku,
+                barcode: res.data.barcode,
+                category: res.data.category,
+                quantity: res.data.quantity,
+                unit: res.data.unit,
+                pricePerUnit: res.data.unit_cost,
+                minRequired: res.data.reorder_level,
+                expiryDate: res.data.expiry_date,
+                warehouse_id: res.data.warehouse_id,
+                vendor_id: res.data.vendor_id,
+                department_id: res.data.department_id,
+                description: res.data.description,
+                is_active: res.data.is_active,
+                status: res.data.quantity > 0 ? 'In Stock' : 'Out of Stock',
+                supplier: vendors.find((v) => String(v.id) === String(res.data.vendor_id))?.name || 'Vendor',
+                warehouse: warehouses.find((w) => String(w.id) === String(res.data.warehouse_id))?.name || 'Warehouse'
+             };
+             setItems(prev => [newItem, ...prev]);
+             setTotal(prev => prev + 1);
+          }
         } else {
           throw res;
         }
@@ -3122,37 +3147,34 @@ export const InventoryPage: React.FC = () => {
             {/* Catalog Grid/Table */}
             <div className="p-2.5 sm:p-4 rounded-xl border bg-white border-neutral-200 shadow-sm min-w-0 overflow-hidden">
               <div className="overflow-x-auto min-w-0 -mx-1 px-1">
-                <table className="w-full min-w-[900px] text-left text-xs text-neutral-600">
+                <table className="w-full table-fixed min-w-[900px] text-left text-xs text-neutral-600">
                   <thead>
                     <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold select-none">
                       <th className="py-2.5 px-2.5 w-12 text-center">Sr No</th>
-                      <th onClick={() => handleSort('sku')} className="py-2.5 px-2.5 w-28 cursor-pointer hover:text-indigo-600">
-                        SKU / Code {sortBy === 'sku' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
-                      </th>
                       <th onClick={() => handleSort('name')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
                         Item Name {sortBy === 'name' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('category')} className="py-2.5 px-2.5 w-32 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('category')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
                         Category {sortBy === 'category' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('quantity')} className="py-2.5 px-2.5 w-24 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('quantity')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
                         In Stock {sortBy === 'quantity' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('reorder_level')} className="py-2.5 px-2.5 w-24 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('reorder_level')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
                         Min Target {sortBy === 'reorder_level' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('unit_cost')} className="py-2.5 px-2.5 w-24 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('unit_cost')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
                         Price/Unit {sortBy === 'unit_cost' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th className="py-2.5 px-2.5 w-36">Supplier Partner</th>
-                      <th className="py-2.5 px-2.5 w-20">Status</th>
-                      <th className="py-2.5 px-2.5 w-28 text-right">Actions</th>
+                      <th className="py-2.5 px-2.5">Supplier Partner</th>
+                      <th className="py-2.5 px-2.5">Status</th>
+                      <th className="py-2.5 px-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
                     {items.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="text-center py-8 text-neutral-400 font-semibold">
+                        <td colSpan={9} className="text-center py-8 text-neutral-400 font-semibold">
                           {debouncedSearch.trim()
                             ? 'No items matched your search.'
                             : 'No matching records found. Register a batch or change filters.'}
@@ -3163,9 +3185,6 @@ export const InventoryPage: React.FC = () => {
                         <tr key={item.id} className="hover:bg-neutral-50 transition-colors">
                           <td className="py-2.5 px-2.5 text-center font-mono text-neutral-500">
                             {getListSerialNumber(idx, page)}
-                          </td>
-                          <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-neutral-600">
-                            {item.sku || `ITEM-${item.id}`}
                           </td>
                           <td className="py-2.5 px-2.5 font-bold text-neutral-800">
                             <ExpandableText text={item.name} maxLength={28} />

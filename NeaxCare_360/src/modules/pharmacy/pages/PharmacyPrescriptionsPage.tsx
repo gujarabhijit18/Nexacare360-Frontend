@@ -234,11 +234,11 @@ export function PharmacyPrescriptionsPage() {
         action={<RefreshButton onRefresh={() => loadAllData()} loading={loading} />}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard title="Total Prescriptions" value={prescriptions.length} hint="Queue and history total" icon={ClipboardList} color="indigo" />
-        <StatCard title="Approved" value={prescriptions.filter(p => p.status === 'Approved').length} hint="Ready for dispensing" icon={CheckCircle} color="emerald" />
-        <StatCard title="Pending" value={prescriptions.filter(p => p.status === 'Pending').length} hint="Awaiting verification" icon={Clock} color="amber" />
-        <StatCard title="Completed" value={prescriptions.filter(p => p.status === 'Completed').length} hint="Dispensed to patient" icon={ShoppingCart} color="blue" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <StatCard title="Total Prescriptions" value={prescriptions.length} hint="Queue and history total" icon={ClipboardList} color="indigo" className="h-full" />
+        <StatCard title="Approved" value={prescriptions.filter(p => p.status === 'Approved').length} hint="Ready for dispensing" icon={CheckCircle} color="emerald" className="h-full" />
+        <StatCard title="Pending" value={prescriptions.filter(p => p.status === 'Pending').length} hint="Awaiting verification" icon={Clock} color="amber" className="h-full" />
+        <StatCard title="Completed" value={prescriptions.filter(p => p.status === 'Completed').length} hint="Dispensed to patient" icon={ShoppingCart} color="blue" className="h-full" />
       </div>
 
       <SearchFilterBar

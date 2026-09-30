@@ -40,6 +40,10 @@ export interface Appointment {
   checkInTime?: string | null;
   checkOutTime?: string | null;
   bedAllocation?: AppointmentBedAllocation | null;
+  consultation_fee?: number | null;
+  consultationFee?: number | null;
+  fee?: number | null;
+  doctor?: any;
 }
 
 export interface AppointmentBedAllocation {
@@ -94,7 +98,20 @@ export function hasActiveBedAllocation(bed?: AppointmentBedAllocation | null): b
 
 export interface AppointmentNameLookups {
   patientsById?: Record<string, { first_name?: string; last_name?: string; full_name?: string; name?: string }>;
-  doctorsById?: Record<string, { first_name?: string; last_name?: string; full_name?: string; name?: string; specialization?: string }>;
+  doctorsById?: Record<
+    string,
+    {
+      id?: number | string;
+      first_name?: string;
+      last_name?: string;
+      full_name?: string;
+      name?: string;
+      specialization?: string;
+      consultation_fee?: number;
+      consultationFee?: number;
+      fee?: number;
+    }
+  >;
 }
 
 type PersonLike = {
@@ -123,22 +140,18 @@ function resolvePersonDisplayName(
     const raw = label === 'Doctor' ? formatDoctorName(person) : formatPatientName(person);
     if (raw) return raw;
   }
+  const idStr = String(id ?? '').trim();
   if (label === 'Doctor') {
-    const idStr = String(id ?? '').trim();
-    const idNum = Number(idStr.replace(/\D/g, ''));
-    if (!isNaN(idNum) && idNum > 0) {
-      const match = demoDoctors.find(
-        (d: any) =>
-          d.id === `doc-${idNum}` ||
-          d.id === idStr ||
-          String(d.id).replace(/\D/g, '') === String(idNum)
-      );
+    if (idStr && idStr !== 'undefined' && idStr !== 'null') {
+      const match = demoDoctors.find((d: any) => d.id === idStr);
       if (match) return match.name;
+      const cleanDigits = idStr.replace(/\D/g, '');
+      return cleanDigits ? `Doctor #${cleanDigits}` : `Doctor #${idStr}`;
     }
-    return 'Dr. Swaroop Yadav';
+    return 'Doctor Not Assigned';
   }
-  if (id && String(id) !== 'undefined') {
-    return `${label} #${id}`;
+  if (idStr && idStr !== 'undefined' && idStr !== 'null') {
+    return `${label} #${idStr}`;
   }
   return `Unknown ${label}`;
 }
@@ -155,22 +168,61 @@ export function buildAppointmentNameLookups(
     user_id?: number | string;
     doctor_id?: number | string;
     doctor_code?: string;
+    consultation_fee?: number;
+    consultationFee?: number;
+    fee?: number;
   }[]
 ): AppointmentNameLookups {
   const patientsById: Record<string, { first_name?: string; last_name?: string; full_name?: string; name?: string }> = {};
   const doctorsById: Record<
     string,
-    { first_name?: string; last_name?: string; specialization?: string; full_name?: string; name?: string }
+    {
+      id?: number | string;
+      first_name?: string;
+      last_name?: string;
+      full_name?: string;
+      name?: string;
+      specialization?: string;
+      consultation_fee?: number;
+      consultationFee?: number;
+      fee?: number;
+    }
   > = {};
 
   for (const patient of patients) {
     patientsById[String(patient.id)] = patient;
   }
   for (const doctor of doctors) {
-    if (doctor.id != null) doctorsById[String(doctor.id)] = doctor;
-    if (doctor.user_id != null) doctorsById[String(doctor.user_id)] = doctor;
-    if (doctor.doctor_id != null) doctorsById[String(doctor.doctor_id)] = doctor;
-    if (doctor.doctor_code) doctorsById[String(doctor.doctor_code)] = doctor;
+    const dId = String(doctor.id ?? '').trim();
+    const cleanId = dId.replace(/\D/g, '');
+    if (doctor.id != null) doctorsById[dId] = doctor;
+    if (cleanId) doctorsById[cleanId] = doctor;
+    if (doctor.user_id != null) {
+      const uId = String(doctor.user_id).trim();
+      doctorsById[uId] = doctor;
+      const cleanUId = uId.replace(/\D/g, '');
+      if (cleanUId) doctorsById[cleanUId] = doctor;
+    }
+    if (doctor.doctor_id != null) {
+      const docId = String(doctor.doctor_id).trim();
+      doctorsById[docId] = doctor;
+      const cleanDocId = docId.replace(/\D/g, '');
+      if (cleanDocId) doctorsById[cleanDocId] = doctor;
+    }
+    if (doctor.doctor_code) {
+      doctorsById[String(doctor.doctor_code)] = doctor;
+      doctorsById[String(doctor.doctor_code).toLowerCase()] = doctor;
+    }
+    const dFullName = `${doctor.first_name || ''} ${doctor.last_name || ''}`.trim().toLowerCase();
+    if (dFullName) {
+      doctorsById[dFullName] = doctor;
+      doctorsById[`dr. ${dFullName}`] = doctor;
+    }
+    const dName = String(doctor.name || doctor.full_name || '').trim().toLowerCase();
+    if (dName) {
+      doctorsById[dName] = doctor;
+      doctorsById[`dr. ${dName.replace(/^dr\.\s*/i, '')}`] = doctor;
+    }
   }
 
   return { patientsById, doctorsById };
@@ -230,6 +282,9 @@ export const demoAppointments: Appointment[] = [
     type: 'Consultation',
     room: 'Room 302',
     notes: 'Follow-up consultation completed yesterday.',
+    consultation_fee: 650,
+    consultationFee: 650,
+    fee: 650,
   },
   {
     id: 'APT-1002',
@@ -244,6 +299,9 @@ export const demoAppointments: Appointment[] = [
     type: 'Follow-up',
     room: 'Room 105',
     notes: 'Routine checkup completed yesterday.',
+    consultation_fee: 500,
+    consultationFee: 500,
+    fee: 500,
   },
   {
     id: 'APT-1003',
@@ -258,6 +316,9 @@ export const demoAppointments: Appointment[] = [
     type: 'Consultation',
     room: 'Room 302',
     notes: 'Scheduled for today.',
+    consultation_fee: 650,
+    consultationFee: 650,
+    fee: 650,
   },
   {
     id: 'APT-1004',
@@ -272,6 +333,9 @@ export const demoAppointments: Appointment[] = [
     type: 'Lab Test',
     room: 'Room 102',
     notes: 'Lab test scheduled for today.',
+    consultation_fee: 450,
+    consultationFee: 450,
+    fee: 450,
   },
   {
     id: 'APT-1005',
@@ -286,6 +350,9 @@ export const demoAppointments: Appointment[] = [
     type: 'Consultation',
     room: 'Room 105',
     notes: 'Scheduled for tomorrow.',
+    consultation_fee: 500,
+    consultationFee: 500,
+    fee: 500,
   },
 ];
 
@@ -349,16 +416,33 @@ export function mapApiAppointmentToFrontend(
   }
 
   let doctorName = '';
-  if (item.doctor) {
-    doctorName = formatDoctorName(item.doctor);
+  let foundDoctor: any = item.doctor;
+
+  if (foundDoctor) {
+    doctorName = formatDoctorName(foundDoctor);
   } else if (item.doctor_name) {
     const rawName = String(item.doctor_name).trim();
-    doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
-  } else if (lookups?.doctorsById?.[String(item.doctor_id)]) {
-    doctorName = formatDoctorName(lookups.doctorsById[String(item.doctor_id)]);
+    const isMock = /^(dr\.\s*)?(swaroop yadav|alexander ross|sarah vance|emily chen|james wilson|lisa park)$/i.test(rawName);
+    if (rawName && !isMock) {
+      doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
+    }
+  }
+
+  if (!doctorName && item.doctor_id != null && lookups?.doctorsById) {
+    const docIdStr = String(item.doctor_id).trim();
+    const docIdDigits = docIdStr.replace(/\D/g, '');
+    const matched =
+      lookups.doctorsById[docIdStr] ||
+      (docIdDigits ? lookups.doctorsById[docIdDigits] : undefined) ||
+      lookups.doctorsById[docIdStr.toLowerCase()];
+    if (matched) {
+      foundDoctor = matched;
+      doctorName = formatDoctorName(matched);
+    }
   }
 
   const specialty =
+    foundDoctor?.specialization ||
     item.doctor?.specialization ||
     lookups?.doctorsById?.[String(item.doctor_id)]?.specialization ||
     item.specialty ||
@@ -457,10 +541,29 @@ export function mapApiAppointmentToFrontend(
   const normalizedBedAllocation = normalizeBedAllocation(rawBedAllocation);
   const bedAllocation = hasActiveBedAllocation(normalizedBedAllocation) ? normalizedBedAllocation : null;
 
+  const rawDocId = item.doctor_id ?? item.doctorId ?? item.doctor?.id;
+  const docIdStr = rawDocId != null && String(rawDocId).trim() !== '' && String(rawDocId) !== 'undefined' && String(rawDocId) !== 'null' ? String(rawDocId).trim() : (foundDoctor?.id != null ? String(foundDoctor.id) : undefined);
+
+  const rawConsultationFee =
+    item.consultation_fee ??
+    item.consultationFee ??
+    item.fee ??
+    item.doctor_fee ??
+    item.doctorFee ??
+    item.amount ??
+    item.doctor?.consultation_fee ??
+    item.doctor?.consultationFee ??
+    item.doctor?.fee ??
+    foundDoctor?.consultation_fee ??
+    (foundDoctor as any)?.consultationFee ??
+    (foundDoctor as any)?.fee;
+
+  const parsedFee = rawConsultationFee != null && !isNaN(Number(rawConsultationFee)) ? Number(rawConsultationFee) : undefined;
+
   return {
     id: String(item.id),
     patientId: String(item.patient_id),
-    doctorId: String(item.doctor_id),
+    doctorId: docIdStr,
     patientName: patientName || resolvePersonDisplayName(undefined, 'Patient', item.patient_id),
     doctorName: doctorName || resolvePersonDisplayName(undefined, 'Doctor', item.doctor_id),
     specialty: specialty,
@@ -493,5 +596,9 @@ export function mapApiAppointmentToFrontend(
     checkInTime: item.check_in_time ?? null,
     checkOutTime: item.check_out_time ?? null,
     bedAllocation,
+    consultation_fee: parsedFee,
+    consultationFee: parsedFee,
+    fee: parsedFee,
+    doctor: item.doctor || foundDoctor || undefined,
   };
 }

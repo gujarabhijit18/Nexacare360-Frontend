@@ -1775,13 +1775,14 @@ export function PharmacyReportsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
             <StatCard
               title={`Total Sales (${selectedPeriod === 'all' ? 'All Time' : selectedPeriod})`}
               value={`Rs. ${Number(activeReport.total_sales ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
               hint="Filtered period sales revenue"
               icon={TrendingUp}
               color="indigo"
+              className="h-full"
             />
             <StatCard
               title="Invoice Count"
@@ -1789,6 +1790,7 @@ export function PharmacyReportsPage() {
               hint="Billed transactions count"
               icon={Receipt}
               color="emerald"
+              className="h-full"
             />
             <StatCard
               title="Avg Order Value"
@@ -1796,6 +1798,7 @@ export function PharmacyReportsPage() {
               hint="Average spend per invoice"
               icon={Award}
               color="amber"
+              className="h-full"
             />
           </div>
 
@@ -1955,7 +1958,7 @@ export function PharmacyReportsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3.5">
               <p className="text-[10px] uppercase text-neutral-500 font-bold tracking-wider">Total Medicines</p>
               <h4 className="text-xl text-neutral-900 font-extrabold mt-1 font-mono">{inventoryCounts.totalMedicines}</h4>
@@ -2230,7 +2233,7 @@ export function PharmacyReportsPage() {
           </div>
 
           {/* 6 Summary Metric KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             <div className="rounded-xl border border-neutral-200 bg-neutral-50/80 p-3.5 shadow-2xs">
               <div className="flex items-center justify-between text-neutral-500">
                 <p className="text-[10px] uppercase font-bold tracking-wider">Total Medicines</p>
@@ -2482,11 +2485,11 @@ export function PharmacyReportsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard title="Gross Estimated Profit" value={`Rs. ${netProfit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={profitLossApiData?.invoice_count !== undefined ? `${profitLossApiData.invoice_count} Invoices` : "Revenue minus cost"} icon={DollarSign} color="emerald" />
-            <StatCard title="Total Sales Revenue" value={`Rs. ${totalSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total gross sales" icon={TrendingUp} color="indigo" />
-            <StatCard title="Total Goods Cost" value={`Rs. ${totalCostVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={profitLossApiData?.medicine_count !== undefined ? `${profitLossApiData.medicine_count} Medicines` : "Purchase cost"} icon={Boxes} color="amber" />
-            <StatCard title="Operating Margin %" value={netMarginStr} hint="Profit margin percentage" icon={TrendingUp} color="purple" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            <StatCard title="Gross Estimated Profit" value={`Rs. ${netProfit.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={profitLossApiData?.invoice_count !== undefined ? `${profitLossApiData.invoice_count} Invoices` : "Revenue minus cost"} icon={DollarSign} color="emerald" className="h-full" />
+            <StatCard title="Total Sales Revenue" value={`Rs. ${totalSalesVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint="Total gross sales" icon={TrendingUp} color="indigo" className="h-full" />
+            <StatCard title="Total Goods Cost" value={`Rs. ${totalCostVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={profitLossApiData?.medicine_count !== undefined ? `${profitLossApiData.medicine_count} Medicines` : "Purchase cost"} icon={Boxes} color="amber" className="h-full" />
+            <StatCard title="Operating Margin %" value={netMarginStr} hint="Profit margin percentage" icon={TrendingUp} color="purple" className="h-full" />
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 pt-2">

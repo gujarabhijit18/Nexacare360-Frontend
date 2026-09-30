@@ -8,6 +8,7 @@ const STATUS_CLASSES: Record<TokenStatus, string> = {
   'Checked In': 'bg-blue-500/10 border-blue-500/20 text-blue-400',
   'In Consultation': 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400',
   Confirmed: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400',
+  'Checked Out': 'bg-teal-500/10 border-teal-500/20 text-teal-400',
   Completed: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400',
   Cancelled: 'bg-rose-500/10 border-rose-500/20 text-rose-400',
   'No Show': 'bg-purple-500/10 border-purple-500/20 text-purple-400',
