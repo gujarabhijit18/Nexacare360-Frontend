@@ -8,6 +8,7 @@ import {
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar, Eye,
   Bed, LogOut, Stethoscope, UserPlus,
 } from 'lucide-react';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
@@ -73,7 +74,6 @@ import type {
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-import { PageHeader } from '@/components/layout/PageHeader';
 
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 const GENDERS = ['Male', 'Female', 'Other'] as const;
@@ -452,6 +452,10 @@ export function PatientsPage() {
   const [apiActiveCount, setApiActiveCount] = useState<number | null>(null);
   const [apiInactiveCount, setApiInactiveCount] = useState<number | null>(null);
   const [apiCityCount, setApiCityCount] = useState<number | null>(null);
+  const [apiThisMonthCount, setApiThisMonthCount] = useState<number | null>(null);
+  const [apiIpdCount, setApiIpdCount] = useState<number | null>(null);
+  const [apiOpdCount, setApiOpdCount] = useState<number | null>(null);
+  const [apiTodayDischargeCount, setApiTodayDischargeCount] = useState<number | null>(null);
   const [allPatientsForCount, setAllPatientsForCount] = useState<PatientApi[]>([]);
 
   const applyPatientApiCounts = useCallback((res: any, isUnfiltered: boolean = false) => {
@@ -468,6 +472,18 @@ export function PatientsPage() {
     }
     if (typeof data.cities_count === 'number') {
       setApiCityCount(data.cities_count);
+    }
+    if (typeof data.this_month === 'number') {
+      setApiThisMonthCount(data.this_month);
+    }
+    if (typeof data.ipd === 'number') {
+      setApiIpdCount(data.ipd);
+    }
+    if (typeof data.opd === 'number') {
+      setApiOpdCount(data.opd);
+    }
+    if (typeof data.today_discharge === 'number') {
+      setApiTodayDischargeCount(data.today_discharge);
     }
   }, []);
 
@@ -673,26 +689,7 @@ export function PatientsPage() {
   const handleDownloadBulkTemplate = async () => {
     setDownloadingTemplate(true);
     try {
-      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1');
-      const apiUrl = `${baseUrl}/patients/bulk-template`;
-      const token = getApiAccessToken();
-      const headers: Record<string, string> = {
-        'Accept': '*/*'
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch(apiUrl, {
-        method: 'GET',
-        headers,
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to download template (Status: ${response.status})`);
-      }
-
-      const blob = await response.blob();
+      const blob = await downloadPatientsBulkTemplateApi();
       saveBlobAsFile(blob, 'patients_bulk_template.xlsx');
       showToast('Template downloaded successfully', 'success');
     } catch (err) {
@@ -1626,6 +1623,7 @@ export function PatientsPage() {
   }, [apiInactiveCount, allPatients]);
 
   const thisMonthCount = useMemo(() => {
+    if (typeof apiThisMonthCount === 'number') return apiThisMonthCount;
     const now = new Date();
     const listToUse = allPatientsForCount.length > 0 ? allPatientsForCount : (allPatients.length > 0 ? allPatients : patients);
     return listToUse.filter((p) => {
@@ -1634,7 +1632,7 @@ export function PatientsPage() {
       if (isNaN(d.getTime())) return false;
       return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
     }).length;
-  }, [allPatientsForCount, allPatients, patients]);
+  }, [apiThisMonthCount, allPatientsForCount, allPatients, patients]);
 
   const cityCount = useMemo(() => {
     if (typeof apiCityCount === 'number') {
@@ -1658,16 +1656,19 @@ export function PatientsPage() {
   );
 
   const todayDischargeCount = useMemo(() => {
+    if (typeof apiTodayDischargeCount === 'number') return apiTodayDischargeCount;
     return countSourcePatients.filter((p) => wasDischargedToday(p, todayStr)).length;
-  }, [countSourcePatients, todayStr]);
+  }, [apiTodayDischargeCount, countSourcePatients, todayStr]);
 
   const ipdCount = useMemo(() => {
+    if (typeof apiIpdCount === 'number') return apiIpdCount;
     return countSourcePatients.filter(hasActiveBedAllocation).length;
-  }, [countSourcePatients]);
+  }, [apiIpdCount, countSourcePatients]);
 
   const opdCount = useMemo(() => {
+    if (typeof apiOpdCount === 'number') return apiOpdCount;
     return countSourcePatients.filter((p) => p.status === 'active' && !hasActiveBedAllocation(p)).length;
-  }, [countSourcePatients]);
+  }, [apiOpdCount, countSourcePatients]);
 
   const newTodayCount = useMemo(() => {
     return countSourcePatients.filter((p) => String(p.created_at || '').split('T')[0] === todayStr).length;
@@ -1679,9 +1680,11 @@ export function PatientsPage() {
     <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
-          <PageHeader
+          <PageTitleBlock
             title={t('patientsPage.title')}
             subtitle={t('patientsPage.subtitle')}
+            titleClassName="text-2xl md:text-3xl font-bold text-white"
+            subtitleClassName="text-neutral-400 text-sm mt-1"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
@@ -1692,7 +1695,7 @@ export function PatientsPage() {
         </div>
       </div>
 
-      <BentoGrid className="!grid auto-grid-160 gap-2 sm:gap-2.5 lg:gap-3">
+      <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 xl:!grid-cols-8 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
         {/* 1. Total Patients */}
         <BentoCell>
           <StatCard

@@ -19,6 +19,8 @@ import type { PageId } from '@/context/AppContext';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
 import { LanguageDropdown } from '@/components/layout/LanguageDropdown';
+import { PROFILE_UPDATED_EVENT, resolveUserAvatarUrl } from '@/utils/userProfileSync';
+import { toTitleCase } from '@/utils/formatDisplayText';
 
 interface NavbarProps {
   onVoiceOpen?: () => void;
@@ -130,8 +132,8 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
     };
 
     updateAvatar();
-    window.addEventListener('profile-updated', updateAvatar);
-    return () => window.removeEventListener('profile-updated', updateAvatar);
+    window.addEventListener(PROFILE_UPDATED_EVENT, updateAvatar);
+    return () => window.removeEventListener(PROFILE_UPDATED_EVENT, updateAvatar);
   }, [userKey, currentUser]);
 
   const alerts = apiNotifications.map((n) => {
@@ -162,7 +164,8 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
 
   const cleanCustom = customAvatar && customAvatar !== 'removed' && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
-  const avatarSrc = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
+  const rawAvatar = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
+  const avatarSrc = resolveUserAvatarUrl(rawAvatar);
 
   const isDark = theme === 'dark';
 
@@ -206,12 +209,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
           </div>
         )}
 
-        {/* AI Quick Actions */}
-        <div className="hidden sm:block">
-          <AIQuickAction actions={quickActions} onAction={(id) => go(id as PageId)} />
-        </div>
-
-        <LanguageDropdown isDark={isDark} />
+        {/* AI Quick Actions Removed */}        <LanguageDropdown isDark={isDark} />
 
         {/* Dark/Light Mode Switcher */}
         <Button
@@ -219,6 +217,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
           size="icon"
           onClick={toggleTheme}
           aria-label="Toggle theme"
+          title="Dark/Light Mode"
           className={`h-9 w-9 rounded-xl border transition-all cursor-pointer ${
             isDark
               ? 'border-white/10 bg-white/5 text-amber-400 hover:bg-white/10'
@@ -235,6 +234,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
             size="icon"
             onClick={() => setShowNotifications(!showNotifications)}
             aria-label="Notifications"
+            title="Notifications"
             className={`h-9 w-9 rounded-xl border relative transition-all cursor-pointer ${
               isDark
                 ? 'border-white/10 bg-white/5 text-neutral-300 hover:bg-white/10'
@@ -316,7 +316,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
                   className="text-xs font-bold truncate max-w-[120px] leading-tight"
                   style={{ color: isDark ? '#ffffff' : '#0f172a' }}
                 >
-                  {displayName || 'User'}
+                  {toTitleCase(displayName) || 'User'}
                 </span>
                 <span className="text-[9.5px] font-semibold text-neutral-400 uppercase tracking-wider">
                   {ROLE_LABELS[userRole] || userRole}
@@ -329,7 +329,7 @@ export function Navbar({ onOpenMenu }: NavbarProps) {
               className="font-bold text-xs"
               style={{ color: isDark ? '#ffffff' : '#0f172a' }}
             >
-              {displayName}
+              {toTitleCase(displayName)}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => go('profile')} className="cursor-pointer rounded-lg text-xs font-semibold">

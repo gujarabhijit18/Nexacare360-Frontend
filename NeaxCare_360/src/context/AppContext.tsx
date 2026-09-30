@@ -27,6 +27,7 @@ import {
 import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
 import { listAppointmentsApi, listDoctorsApi, listPatientsApi, recordPatientVitalsApi, listPatientVitalsApi, listNursesApi, assignPatientToNurseApi, listNursePatientsApi, hasApiAccessToken, setLoggingOutFlag, resetSessionExpiredFlag } from '../api/api';
+import { writeProfileOverrideCache } from '../utils/userProfileSync';
 
 export type PageId =
   | 'dashboard'
@@ -98,6 +99,7 @@ interface AppContextType {
     role_name: string;
     profile_image?: string | null;
   }) => boolean;
+  updateCurrentUserProfile: (updates: { name?: string; avatar?: string | null }) => void;
   logout: () => void;
   setSimulatedRole: (role: User['role']) => void;
 
@@ -576,10 +578,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveRole(role);
     setCurrentPage('dashboard');
     persistSession(apiUser);
+    writeProfileOverrideCache({
+      email: profile.email,
+      full_name: profile.full_name,
+      profile_image: profile.profile_image,
+    });
     setTheme('light');
     localStorage.setItem(THEME_KEY, 'light');
     return true;
   };
+
+  const updateCurrentUserProfile = useCallback((updates: { name?: string; avatar?: string | null }) => {
+    setCurrentUser((prev) => {
+      if (!prev) return prev;
+      const next: User = {
+        ...prev,
+        ...(updates.name !== undefined ? { name: updates.name } : {}),
+        ...(updates.avatar !== undefined ? { avatar: updates.avatar ?? '' } : {}),
+      };
+      persistSession(next);
+      return next;
+    });
+  }, []);
 
   const logout = () => {
     setLoggingOutFlag(true);
@@ -1057,6 +1077,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       activeRole,
       login,
       loginWithApiUser,
+      updateCurrentUserProfile,
       logout,
       setSimulatedRole,
       currentPage,

@@ -25,6 +25,8 @@ import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { useToast } from '@/hooks/useToast';
+import { PageTitleBlock } from '@/components/ui/typography';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 
 const PUSH_SUBSCRIPTION_STORAGE_KEY = 'nexacare_web_push_subscription';
 const PUSH_SW_URL = '/push-sw.js';
@@ -374,9 +376,9 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
           <button
             key={a.label}
             className={`w-full rounded-xl border font-semibold text-sm py-2.5 transition-colors cursor-pointer ${a.variant === 'primary' ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500/50' :
-                a.variant === 'danger' ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50' :
-                  a.variant === 'secondary' ? 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/10' :
-                    'hover:bg-white/5 text-neutral-400 border-white/5'
+              a.variant === 'danger' ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50' :
+                a.variant === 'secondary' ? 'bg-white/5 hover:bg-white/10 text-neutral-300 border-white/10' :
+                  'hover:bg-white/5 text-neutral-400 border-white/5'
               }`}
           >
             {a.label}
@@ -854,54 +856,20 @@ export const NotificationsPage: React.FC = () => {
     <ResponsiveLayout className="space-y-5 text-left" fullWidth padding="none" noOverflow>
       {/* ── Header ─────────────────────────────────── */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-white tracking-tight">Notifications</h1>
-            {unreadCount > 0 && (
-              <span className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-bold animate-pulse">
-                {unreadCount} unread
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-neutral-400 mt-1">Monitor patient alerts, medication reminders, and doctor instructions.</p>
+        <div className="flex items-start gap-3">
+          <PageTitleBlock
+            title="Notifications"
+            subtitle="Monitor patient alerts, medication reminders, and doctor instructions."
+          />
+          {unreadCount > 0 && (
+            <span className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-bold animate-pulse mt-1">
+              {unreadCount} unread
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Search */}
-          <div className="relative">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search notifications..."
-              className="pl-9 pr-4 py-2 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-white placeholder-neutral-500 outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/20 w-56 transition-colors"
-            />
-          </div>
-
-          <button
-            onClick={() => setSortBy(sortBy === 'time' ? 'priority' : 'time')}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-neutral-400 hover:text-white hover:border-white/10 transition-colors cursor-pointer"
-            title={`Sort by ${sortBy === 'time' ? 'priority' : 'time'}`}
-          >
-            <ArrowUpDown size={13} />
-            {sortBy === 'time' ? 'Latest' : 'Priority'}
-          </button>
-
-          <button
-            onClick={() => setSoundEnabled(!soundEnabled)}
-            className="p-2 rounded-xl bg-white/[0.03] border border-white/5 text-neutral-400 hover:text-white transition-colors cursor-pointer"
-            title={soundEnabled ? 'Mute' : 'Unmute'}
-          >
-            {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-          </button>
-
-          <button
-            onClick={handleRefresh}
-            className={`p-2 rounded-xl bg-white/[0.03] border border-white/5 text-neutral-400 hover:text-white transition-colors cursor-pointer ${isRefreshing || isLoading ? 'animate-spin' : ''}`}
-            title="Refresh"
-          >
-            <RefreshCw size={14} />
-          </button>
+        <div className="flex items-center gap-2 flex-wrap mr-[100px]">
+          <RefreshButton onRefresh={handleRefresh} isRefreshing={isRefreshing || isLoading} />
 
           {canUnsubscribePush && (
             <button
@@ -928,7 +896,7 @@ export const NotificationsPage: React.FC = () => {
         </div>
       </div>
 
-      <BrowserPushCard
+      {/* <BrowserPushCard
         pushEnabled={pushEnabled}
         canUnsubscribe={canUnsubscribePush}
         pushPermission={pushPermission}
@@ -937,7 +905,7 @@ export const NotificationsPage: React.FC = () => {
         vapidConfigured={vapidConfigured}
         onEnable={handleEnablePush}
         onUnsubscribe={handleUnsubscribePush}
-      />
+      /> */}
 
       {/* ── Filter Tabs (mobile-friendly horizontal scroll) ── */}
       <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
@@ -946,8 +914,8 @@ export const NotificationsPage: React.FC = () => {
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${activeTab === tab.id
-                ? 'bg-indigo-600 text-white'
-                : 'text-neutral-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
+              ? 'bg-indigo-600 text-white'
+              : 'text-neutral-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
               }`}
           >
             {tab.label}

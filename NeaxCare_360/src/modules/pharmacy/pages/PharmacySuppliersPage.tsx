@@ -892,120 +892,115 @@ export function PharmacySuppliersPage() {
         </div>
       )}
 
-      {/* Bulk Actions Card (Matching provided screenshot design and pharmacy supplier endpoints) */}
-      <div className="bg-white rounded-2xl border border-neutral-200 p-4 shadow-xs space-y-3">
-        <h3 className="text-sm font-bold text-neutral-900">Bulk Actions</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          {/* 1. Download Template Card */}
-          <button
-            type="button"
-            onClick={handleDownloadSupplierTemplate}
-            disabled={downloadingSupplierTemplate}
-            className="flex items-center gap-3 p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
-          >
-            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 group-hover:bg-emerald-100 transition-colors shrink-0">
-              {downloadingSupplierTemplate ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
-            </div>
-            <div>
-              <h4 className="text-xs font-bold text-neutral-900 group-hover:text-emerald-700 transition-colors">
-                Download Template
-              </h4>
-              <p className="text-[11px] text-neutral-500 font-medium">Get the bulk upload template</p>
-            </div>
-          </button>
-
-          {/* 2. Upload Suppliers Card (Primary Blue Button) */}
-          <div className="relative">
-            <input
-              type="file"
-              ref={bulkSupplierFileInputRef}
-              accept=".csv, .xlsx, .xls"
-              onChange={handleSupplierBulkFileUpload}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={handleTriggerSupplierFileUpload}
-              disabled={uploadingSupplierFile}
-              className="w-full flex items-center gap-3 p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-all cursor-pointer text-left shadow-xs group"
-            >
-              <div className="p-2.5 rounded-xl bg-white/20 text-white shrink-0">
-                {uploadingSupplierFile ? <RefreshCw size={18} className="animate-spin" /> : <Upload size={18} />}
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-white">Upload Suppliers</h4>
-                <p className="text-[11px] text-blue-100 font-medium">Upload filled template file</p>
-              </div>
-            </button>
-          </div>
-
-          {/* 3. Export Suppliers Card (With Dropdown) */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowExportSupplierDropdown((prev) => !prev)}
-              disabled={exportingSuppliers}
-              className="w-full flex items-center justify-between p-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all cursor-pointer text-left group"
-            >
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-100 transition-colors shrink-0">
-                  {exportingSuppliers ? <RefreshCw size={18} className="animate-spin" /> : <Download size={18} />}
-                </div>
-                <div>
-                  <div className="flex items-center gap-1">
-                    <h4 className="text-xs font-bold text-neutral-900 group-hover:text-indigo-700 transition-colors">
-                      Export Suppliers
-                    </h4>
-                    <ChevronDown size={14} className="text-neutral-400" />
-                  </div>
-                  <p className="text-[11px] text-neutral-500 font-medium">Export supplier list</p>
-                </div>
-              </div>
-            </button>
-
-            {showExportSupplierDropdown && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setShowExportSupplierDropdown(false)}
-                />
-                <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-neutral-800">
-                  <button
-                    type="button"
-                    onClick={() => handleExportSuppliers('excel')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Export as Excel (.xlsx)</span>
-                    <FileSpreadsheet size={14} className="text-emerald-600" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportSuppliers('csv')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Export as CSV (.csv)</span>
-                    <FileSpreadsheet size={14} className="text-blue-600" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleExportSuppliers('pdf')}
-                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span>Export / Print PDF (.pdf)</span>
-                    <Receipt size={14} className="text-rose-600" />
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
       <SearchFilterBar
         searchValue={search}
         onSearchChange={setSearch}
         placeholder="Search supplier by name or email..."
-      />
+      >
+        {/* 1. Download Template Button */}
+        <button
+          type="button"
+          onClick={handleDownloadSupplierTemplate}
+          disabled={downloadingSupplierTemplate}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:border-emerald-300 hover:text-emerald-700 shrink-0 disabled:opacity-50"
+          title="Get the bulk upload template"
+        >
+          {downloadingSupplierTemplate ? (
+            <RefreshCw size={14} className="animate-spin text-emerald-600" />
+          ) : (
+            <Download size={14} className="text-emerald-600" />
+          )}
+          <span>Download Template</span>
+        </button>
+
+        {/* 2. Upload Suppliers Button */}
+        <div className="relative">
+          <input
+            type="file"
+            ref={bulkSupplierFileInputRef}
+            accept=".csv, .xlsx, .xls"
+            onChange={handleSupplierBulkFileUpload}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={handleTriggerSupplierFileUpload}
+            disabled={uploadingSupplierFile}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-2xs transition-all cursor-pointer shrink-0 disabled:opacity-50"
+            title="Upload filled template file"
+          >
+            {uploadingSupplierFile ? (
+              <RefreshCw size={14} className="animate-spin text-white" />
+            ) : (
+              <Upload size={14} className="text-white" />
+            )}
+            <span>Upload Suppliers</span>
+          </button>
+        </div>
+
+        {/* 3. Export Suppliers Dropdown Button */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowExportSupplierDropdown((prev) => !prev)}
+            disabled={exportingSuppliers}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-2xs transition-all cursor-pointer hover:border-indigo-300 hover:text-indigo-700 shrink-0 disabled:opacity-50"
+            title="Export supplier list"
+          >
+            {exportingSuppliers ? (
+              <RefreshCw size={14} className="animate-spin text-indigo-600" />
+            ) : (
+              <Download size={14} className="text-indigo-600" />
+            )}
+            <span>Export Suppliers</span>
+            <ChevronDown size={14} className="text-neutral-400" />
+          </button>
+
+          {showExportSupplierDropdown && (
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                onClick={() => setShowExportSupplierDropdown(false)}
+              />
+              <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-neutral-200 shadow-xl z-40 p-1.5 space-y-1 text-xs text-neutral-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportSupplierDropdown(false);
+                    handleExportSuppliers('excel');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Export as Excel (.xlsx)</span>
+                  <FileSpreadsheet size={14} className="text-emerald-600" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportSupplierDropdown(false);
+                    handleExportSuppliers('csv');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Export as CSV (.csv)</span>
+                  <FileSpreadsheet size={14} className="text-blue-600" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExportSupplierDropdown(false);
+                    handleExportSuppliers('pdf');
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100 font-bold text-neutral-700 flex items-center justify-between cursor-pointer"
+                >
+                  <span>Export / Print PDF (.pdf)</span>
+                  <Receipt size={14} className="text-rose-600" />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </SearchFilterBar>
 
       {loading && (
         <div className="inline-flex items-center gap-2 text-xs text-neutral-400">

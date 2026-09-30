@@ -3,6 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Calendar, CalendarClock, Check, CheckCircle2, Clock, Eye, Hourglass, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, Trash2, User, UserCheck, UserX, X, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar } from '@/modules/pharmacy/components';
 import { StatCard } from '@/components/cards/StatCard';
@@ -1100,17 +1101,21 @@ export function TokenQueuePage() {
 
   return (
     <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
-      <PageHeader
-        title={t('tokenQueuePage.title')}
-        subtitle={t('tokenQueuePage.subtitle')}
-        action={
+      <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <PageTitleBlock
+          title={t('tokenQueuePage.title')}
+          subtitle={t('tokenQueuePage.subtitle')}
+          titleClassName="text-2xl md:text-3xl font-bold text-white"
+          subtitleClassName="text-neutral-400 text-sm mt-1"
+        />
+        <div className="flex items-center gap-2 shrink-0">
           <RefreshButton
             onRefresh={handleRefresh}
             loading={loading}
             showText
           />
-        }
-      />
+        </div>
+      </div>
 
       {activeCurrentToken && (
         <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-indigo-600/10 border border-indigo-500/30 text-xs text-indigo-200">
@@ -1483,8 +1488,12 @@ export function TokenQueuePage() {
                   <AlertCircle size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-neutral-900 uppercase tracking-wider">{t('tokenQueuePage.modals.viewReasonTitle', 'Cancellation Details')}</h3>
-                  <p className="text-[11px] text-neutral-500">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
+                  <Typography variant="title" as="h3" className="text-sm font-bold text-neutral-900 uppercase tracking-wider">
+                    {t('tokenQueuePage.modals.viewReasonTitle', 'Cancellation Details')}
+                  </Typography>
+                  <Typography variant="subtitle" className="text-[11px] text-neutral-500">
+                    Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}
+                  </Typography>
                 </div>
               </div>
               <button

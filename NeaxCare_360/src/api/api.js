@@ -550,7 +550,6 @@ export const updateProfileApi = async (payload, token) => {
     const authToken = token || getApiAccessToken();
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
 
-    // 1. Prepare FormData as per OpenAPI specification (PUT /auth/profile: multipart/form-data)
     const formData = new FormData();
     if (fullName) formData.append("full_name", fullName);
     if (phoneNum) formData.append("phone", phoneNum);
@@ -559,6 +558,34 @@ export const updateProfileApi = async (payload, token) => {
     if (userEmail) formData.append("email", userEmail);
     if (userAddress) formData.append("address", userAddress);
     if (userBio) formData.append("bio", userBio);
+    
+    if (userImg) {
+      if (typeof userImg === 'string' && userImg.startsWith('data:image/')) {
+        try {
+          const arr = userImg.split(',');
+          const mimeMatch = arr[0].match(/:(.*?);/);
+          const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+          const bstr = atob(arr[1]);
+          let n = bstr.length;
+          const u8arr = new Uint8Array(n);
+          while(n--) {
+            u8arr[n] = bstr.charCodeAt(n);
+          }
+          const blob = new Blob([u8arr], { type: mime });
+          formData.append("profile_image", blob, "profile_image.jpg");
+        } catch (e) {
+          console.warn('Failed to parse base64 image for upload:', e);
+        }
+      } else if (typeof window !== 'undefined' && userImg instanceof File) {
+        formData.append("profile_image", userImg);
+      } else if (typeof window !== 'undefined' && userImg instanceof Blob) {
+        formData.append("profile_image", userImg, "profile_image.jpg");
+      } else if (userImg === "removed") {
+        formData.append("profile_image", "");
+      }
+    } else if (payload.profile_image === "" || payload.profile_image === "removed") {
+      formData.append("profile_image", "");
+    }
 
     const jsonBody = {
       full_name: fullName,
@@ -676,6 +703,23 @@ export const refreshTokenApi = async (payload) => {
 
 
 // DOCTORS
+
+export const getBulkDoctorTemplateApi = async () => {
+  return await handleDoctorRequest(() => api.get("/doctors/bulk-template", { responseType: 'blob' }));
+};
+
+export const uploadBulkDoctorsApi = async (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  return await handleDoctorRequest(() => api.post("/doctors/bulk-upload", formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }));
+};
+
+export const exportDoctorsApi = async (params = {}) => {
+  return await handleDoctorRequest(() => api.get("/doctors/export", { params, responseType: 'blob' }));
+};
+
 export const listDoctorsApi = async (params = {}) => {
   const cached = cacheGet("/doctors", params);
   if (cached) return cached;
@@ -1088,7 +1132,7 @@ const requestPatientDocumentBlob = async (patientId, documentId, action) => {
   throw lastError;
 };
 
-export const resolvePatientDocumentFileUrl = (filePath) => {
+export const resolveUploadFileUrl = (filePath) => {
   if (!filePath || typeof filePath !== "string") return "";
   if (/^(https?:|blob:|data:)/i.test(filePath)) return filePath;
   let path = filePath.replace(/\\/g, "/");
@@ -1105,6 +1149,8 @@ export const resolvePatientDocumentFileUrl = (filePath) => {
   const origin = getPatientApiRoot().replace(/\/api\/v1$/i, "");
   return `${origin}${path}`;
 };
+
+export const resolvePatientDocumentFileUrl = (filePath) => resolveUploadFileUrl(filePath);
 
 const downloadFromStoredFilePath = async (filePath) => {
   const url = resolvePatientDocumentFileUrl(filePath);
@@ -1246,8 +1292,9 @@ export const uploadPatientsBulkApi = async (formDataOrPayload) => {
 
 export const downloadPatientsBulkTemplateApi = async () => {
   return handleApiRequest(async () => {
-    const response = await api.get("/patients/bulk-template", { responseType: 'blob' });
-    return response.data || response;
+    const response = await api.get("/patients/bulk-template", { responseType: 'arraybuffer' });
+    const blob = new Blob([response.data || response], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    return blob;
   });
 };
 
@@ -2524,7 +2571,7 @@ export const downloadMedicineBulkTemplateApi = async () => {
 
     for (const ep of endpoints) {
       try {
-        const response = await api.get(ep, { responseType: 'blob' });
+        const response = await api.get(ep, { responseType: 'blob', timeout: 1500 });
         if (response) {
           const blobData = response.data || response;
           if (blobData instanceof Blob && blobData.size > 0) {
@@ -4430,15 +4477,33 @@ export const exportLabOrdersApi = async (params = {}) =>
   });
 // LAB SAMPLES
 export const collectSampleApi = async (payload) => {
+  let cleanOrderId = 1;
+  if (typeof payload.test_order_id === "number" && !isNaN(payload.test_order_id) && payload.test_order_id > 0) {
+    cleanOrderId = payload.test_order_id;
+  } else {
+    const rawVal = payload.test_order_id || payload.orderId || payload.testOrderId || payload.id || "";
+    const parsed = parseInt(String(rawVal).replace(/\D/g, ""), 10);
+    cleanOrderId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
+  }
+
+  let colDate = null;
+  try {
+    const rawDate = payload.collection_date || payload.collectionDate;
+    if (rawDate) {
+      colDate = new Date(rawDate).toISOString();
+    } else {
+      colDate = new Date().toISOString();
+    }
+  } catch {
+    colDate = new Date().toISOString();
+  }
+
   const formatted = {
-    test_order_id:
-      typeof payload.test_order_id === "number"
-        ? payload.test_order_id
-        : parseInt(String(payload.test_order_id || payload.orderId || payload.id).replace(/\D/g, ""), 10) || 1,
+    test_order_id: cleanOrderId,
     sample_type: payload.sample_type || payload.sampleType || "Blood",
-    collection_date: payload.collection_date || payload.collectionDate || new Date().toISOString(),
+    collection_date: colDate,
     status: payload.status || "collected",
-    volume: payload.volume || payload.quantity || "5ml",
+    volume: payload.volume || payload.quantity || "5 ml",
     notes: payload.notes || null,
   };
   return handleApiRequest(() => api.post("/lab/samples", formatted));
@@ -4447,11 +4512,15 @@ export const collectSampleApi = async (payload) => {
 export const listLabSamplesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/samples", { params }));
 
-export const getLabSampleByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/lab/samples/${id}`));
+export const getLabSampleByIdApi = async (id) => {
+  const cleanId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || id;
+  return handleApiRequest(() => api.get(`/lab/samples/${cleanId}`));
+};
 
-export const updateLabSampleApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/lab/samples/${id}`, payload));
+export const updateLabSampleApi = async (id, payload) => {
+  const cleanId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || id;
+  return handleApiRequest(() => api.put(`/lab/samples/${cleanId}`, payload));
+};
 
 export const deleteLabSampleApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/samples/${id}`));
@@ -4511,14 +4580,28 @@ export const updateLabResultApi = async (id, payload) =>
 export const createLabReportApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/reports", payload));
 
-export const listLabReportsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/lab/reports", { params }));
+export const listLabReportsApi = async (params = {}) => {
+  const cleanParams = {};
+  if (params.page !== undefined && params.page !== null) cleanParams.page = params.page;
+  if (params.size !== undefined && params.size !== null) cleanParams.size = params.size;
+  if (params.status && params.status !== "all" && params.status !== "All") cleanParams.status = params.status;
+  return handleApiRequest(() => api.get("/lab/reports", { params: cleanParams }));
+};
 
-export const getLabReportByIdApi = async (id) =>
-  handleApiRequest(() => {
-    const reportId = typeof id === "number" ? id : parseInt(String(id).replace(/\D/g, ""), 10) || 1;
-    return api.get(`/lab/reports/${reportId}`);
-  });
+export const getLabReportByIdApi = async (id) => {
+  let reportId = 1;
+  if (typeof id === "number" && !isNaN(id) && id > 0) {
+    reportId = id;
+  } else if (typeof id === "object" && id !== null) {
+    const raw = id.id || id.report_id || id.reportId;
+    const parsed = parseInt(String(raw).replace(/\D/g, ""), 10);
+    reportId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
+  } else {
+    const parsed = parseInt(String(id).replace(/\D/g, ""), 10);
+    reportId = !isNaN(parsed) && parsed > 0 ? parsed : 1;
+  }
+  return handleApiRequest(() => api.get(`/lab/reports/${reportId}`));
+};
 
 export const deleteLabReportApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/reports/${id}`));
@@ -4648,11 +4731,39 @@ export const getNurseDashboardApi = async (params = {}) =>
     return { data: null };
   });
 
-export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
+// POST /api/v1/nurses/{nurse_id}/patients/{patient_id}/vitals (Swagger: Record Patient Vitals)
+export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =>
   handleApiRequest(async () => {
     const nId = parseNurseId(nurseId);
     const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
-    return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, payload);
+
+    let temp = typeof payload.temperature === "number" ? payload.temperature : parseFloat(String(payload.temperature || "").replace(/[^\d.]/g, ""));
+    if (isNaN(temp) || temp <= 0) temp = 37.0;
+    // If temperature was entered in Fahrenheit (> 50), convert to Celsius as specified by Swagger schema
+    if (temp > 50) {
+      temp = parseFloat(((temp - 32) * (5 / 9)).toFixed(1));
+    }
+
+    const bp = String(payload.blood_pressure || payload.bloodPressure || "120/80").trim();
+    const pulse = Math.round(Number(payload.pulse_rate || payload.pulseRate || payload.heart_rate || payload.heartRate || 72));
+    const spo2 = typeof payload.oxygen_saturation === "number"
+      ? payload.oxygen_saturation
+      : parseFloat(String(payload.oxygen_saturation || payload.oxygenLevel || payload.oxygen_level || 98));
+    const recAt = payload.recorded_at || payload.recordedAt || new Date().toISOString();
+
+    const cleanPayload = {
+      temperature: temp,
+      blood_pressure: bp,
+      pulse_rate: isNaN(pulse) || pulse < 1 ? 72 : pulse,
+      oxygen_saturation: isNaN(spo2) ? 98 : Math.min(100, Math.max(0, spo2)),
+      recorded_at: recAt,
+    };
+
+    if (payload.notes) {
+      cleanPayload.notes = String(payload.notes).trim();
+    }
+
+    return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, cleanPayload);
   });
 
 export const listPatientVitalsApi = async (patientId, params = {}) =>
@@ -4673,8 +4784,23 @@ export const assignPatientToNurseApi = async (nurseId, payload) =>
 export const listNursePatientsApi = async (nurseId, params = {}) =>
   handleApiRequest(async () => {
     const nId = parseNurseId(nurseId);
-    return await api.get(`/nurses/${nId}/patients`, { params });
+    const cleanParams = {};
+    if (params.page !== undefined && params.page !== null) cleanParams.page = params.page;
+    if (params.size !== undefined && params.size !== null) cleanParams.size = params.size;
+    if (params.status && params.status !== "all" && params.status !== "All") cleanParams.status = params.status;
+    if (params.sort_by) cleanParams.sort_by = params.sort_by;
+    if (params.sort_order) cleanParams.sort_order = params.sort_order;
+    return await api.get(`/nurses/${nId}/patients`, { params: cleanParams });
   });
+
+// GET /api/v1/nurses/{nurse_id}/patients/{patient_id}/lab-tests (Swagger: List Nurse Patient Lab Tests)
+export const listNursePatientLabTestsApi = async (nurseId, patientId, params = {}) =>
+  handleApiRequest(async () => {
+    const nId = parseNurseId(nurseId);
+    const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
+    return await api.get(`/nurses/${nId}/patients/${pId}/lab-tests`, { params });
+  });
+
 
 export const searchNursesApi = async (params = {}) => {
   const { _retried, ...clean } = params;
@@ -5307,10 +5433,68 @@ export const getLatestBedVitalsApi = async (bedId) =>
 
 // NURSE MEDICATIONS & PRESCRIPTIONS
 export const listNursePrescriptionsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/nurses/prescriptions", { params }));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/nurses/prescriptions", { params });
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.status === 404) {
+        try {
+          return await api.get("/pharmacy/prescriptions", { params });
+        } catch {
+          throw err;
+        }
+      }
+      throw err;
+    }
+  });
 
-export const createNursePrescriptionApi = async (payload) =>
-  handleApiRequest(() => api.post("/nurses/prescriptions", payload));
+export const createNursePrescriptionApi = async (payload) => {
+  const sanitized = { ...payload };
+  if (sanitized.patient_id !== undefined && sanitized.patient_id !== null) {
+    const rawNum =
+      typeof sanitized.patient_id === "number"
+        ? sanitized.patient_id
+        : parseInt(String(sanitized.patient_id).replace(/\D/g, "") || "1", 10);
+    sanitized.patient_id = Number.isFinite(rawNum) ? rawNum : 1;
+  }
+  if (sanitized.doctor_id !== undefined && sanitized.doctor_id !== null) {
+    const rawDocNum =
+      typeof sanitized.doctor_id === "number"
+        ? sanitized.doctor_id
+        : parseInt(String(sanitized.doctor_id).replace(/\D/g, "") || "1", 10);
+    sanitized.doctor_id = Number.isFinite(rawDocNum) ? rawDocNum : 1;
+  }
+  return handleApiRequest(async () => {
+    try {
+      return await api.post("/nurses/prescriptions", sanitized);
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.status === 404) {
+        try {
+          const pharmacyPayload = {
+            patient_id: sanitized.patient_id || 1,
+            doctor_id: sanitized.doctor_id || 1,
+            appointment_id: sanitized.appointment_id || 1,
+            instructions: sanitized.special_instructions || `${sanitized.frequency || "Once Daily"} - ${sanitized.meal_timing || "after_food"}`,
+            items: [
+              {
+                medicine_id: sanitized.medicine_id || 1,
+                dosage: sanitized.dosage || "1 dose",
+                frequency: sanitized.frequency || "Once Daily",
+                duration_days: parseInt(sanitized.duration_value || "7", 10) || 7,
+                quantity: 10,
+                instructions: sanitized.special_instructions || "",
+              },
+            ],
+          };
+          return await api.post("/pharmacy/prescriptions", pharmacyPayload);
+        } catch {
+          throw err;
+        }
+      }
+      throw err;
+    }
+  });
+};
 
 export const deleteNursePrescriptionApi = async (id) =>
   handleApiRequest(() => api.delete(`/nurses/prescriptions/${id}`));
@@ -5369,6 +5553,26 @@ const sanitizePharmacySalesReportParams = (params = {}) => {
   if (params.download !== undefined) {
     queryParams.download = params.download;
   }
+
+  // Auto-calculate start_date and end_date if period is set but dates are omitted
+  if (period && period !== 'all' && !queryParams.start_date && !queryParams.end_date) {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const toYMD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    queryParams.end_date = toYMD(now);
+    if (period === 'daily') {
+      queryParams.start_date = toYMD(now);
+    } else if (period === 'weekly') {
+      const past = new Date(now);
+      past.setDate(now.getDate() - 6);
+      queryParams.start_date = toYMD(past);
+    } else if (period === 'monthly') {
+      queryParams.start_date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+    } else if (period === 'yearly') {
+      queryParams.start_date = `${now.getFullYear()}-01-01`;
+    }
+  }
+
   return queryParams;
 };
 
@@ -5381,6 +5585,11 @@ export const getPharmacySalesReportApi = async (params = {}) => {
     "/reports/pharmacy/sales",
     "/reports/pharmacy/sales-reports",
     "/pharmacy/sales",
+    "/pharmacy/reports/top-medicines",
+    "/pharmacy/top-medicines",
+    "/pharmacy/top-selling",
+    "/pharmacy/top-selling-medicines",
+    "/pharmacy/dashboard/top-medicines",
   ];
   for (const url of endpoints) {
     try {
@@ -5394,6 +5603,19 @@ export const getPharmacySalesReportApi = async (params = {}) => {
       }
     }
   }
+
+  // Fallback retry with raw period (without auto-calculated dates that may filter out data)
+  if (params.period && (cleanParams.start_date || cleanParams.end_date)) {
+    for (const url of endpoints) {
+      try {
+        const response = await api.get(url, { params: { period: params.period } });
+        if (response && response.data) {
+          return response.data;
+        }
+      } catch {}
+    }
+  }
+
   return { success: false, data: null };
 };
 
@@ -5473,8 +5695,11 @@ export const getPharmacyProfitLossReportApi = async (params = {}) =>
     const endpoints = [
       "/reports/pharmacy/profit-loss",
       "/pharmacy/reports/profit-loss",
+      "/pharmacy/profit-loss",
+      "/pharmacy/pnl",
       "/pharmacy/reports/pnl",
       "/reports/profit-loss",
+      "/reports/pnl",
     ];
     for (const url of endpoints) {
       try {

@@ -1,0 +1,169 @@
+import React, { useState, useEffect } from 'react';
+import { getCurrentUser, updateProfile } from '../../api/profileApi';
+import { UserProfile } from '../../types/profile';
+import { ProfileHeader } from './components/ProfileHeader';
+import { ProfileInformation } from './components/ProfileInformation';
+import { ProfileForm } from './components/ProfileForm';
+import { ProfileSkeleton } from './components/ProfileSkeleton';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { motion } from 'framer-motion';
+import { Edit3, AlertCircle, RefreshCw } from 'lucide-react';
+import { AxiosError } from 'axios';
+import { useApp } from '@/context/AppContext';
+import { writeProfileOverrideCache } from '@/utils/userProfileSync';
+
+export const ProfilePage: React.FC = () => {
+  const { toast } = useToast();
+  const { currentUser, updateCurrentUserProfile } = useApp();
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  const syncProfileAcrossApp = (data: UserProfile) => {
+    updateCurrentUserProfile({
+      name: data.full_name,
+      avatar: data.profile_image,
+    });
+    if (data.email) {
+      writeProfileOverrideCache({
+        email: data.email,
+        full_name: data.full_name,
+        profile_image: data.profile_image,
+      });
+    } else if (currentUser?.email) {
+      writeProfileOverrideCache({
+        email: currentUser.email,
+        full_name: data.full_name,
+        profile_image: data.profile_image,
+      });
+    }
+  };
+
+  const fetchProfile = async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const res = await getCurrentUser();
+      if (res && res.data) {
+        setProfile(res.data);
+        syncProfileAcrossApp(res.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch profile', err);
+      setError('Unable to load profile. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProfile();
+  }, []);
+
+  const handleUpdate = async (formData: FormData) => {
+    try {
+      setIsSaving(true);
+      setError(null);
+      const res = await updateProfile(formData);
+      if (res && res.data) {
+        setProfile(res.data);
+        syncProfileAcrossApp(res.data);
+        setIsEditing(false);
+        setPreviewImage(null);
+        toast.success('Profile updated successfully.');
+      }
+    } catch (err) {
+      console.error('Failed to update profile', err);
+      const axiosError = err as AxiosError;
+      if (axiosError.response?.data) {
+        const errorData = axiosError.response.data as any;
+        if (errorData.detail && Array.isArray(errorData.detail)) {
+            const firstError = errorData.detail[0];
+            setError(firstError.msg || 'Validation failed.');
+        } else {
+            setError(errorData.message || 'Failed to update profile.');
+        }
+      } else {
+        setError('Failed to update profile. Please try again.');
+      }
+      toast.error('Failed to update profile.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <ResponsiveLayout fullWidth padding="none" className="space-y-8 text-left">
+        <ProfileSkeleton />
+      </ResponsiveLayout>
+    );
+  }
+
+  if (error && !profile) {
+    return (
+      <ResponsiveLayout fullWidth padding="none" className="space-y-8 text-left flex flex-col items-center justify-center min-h-[400px]">
+        <AlertCircle size={48} className="text-rose-500 mb-4" />
+        <p className="text-neutral-300 mb-4">{error}</p>
+        <button 
+          onClick={fetchProfile}
+          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-2"
+        >
+          <RefreshCw size={16} /> Retry
+        </button>
+      </ResponsiveLayout>
+    );
+  }
+
+  if (!profile) return null;
+
+  return (
+    <ResponsiveLayout fullWidth padding="none" className="space-y-8 text-left">
+      <div className="relative">
+        <ProfileHeader profile={profile} previewImage={previewImage} />
+        {!isEditing && (
+          <div className="absolute top-16 right-4 sm:top-[auto] sm:bottom-4 sm:right-8 z-10">
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-lg shadow-indigo-500/20"
+            >
+              <Edit3 size={14} /> Edit Profile
+            </button>
+          </div>
+        )}
+      </div>
+
+      {error && isEditing && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-[11px] font-semibold flex items-center gap-2"
+        >
+          <AlertCircle size={14} />
+          <span>{error}</span>
+        </motion.div>
+      )}
+
+      {isEditing ? (
+        <ProfileForm 
+          profile={profile} 
+          onSubmit={handleUpdate} 
+          onCancel={() => {
+            setIsEditing(false);
+            setPreviewImage(null);
+            setError(null);
+          }} 
+          isSaving={isSaving}
+          onImagePreview={setPreviewImage}
+        />
+      ) : (
+        <ProfileInformation profile={profile} />
+      )}
+    </ResponsiveLayout>
+  );
+};

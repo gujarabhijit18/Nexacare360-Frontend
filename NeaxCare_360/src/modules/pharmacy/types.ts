@@ -59,11 +59,14 @@ export interface Prescription {
 }
 
 export interface InvoiceItem {
+  id?: number | string;
+  invoiceId?: number | string;
   medicineId: string;
   medicineName: string;
   unitPrice: number;
   quantity: number;
   totalPrice?: number;
+  lineTotal?: number;
 }
 
 export interface Invoice {

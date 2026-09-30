@@ -258,6 +258,14 @@ export declare const setLoggingOutFlag: (val?: boolean) => void;
 export declare const resetSessionExpiredFlag: () => void;
 export declare const handleGlobalSessionExpiration: () => void;
 
+export declare const getBulkDoctorTemplateApi: () => Promise<Blob>;
+export declare const uploadBulkDoctorsApi: (file: File) => Promise<any>;
+export declare const exportDoctorsApi: (params?: {
+  format?: string;
+  department_id?: number | null;
+  availability_status?: string | null;
+}) => Promise<Blob>;
+
 export declare const listDoctorsApi: (params?: {
   page?: number;
   size?: number;
@@ -2237,6 +2245,12 @@ export declare const listNursePatientsApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const listNursePatientLabTestsApi: (
+  nurseId: number | string,
+  patientId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
 export interface ApiNurseTask {
   id: number;
   title: string;
@@ -3470,6 +3484,8 @@ export declare const getUnreadNotificationCountApi: () => Promise<ApiResponse<Un
 export declare const markNotificationReadApi: (notificationId: number | string) => Promise<ApiResponse<ApiNotificationItem>>;
 
 export declare const markAllNotificationsReadApi: () => Promise<ApiResponse<Record<string, any>>>;
+
+export declare const resolveUploadFileUrl: (filePath: string | null | undefined) => string;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

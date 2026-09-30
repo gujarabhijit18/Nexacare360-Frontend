@@ -46,6 +46,7 @@ import {
   hasActiveBedAllocation,
 } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -1022,9 +1023,21 @@ export const AppointmentsPage: React.FC = () => {
             return byDate !== 0 ? byDate : a.time.localeCompare(b.time);
           });
 
-      const fetchAllAppointmentItems = async (payload: Record<string, any>) => {
-        const fetchSize = 100;
-        const seenIds = new Set<string>();
+      const getAppointmentRowKey = (item: any): string => {
+        const id = item.id ?? item.appointment_id ?? '';
+        const date = String(item.appointment_date || item.date || '').split('T')[0];
+        const time = String(item.appointment_time || item.time || '');
+        const patientId = item.patient_id ?? item.patientId ?? '';
+        const doctorId = item.doctor_id ?? item.doctorId ?? '';
+        return [id, date, time, patientId, doctorId].join('|');
+      };
+
+      const fetchAllAppointmentItems = async (
+        payload: Record<string, any>,
+        options?: { pageSize?: number }
+      ) => {
+        const fetchSize = options?.pageSize ?? 100;
+        const seenRowKeys = new Set<string>();
         const allItems: any[] = [];
         let lastData: any = null;
         let currentPage = 1;
@@ -1042,9 +1055,9 @@ export const AppointmentsPage: React.FC = () => {
             : (Array.isArray(res.data) ? res.data : []);
 
           for (const item of batch) {
-            const id = String(item.id ?? item.appointment_id ?? '');
-            if (id && seenIds.has(id)) continue;
-            if (id) seenIds.add(id);
+            const rowKey = getAppointmentRowKey(item);
+            if (seenRowKeys.has(rowKey)) continue;
+            seenRowKeys.add(rowKey);
             allItems.push(item);
           }
 
@@ -1217,14 +1230,40 @@ export const AppointmentsPage: React.FC = () => {
         const shouldLoadFullHistory =
           statusFilter === 'All' && !metricCardFilter && !isAdvancedFilterActive;
 
-        if (shouldLoadFullHistory) {
+        if (shouldLoadFullHistory && viewType === 'list') {
+          const pagedPayload: any = {
+            ...payload,
+            page,
+            size: pageSize,
+          };
+          if (search.trim()) {
+            pagedPayload.search = search.trim();
+          }
+          const res = await listAppointmentsApi(pagedPayload);
+          if (res?.success && res?.data) {
+            syncDashboardCounts(res.data);
+            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+            const items = Array.isArray(res.data.items) ? res.data.items : [];
+            fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+            const resolvedTotal =
+              typeof res.data.total === 'number' ? res.data.total : items.length;
+            setTotalItems(resolvedTotal);
+            setTotalPages(
+              res.data.pages ?? Math.max(1, Math.ceil(resolvedTotal / pageSize))
+            );
+          } else {
+            setError(res?.message || 'Failed to fetch appointments.');
+          }
+        } else if (shouldLoadFullHistory) {
           const range = getViewDateRange(viewType);
           if (range) {
             payload.start_date = range.start_date;
             payload.end_date = range.end_date;
           }
 
-          const { items, meta, success } = await fetchAllAppointmentItems(payload);
+          const { items, meta, success } = await fetchAllAppointmentItems(payload, {
+            pageSize: 100,
+          });
           if (success || items.length > 0) {
             syncDashboardCounts(meta);
             const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
@@ -1577,6 +1616,11 @@ export const AppointmentsPage: React.FC = () => {
     statusFilter === 'Scheduled' || (isAdvancedFilterActive && advStatus === 'Scheduled');
   const usesClientListPagination =
     metricCardFilter !== null || usesScheduledClientPagination;
+  const listUsesServerPagination =
+    viewType === 'list' &&
+    statusFilter === 'All' &&
+    !metricCardFilter &&
+    !isAdvancedFilterActive;
 
   useEffect(() => {
     fetchAppointmentsData();
@@ -1584,6 +1628,7 @@ export const AppointmentsPage: React.FC = () => {
     viewType,
     selectedDate,
     usesClientListPagination ? 'client-list-page' : page,
+    listUsesServerPagination ? search : '',
     pageSize,
     currentWeekStart,
     currentMonthDate,
@@ -1757,15 +1802,7 @@ export const AppointmentsPage: React.FC = () => {
       const cleanId = String(apptId).replace(/^[^\d]+/, '');
       const apptIdNum = parseInt(cleanId, 10) || parseInt(apptId, 10);
       const targetId = isNaN(apptIdNum) ? apptId : apptIdNum;
-      let res;
-      try {
-        res = await checkOutAppointmentApi(targetId);
-      } catch (err) {
-        console.warn(`checkOutAppointmentApi failed, falling back to updateAppointmentApi:`, err);
-        res = await updateAppointmentApi(targetId, {
-          appointment_status: 'Checked-Out'
-        } as any);
-      }
+      const res = await checkOutAppointmentApi(targetId);
       if (!res?.success) throw new Error(res?.message || 'Unable to check out appointment.');
       showStatus(t('appointmentManagement.toasts.checkedOut'), 'success');
       await refreshWorkflowAppointment(apptId);
@@ -2272,6 +2309,7 @@ export const AppointmentsPage: React.FC = () => {
       if (!isDocItemMatch(a)) return false;
 
       const matchesSearch =
+        listUsesServerPagination ||
         viewType !== 'list' ||
         !search.trim() ||
         a.patientName.toLowerCase().includes(search.toLowerCase()) ||
@@ -2290,7 +2328,7 @@ export const AppointmentsPage: React.FC = () => {
 
       return matchesSearch && matchesFilter && matchesMetric;
     });
-  }, [enrichedAppointments, search, statusFilter, metricCardFilter, matchesMetricCardFilter, viewType, loggedInDoctorId, dbDoctors, currentUser]);
+  }, [enrichedAppointments, search, statusFilter, metricCardFilter, matchesMetricCardFilter, viewType, listUsesServerPagination, loggedInDoctorId, dbDoctors, currentUser]);
 
   const listAppts = useMemo(() => {
     if (isAdvancedFilterActive || statusFilter !== 'All' || viewType === 'list') {
@@ -2301,17 +2339,16 @@ export const AppointmentsPage: React.FC = () => {
   }, [filteredAppts, selectedDate, isAdvancedFilterActive, statusFilter, viewType]);
 
   const usesClientPagination = useMemo(() => {
+    if (listUsesServerPagination) {
+      return false;
+    }
     return (
       Boolean(search.trim()) ||
       statusFilter === 'Scheduled' ||
       metricCardFilter !== null ||
-      (isAdvancedFilterActive && advStatus === 'Scheduled') ||
-      (statusFilter === 'All' &&
-        viewType === 'list' &&
-        !metricCardFilter &&
-        !isAdvancedFilterActive)
+      (isAdvancedFilterActive && advStatus === 'Scheduled')
     );
-  }, [search, statusFilter, metricCardFilter, isAdvancedFilterActive, advStatus, viewType]);
+  }, [search, statusFilter, metricCardFilter, isAdvancedFilterActive, advStatus, listUsesServerPagination]);
 
   const paginatedListAppts = useMemo(() => {
     if (!usesClientPagination) {
@@ -2323,7 +2360,7 @@ export const AppointmentsPage: React.FC = () => {
   }, [listAppts, page, pageSize, usesClientPagination]);
 
   const displayTotalItems = useMemo(() => {
-    if (search.trim()) {
+    if (search.trim() && !listUsesServerPagination) {
       return listAppts.length;
     }
     if (metricCardFilter) {
@@ -2339,13 +2376,13 @@ export const AppointmentsPage: React.FC = () => {
       return totalItems;
     }
     if (viewType === 'list') {
-      return totalItems || listAppts.length;
+      return listUsesServerPagination ? (totalItems || listAppts.length) : listAppts.length;
     }
     return currentUser?.role === 'doctor' ? listAppts.length : (totalItems || appointmentsList.length);
-  }, [search, metricCardFilter, statusFilter, isAdvancedFilterActive, viewType, totalItems, listAppts.length, currentUser?.role, appointmentsList.length]);
+  }, [search, metricCardFilter, statusFilter, isAdvancedFilterActive, viewType, listUsesServerPagination, totalItems, listAppts.length, currentUser?.role, appointmentsList.length]);
 
   const displayTotalPages = useMemo(() => {
-    if (search.trim()) {
+    if (search.trim() && !listUsesServerPagination) {
       return Math.max(1, Math.ceil(listAppts.length / pageSize));
     }
     if (metricCardFilter) {
@@ -2361,10 +2398,12 @@ export const AppointmentsPage: React.FC = () => {
       return totalPages;
     }
     if (viewType === 'list') {
-      return totalPages || 1;
+      return listUsesServerPagination
+        ? (totalPages || Math.max(1, Math.ceil((totalItems || listAppts.length) / pageSize)))
+        : (totalPages || Math.max(1, Math.ceil(listAppts.length / pageSize)));
     }
     return currentUser?.role === 'doctor' ? 1 : totalPages;
-  }, [search, metricCardFilter, statusFilter, isAdvancedFilterActive, viewType, totalPages, totalItems, listAppts.length, pageSize, currentUser?.role]);
+  }, [search, metricCardFilter, statusFilter, isAdvancedFilterActive, viewType, listUsesServerPagination, totalPages, totalItems, listAppts.length, pageSize, currentUser?.role]);
 
   const hours = useMemo(() => {
     const baseHours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
@@ -2463,7 +2502,7 @@ export const AppointmentsPage: React.FC = () => {
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <PageHeader title={t('appointmentManagement.title')} />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-start md:justify-end">
           <RefreshButton
             onRefresh={handleRefresh}
             loading={isRefreshing || loading}
@@ -2473,7 +2512,7 @@ export const AppointmentsPage: React.FC = () => {
           />
           <button
             onClick={() => setShowAdvancedFilterModal(true)}
-            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all font-bold text-xs shadow-sm cursor-pointer ${isAdvancedFilterActive
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all font-bold text-xs shadow-sm cursor-pointer whitespace-nowrap ${isAdvancedFilterActive
               ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
               : 'bg-white border-neutral-200 hover:bg-neutral-50 text-neutral-700'
               }`}
@@ -2486,21 +2525,21 @@ export const AppointmentsPage: React.FC = () => {
           </button>
           <button
             onClick={() => navigate(`/${activeRole}/confirm-visit-list`)}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all font-bold text-xs text-neutral-700 shadow-sm cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all font-bold text-xs text-neutral-700 shadow-sm cursor-pointer whitespace-nowrap"
           >
             <Check size={12} />
             {t('appointmentManagement.confirmVisitList')}
           </button>
           <button
             onClick={() => setShowBookModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer whitespace-nowrap"
           >
             <Plus size={14} />
             {t('appointmentManagement.bookAppointment')}
           </button>
           {/* <button
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer whitespace-nowrap"
           >
             <Plus size={14} />
             Book Slot
@@ -3633,7 +3672,7 @@ export const AppointmentsPage: React.FC = () => {
                         <div className="mt-3 rounded-lg border border-amber-200 bg-white/70 px-2.5 py-2 text-[10px] font-semibold text-amber-800">
                           {t('appointmentManagement.detail.checkingBedStatus')}
                         </div>
-                      ) : canConfirmVisit ? (
+                      ) : canConfirmVisit && String(selectedApptDetails.admissionStatus).toLowerCase() !== 'discharged' ? (
                         <button
                           onClick={() => {
                             if (selectedApptDetails.patientId) {
