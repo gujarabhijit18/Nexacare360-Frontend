@@ -15,6 +15,8 @@ import { UserSettings, AppointmentSettings, BillingSettings } from '@/types/sett
 import { toast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { formatApiTimeForInput, formatTimeForApi } from '@/utils/settingsTimeUtils';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { 
   useApiQuery, 
   PageLoadingState,

@@ -55,6 +55,8 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { getUpdateSuccessMessage, SuccessPopup } from '@/utils/updateSuccess';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { PageHeader } from '@/components/layout/PageHeader';
 import type {
   Doctor,
   AvailabilityStatus,

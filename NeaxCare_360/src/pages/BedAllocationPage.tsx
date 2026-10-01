@@ -12,13 +12,13 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend
 } from 'recharts';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 import {
   getPendingAdmissionsApi,
@@ -57,6 +57,7 @@ import type {
   Patient as ApiPatient,
   PendingAdmission,
 } from '@/api/api';
+import { AppTheme } from '@/theme/AppTheme';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useApp } from '@/context/AppContext';
@@ -78,6 +79,7 @@ import { BedDeviceInfo } from '@/components/bed-allocation/BedDeviceInfo';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { useIcuDeviceMap } from '@/hooks/useIcuDevices';
 import type { BedDeviceContext, IcuDevice } from '@/types/icuDevice';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 
 // --- DATA TYPES & INTERFACES ---
 export interface PatientInfo {
@@ -779,17 +781,17 @@ function enrichActivityLogLabels(
     log.floorName,
     floorId,
     cache.floors.get(floorId) ||
-      (floorFromTree ? formatFloorLabel(floorFromTree) : undefined) ||
-      (roomFromTree.floor ? formatFloorLabel(roomFromTree.floor) : undefined) ||
-      (bedFromTree.floor ? formatFloorLabel(bedFromTree.floor) : undefined),
+    (floorFromTree ? formatFloorLabel(floorFromTree) : undefined) ||
+    (roomFromTree.floor ? formatFloorLabel(roomFromTree.floor) : undefined) ||
+    (bedFromTree.floor ? formatFloorLabel(bedFromTree.floor) : undefined),
   );
 
   const roomName = pickDisplayName(
     log.roomName,
     roomId,
     cache.rooms.get(roomId) ||
-      (roomFromTree.room ? formatRoomLabel(roomFromTree.room) : undefined) ||
-      (bedFromTree.room ? formatRoomLabel(bedFromTree.room) : undefined),
+    (roomFromTree.room ? formatRoomLabel(roomFromTree.room) : undefined) ||
+    (bedFromTree.room ? formatRoomLabel(bedFromTree.room) : undefined),
     msgNames.room,
   );
 
@@ -802,11 +804,11 @@ function enrichActivityLogLabels(
 
   const patientName = patientId
     ? pickDisplayName(
-        log.patientName,
-        patientId,
-        cache.patients.get(patientId) || bedFromTree.bed?.patient?.name,
-        msgNames.patient,
-      )
+      log.patientName,
+      patientId,
+      cache.patients.get(patientId) || bedFromTree.bed?.patient?.name,
+      msgNames.patient,
+    )
     : pickDisplayName(log.patientName, '', undefined, msgNames.patient);
 
   return {
@@ -1004,11 +1006,11 @@ export function BedAllocationPage() {
     enabled: activeTab === 'analytics' && floors.length > 0,
   });
 
-  const { 
-    data: analyticsSummary = null, 
-    isLoading: isAnalyticsLoading, 
+  const {
+    data: analyticsSummary = null,
+    isLoading: isAnalyticsLoading,
     refetch: refetchSummary,
-    error: analyticsError 
+    error: analyticsError
   } = useApiQuery({
     queryKey: ['bed-analytics-summary'],
     queryFn: async () => {
@@ -1017,11 +1019,11 @@ export function BedAllocationPage() {
     },
   });
 
-  const { 
-    data: icuAnalytics = null, 
-    isLoading: isIcuAnalyticsLoading, 
+  const {
+    data: icuAnalytics = null,
+    isLoading: isIcuAnalyticsLoading,
     refetch: refetchIcu,
-    error: icuAnalyticsError 
+    error: icuAnalyticsError
   } = useApiQuery({
     queryKey: ['bed-analytics-icu'],
     queryFn: async () => {
@@ -2204,7 +2206,7 @@ export function BedAllocationPage() {
   };
 
   return (
-    <ResponsiveLayout className="w-full min-w-0 max-w-[1600px] 2xl:max-w-[1800px] mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 text-neutral-800 pb-12 sm:pb-16" fullWidth padding="none">
+    <ResponsiveLayout className="w-full min-w-0 max-w-[1600px] 2xl:max-w-[1800px] mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8 text-neutral-800 dark:text-neutral-200 pb-12 sm:pb-16" fullWidth padding="none">
       {/* --- HEADER SECTION --- */}
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
@@ -2220,9 +2222,9 @@ export function BedAllocationPage() {
           />
           <button
             onClick={() => navigate(`/${activeRole}/room-charges-setup`)}
-            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-sm transition-all cursor-pointer shrink-0"
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-xs font-bold shadow-sm transition-all cursor-pointer shrink-0"
           >
-            <IndianRupee className="h-4 w-4 text-neutral-400 shrink-0" />
+            <IndianRupee className="h-4 w-4 text-neutral-400 dark:text-neutral-400 shrink-0" />
             {t('bedAllocationPage.actions.roomChargesSetup')}
           </button>
           <button
@@ -2234,17 +2236,17 @@ export function BedAllocationPage() {
           </button>
           <button
             onClick={() => setExportModalOpen(true)}
-            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-bold shadow-sm transition-all cursor-pointer shrink-0"
+            className="flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 text-xs font-bold shadow-sm transition-all cursor-pointer shrink-0"
           >
-            <Download className="h-4 w-4 text-neutral-400" />
+            <Download className="h-4 w-4 text-neutral-400 dark:text-neutral-400" />
             {t('bedAllocationPage.actions.exportData')}
           </button>
         </div>
       </div>
 
       {loading && (
-        <div className="bg-neutral-50 border border-neutral-200 rounded-3xl p-4 sm:p-5 text-center text-xs sm:text-sm text-neutral-500 font-bold flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 shadow-inner animate-pulse min-w-0">
-          <Loader2 className="h-5 w-5 text-[#5B2D6E] animate-spin shrink-0" />
+        <div className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-3xl p-4 sm:p-5 text-center text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 font-bold flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 shadow-inner animate-pulse min-w-0">
+          <Loader2 className="h-5 w-5 text-[#5B2D6E] dark:text-purple-400 animate-spin shrink-0" />
           <span className="break-words">{t("bedAllocationPage.page.loading")}</span>
         </div>
       )}
@@ -2357,173 +2359,173 @@ export function BedAllocationPage() {
       </BentoGrid>
 
       {awaitingAdmissions.length > 0 && (
-      <section className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-black text-amber-950 flex items-center gap-2 break-words">
-                <BadgeCheck className="h-4 w-4 shrink-0 text-amber-700" />
-                {t("bedAllocationPage.pending.title")}
-              </h2>
-              <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-black text-white shrink-0 tabular-nums">
-                {pendingAdmissionSearch.trim()
-                  ? `${filteredAwaitingAdmissions.length} of ${awaitingAdmissions.length}`
-                  : awaitingAdmissions.length}
-              </span>
+        <section className="bg-amber-50/70 border border-amber-200 dark:border-amber-900/40 rounded-2xl p-4 sm:p-5 shadow-sm min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-black text-amber-950 dark:text-amber-100 flex items-center gap-2 break-words">
+                  <BadgeCheck className="h-4 w-4 shrink-0 text-amber-700" />
+                  {t("bedAllocationPage.pending.title")}
+                </h2>
+                <span className="rounded-full bg-amber-600 px-2.5 py-0.5 text-[10px] font-black text-white shrink-0 tabular-nums">
+                  {pendingAdmissionSearch.trim()
+                    ? `${filteredAwaitingAdmissions.length} of ${awaitingAdmissions.length}`
+                    : awaitingAdmissions.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="relative w-full sm:w-72 shrink-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-amber-600 dark:text-amber-400 pointer-events-none" />
+              <input
+                type="text"
+                placeholder={t("bedAllocationPage.pending.searchPlaceholder")}
+                value={pendingAdmissionSearch}
+                onChange={(e) => setPendingAdmissionSearch(e.target.value)}
+                className="w-full pl-8 pr-8 py-1.5 text-xs bg-white dark:bg-neutral-900 border border-amber-300 dark:border-amber-900/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/40 text-amber-950 dark:text-amber-100 placeholder-amber-600/50 shadow-sm"
+              />
+              {pendingAdmissionSearch && (
+                <button
+                  type="button"
+                  onClick={() => setPendingAdmissionSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-500 hover:text-amber-700 p-0.5 cursor-pointer"
+                  title={t("bedAllocationPage.actions.clearSearch")}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="relative w-full sm:w-72 shrink-0">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-amber-600 pointer-events-none" />
-            <input
-              type="text"
-              placeholder={t("bedAllocationPage.pending.searchPlaceholder")}
-              value={pendingAdmissionSearch}
-              onChange={(e) => setPendingAdmissionSearch(e.target.value)}
-              className="w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-amber-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500/40 text-amber-950 placeholder-amber-600/50 shadow-sm"
-            />
-            {pendingAdmissionSearch && (
+          {filteredAwaitingAdmissions.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-amber-200 dark:border-amber-900/40 bg-white dark:bg-neutral-900/80 px-4 py-8 text-center">
+              <Search className="h-7 w-7 text-amber-400 mx-auto mb-2" />
+              <p className="text-sm font-bold text-amber-950 dark:text-amber-100">{t("bedAllocationPage.pending.noMatchTitle")}</p>
+              <p className="text-xs text-amber-700 mt-1">
+                No pending admissions match "{pendingAdmissionSearch}". Try searching with a different patient name.
+              </p>
               <button
                 type="button"
                 onClick={() => setPendingAdmissionSearch('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-500 hover:text-amber-700 p-0.5 cursor-pointer"
-                title={t("bedAllocationPage.actions.clearSearch")}
+                className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
               >
                 <X className="h-3.5 w-3.5" />
+                Clear Search Filter
               </button>
-            )}
-          </div>
-        </div>
-
-        {filteredAwaitingAdmissions.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-amber-200 bg-white/80 px-4 py-8 text-center">
-            <Search className="h-7 w-7 text-amber-400 mx-auto mb-2" />
-            <p className="text-sm font-bold text-amber-950">{t("bedAllocationPage.pending.noMatchTitle")}</p>
-            <p className="text-xs text-amber-700 mt-1">
-              No pending admissions match "{pendingAdmissionSearch}". Try searching with a different patient name.
-            </p>
-            <button
-              type="button"
-              onClick={() => setPendingAdmissionSearch('')}
-              className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
-            >
-              <X className="h-3.5 w-3.5" />
-              Clear Search Filter
-            </button>
-          </div>
-        ) : (
-          <div className="rounded-xl border border-amber-200 bg-white/80 overflow-hidden min-w-0">
-            {filteredAwaitingAdmissions.length > 5 && (
-              <p className="px-3 py-2 text-[10px] font-semibold text-amber-800 border-b border-amber-100 bg-amber-50/80">
-                Showing {filteredAwaitingAdmissions.length} pending admissions — scroll to view all
-              </p>
-            )}
-            <div className="overflow-x-auto overflow-y-auto max-h-[min(26rem,62vh)] overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#d97706_#fffbeb]">
-              <table className="w-full min-w-[920px] text-left border-collapse">
-                <thead className="sticky top-0 z-10">
-                  <tr className="border-b-2 border-amber-200 bg-amber-100/90">
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider text-center w-14 bg-amber-100/90">{t("bedAllocationPage.pending.table.srNo")}</th>
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[8rem]">{t("bedAllocationPage.pending.table.patient")}</th>
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[9rem]">{t("bedAllocationPage.pending.table.appointment")}</th>
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[7rem]">{t("bedAllocationPage.pending.table.suggestedBy")}</th>
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[10rem]">{t("bedAllocationPage.pending.table.diagnosis")}</th>
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[6.5rem]">{t("bedAllocationPage.pending.table.ward")}</th>
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 w-16 text-center">{t("bedAllocationPage.pending.table.los")}</th>
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[7rem]">{t("bedAllocationPage.pending.table.status")}</th>
-                    <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 w-28 text-center">{t("bedAllocationPage.pending.table.action")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredAwaitingAdmissions.map((item, index) => (
-                    <tr
-                      key={item.id}
-                      className={`align-top border-b border-amber-100 text-[11px] text-amber-950 transition-colors hover:bg-amber-50/80 ${index % 2 === 1 ? 'bg-amber-50/25' : 'bg-white'
-                        }`}
-                    >
-                      <td className="py-3 px-3 text-center font-extrabold text-amber-800 tabular-nums">
-                        {index + 1}
-                      </td>
-                      <td className="py-3 px-3 font-bold text-amber-950 break-words leading-snug">
-                        {item.patientName}
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="font-bold text-amber-950">{item.appointmentNumber}</div>
-                        {item.admissionNumber && (
-                          <div className="text-[10px] font-semibold text-amber-800 mt-0.5">
-                            Adm: {item.admissionNumber}
-                          </div>
-                        )}
-                        {item.appointmentDate && (
-                          <div className="text-[10px] font-medium text-amber-700 mt-0.5">
-                            {item.appointmentDate}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 font-medium break-words">{item.doctorName}</td>
-                      <td className="py-3 px-3">
-                        <div className="font-semibold break-words">{item.diagnosis || '—'}</div>
-                        {item.admissionReason && (
-                          <div className="text-[10px] text-amber-700 mt-0.5 break-words line-clamp-2">
-                            {item.admissionReason}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 font-medium break-words">
-                        {item.recommendedWard || 'Any suitable ward'}
-                      </td>
-                      <td className="py-3 px-3 text-center font-semibold whitespace-nowrap">
-                        {item.expectedLos != null ? `${item.expectedLos}d` : '—'}
-                      </td>
-                      <td className="py-3 px-3">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2 py-1 text-[10px] font-bold whitespace-nowrap">
-                          <Hospital className="h-3 w-3 shrink-0" />
-                          {item.admissionStatus ? (item.admissionStatus.toLowerCase() === 'admit recommended' ? t('bedAllocationPage.actions.admitRecommended') : item.admissionStatus) : item.appointmentType || t('bedAllocationPage.actions.admitRecommended')}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId);
-                            sessionStorage.setItem('nexacare_pending_bed_appointment', item.id);
-                            setPendingPatientId(item.patientId);
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-amber-800 whitespace-nowrap"
-                        >
-                          <Bed className="h-3 w-3 shrink-0" />
-                          {t('bedAllocationPage.actions.allocate')}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
-          </div>
-        )}
-      </section>
+          ) : (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-900/40 bg-white dark:bg-neutral-900/80 overflow-hidden min-w-0">
+              {filteredAwaitingAdmissions.length > 5 && (
+                <p className="px-3 py-2 text-[10px] font-semibold text-amber-800 border-b border-amber-100 dark:border-amber-900/30 bg-amber-50/80">
+                  Showing {filteredAwaitingAdmissions.length} pending admissions — scroll to view all
+                </p>
+              )}
+              <div className="overflow-x-auto overflow-y-auto max-h-[min(26rem,62vh)] overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#d97706_#fffbeb]">
+                <table className="w-full min-w-[920px] text-left border-collapse">
+                  <thead className="sticky top-0 z-10">
+                    <tr className="border-b-2 border-amber-200 dark:border-amber-900/40 bg-amber-100/90">
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider text-center w-14 bg-amber-100/90">{t("bedAllocationPage.pending.table.srNo")}</th>
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[8rem]">{t("bedAllocationPage.pending.table.patient")}</th>
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[9rem]">{t("bedAllocationPage.pending.table.appointment")}</th>
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[7rem]">{t("bedAllocationPage.pending.table.suggestedBy")}</th>
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[10rem]">{t("bedAllocationPage.pending.table.diagnosis")}</th>
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[6.5rem]">{t("bedAllocationPage.pending.table.ward")}</th>
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 w-16 text-center">{t("bedAllocationPage.pending.table.los")}</th>
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 min-w-[7rem]">{t("bedAllocationPage.pending.table.status")}</th>
+                      <th className="py-2.5 px-3 text-[10px] font-extrabold text-amber-900 uppercase tracking-wider bg-amber-100/90 w-28 text-center">{t("bedAllocationPage.pending.table.action")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAwaitingAdmissions.map((item, index) => (
+                      <tr
+                        key={item.id}
+                        className={`align-top border-b border-amber-100 dark:border-amber-900/30 text-[11px] text-amber-950 dark:text-amber-100 transition-colors hover:bg-amber-50/80 dark:hover:bg-neutral-800 ${index % 2 === 1 ? 'bg-amber-50/25 dark:bg-neutral-800' : 'bg-white dark:bg-neutral-900'
+                          }`}
+                      >
+                        <td className="py-3 px-3 text-center font-extrabold text-amber-800 tabular-nums">
+                          {index + 1}
+                        </td>
+                        <td className="py-3 px-3 font-bold text-amber-950 dark:text-amber-100 break-words leading-snug">
+                          {item.patientName}
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-bold text-amber-950 dark:text-amber-100">{item.appointmentNumber}</div>
+                          {item.admissionNumber && (
+                            <div className="text-[10px] font-semibold text-amber-800 mt-0.5">
+                              Adm: {item.admissionNumber}
+                            </div>
+                          )}
+                          {item.appointmentDate && (
+                            <div className="text-[10px] font-medium text-amber-700 mt-0.5">
+                              {item.appointmentDate}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 font-medium break-words">{item.doctorName}</td>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold break-words">{item.diagnosis || '—'}</div>
+                          {item.admissionReason && (
+                            <div className="text-[10px] text-amber-700 mt-0.5 break-words line-clamp-2">
+                              {item.admissionReason}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 font-medium break-words">
+                          {item.recommendedWard || 'Any suitable ward'}
+                        </td>
+                        <td className="py-3 px-3 text-center font-semibold whitespace-nowrap">
+                          {item.expectedLos != null ? `${item.expectedLos}d` : '—'}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 dark:border-amber-900/50 bg-white dark:bg-neutral-900 px-2 py-1 text-[10px] font-bold whitespace-nowrap">
+                            <Hospital className="h-3 w-3 shrink-0" />
+                            {item.admissionStatus ? (item.admissionStatus.toLowerCase() === 'admit recommended' ? t('bedAllocationPage.actions.admitRecommended') : item.admissionStatus) : item.appointmentType || t('bedAllocationPage.actions.admitRecommended')}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sessionStorage.setItem('nexacare_pending_bed_patient', item.patientId);
+                              sessionStorage.setItem('nexacare_pending_bed_appointment', item.id);
+                              setPendingPatientId(item.patientId);
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-700 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-amber-800 whitespace-nowrap"
+                          >
+                            <Bed className="h-3 w-3 shrink-0" />
+                            {t('bedAllocationPage.actions.allocate')}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {/* --- DASHBOARD TAB NAVIGATION --- */}
-      <div className="inline-flex w-full sm:w-auto bg-[#F1F5F9] p-1  rounded-2xl border border-neutral-200/70 shadow-sm gap-1 min-w-0">
+      <div className="inline-flex w-full sm:w-auto bg-[#F1F5F9] dark:bg-neutral-800 p-1  rounded-2xl border border-neutral-200 dark:border-neutral-800/70 shadow-sm gap-1 min-w-0">
         <button
           onClick={() => setActiveTab('infrastructure')}
           className={`flex flex-1 sm:flex-none items-center justify-center gap-2 px-5 sm:px-7 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold tracking-wide transition-all duration-200 cursor-pointer whitespace-nowrap ${activeTab === 'infrastructure'
-            ? 'bg-white text-[#5B2D6E] shadow-sm border border-neutral-200/60'
-            : 'text-neutral-500 hover:text-neutral-700'
+            ? 'bg-white dark:bg-neutral-900 text-[#5B2D6E] dark:text-purple-400 shadow-sm border border-neutral-200 dark:border-neutral-800/60'
+            : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:text-neutral-300'
             }`}
         >
-          <Layers className={`h-4 w-4 shrink-0 ${activeTab === 'infrastructure' ? 'text-[#5B2D6E]' : 'text-neutral-400'}`} />
+          <Layers className={`h-4 w-4 shrink-0 ${activeTab === 'infrastructure' ? 'text-[#5B2D6E] dark:text-purple-400' : 'text-neutral-400 dark:text-neutral-400'}`} />
           {t('bedAllocationPage.structure.hospitalInfraTree')}
         </button>
         <button
           onClick={() => setActiveTab('analytics')}
           className={`flex flex-1 sm:flex-none items-center justify-center gap-2 px-5 sm:px-7 py-2.5 rounded-xl text-xs sm:text-[13px] font-bold tracking-wide transition-all duration-200 cursor-pointer whitespace-nowrap ${activeTab === 'analytics'
-            ? 'bg-white text-[#5B2D6E] shadow-sm border border-neutral-200/60'
-            : 'text-neutral-500 hover:text-neutral-700'
+            ? 'bg-white dark:bg-neutral-900 text-[#5B2D6E] dark:text-purple-400 shadow-sm border border-neutral-200 dark:border-neutral-800/60'
+            : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:text-neutral-300'
             }`}
         >
-          <TrendingUp className={`h-4 w-4 shrink-0 ${activeTab === 'analytics' ? 'text-[#5B2D6E]' : 'text-neutral-400'}`} />
+          <TrendingUp className={`h-4 w-4 shrink-0 ${activeTab === 'analytics' ? 'text-[#5B2D6E] dark:text-purple-400' : 'text-neutral-400 dark:text-neutral-400'}`} />
           {t('bedAllocationPage.structure.activityLogs')}
         </button>
       </div>
@@ -2531,50 +2533,50 @@ export function BedAllocationPage() {
       {/* --- ANALYTICS VIEW --- */}
       {activeTab === 'analytics' && (
         <div className="w-full min-w-0">
-          <div className="bg-white border border-neutral-100 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col relative overflow-hidden min-w-0">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col relative overflow-hidden min-w-0">
             <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500" />
             <div className="min-w-0">
-              <h3 className="text-base sm:text-lg font-black text-neutral-800 leading-tight break-words">{t("bedAllocationPage.tabs.activityLogs")}</h3>
-              <p className="text-neutral-400 text-xs mt-1.5 font-medium break-words">{t('bedAllocationPage.forms.auditTimeline')}</p>
+              <h3 className="text-base sm:text-lg font-black text-neutral-800 dark:text-neutral-200 leading-tight break-words">{t("bedAllocationPage.tabs.activityLogs")}</h3>
+              <p className="text-neutral-400 dark:text-neutral-400 text-xs mt-1.5 font-medium break-words">{t('bedAllocationPage.forms.auditTimeline')}</p>
             </div>
             <div className="mt-4 sm:mt-6 flex-1 overflow-x-auto min-w-0 -mx-1 px-1">
               <InlineRefreshing isRefreshing={isLogsFetching && !isLogsLoading} />
-              
+
               {isLogsLoading ? (
                 <TableLoadingSkeleton rows={5} columns={7} />
               ) : logsError ? (
-                <QueryErrorState 
-                  error={logsError} 
-                  onRetry={() => refetchLogs()} 
-                  message="Failed to load activity logs" 
+                <QueryErrorState
+                  error={logsError}
+                  onRetry={() => refetchLogs()}
+                  message="Failed to load activity logs"
                 />
               ) : logs.length === 0 ? (
-                <EmptyDataState 
-                  title="No Activity Logs" 
+                <EmptyDataState
+                  title="No Activity Logs"
                   description="No activity logs found for the current period."
                   icon={<Activity className="h-8 w-8 text-muted-foreground" />}
                 />
               ) : (
                 <table className="w-full text-left border-collapse min-w-[640px] sm:min-w-[800px]">
                   <thead>
-                    <tr className="border-b border-neutral-200">
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider w-40">{t("bedAllocationPage.activity.table.type")}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t("bedAllocationPage.activity.table.message")}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.floor')}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.room')}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('bedAllocationPage.forms.bed')}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider">{t('common.patient')}</th>
-                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 uppercase tracking-wider w-48">{t("bedAllocationPage.activity.table.timestamp")}</th>
+                    <tr className="border-b border-neutral-200 dark:border-neutral-800">
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider w-40">{t("bedAllocationPage.activity.table.type")}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t("bedAllocationPage.activity.table.message")}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.forms.floor')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.forms.room')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('bedAllocationPage.forms.bed')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider">{t('common.patient')}</th>
+                      <th className="py-3 px-4 text-[11px] font-extrabold text-neutral-500 dark:text-neutral-400 uppercase tracking-wider w-48">{t("bedAllocationPage.activity.table.timestamp")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
                     {logs.map((log) => (
-                      <tr key={log.id} className="hover:bg-neutral-50/80 transition-colors">
+                      <tr key={log.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/80 transition-colors">
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${log.type === 'allocation' ? 'bg-rose-50 text-rose-600 border-rose-100' :
                             log.type === 'release' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
                               log.type === 'transfer' ? 'bg-blue-50 text-blue-600 border-blue-100' :
-                                'bg-neutral-50 text-neutral-600 border-neutral-200'
+                                'bg-neutral-50 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800'
                             }`}>
                             {log.type === 'allocation' ? <UserPlus className="h-3 w-3" /> :
                               log.type === 'release' ? <UserMinus className="h-3 w-3" /> :
@@ -2584,23 +2586,23 @@ export function BedAllocationPage() {
                           </div>
                         </td>
                         <td className="py-3 px-4 min-w-[10rem]">
-                          <p className="text-[13px] font-bold text-neutral-700 leading-relaxed break-words">{log.message}</p>
+                          <p className="text-[13px] font-bold text-neutral-700 dark:text-neutral-300 leading-relaxed break-words">{log.message}</p>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="text-[12px] font-bold text-neutral-700 break-words">{log.floorName ?? '-'}</span>
+                          <span className="text-[12px] font-bold text-neutral-700 dark:text-neutral-300 break-words">{log.floorName ?? '-'}</span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="text-[12px] font-bold text-neutral-700 break-words">{log.roomName ?? '-'}</span>
+                          <span className="text-[12px] font-bold text-neutral-700 dark:text-neutral-300 break-words">{log.roomName ?? '-'}</span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="text-[12px] font-bold text-neutral-700 break-words">{log.bedName ?? '-'}</span>
+                          <span className="text-[12px] font-bold text-neutral-700 dark:text-neutral-300 break-words">{log.bedName ?? '-'}</span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className="text-[12px] font-bold text-neutral-700 break-words">{log.patientName ?? '-'}</span>
+                          <span className="text-[12px] font-bold text-neutral-700 dark:text-neutral-300 break-words">{log.patientName ?? '-'}</span>
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="text-[11px] text-neutral-500 font-bold flex items-center gap-1.5">
-                            <Clock className="h-3.5 w-3.5 text-neutral-400" />
+                          <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-bold flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 text-neutral-400 dark:text-neutral-400" />
                             {log.timestamp}
                           </span>
                         </td>
@@ -2619,26 +2621,26 @@ export function BedAllocationPage() {
         <div id="bed-inventory" className="w-full min-w-0 space-y-4 sm:space-y-6">
 
           {/* Search/Filter Bar */}
-          <div className="bg-white border border-neutral-100 p-4 sm:p-5 rounded-2xl shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 p-4 sm:p-5 rounded-2xl shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             <div className="relative flex-1 w-full min-w-0">
-              <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-neutral-400" />
+              <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-neutral-400 dark:text-neutral-400" />
               <input
                 type="text"
                 placeholder={t("bedAllocationPage.filters.searchPlaceholder")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-neutral-50 border border-neutral-200 rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:border-[#5B2D6E] focus:bg-white transition-all shadow-inner placeholder:text-neutral-400 font-medium"
+                className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:border-[#5B2D6E] dark:border-purple-400 focus:bg-white dark:bg-neutral-900 transition-all shadow-inner placeholder:text-neutral-400 dark:text-neutral-400 font-medium"
               />
             </div>
 
             <div className="flex flex-wrap items-stretch sm:items-center gap-2 sm:gap-3 w-full xl:w-auto min-w-0">
               {/* Status Filter */}
-              <div className="flex-1 min-w-0 sm:flex-none flex items-center gap-2 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner sm:min-w-[130px]">
-                <Filter className="h-4 w-4 text-neutral-400 shrink-0" />
+              <div className="flex-1 min-w-0 sm:flex-none flex items-center gap-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] dark:border-purple-400 focus-within:bg-white dark:bg-neutral-900 transition-all shadow-inner sm:min-w-[130px]">
+                <Filter className="h-4 w-4 text-neutral-400 dark:text-neutral-400 shrink-0" />
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full border-none bg-transparent py-0.5 text-xs font-bold text-neutral-600 focus:outline-none cursor-pointer"
+                  className="w-full border-none bg-transparent py-0.5 text-xs font-bold text-neutral-600 dark:text-neutral-400 focus:outline-none cursor-pointer"
                 >
                   <option value="All">{t("bedAllocationPage.filters.allStatus")}</option>
                   <option value="Available">{t("bedAllocationPage.kpis.available")}</option>
@@ -2650,12 +2652,12 @@ export function BedAllocationPage() {
               </div>
 
               {/* Room Type Filter */}
-              <div className="flex-1 min-w-0 sm:flex-none flex items-center gap-2 bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] focus-within:bg-white transition-all shadow-inner sm:min-w-[130px]">
-                <Filter className="h-4 w-4 text-neutral-400 shrink-0" />
+              <div className="flex-1 min-w-0 sm:flex-none flex items-center gap-2 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 focus-within:border-[#5B2D6E] dark:border-purple-400 focus-within:bg-white dark:bg-neutral-900 transition-all shadow-inner sm:min-w-[130px]">
+                <Filter className="h-4 w-4 text-neutral-400 dark:text-neutral-400 shrink-0" />
                 <select
                   value={roomTypeFilter}
                   onChange={(e) => setRoomTypeFilter(e.target.value)}
-                  className="w-full border-none bg-transparent py-0.5 text-xs font-bold text-neutral-600 focus:outline-none cursor-pointer"
+                  className="w-full border-none bg-transparent py-0.5 text-xs font-bold text-neutral-600 dark:text-neutral-400 focus:outline-none cursor-pointer"
                 >
                   <option value="All">{t("bedAllocationPage.filters.allRoomTypes")}</option>
                   {availableRoomTypes.map((t) => (
@@ -2682,30 +2684,30 @@ export function BedAllocationPage() {
 
           {/* Tree Hierarchy Structure - Floors list */}
           <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 px-1 min-w-0">
-            <span className="text-xs font-black text-neutral-400 uppercase tracking-widest break-words">
+            <span className="text-xs font-black text-neutral-400 dark:text-neutral-400 uppercase tracking-widest break-words">
               {t('bedAllocationPage.structure.floorDirectory')}
             </span>
             <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
               <button
                 onClick={expandAllFloors}
-                className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all font-bold text-xs text-neutral-700 shadow-sm cursor-pointer hover:shadow min-w-0"
+                className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer hover:shadow min-w-0"
               >
                 {t('bedAllocationPage.structure.expandAll')}
               </button>
               <button
                 onClick={collapseAllFloors}
-                className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all font-bold text-xs text-neutral-700 shadow-sm cursor-pointer hover:shadow min-w-0"
+                className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer hover:shadow min-w-0"
               >
                 {t('bedAllocationPage.structure.collapseAll')}
               </button>
             </div>
           </div>            {filteredFloors.length === 0 ? (
-            <div className="bg-white border border-neutral-200 rounded-3xl p-12 text-center shadow-sm space-y-3">
-              <div className="h-16 w-16 rounded-full bg-neutral-50 flex items-center justify-center text-neutral-400 mx-auto border border-neutral-100">
+            <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-3xl p-12 text-center shadow-sm space-y-3">
+              <div className="h-16 w-16 rounded-full bg-neutral-50 dark:bg-neutral-800 flex items-center justify-center text-neutral-400 dark:text-neutral-400 mx-auto border border-neutral-100 dark:border-neutral-800">
                 <Bed className="h-8 w-8" />
               </div>
-              <h3 className="text-lg font-bold text-neutral-800">{t("bedAllocationPage.directory.noMatchTitle")}</h3>
-              <p className="text-neutral-400 text-sm max-w-sm mx-auto font-medium">
+              <h3 className="text-lg font-bold text-neutral-800 dark:text-neutral-200">{t("bedAllocationPage.directory.noMatchTitle")}</h3>
+              <p className="text-neutral-400 dark:text-neutral-400 text-sm max-w-sm mx-auto font-medium">
                 {t("bedAllocationPage.directory.noMatchDesc")}
               </p>
               <button
@@ -2714,7 +2716,7 @@ export function BedAllocationPage() {
                   setStatusFilter('All');
                   setRoomTypeFilter('All');
                 }}
-                className="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+                className="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 dark:text-neutral-300 font-bold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
               >
                 Reset Filters
               </button>
@@ -2736,13 +2738,13 @@ export function BedAllocationPage() {
                 const fRate = fBeds > 0 ? Math.round((fOccupied / fBeds) * 100) : 0;
 
                 return (
-                  <div key={floor.id} className="bg-white border border-neutral-100 rounded-3xl shadow-sm overflow-hidden transition-all duration-300 hover:shadow-md">
+                  <div key={floor.id} className="bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-3xl shadow-sm overflow-hidden transition-all duration-300 hover:shadow-md">
                     {/* Floor Header card */}
-                    <div className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-neutral-100 bg-neutral-50/40 min-w-0">
+                    <div className="p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 min-w-0">
                       <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
                         <button
                           onClick={() => toggleFloor(floor.id)}
-                          className="p-2 rounded-xl hover:bg-neutral-200 text-neutral-500 hover:text-neutral-800 transition-colors shrink-0"
+                          className="p-2 rounded-xl hover:bg-neutral-200 text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:text-neutral-200 transition-colors shrink-0"
                         >
                           {isExpanded ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
                         </button>
@@ -2751,16 +2753,16 @@ export function BedAllocationPage() {
                             <span className="text-[10px] font-black uppercase px-2.5 py-1 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-lg shrink-0">
                               {t("bedAllocationPage.floor.floorNumber", { number: floor.number })}
                             </span>
-                            <h3 className="text-base sm:text-lg font-black text-neutral-800 break-all sm:break-words">{floor.name}</h3>
+                            <h3 className="text-base sm:text-lg font-black text-neutral-800 dark:text-neutral-200 break-all sm:break-words">{floor.name}</h3>
                           </div>
-                          <p className="text-xs text-neutral-400 font-bold mt-1 break-words"><ExpandableText text={floor.description || t("bedAllocationPage.floor.noDescription")} maxLength={50} /></p>
+                          <p className="text-xs text-neutral-400 dark:text-neutral-400 font-bold mt-1 break-words"><ExpandableText text={floor.description || t("bedAllocationPage.floor.noDescription")} maxLength={50} /></p>
                         </div>
                       </div>
 
                       {/* Floor statistics & Quick actions */}
                       <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 flex-wrap w-full xl:w-auto min-w-0">
                         {/* occupancy progress bar */}
-                        <div className="flex items-center gap-2 sm:gap-3 text-xs font-bold text-neutral-500 w-full sm:w-auto min-w-0">
+                        <div className="flex items-center gap-2 sm:gap-3 text-xs font-bold text-neutral-500 dark:text-neutral-400 w-full sm:w-auto min-w-0">
                           <span className="shrink-0">{t("bedAllocationPage.floor.occupancy")} </span>
                           <div className="flex-1 sm:flex-none sm:w-28 min-w-[4rem] bg-neutral-200 h-3 rounded-full overflow-hidden shadow-inner">
                             <div
@@ -2769,15 +2771,15 @@ export function BedAllocationPage() {
                               style={{ width: `${fRate}%` }}
                             />
                           </div>
-                          <span className="text-neutral-800 font-black">{fRate}%</span>
+                          <span className="text-neutral-800 dark:text-neutral-200 font-black">{fRate}%</span>
                         </div>
 
                         <div className="h-4 w-px bg-neutral-200 hidden sm:block" />
 
                         {/* Counters */}
-                        <div className="text-xs font-bold text-neutral-500 shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span>{t("bedAllocationPage.floor.rooms")} <strong className="text-neutral-800">{floor.rooms.length}</strong></span>
-                          <span>{t("bedAllocationPage.floor.beds")} <strong className="text-neutral-800">{fBeds}</strong></span>
+                        <div className="text-xs font-bold text-neutral-500 dark:text-neutral-400 shrink-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span>{t("bedAllocationPage.floor.rooms")} <strong className="text-neutral-800 dark:text-neutral-200">{floor.rooms.length}</strong></span>
+                          <span>{t("bedAllocationPage.floor.beds")} <strong className="text-neutral-800 dark:text-neutral-200">{fBeds}</strong></span>
                         </div>
 
                         <div className="h-px sm:h-4 w-full sm:w-px bg-neutral-200 shrink-0" />
@@ -2786,14 +2788,14 @@ export function BedAllocationPage() {
                         <div className="flex items-center gap-2 bg-neutral-100/60 p-1 rounded-xl self-start sm:self-center shrink-0">
                           <button
                             onClick={() => openRoomModal('add', floor.id)}
-                            className="p-2 rounded-lg hover:bg-white hover:text-[#5B2D6E] text-[#5B2D6E] hover:shadow-xs transition-all"
+                            className="p-2 rounded-lg hover:bg-white dark:bg-neutral-900 hover:text-[#5B2D6E] dark:text-purple-400 text-[#5B2D6E] dark:text-purple-400 hover:shadow-xs transition-all"
                             title={t("bedAllocationPage.actions.addRoom")}
                           >
                             <Plus className="h-4 w-4" />
                           </button>
                           <button
                             onClick={() => openFloorModal('edit', floor.id)}
-                            className="p-2 rounded-lg hover:bg-white hover:text-neutral-800 text-neutral-600 hover:shadow-xs transition-all"
+                            className="p-2 rounded-lg hover:bg-white dark:bg-neutral-900 hover:text-neutral-800 dark:text-neutral-200 text-neutral-600 dark:text-neutral-400 hover:shadow-xs transition-all"
                             title={t("bedAllocationPage.actions.editFloor")}
                           >
                             <Edit2 className="h-4 w-4" />
@@ -2816,10 +2818,10 @@ export function BedAllocationPage() {
                           initial={{ height: 0 }}
                           animate={{ height: 'auto' }}
                           exit={{ height: 0 }}
-                          className="overflow-hidden border-t border-neutral-100"
+                          className="overflow-hidden border-t border-neutral-100 dark:border-neutral-800"
                         >
                           {floor.rooms.length === 0 ? (
-                            <div className="p-6 text-center text-neutral-400 text-sm font-semibold">
+                            <div className="p-6 text-center text-neutral-400 dark:text-neutral-400 text-sm font-semibold">
                               No rooms exist on this floor. Click "+" to register rooms.
                             </div>
                           ) : (
@@ -2829,21 +2831,21 @@ export function BedAllocationPage() {
                                 const rTotal = room.beds.length;
                                 const rOccupied = room.beds.filter(b => b.status === 'Occupied').length;
                                 const rRate = rTotal > 0 ? Math.round((rOccupied / rTotal) * 100) : 0; return (
-                                  <div key={room.id} className="border border-neutral-100 rounded-2xl p-3 sm:p-5 space-y-4 hover:border-neutral-200 transition-all duration-300 bg-neutral-50/10 min-w-0 overflow-hidden">
+                                  <div key={room.id} className="border border-neutral-100 dark:border-neutral-800 rounded-2xl p-3 sm:p-5 space-y-4 hover:border-neutral-200 dark:border-neutral-800 transition-all duration-300 bg-neutral-50 dark:bg-neutral-800/10 min-w-0 overflow-hidden">
 
                                     {/* Room header details */}
                                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 min-w-0">
                                       <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
-                                          <span className="text-sm sm:text-base font-black text-neutral-800 break-words">{room.number} - {room.name}</span>
+                                          <span className="text-sm sm:text-base font-black text-neutral-800 dark:text-neutral-200 break-words">{room.number} - {room.name}</span>
                                           <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-lg border ${room.type === 'ICU' ? 'bg-rose-50 text-rose-600 border-rose-100' :
-                                            room.type === 'Deluxe' ? 'bg-purple-50 text-purple-650 border-purple-100' :
-                                              'bg-neutral-50 text-neutral-600 border-neutral-200'
+                                            room.type === 'Deluxe' ? 'bg-purple-50 dark:bg-purple-900/30 text-purple-650 border-purple-100' :
+                                              'bg-neutral-50 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800'
                                             }`}>
                                             {room.type} Room
                                           </span>
                                         </div>
-                                        <p className="text-xs text-neutral-400 font-bold mt-1"><ExpandableText text={room.description || 'No description provided'} maxLength={50} /></p>
+                                        <p className="text-xs text-neutral-400 dark:text-neutral-400 font-bold mt-1"><ExpandableText text={room.description || 'No description provided'} maxLength={50} /></p>
                                       </div>
 
                                       <div className="flex flex-wrap items-center gap-2 sm:gap-3.5 w-full lg:w-auto shrink-0">
@@ -2852,8 +2854,8 @@ export function BedAllocationPage() {
                                           <div className="h-full bg-indigo-500 rounded-full transition-all duration-500" style={{ width: `${rRate}%` }} />
                                         </div>
 
-                                        <span className="text-xs font-bold text-neutral-500">
-                                          {t('bedAllocationPage.structure.bedsLabel')} <strong className="text-neutral-800">{rOccupied}/{rTotal}</strong>
+                                        <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400">
+                                          {t('bedAllocationPage.structure.bedsLabel')} <strong className="text-neutral-800 dark:text-neutral-200">{rOccupied}/{rTotal}</strong>
                                         </span>
 
                                         <div className="hidden sm:block h-3 w-px bg-neutral-200 shrink-0" />
@@ -2862,14 +2864,14 @@ export function BedAllocationPage() {
                                         <div className="flex items-center gap-1.5 bg-neutral-100/60 p-0.5 rounded-lg shrink-0">
                                           <button
                                             onClick={() => openBedModal('add', floor.id, room.id)}
-                                            className="p-1.5 rounded-md hover:bg-white hover:text-[#5B2D6E] text-[#5B2D6E] transition-all"
+                                            className="p-1.5 rounded-md hover:bg-white dark:bg-neutral-900 hover:text-[#5B2D6E] dark:text-purple-400 text-[#5B2D6E] dark:text-purple-400 transition-all"
                                             title={t("bedAllocationPage.actions.addBed")}
                                           >
                                             <Plus className="h-3.5 w-3.5" />
                                           </button>
                                           <button
                                             onClick={() => openRoomModal('edit', floor.id, room.id)}
-                                            className="p-1.5 rounded-md hover:bg-white hover:text-neutral-800 text-neutral-655 transition-all"
+                                            className="p-1.5 rounded-md hover:bg-white dark:bg-neutral-900 hover:text-neutral-800 dark:text-neutral-200 text-neutral-655 transition-all"
                                             title={t("bedAllocationPage.actions.editRoom")}
                                           >
                                             <Edit2 className="h-3.5 w-3.5" />
@@ -2887,7 +2889,7 @@ export function BedAllocationPage() {
 
                                     {/* Beds list grid inside Room */}
                                     {room.beds.length === 0 ? (
-                                      <div className="text-center p-4 text-neutral-400 text-xs font-bold bg-neutral-50/50 rounded-xl border border-dashed border-neutral-200">
+                                      <div className="text-center p-4 text-neutral-400 dark:text-neutral-400 text-xs font-bold bg-neutral-50 dark:bg-neutral-800/50 rounded-xl border border-dashed border-neutral-200 dark:border-neutral-800">
                                         No beds added to this room.
                                       </div>
                                     ) : (
@@ -2897,9 +2899,9 @@ export function BedAllocationPage() {
                                           const connectedDevices = devicesByBedMap.get(bed.id) ?? [];
 
                                           // Bed status colors
-                                          let statusColor = 'border-neutral-200 bg-white hover:border-neutral-300';
+                                          let statusColor = 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:border-neutral-300';
                                           let dotColor = 'bg-neutral-400';
-                                          let badgeCls = 'bg-neutral-50 text-neutral-500 border-neutral-200';
+                                          let badgeCls = 'bg-neutral-50 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800';
 
                                           if (bed.status === 'Available') {
                                             statusColor = 'border-emerald-200 bg-emerald-50/5 hover:border-emerald-300 hover:shadow-sm';
@@ -2910,17 +2912,17 @@ export function BedAllocationPage() {
                                             dotColor = 'bg-rose-500';
                                             badgeCls = 'bg-rose-50 text-rose-600 border-rose-100';
                                           } else if (bed.status === 'Reserved') {
-                                            statusColor = 'border-amber-200 bg-amber-50/5 hover:border-amber-300 hover:shadow-sm';
+                                            statusColor = 'border-amber-200 dark:border-amber-900/40 bg-amber-50/5 hover:border-amber-300 dark:border-amber-900/50 hover:shadow-sm';
                                             dotColor = 'bg-amber-500';
-                                            badgeCls = 'bg-amber-50 text-amber-600 border-amber-100';
+                                            badgeCls = 'bg-amber-50 text-amber-600 dark:text-amber-400 border-amber-100 dark:border-amber-900/30';
                                           } else if (bed.status === 'Cleaning') {
                                             statusColor = 'border-blue-200 bg-blue-50/5 hover:border-blue-300 hover:shadow-sm';
                                             dotColor = 'bg-blue-500';
                                             badgeCls = 'bg-blue-50 text-blue-600 border-blue-100';
                                           } else if (bed.status === 'Maintenance') {
-                                            statusColor = 'border-neutral-300 bg-neutral-50/80 hover:border-neutral-400';
+                                            statusColor = 'border-neutral-300 bg-neutral-50 dark:bg-neutral-800/80 hover:border-neutral-400';
                                             dotColor = 'bg-neutral-500';
-                                            badgeCls = 'bg-neutral-100 text-neutral-655 border-neutral-200';
+                                            badgeCls = 'bg-neutral-100 text-neutral-655 border-neutral-200 dark:border-neutral-800';
                                           }
 
                                           return (
@@ -2929,9 +2931,9 @@ export function BedAllocationPage() {
                                               {/* Bed Identity Details */}
                                               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between min-w-0">
                                                 <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 flex-wrap">
-                                                  <Bed className="h-5 w-5 text-neutral-500 shrink-0" />
-                                                  <span className="text-sm sm:text-base font-black text-neutral-800 break-words min-w-0" title={bed.name}>{bed.name}</span>
-                                                  <span className="text-xs text-neutral-500 font-bold font-mono shrink-0">({bed.type})</span>
+                                                  <Bed className="h-5 w-5 text-neutral-500 dark:text-neutral-400 shrink-0" />
+                                                  <span className="text-sm sm:text-base font-black text-neutral-800 dark:text-neutral-200 break-words min-w-0" title={bed.name}>{bed.name}</span>
+                                                  <span className="text-xs text-neutral-500 dark:text-neutral-400 font-bold font-mono shrink-0">({bed.type})</span>
                                                 </div>
                                                 <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
                                                   {/* Status Badge */}
@@ -2944,23 +2946,23 @@ export function BedAllocationPage() {
 
                                               {/* Bed Patient Assignment details if Occupied */}
                                               {hasPat ? (
-                                                <div className="bg-neutral-50/80 border border-neutral-100 rounded-xl p-3.5 space-y-2.5 min-w-0 overflow-hidden">
-                                                  <div className="flex items-center justify-between text-sm font-bold text-neutral-700 gap-2 min-w-0">
+                                                <div className="bg-neutral-50 dark:bg-neutral-800/80 border border-neutral-100 dark:border-neutral-800 rounded-xl p-3.5 space-y-2.5 min-w-0 overflow-hidden">
+                                                  <div className="flex items-center justify-between text-sm font-bold text-neutral-700 dark:text-neutral-300 gap-2 min-w-0">
                                                     <span className="truncate min-w-0" title={bed.patient?.name}>{bed.patient?.name}</span>
-                                                    <span className="text-xs font-bold font-mono bg-neutral-200/60 px-2 py-0.5 rounded-lg text-neutral-500 border border-neutral-200 shrink-0">
+                                                    <span className="text-xs font-bold font-mono bg-neutral-200/60 px-2 py-0.5 rounded-lg text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-800 shrink-0">
                                                       {bed.patient?.id}
                                                     </span>
                                                   </div>
-                                                  <div className="text-xs text-neutral-600 font-semibold leading-relaxed space-y-1 break-words">
+                                                  <div className="text-xs text-neutral-600 dark:text-neutral-400 font-semibold leading-relaxed space-y-1 break-words">
                                                     <div className="break-words">Age: {bed.patient?.age} yrs | Disease: {bed.patient?.disease}</div>
-                                                    <div className="text-neutral-500 flex items-center gap-1.5 mt-1 flex-wrap">
-                                                      <Clock className="h-3.5 w-3.5 text-neutral-400 shrink-0" />
+                                                    <div className="text-neutral-500 dark:text-neutral-400 flex items-center gap-1.5 mt-1 flex-wrap">
+                                                      <Clock className="h-3.5 w-3.5 text-neutral-400 dark:text-neutral-400 shrink-0" />
                                                       <span className="break-words">Admitted: {bed.admissionDate} ({bed.allocationTime})</span>
                                                     </div>
                                                   </div>
                                                 </div>
                                               ) : (
-                                                <div className="text-center py-5 text-sm font-bold text-neutral-400 bg-neutral-50/20 border border-dashed border-neutral-100 rounded-xl">
+                                                <div className="text-center py-5 text-sm font-bold text-neutral-400 dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800/20 border border-dashed border-neutral-100 dark:border-neutral-800 rounded-xl">
                                                   {bed.status === 'Available' ? 'Bed is vacant' : `Status: ${bed.status}`}
                                                 </div>
                                               )}
@@ -2980,29 +2982,29 @@ export function BedAllocationPage() {
                                               )}
 
                                               {/* Bed Quick Actions Button Grid */}
-                                              <div className="flex flex-col gap-2.5 border-t border-neutral-100 pt-3 text-sm min-w-0">
+                                              <div className="flex flex-col gap-2.5 border-t border-neutral-100 dark:border-neutral-800 pt-3 text-sm min-w-0">
 
                                                 {/* Row 1: Bed Controls + single primary action (fits all widths) */}
                                                 <div className="flex items-center justify-between gap-2 min-w-0">
                                                   {/* Bed Controls Add Device / Edit / Delete */}
-                                                  <div className="flex items-center gap-1 bg-neutral-50 p-1 rounded-lg shrink-0">
+                                                  <div className="flex items-center gap-1 bg-neutral-50 dark:bg-neutral-800 p-1 rounded-lg shrink-0">
                                                     <button
                                                       onClick={() => openDeviceModal(floor, room, bed)}
-                                                      className="p-1.5 rounded hover:bg-white text-[#5B2D6E] hover:text-[#4a2459] transition-all"
+                                                      className="p-1.5 rounded hover:bg-white dark:bg-neutral-900 text-[#5B2D6E] dark:text-purple-400 hover:text-[#4a2459] transition-all"
                                                       title={connectedDevices.length > 0 ? 'Add More Devices' : 'Add Device'}
                                                     >
                                                       <Plus className="h-4 w-4" />
                                                     </button>
                                                     <button
                                                       onClick={() => openBedModal('edit', floor.id, room.id, bed.id)}
-                                                      className="p-1.5 rounded hover:bg-white text-neutral-400 hover:text-neutral-700 transition-all"
+                                                      className="p-1.5 rounded hover:bg-white dark:bg-neutral-900 text-neutral-400 dark:text-neutral-400 hover:text-neutral-700 dark:text-neutral-300 transition-all"
                                                       title={t("bedAllocationPage.actions.editBed")}
                                                     >
                                                       <Edit2 className="h-4 w-4" />
                                                     </button>
                                                     <button
                                                       onClick={() => triggerDeleteConfirm('bed', floor.id, room.id, bed.id)}
-                                                      className="p-1.5 rounded hover:bg-white text-neutral-400 hover:text-rose-600 transition-all"
+                                                      className="p-1.5 rounded hover:bg-white dark:bg-neutral-900 text-neutral-400 dark:text-neutral-400 hover:text-rose-600 transition-all"
                                                       title={t("bedAllocationPage.actions.deleteBed")}
                                                     >
                                                       <Trash2 className="h-4 w-4" />
@@ -3035,7 +3037,7 @@ export function BedAllocationPage() {
                                                           showApiError(err);
                                                         }
                                                       }}
-                                                      className="shrink-0 whitespace-nowrap px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl font-bold text-xs transition-all text-center"
+                                                      className="shrink-0 whitespace-nowrap px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 dark:text-neutral-300 rounded-xl font-bold text-xs transition-all text-center"
                                                     >
                                                       Make Vacant
                                                     </button>
@@ -3106,7 +3108,7 @@ export function BedAllocationPage() {
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
-              <Layers className="text-[#5B2D6E] inline mr-2" size={18} />
+              <Layers className="text-[#5B2D6E] dark:text-purple-400 inline mr-2" size={18} />
               {floorModal?.mode === 'add' ? t('bedAllocationPage.addFloorModal.addFloorTitle') : t('bedAllocationPage.addFloorModal.editFloorTitle')}
             </SheetTitle>
             <SheetCloseButton />
@@ -3114,7 +3116,7 @@ export function BedAllocationPage() {
           <SheetBody>
             <form onSubmit={handleFloorSubmit} className="space-y-4 text-xs" noValidate>
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">
                   {t('bedAllocationPage.addFloorModal.floorName')} <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -3137,7 +3139,7 @@ export function BedAllocationPage() {
                       e.preventDefault();
                     }
                   }}
-                  className={`w-full bg-neutral-50 border rounded-xl px-3 py-2 text-sm focus:outline-none ${floorFormErrors.floorName ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-[#5B2D6E]'}`}
+                  className={`w-full bg-neutral-50 dark:bg-neutral-800 border rounded-xl px-3 py-2 text-sm focus:outline-none ${floorFormErrors.floorName ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800 focus:border-[#5B2D6E] dark:border-purple-400'}`}
                 />
                 {floorFormErrors.floorName && (
                   <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.floorName}</p>
@@ -3146,7 +3148,7 @@ export function BedAllocationPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">
+                  <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">
                     {t('bedAllocationPage.addFloorModal.floorNumber')} <span className="text-red-500">*</span>
                   </label>
                   <input
@@ -3163,20 +3165,20 @@ export function BedAllocationPage() {
                       }
                     }}
                     onKeyDown={(e) => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); }}
-                    className={`w-full bg-neutral-50 border rounded-xl px-3 py-2 text-sm focus:outline-none ${floorFormErrors.floorNum ? 'border-red-500 focus:border-red-500' : 'border-neutral-200'}`}
+                    className={`w-full bg-neutral-50 dark:bg-neutral-800 border rounded-xl px-3 py-2 text-sm focus:outline-none ${floorFormErrors.floorNum ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800'}`}
                   />
                   {floorFormErrors.floorNum && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.floorNum}</p>
                   )}
                 </div>
                 <div>
-                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">
+                  <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">
                     {t('bedAllocationPage.addFloorModal.floorType')} <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={normalizeFloorTypeForApi(floorType)}
                     onChange={(e) => setFloorType(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none cursor-pointer"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none cursor-pointer"
                   >
                     {API_FLOOR_TYPES.map((t) => (
                       <option key={t} value={t}>{t}</option>
@@ -3186,7 +3188,7 @@ export function BedAllocationPage() {
               </div>
 
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.floorDesc')}</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.floorDesc')}</label>
                 <textarea
                   placeholder={t("bedAllocationPage.addFloorModal.floorDescPlaceholder")}
                   value={floorDesc}
@@ -3218,16 +3220,16 @@ export function BedAllocationPage() {
                       e.preventDefault();
                     }
                   }}
-                  className={`w-full bg-neutral-50 border rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none ${floorFormErrors.description
+                  className={`w-full bg-neutral-50 dark:bg-neutral-800 border rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none ${floorFormErrors.description
                     ? 'border-red-500 focus:border-red-500'
-                    : 'border-neutral-200 focus:border-[#5B2D6E]'
+                    : 'border-neutral-200 dark:border-neutral-800 focus:border-[#5B2D6E] dark:border-purple-400'
                     }`}
                 />
                 <div className="mt-1 flex items-start justify-between gap-2">
-                  <p className="text-[10px] text-neutral-400 font-semibold">
+                  <p className="text-[10px] text-neutral-400 dark:text-neutral-400 font-semibold">
                     {t('bedAllocationPage.addFloorModal.floorDescHelper')}
                   </p>
-                  <span className="text-[10px] text-neutral-400 font-mono shrink-0 tabular-nums">
+                  <span className="text-[10px] text-neutral-400 dark:text-neutral-400 font-mono shrink-0 tabular-nums">
                     {floorDesc.length} / {FLOOR_DESCRIPTION_MAX}
                   </span>
                 </div>
@@ -3239,26 +3241,26 @@ export function BedAllocationPage() {
               {floorModal?.mode === 'add' && (
                 <>
                   <div>
-                    <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.numRooms')}</label>
+                    <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.numRooms')}</label>
                     <input
                       type="number"
                       min={0}
                       value={floorRoomCount}
                       onChange={(e) => handleFloorRoomCountChange(Number(e.target.value.replace(/\s/g, '')))}
                       onKeyDown={(e) => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); }}
-                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                      className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                     />
-                    <span className="text-[10px] text-neutral-400 font-semibold block mt-1">{t('bedAllocationPage.addFloorModal.numRoomsHelper')}</span>
+                    <span className="text-[10px] text-neutral-400 dark:text-neutral-400 font-semibold block mt-1">{t('bedAllocationPage.addFloorModal.numRoomsHelper')}</span>
                   </div>
 
                   {floorRoomsDraft.length > 0 && (
                     <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
                       {floorRoomsDraft.map((draft, idx) => (
-                        <div key={idx} className="border border-neutral-200 rounded-xl p-3 space-y-3 bg-neutral-50/50">
-                          <p className="text-xs font-black text-neutral-700">{t('bedAllocationPage.addFloorModal.roomLabel', { num: idx + 1 })}</p>
+                        <div key={idx} className="border border-neutral-200 dark:border-neutral-800 rounded-xl p-3 space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
+                          <p className="text-xs font-black text-neutral-700 dark:text-neutral-300">{t('bedAllocationPage.addFloorModal.roomLabel', { num: idx + 1 })}</p>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="text-[10px] uppercase font-bold text-neutral-400 block mb-1">
+                              <label className="text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">
                                 {t('bedAllocationPage.addFloorModal.roomNumber')} <span className="text-red-500">*</span>
                               </label>
                               <input
@@ -3286,14 +3288,14 @@ export function BedAllocationPage() {
                                     e.preventDefault();
                                   }
                                 }}
-                                className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.number ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-[#5B2D6E]'}`}
+                                className={`w-full bg-white dark:bg-neutral-900 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.number ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800 focus:border-[#5B2D6E] dark:border-purple-400'}`}
                               />
                               {floorFormErrors.rooms?.[idx]?.number && (
                                 <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.number}</p>
                               )}
                             </div>
                             <div>
-                              <label className="text-[10px] uppercase font-bold text-neutral-400 block mb-1">
+                              <label className="text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">
                                 {t('bedAllocationPage.addFloorModal.roomName')} <span className="text-red-500">*</span>
                               </label>
                               <input
@@ -3321,7 +3323,7 @@ export function BedAllocationPage() {
                                     e.preventDefault();
                                   }
                                 }}
-                                className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.name ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-[#5B2D6E]'}`}
+                                className={`w-full bg-white dark:bg-neutral-900 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.name ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800 focus:border-[#5B2D6E] dark:border-purple-400'}`}
                               />
                               {floorFormErrors.rooms?.[idx]?.name && (
                                 <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.name}</p>
@@ -3329,7 +3331,7 @@ export function BedAllocationPage() {
                             </div>
                           </div>
                           <div>
-                            <label className="text-[10px] uppercase font-bold text-neutral-400 block mb-1">
+                            <label className="text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">
                               {t('bedAllocationPage.addFloorModal.roomType')} <span className="text-red-500">*</span>
                             </label>
                             <input
@@ -3351,7 +3353,7 @@ export function BedAllocationPage() {
                                 }
                               }}
                               placeholder={t("bedAllocationPage.addFloorModal.roomTypePlaceholder")}
-                              className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none cursor-pointer ${floorFormErrors.rooms?.[idx]?.type ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 focus:border-[#5B2D6E]'}`}
+                              className={`w-full bg-white dark:bg-neutral-900 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none cursor-pointer ${floorFormErrors.rooms?.[idx]?.type ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800 focus:border-[#5B2D6E] dark:border-purple-400'}`}
                             />
                             <datalist id={`room-type-options-${idx}`}>
                               <option value="General Ward" />
@@ -3366,7 +3368,7 @@ export function BedAllocationPage() {
                             )}
                           </div>
                           <div>
-                            <label className="text-[10px] uppercase font-bold text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.floorDesc')}</label>
+                            <label className="text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.floorDesc')}</label>
                             <textarea
                               placeholder={t("bedAllocationPage.addFloorModal.roomDescPlaceholder")}
                               value={draft.description}
@@ -3379,11 +3381,11 @@ export function BedAllocationPage() {
                                   e.preventDefault();
                                 }
                               }}
-                              className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none h-14 resize-none"
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none h-14 resize-none"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] uppercase font-bold text-neutral-400 block mb-1">
+                            <label className="text-[10px] uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">
                               {t('bedAllocationPage.addFloorModal.numBeds')} <span className="text-red-500">*</span>
                             </label>
                             <input
@@ -3406,12 +3408,12 @@ export function BedAllocationPage() {
                                 }
                               }}
                               onKeyDown={(e) => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); }}
-                              className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.bedCount ? 'border-red-500 focus:border-red-500' : 'border-neutral-200'}`}
+                              className={`w-full bg-white dark:bg-neutral-900 border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.bedCount ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800'}`}
                             />
                             {floorFormErrors.rooms?.[idx]?.bedCount && (
                               <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.bedCount}</p>
                             )}
-                            <span className="text-[10px] text-neutral-400 font-semibold block mt-1">
+                            <span className="text-[10px] text-neutral-400 dark:text-neutral-400 font-semibold block mt-1">
                               {t('bedAllocationPage.addFloorModal.bedsHelper', { type: roomTypeToBedType(normalizeRoomTypeForApi(draft.type || 'General')) })}
                             </span>
                           </div>
@@ -3435,7 +3437,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={() => setFloorModal(null)}
                   disabled={submitting}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 text-neutral-500 hover:bg-neutral-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t("bedAllocationPage.modal.cancel")}
                 </button>
@@ -3450,7 +3452,7 @@ export function BedAllocationPage() {
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
-              <Home className="text-[#5B2D6E] inline mr-2" size={18} />
+              <Home className="text-[#5B2D6E] dark:text-purple-400 inline mr-2" size={18} />
               {roomModal?.mode === 'add' ? 'Create New Ward Room' : 'Edit Room Settings'}
             </SheetTitle>
             <SheetCloseButton />
@@ -3459,7 +3461,7 @@ export function BedAllocationPage() {
             <form onSubmit={handleRoomSubmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.roomNumber')} <span className="text-red-500">*</span></label>
+                  <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.roomNumber')} <span className="text-red-500">*</span></label>
                   <input
                     type="text"
                     placeholder="e.g. 101, ICU-2"
@@ -3468,16 +3470,16 @@ export function BedAllocationPage() {
                       setRoomNum(e.target.value);
                       if (roomFormErrors.roomNum) setRoomFormErrors((prev) => { const n = { ...prev }; delete n.roomNum; return n; });
                     }}
-                    className={`w-full bg-neutral-50 border rounded-xl px-3 py-2 text-sm focus:outline-none ${roomFormErrors.roomNum ? 'border-red-500 focus:border-red-500' : 'border-neutral-200'}`}
+                    className={`w-full bg-neutral-50 dark:bg-neutral-800 border rounded-xl px-3 py-2 text-sm focus:outline-none ${roomFormErrors.roomNum ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800'}`}
                   />
                   {roomFormErrors.roomNum && <p className="text-[11px] text-red-600 font-medium mt-1">{roomFormErrors.roomNum}</p>}
                 </div>
                 <div>
-                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Room Type</label>
+                  <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Room Type</label>
                   <select
                     value={normalizeRoomTypeForApi(roomType)}
                     onChange={(e) => setRoomType(e.target.value)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none cursor-pointer"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none cursor-pointer"
                   >
                     {apiRoomTypeOptions.map((t) => (
                       <option key={t} value={t}>{t}</option>
@@ -3487,7 +3489,7 @@ export function BedAllocationPage() {
               </div>
 
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Room Name/Label <span className="text-red-500">*</span></label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Room Name/Label <span className="text-red-500">*</span></label>
                 <input
                   type="text"
                   placeholder="e.g. Isolation Ward A, Suite Room"
@@ -3496,34 +3498,34 @@ export function BedAllocationPage() {
                     setRoomName(e.target.value);
                     if (roomFormErrors.roomName) setRoomFormErrors((prev) => { const n = { ...prev }; delete n.roomName; return n; });
                   }}
-                  className={`w-full bg-neutral-50 border rounded-xl px-3 py-2 text-sm focus:outline-none ${roomFormErrors.roomName ? 'border-red-500 focus:border-red-500' : 'border-neutral-200'}`}
+                  className={`w-full bg-neutral-50 dark:bg-neutral-800 border rounded-xl px-3 py-2 text-sm focus:outline-none ${roomFormErrors.roomName ? 'border-red-500 focus:border-red-500' : 'border-neutral-200 dark:border-neutral-800'}`}
                 />
                 {roomFormErrors.roomName && <p className="text-[11px] text-red-600 font-medium mt-1">{roomFormErrors.roomName}</p>}
               </div>
 
               {roomModal?.mode === 'add' && (
                 <div>
-                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Capacity (Auto Bed Count)</label>
+                  <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Capacity (Auto Bed Count)</label>
                   <input
                     type="number"
                     min={1}
                     value={roomCapacity}
                     onChange={(e) => setRoomCapacity(Number(e.target.value))}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                   />
-                  <span className="text-[10px] text-neutral-400 font-semibold block mt-1">
+                  <span className="text-[10px] text-neutral-400 dark:text-neutral-400 font-semibold block mt-1">
                     Beds auto-generated with type: {roomTypeToBedType(roomType)} (from selected room type)
                   </span>
                 </div>
               )}
 
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.floorDesc')}</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t('bedAllocationPage.addFloorModal.floorDesc')}</label>
                 <textarea
                   placeholder="Enter details about facilities (AC, attached bath, etc.)"
                   value={roomDesc}
                   onChange={(e) => setRoomDesc(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none"
                 />
               </div>
 
@@ -3540,7 +3542,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={() => setRoomModal(null)}
                   disabled={submitting}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 text-neutral-500 hover:bg-neutral-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t("bedAllocationPage.modal.cancel")}
                 </button>
@@ -3555,7 +3557,7 @@ export function BedAllocationPage() {
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
-              <Bed className="text-[#5B2D6E] inline mr-2" size={18} />
+              <Bed className="text-[#5B2D6E] dark:text-purple-400 inline mr-2" size={18} />
               {bedModal?.mode === 'add' ? 'Register New Bed' : 'Edit Bed Details'}
             </SheetTitle>
             <SheetCloseButton />
@@ -3563,36 +3565,36 @@ export function BedAllocationPage() {
           <SheetBody>
             <form onSubmit={handleBedSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Bed Label/Number</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Bed Label/Number</label>
                 <input
                   type="text"
                   placeholder="e.g. Bed A1, Bed B2, ICU Bed 3"
                   value={bedName}
                   onChange={(e) => setBedName(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {bedModal?.mode === 'add' ? (
                   <div>
-                    <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Bed Type <span className="normal-case text-[10px] text-emerald-600 font-bold">(Auto from Room)</span></label>
-                    <div className="w-full bg-neutral-100 border border-neutral-200 rounded-xl px-3 py-2 text-sm font-bold text-neutral-700 flex items-center justify-between">
+                    <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Bed Type <span className="normal-case text-[10px] text-emerald-600 font-bold">(Auto from Room)</span></label>
+                    <div className="w-full bg-neutral-100 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm font-bold text-neutral-700 dark:text-neutral-300 flex items-center justify-between">
                       <span>{(() => {
                         const room = floors.find((f) => f.id === bedModal.floorId)?.rooms.find((r) => r.id === bedModal.roomId);
                         return roomTypeToBedType(room?.type || 'General');
                       })()}</span>
                       <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-black">Auto</span>
                     </div>
-                    <p className="text-[10px] text-neutral-400 font-medium mt-1">Matches room type: {floors.find((f) => f.id === bedModal.floorId)?.rooms.find((r) => r.id === bedModal.roomId)?.type || 'General'}</p>
+                    <p className="text-[10px] text-neutral-400 dark:text-neutral-400 font-medium mt-1">Matches room type: {floors.find((f) => f.id === bedModal.floorId)?.rooms.find((r) => r.id === bedModal.roomId)?.type || 'General'}</p>
                   </div>
                 ) : (
                   <div>
-                    <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Bed Type</label>
+                    <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Bed Type</label>
                     <select
                       value={bedType}
                       onChange={(e) => setBedType(e.target.value as BedType)}
-                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                      className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                     >
                       <option value="General">General</option>
                       <option value="ICU">ICU</option>
@@ -3602,11 +3604,11 @@ export function BedAllocationPage() {
                   </div>
                 )}
                 <div>
-                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Initial Status</label>
+                  <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Initial Status</label>
                   <select
                     value={bedStatus}
                     onChange={(e) => setBedStatus(e.target.value as BedStatus)}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                     disabled={bedHasAssignedPatient}
                   >
                     <option value="Available">{t("bedAllocationPage.kpis.available")}</option>
@@ -3616,7 +3618,7 @@ export function BedAllocationPage() {
                     <option value="Maintenance">{t("bedAllocationPage.filters.statusMaintenance")}</option>
                   </select>
                   {bedHasAssignedPatient && (
-                    <p className="mt-1 text-[11px] font-medium text-neutral-400">
+                    <p className="mt-1 text-[11px] font-medium text-neutral-400 dark:text-neutral-400">
                       Status cannot be changed while a patient is assigned to this bed.
                     </p>
                   )}
@@ -3636,7 +3638,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={() => setBedModal(null)}
                   disabled={submitting}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 text-neutral-500 hover:bg-neutral-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t("bedAllocationPage.modal.cancel")}
                 </button>
@@ -3659,7 +3661,7 @@ export function BedAllocationPage() {
           <SheetBody>
             <form onSubmit={handleAllocationSubmit} className="space-y-4 text-xs">
               {selectedAdmissionReferral && (
-                <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl space-y-1 text-xs text-amber-950">
+                <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 rounded-xl space-y-1 text-xs text-amber-950 dark:text-amber-100">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">{t('bedAllocationPage.modal.doctorReferral')}</p>
                   <p className="break-words">
                     <span className="font-bold">{t("bedAllocationPage.modal.doctor")}:</span> {selectedAdmissionReferral.doctorName}
@@ -3679,7 +3681,7 @@ export function BedAllocationPage() {
 
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">{t('bedAllocationPage.modal.selectPatientTitle')}</label>
+                  <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t('bedAllocationPage.modal.selectPatientTitle')}</label>
                   <select
                     value={selectedPatientId}
                     onChange={(e) => {
@@ -3688,7 +3690,7 @@ export function BedAllocationPage() {
                       const admission = awaitingAdmissions.find((item) => item.patientId === nextPatientId);
                       setAllocationNotes(admission?.admissionReason || '');
                     }}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                   >
                     <option value="">
                       {doctorSuggestedPatients.length > 0 ? t('bedAllocationPage.modal.choosePatient') : t('bedAllocationPage.modal.noPatients')}
@@ -3706,7 +3708,7 @@ export function BedAllocationPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">{t('bedAllocationPage.modal.targetLocationTitle')}</label>
+                  <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t('bedAllocationPage.modal.targetLocationTitle')}</label>
                   {suggestedWard && (
                     <p className="text-[10px] text-emerald-700 font-medium mb-2 break-words">
                       {t("bedAllocationPage.modal.matchingWardDesc", { ward: suggestedWard })}
@@ -3715,7 +3717,7 @@ export function BedAllocationPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-neutral-500 block mb-1">{t("bedAllocationPage.modal.floorLabel")}</label>
+                  <label className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t("bedAllocationPage.modal.floorLabel")}</label>
                   <select
                     value={allocationFloorId}
                     onChange={(e) => {
@@ -3723,7 +3725,7 @@ export function BedAllocationPage() {
                       setAllocationRoomId('');
                       setAllocationBedId('');
                     }}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                   >
                     <option value="">{t("bedAllocationPage.modal.selectFloor")}</option>
                     {allocationFloorOptions.map((floor) => {
@@ -3738,7 +3740,7 @@ export function BedAllocationPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-neutral-500 block mb-1">{t("bedAllocationPage.modal.roomLabel")}</label>
+                  <label className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t("bedAllocationPage.modal.roomLabel")}</label>
                   <select
                     value={allocationRoomId}
                     onChange={(e) => {
@@ -3746,7 +3748,7 @@ export function BedAllocationPage() {
                       setAllocationBedId('');
                     }}
                     disabled={!allocationFloorId}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
                   >
                     <option value="">{t("bedAllocationPage.modal.selectRoom")}</option>
                     {allocationRoomOptions.map((room) => {
@@ -3762,12 +3764,12 @@ export function BedAllocationPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-neutral-500 block mb-1">{t("bedAllocationPage.modal.bedLabel")}</label>
+                  <label className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t("bedAllocationPage.modal.bedLabel")}</label>
                   <select
                     value={allocationBedId}
                     onChange={(e) => setAllocationBedId(e.target.value)}
                     disabled={!allocationRoomId}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
+                    className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
                   >
                     <option value="">{t("bedAllocationPage.modal.selectBed")}</option>
                     {allocationBedOptions.map((bed) => (
@@ -3779,12 +3781,12 @@ export function BedAllocationPage() {
                 </div>
 
                 {allocationPlacement.bed && (
-                  <div className="p-3 bg-neutral-50 border border-neutral-100 rounded-xl text-xs text-neutral-600 space-y-1">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">{t("bedAllocationPage.modal.selectedPlacement")}</p>
-                    {allocationPlacement.floor && <p className="break-words"><span className="font-bold text-neutral-700">{t("bedAllocationPage.modal.floorKey")}</span> {formatFloorLabel(allocationPlacement.floor)}</p>}
-                    {allocationPlacement.room && <p className="break-words"><span className="font-bold text-neutral-700">{t("bedAllocationPage.modal.roomKey")}</span> {formatRoomLabel(allocationPlacement.room)} · {allocationPlacement.room.type}</p>}
+                  <div className="p-3 bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 rounded-xl text-xs text-neutral-600 dark:text-neutral-400 space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-400">{t("bedAllocationPage.modal.selectedPlacement")}</p>
+                    {allocationPlacement.floor && <p className="break-words"><span className="font-bold text-neutral-700 dark:text-neutral-300">{t("bedAllocationPage.modal.floorKey")}</span> {formatFloorLabel(allocationPlacement.floor)}</p>}
+                    {allocationPlacement.room && <p className="break-words"><span className="font-bold text-neutral-700 dark:text-neutral-300">{t("bedAllocationPage.modal.roomKey")}</span> {formatRoomLabel(allocationPlacement.room)} · {allocationPlacement.room.type}</p>}
                     <p className="break-words">
-                      <span className="font-bold text-neutral-700">{t("bedAllocationPage.modal.bedKey")}</span> {allocationPlacement.bed.name} · {allocationPlacement.bed.type}
+                      <span className="font-bold text-neutral-700 dark:text-neutral-300">{t("bedAllocationPage.modal.bedKey")}</span> {allocationPlacement.bed.name} · {allocationPlacement.bed.type}
                       <span className="ml-1 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                         {allocationPlacement.bed.status}
                       </span>
@@ -3795,22 +3797,22 @@ export function BedAllocationPage() {
 
 
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">{t("bedAllocationPage.modal.admissionDate")}</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t("bedAllocationPage.modal.admissionDate")}</label>
                 <input
                   type="date"
                   value={admissionDate}
                   onChange={(e) => setAdmissionDate(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">{t("bedAllocationPage.modal.admissionNotes")}</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">{t("bedAllocationPage.modal.admissionNotes")}</label>
                 <textarea
                   placeholder={t("bedAllocationPage.modal.notesPlaceholder")}
                   value={allocationNotes}
                   onChange={(e) => setAllocationNotes(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none"
                 />
               </div>
 
@@ -3827,7 +3829,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={closeAllocationModal}
                   disabled={submitting}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 text-neutral-500 hover:bg-neutral-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t("bedAllocationPage.modal.cancel")}
                 </button>
@@ -3850,7 +3852,7 @@ export function BedAllocationPage() {
           <SheetBody>
             <form onSubmit={handleTransferSubmit} className="space-y-4 text-xs">
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Current Placement</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Current Placement</label>
                 <div className="p-3 bg-rose-50/50 border border-rose-100 text-xs font-bold text-rose-700 rounded-xl">
                   Transferring patient from: {transferModal?.sourceBedId}
                 </div>
@@ -3858,7 +3860,7 @@ export function BedAllocationPage() {
 
               {/* Destination Floor selection */}
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Destination Floor</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Destination Floor</label>
                 <select
                   value={targetFloorId}
                   onChange={(e) => {
@@ -3866,7 +3868,7 @@ export function BedAllocationPage() {
                     setTargetRoomId('');
                     setTargetBedId('');
                   }}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none"
                 >
                   <option value="">-- Select Target Floor --</option>
                   {floors.map(f => (
@@ -3877,7 +3879,7 @@ export function BedAllocationPage() {
 
               {/* Destination Room selection */}
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Destination Room</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Destination Room</label>
                 <select
                   value={targetRoomId}
                   onChange={(e) => {
@@ -3885,7 +3887,7 @@ export function BedAllocationPage() {
                     setTargetBedId('');
                   }}
                   disabled={!targetFloorId}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
                 >
                   <option value="">-- Select Target Room --</option>
                   {floors.find(f => f.id === targetFloorId)?.rooms.map(r => (
@@ -3896,12 +3898,12 @@ export function BedAllocationPage() {
 
               {/* Destination Bed selection */}
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-400 block mb-1">Destination Bed (Available Only)</label>
+                <label className="text-xs uppercase font-bold text-neutral-400 dark:text-neutral-400 block mb-1">Destination Bed (Available Only)</label>
                 <select
                   value={targetBedId}
                   onChange={(e) => setTargetBedId(e.target.value)}
                   disabled={!targetRoomId}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none disabled:opacity-50"
                 >
                   <option value="">{t("bedAllocationPage.modal.selectBed")}</option>
                   {floors
@@ -3927,7 +3929,7 @@ export function BedAllocationPage() {
                   type="button"
                   onClick={() => setTransferModal(null)}
                   disabled={submitting}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 text-neutral-500 hover:bg-neutral-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-neutral-500 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t("bedAllocationPage.modal.cancel")}
                 </button>
@@ -3940,13 +3942,13 @@ export function BedAllocationPage() {
       {/* 6. Release Confirmation Modal */}
       {releaseConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-hidden overscroll-contain">
-          <div className="w-full max-w-sm bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
+          <div className="w-full max-w-sm bg-white dark:bg-neutral-900 rounded-3xl border border-neutral-200 dark:border-neutral-800 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
             <div className="mx-auto h-12 w-12 rounded-full bg-rose-50 flex items-center justify-center text-rose-500">
               <AlertTriangle className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-extrabold text-neutral-900">Release Patient</h3>
-              <p className="text-neutral-500 text-xs font-semibold px-1 sm:px-2 break-words">
+              <h3 className="text-base font-extrabold text-neutral-900 dark:text-neutral-100">Release Patient</h3>
+              <p className="text-neutral-500 dark:text-neutral-400 text-xs font-semibold px-1 sm:px-2 break-words">
                 Are you sure you want to release <strong>{releaseConfirm.patientName}</strong> from bed{' '}
                 <strong>
                   {(() => {
@@ -3960,7 +3962,7 @@ export function BedAllocationPage() {
                   })()}
                 </strong>?
               </p>
-              <span className="text-[10px] text-amber-500 font-bold block pt-1 bg-amber-50 rounded-lg p-1.5 mt-2 border border-amber-200">
+              <span className="text-[10px] text-amber-500 font-bold block pt-1 bg-amber-50 rounded-lg p-1.5 mt-2 border border-amber-200 dark:border-amber-900/40">
                 Patient will be returned to the waiting registry for outpatient checkup or recovery!
               </span>
             </div>
@@ -3976,7 +3978,7 @@ export function BedAllocationPage() {
               <button
                 onClick={() => setReleaseConfirm(null)}
                 disabled={submitting}
-                className="w-full sm:flex-1 py-2.5 border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full sm:flex-1 py-2.5 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-500 dark:text-neutral-400 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -3988,13 +3990,13 @@ export function BedAllocationPage() {
       {/* 7. Generic Delete Confirmation Modal */}
       {deleteConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-hidden overscroll-contain">
-          <div className="w-full max-w-sm bg-white rounded-3xl border border-neutral-200 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
+          <div className="w-full max-w-sm bg-white dark:bg-neutral-900 rounded-3xl border border-neutral-200 dark:border-neutral-800 p-4 sm:p-6 shadow-2xl space-y-4 text-center my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
             <div className="mx-auto h-12 w-12 rounded-full bg-rose-50 flex items-center justify-center text-rose-500">
               <AlertTriangle className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-extrabold text-neutral-900 uppercase">Confirm Deletion</h3>
-              <p className="text-neutral-500 text-xs font-semibold px-1 sm:px-2 break-words">
+              <h3 className="text-base font-extrabold text-neutral-900 dark:text-neutral-100 uppercase">Confirm Deletion</h3>
+              <p className="text-neutral-500 dark:text-neutral-400 text-xs font-semibold px-1 sm:px-2 break-words">
                 Are you absolutely sure you want to delete {deleteConfirm.title}? This action is irreversible.
               </p>
             </div>
@@ -4010,7 +4012,7 @@ export function BedAllocationPage() {
               <button
                 onClick={() => setDeleteConfirm(null)}
                 disabled={submitting}
-                className="w-full sm:flex-1 py-2.5 border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full sm:flex-1 py-2.5 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-neutral-500 dark:text-neutral-400 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -4022,21 +4024,21 @@ export function BedAllocationPage() {
       {/* 8. Export Filter Modal */}
       {exportModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-hidden overscroll-contain">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-neutral-200 p-5 sm:p-6 shadow-2xl space-y-4 my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
-            <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+          <div className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-3xl border border-neutral-200 dark:border-neutral-800 p-5 sm:p-6 shadow-2xl space-y-4 my-auto max-h-[calc(100dvh-1.5rem)] overflow-y-auto" data-overlay-scrollable>
+            <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-purple-50 text-[#5B2D6E] rounded-xl">
+                <div className="p-2 bg-purple-50 dark:bg-purple-900/30 text-[#5B2D6E] dark:text-purple-400 rounded-xl">
                   <Download className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-neutral-900">Export Bed Allocation Data</h3>
-                  <p className="text-xs text-neutral-500 font-medium">Select filters and format to export data</p>
+                  <h3 className="text-base font-extrabold text-neutral-900 dark:text-neutral-100">Export Bed Allocation Data</h3>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">Select filters and format to export data</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setExportModalOpen(false)}
-                className="p-1.5 rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 transition-colors"
+                className="p-1.5 rounded-lg text-neutral-400 dark:text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:text-neutral-400 transition-colors"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -4045,7 +4047,7 @@ export function BedAllocationPage() {
             <form onSubmit={handleExportSubmit} className="space-y-4 text-xs">
               {/* Export Format */}
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-500 block mb-1.5">Export Format</label>
+                <label className="text-xs uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1.5">Export Format</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['csv', 'excel', 'json'] as const).map((fmt) => (
                     <button
@@ -4053,8 +4055,8 @@ export function BedAllocationPage() {
                       key={fmt}
                       onClick={() => setExportFormat(fmt)}
                       className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${exportFormat === fmt
-                        ? 'border-[#5B2D6E] bg-purple-50 text-[#5B2D6E] shadow-sm'
-                        : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50'
+                        ? 'border-[#5B2D6E] dark:border-purple-400 bg-purple-50 dark:bg-purple-900/30 text-[#5B2D6E] dark:text-purple-400 shadow-sm'
+                        : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
                         }`}
                     >
                       {fmt.toUpperCase()}
@@ -4065,14 +4067,14 @@ export function BedAllocationPage() {
 
               {/* Filter by Floor */}
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-500 block mb-1">{t("bedAllocationPage.modal.floorLabel")}</label>
+                <label className="text-xs uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t("bedAllocationPage.modal.floorLabel")}</label>
                 <select
                   value={exportFloorId}
                   onChange={(e) => {
                     setExportFloorId(e.target.value);
                     setExportRoomId('');
                   }}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
                 >
                   <option value="">All Floors</option>
                   {floors.map((f) => (
@@ -4085,11 +4087,11 @@ export function BedAllocationPage() {
 
               {/* Filter by Room */}
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-500 block mb-1">{t("bedAllocationPage.modal.roomLabel")}</label>
+                <label className="text-xs uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">{t("bedAllocationPage.modal.roomLabel")}</label>
                 <select
                   value={exportRoomId}
                   onChange={(e) => setExportRoomId(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
                 >
                   <option value="">All Rooms</option>
                   {floors
@@ -4105,11 +4107,11 @@ export function BedAllocationPage() {
 
               {/* Filter by Status */}
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-500 block mb-1">Bed Status</label>
+                <label className="text-xs uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">Bed Status</label>
                 <select
                   value={exportStatus}
                   onChange={(e) => setExportStatus(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
                 >
                   <option value="">All Statuses</option>
                   <option value="Available">{t("bedAllocationPage.kpis.available")}</option>
@@ -4122,11 +4124,11 @@ export function BedAllocationPage() {
 
               {/* Filter by Bed Type */}
               <div>
-                <label className="text-xs uppercase font-bold text-neutral-500 block mb-1">Bed Type</label>
+                <label className="text-xs uppercase font-bold text-neutral-500 dark:text-neutral-400 block mb-1">Bed Type</label>
                 <select
                   value={exportBedType}
                   onChange={(e) => setExportBedType(e.target.value)}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
+                  className="w-full bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5B2D6E]/20"
                 >
                   <option value="">All Bed Types</option>
                   <option value="General">General</option>
@@ -4137,12 +4139,12 @@ export function BedAllocationPage() {
               </div>
 
               {/* Actions */}
-              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-3 border-t border-neutral-100">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 pt-3 border-t border-neutral-100 dark:border-neutral-800">
                 <button
                   type="button"
                   onClick={() => setExportModalOpen(false)}
                   disabled={isExporting}
-                  className="w-full sm:w-1/2 py-2.5 rounded-xl border border-neutral-200 text-neutral-600 hover:bg-neutral-50 font-bold text-xs cursor-pointer disabled:opacity-50"
+                  className="w-full sm:w-1/2 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 font-bold text-xs cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>

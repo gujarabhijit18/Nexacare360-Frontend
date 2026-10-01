@@ -1041,14 +1041,14 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       }}
                       onBlur={() => handleFieldBlur('patientName')}
                       placeholder={t('bookAppointment.placeholders.patientSearch')}
-                      className={`w-full pl-8 pr-3 py-2 border rounded-xl text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('patientName')}`}
+                      className={`w-full pl-8 pr-3 py-2 border rounded-xl text-xs focus:outline-none bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 disabled:opacity-50 ${fieldBorder('patientName')}`}
                     />
                   </div>
 
                   {showPatientDropdown && (
                     <div
                       ref={patientDropdownListRef}
-                      className="absolute z-50 mt-1 w-full bg-white border border-neutral-200 rounded-xl shadow-lg max-h-52 overflow-y-auto"
+                      className="absolute z-50 mt-1 w-full bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 rounded-xl shadow-lg max-h-52 overflow-y-auto"
                     >
                       {loadingPatients ? (
                         <div className="p-3 text-xs text-neutral-500 flex items-center gap-2">
@@ -1069,8 +1069,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                                   onMouseEnter={() => setHighlightedPatientIndex(index)}
                                   onClick={() => selectPatient(p)}
                                   className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors flex items-center justify-between ${isHighlighted || isSelected
-                                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                                    : 'text-neutral-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                    ? 'bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-400 font-semibold'
+                                    : 'text-neutral-700 dark:text-neutral-300 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 hover:text-indigo-700 dark:hover:text-indigo-400'
                                     }`}
                                 >
                                   <span>{formatPatientLabel(p, t)}</span>
@@ -1094,7 +1094,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                               setSelectedPatientId(null);
                               setShowPatientDropdown(false);
                             }}
-                            className="w-full text-left px-3 py-2.5 text-xs font-bold text-indigo-600 bg-indigo-50/50 hover:bg-indigo-50 border-t border-neutral-100 flex items-center justify-center gap-1"
+                            className="w-full text-left px-3 py-2.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-500/10 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 border-t border-neutral-100 dark:border-white/10 flex items-center justify-center gap-1"
                           >
                             {t('bookAppointment.bookAsNewPatient')}
                           </button>
@@ -1124,7 +1124,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       setField('mobile', digits);
                     }}
                     onBlur={() => handleFieldBlur('mobile')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 font-mono disabled:opacity-50 ${fieldBorder('mobile')}`}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 font-mono disabled:opacity-50 ${fieldBorder('mobile')}`}
                     placeholder={t('bookAppointment.placeholders.mobile')}
                   />
                   {shouldShowError('mobile') && formErrors.mobile && (
@@ -1144,7 +1144,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       setField('age', e.target.value === '' ? '' : Number(e.target.value))
                     }
                     onBlur={() => handleFieldBlur('age')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('age')}`}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 disabled:opacity-50 ${fieldBorder('age')}`}
                     placeholder={t('bookAppointment.placeholders.age')}
                   />
                   {shouldShowError('age') && formErrors.age && (
@@ -1160,8 +1160,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     <label
                       key={g}
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${form.gender === g
-                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                        : 'border-neutral-200 bg-neutral-50 text-neutral-600 hover:border-indigo-300'
+                        ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-400'
+                        : 'border-neutral-200 bg-neutral-50 dark:bg-[#0f172a] text-neutral-600 dark:text-neutral-300 dark:border-white/10 hover:border-indigo-300'
                         } ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
                     >
                       <input
@@ -1202,7 +1202,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   onChange={(e) => setField('symptoms', e.target.value)}
                   onBlur={() => handleFieldBlur('symptoms')}
                   placeholder={t('bookAppointment.placeholders.symptoms')}
-                  className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-neutral-50 text-neutral-900 resize-none disabled:opacity-50 ${fieldBorder('symptoms')}`}
+                  className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 resize-none disabled:opacity-50 ${fieldBorder('symptoms')}`}
                 />
                 {shouldShowError('symptoms') && formErrors.symptoms && (
                   <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.symptoms}</p>
@@ -1231,7 +1231,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       selectedDoctor?.department ||
                       '—'
                     }
-                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs bg-neutral-100 text-neutral-600 cursor-not-allowed"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs bg-neutral-100 dark:bg-white/5 text-neutral-600 dark:text-neutral-500 dark:border-white/10 cursor-not-allowed"
                   />
                 ) : (
                   <select
@@ -1239,7 +1239,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     disabled={disabled}
                     onChange={(e) => handleDepartmentChange(e.target.value)}
                     onBlur={() => handleFieldBlur('department')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('department')}`}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 disabled:opacity-50 ${fieldBorder('department')}`}
                   >
                     <option value="">{t('bookAppointment.selectDepartment')}</option>
                     {departments.map((d) => (
@@ -1271,7 +1271,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     readOnly
                     disabled
                     value={selectedDoctor ? formatDoctorLabel(selectedDoctor, t) : currentUser?.name || ''}
-                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs bg-neutral-100 text-neutral-600 cursor-not-allowed"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs bg-neutral-100 dark:bg-white/5 text-neutral-600 dark:text-neutral-500 dark:border-white/10 cursor-not-allowed"
                   />
                 ) : !form.departmentId ? (
                   <p className="text-[10px] text-neutral-400 italic py-2">
@@ -1292,7 +1292,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     disabled={disabled}
                     onChange={(e) => handleDoctorChange(e.target.value)}
                     onBlur={() => handleFieldBlur('doctor')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('doctor')}`}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 disabled:opacity-50 ${fieldBorder('doctor')}`}
                   >
                     <option value="">{t('bookAppointment.selectDoctor')}</option>
                     {activeDoctors.map((d) => (
@@ -1335,7 +1335,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     handleDateChange(val);
                   }}
                   onBlur={() => handleFieldBlur('date')}
-                  className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 text-neutral-900 disabled:opacity-50 ${fieldBorder('date')}`}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 disabled:opacity-50 ${fieldBorder('date')}`}
                 />
                 {shouldShowError('date') && formErrors.date && (
                   <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.date}</p>
@@ -1365,8 +1365,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                         disabled={disabled}
                         onClick={() => selectSlot(slot)}
                         className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all disabled:opacity-50 ${form.slot === slot
-                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
-                          : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-indigo-300'
+                          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-400 ring-2 ring-indigo-500/20'
+                          : 'border-neutral-200 bg-neutral-50 dark:bg-[#0f172a] text-neutral-700 dark:text-neutral-300 dark:border-white/10 hover:dark:border-indigo-500/50 hover:border-indigo-300'
                           }`}
                       >
                         {slot}
@@ -1401,7 +1401,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     onChange={(e) =>
                       setField('type', e.target.value as Appointment['type'])
                     }
-                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 disabled:opacity-50"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 disabled:opacity-50"
                   >
                     <option value="OPD">{t('bookAppointment.appointmentType.opd')}</option>
                     <option value="IPD">{t('bookAppointment.appointmentType.ipd')}</option>
@@ -1418,7 +1418,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     onChange={(e) =>
                       setField('consultationType', e.target.value as ConsultationType)
                     }
-                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 disabled:opacity-50"
+                    className="w-full border border-neutral-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 disabled:opacity-50"
                   >
                     {CONSULTATION_TYPES.map((option) => (
                       <option key={option} value={option}>
@@ -1438,7 +1438,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   disabled={disabled}
                   onChange={(e) => setField('patientNotes', e.target.value)}
                   placeholder={t('bookAppointment.placeholders.patientNotes')}
-                  className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 text-neutral-900 resize-none disabled:opacity-50"
+                  className="w-full border border-neutral-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-neutral-50 dark:bg-[#0f172a] text-neutral-900 dark:text-white dark:border-white/10 resize-none disabled:opacity-50"
                 />
               </div>
             </div>
@@ -1463,7 +1463,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 type="button"
                 onClick={handleClose}
                 disabled={disabled}
-                className="px-4 py-2.5 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer disabled:opacity-50"
+                className="px-4 py-2.5 rounded-xl border border-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/5 text-neutral-500 dark:text-neutral-400 border border-neutral-200 dark:border-white/10 font-bold text-xs cursor-pointer disabled:opacity-50"
               >
                 {t('bookAppointment.actions.cancel')}
               </button>

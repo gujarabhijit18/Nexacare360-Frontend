@@ -81,13 +81,13 @@ import {
   clearApiCache,
   listFloorsApi,
 } from '../api/api';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
 
 
@@ -3268,7 +3268,7 @@ export const AppointmentsPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
                   {paginatedListAppts.map((appt, index) => (
-                    <tr key={appt.id} className={`hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors ${highlightedApptId === appt.id ? 'bg-indigo-50/40 dark:bg-indigo-500/5 ring-2 ring-inset ring-indigo-500' : ''}`}>
+                    <tr key={appt.id} className={`transition-colors ${highlightedApptId === appt.id ? 'bg-indigo-50/40 dark:bg-indigo-500/5 ring-2 ring-inset ring-indigo-500' : ''}`}>
                       <td className="py-3 px-3 font-semibold text-neutral-500 dark:text-neutral-400">{(page - 1) * pageSize + index + 1}</td>
                       <td className="py-3 px-3">
                         <div>
@@ -3653,19 +3653,19 @@ export const AppointmentsPage: React.FC = () => {
                   )}
 
                   {showAdmissionBedCard && (
-                    <div className="w-full rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-amber-500/10 p-3 text-left">
+                    <div className="w-full rounded-xl border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-gray-50/10 p-3 text-left">
                       <div className="flex items-center gap-2 text-amber-800 dark:text-amber-400 text-xs font-black">
                         {activeBedAllocation ? <Bed size={14} /> : selectedAppointmentType === 'EMERGENCY' ? <AlertTriangle size={14} /> : <Hospital size={14} />}
                         {activeBedAllocation ? t('appointmentManagement.detail.bedAllocated') : selectedAppointmentType === 'EMERGENCY' ? t('appointmentManagement.detail.emergencyAdmission') : t('appointmentManagement.detail.admissionRequired')}
                       </div>
-                      <div className="grid grid-cols-2 gap-2 mt-2 text-[10px] text-amber-900">
+                      <div className="grid grid-cols-2 gap-2 mt-2 text-[10px] text-amber-900 dark:text-amber-100">
                         <span>{t('appointmentManagement.detail.admissionLabel')}: {selectedApptDetails.admissionNumber || t('status.pending')}</span>
                         <span>{t('appointmentManagement.detail.wardLabel')}: {selectedApptDetails.recommendedWard ? translateWardLabel(selectedApptDetails.recommendedWard, t) : t('appointmentManagement.detail.notAssigned')}</span>
                         <span>{t('appointmentManagement.detail.expectedLos')}: {selectedApptDetails.expectedLos ?? '—'} {t('appointmentManagement.detail.days')}</span>
                         <span>{t('common.status')}: {activeBedAllocation ? t('appointmentManagement.detail.bedAssigned') : selectedApptDetails.admissionStatus || t('appointmentManagement.detail.recommended')}</span>
                       </div>
                       {activeBedAllocation ? (
-                        <div className="mt-3 rounded-lg border border-emerald-200 dark:border-emerald-500/20 bg-emerald-50 dark:bg-emerald-500/10 p-2.5 text-[10px] text-emerald-900">
+                        <div className="mt-3 rounded-lg border border-emerald-200 dark:border-emerald-500/20 bg-emerald-50 dark:bg-gray-500/10 p-2.5 text-[10px] text-white-900 dark:text-white-400">
                           <div className="font-black">
                             {activeBedAllocation.bed_name || t('appointmentManagement.detail.assignedBed')}
                             {activeBedAllocation.bed_type ? ` (${activeBedAllocation.bed_type})` : ''}
@@ -4084,7 +4084,7 @@ export const AppointmentsPage: React.FC = () => {
                     <textarea rows={2} value={admissionForm.notes} onChange={(e) => setAdmissionForm((prev) => ({ ...prev, notes: e.target.value }))} className="mt-1 w-full rounded-lg border border-neutral-200 dark:border-white/10 px-3 py-2 text-xs text-neutral-800 dark:text-white focus:border-indigo-500 focus:outline-none bg-neutral-50 dark:bg-slate-800" />
                   </label>
                   <div className="flex gap-2 pt-2">
-                    <button type="button" onClick={() => setShowAdmissionModal(false)} className="flex-1 rounded-lg border border-neutral-200 dark:border-white/10 py-2.5 text-xs font-bold text-neutral-600 dark:text-neutral-300">{t('common.cancel')}</button>
+                    <button type="button" onClick={() => setShowAdmissionModal(false)} className="flex-1 rounded-lg border border-neutral-200 dark:border-[#4B5563] hover:bg-neutral-50 dark:bg-[#111827] dark:hover:bg-[#1f2937] py-2.5 text-xs font-bold text-neutral-600 dark:text-[#E5E7EB] transition-colors">{t('common.cancel')}</button>
                     <button type="submit" disabled={workflowAction !== null} className="flex-1 rounded-lg bg-amber-600 py-2.5 text-xs font-bold text-white disabled:opacity-60">
                       {workflowAction === 'admit' ? <span className="flex items-center justify-center gap-2"><Loader2 size={13} className="animate-spin" /> {t('appointmentManagement.modals.recommending')}</span> : t('appointmentManagement.detail.recommendAdmission')}
                     </button>
@@ -4300,13 +4300,13 @@ export const AppointmentsPage: React.FC = () => {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[380px] h-fit border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19]/80 text-neutral-800 dark:text-white rounded-2xl p-6 z-70 shadow-2xl"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[340px] h-fit border border-neutral-200 dark:border-white/100 bg-white dark:bg-[#0b0f19]/100 text-neutral-800 dark:text-white rounded-xl p-6 z-70 shadow-2xl"
             >
               <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900 mb-4">
                 {t('appointmentManagement.modals.updateTitle')}
               </h3>
               {isAppointmentDateInPast(selectedApptDetails.date, selectedApptDetails.time) && (
-                <p className="text-[11px] text-rose-700 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-xl px-3 py-2 mb-3 leading-relaxed font-medium">
+                <p className="text-[11px] text-white-700 bg-rose-200 dark:bg-gray-500/10 border border-rose-200 dark:border-rose-500/20 rounded-xl px-3 py-2 mb-3 leading-relaxed font-medium">
                   {t('appointmentManagement.modals.updateNotesPastHint')}
                 </p>
               )}

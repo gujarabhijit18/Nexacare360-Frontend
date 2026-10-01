@@ -39,7 +39,9 @@ import {
   getAppointmentByIdApi,
 } from '../api/api';
 
+import { AppTheme } from '@/theme/AppTheme';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -159,11 +161,11 @@ const getStatusBadgeStyle = (statusStr?: string) => {
   if (s === 'no_show' || s === 'pending') {
     return 'bg-amber-50 border-amber-200 text-amber-700 font-bold';
   }
-  return 'bg-neutral-100 border-neutral-200 text-neutral-700 font-bold';
+  return 'bg-neutral-100 border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold';
 };
 
 const getQueueStatusStyle = (qStatus?: string | null) => {
-  if (!qStatus) return 'bg-neutral-100 text-neutral-600';
+  if (!qStatus) return 'bg-neutral-100 text-neutral-600 dark:text-neutral-500';
   const q = qStatus.toLowerCase();
   if (q.includes('waiting') || q.includes('queue')) {
     return 'bg-amber-50 border border-amber-200 text-amber-700 font-semibold';
@@ -174,7 +176,7 @@ const getQueueStatusStyle = (qStatus?: string | null) => {
   if (q.includes('completed')) {
     return 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold';
   }
-  return 'bg-neutral-100 border border-neutral-200 text-neutral-700 font-semibold';
+  return 'bg-neutral-100 border border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold';
 };
 
 const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any, t?: any): string => {
@@ -645,7 +647,7 @@ export const ConfirmVisitListPage: React.FC = () => {
       <div className="flex items-start gap-2 sm:gap-3 min-w-0 w-full">
         <button
           onClick={() => navigate(`/${activeRole}/appointments`)}
-          className="p-2 sm:p-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all text-neutral-600 shadow-xs cursor-pointer shrink-0"
+          className="p-2 sm:p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all text-neutral-600 dark:text-neutral-500 shadow-xs cursor-pointer shrink-0"
           title="Back to Appointments"
         >
           <ChevronLeft size={18} />
@@ -689,9 +691,9 @@ export const ConfirmVisitListPage: React.FC = () => {
       )}
 
       {/* Filter Toolbar Card */}
-      <div className="p-3 sm:p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm space-y-3 min-w-0 max-w-full w-full">
+      <div className="p-3 sm:p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm space-y-3 min-w-0 max-w-full w-full">
         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 dark:text-neutral-300 min-w-0">
             <Filter size={14} className="text-indigo-600 shrink-0" />
             <span>{t("confirmVisitList.filters.title")}</span>
           </div>
@@ -710,7 +712,7 @@ export const ConfirmVisitListPage: React.FC = () => {
           <div className="relative group min-w-0 sm:col-span-2 lg:col-span-1 w-full">
             <Search
               size={14}
-              className="absolute left-3 top-3 text-neutral-400 group-focus-within:text-indigo-500 transition-colors"
+              className="absolute left-3 top-3 text-neutral-400 dark:text-neutral-500 group-focus-within:text-indigo-500 transition-colors"
             />
             <input
               type="text"
@@ -720,7 +722,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                 setSearch(e.target.value);
                 handleFilterChange();
               }}
-              className="w-full min-w-0 pl-9 pr-8 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all placeholder-neutral-400"
+              className="w-full min-w-0 pl-9 pr-8 py-2 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:bg-white dark:bg-neutral-900 transition-all placeholder-neutral-400"
             />
             {search && (
               <button
@@ -729,7 +731,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                   setSearch('');
                   handleFilterChange();
                 }}
-                className="absolute right-2.5 top-2.5 text-neutral-400 hover:text-neutral-600"
+                className="absolute right-2.5 top-2.5 text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:text-neutral-500"
               >
                 <X size={12} />
               </button>
@@ -744,7 +746,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                 setDoctorId(e.target.value);
                 handleFilterChange();
               }}
-              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer truncate"
+              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:bg-white dark:bg-neutral-900 transition-all appearance-none font-medium cursor-pointer truncate"
             >
               <option value="">{t("confirmVisitList.filters.allDoctors")}</option>
               {mergedDoctorsList.map((doc) => (
@@ -755,7 +757,7 @@ export const ConfirmVisitListPage: React.FC = () => {
             </select>
             <Stethoscope
               size={12}
-              className="absolute right-3 top-3 text-neutral-400 pointer-events-none"
+              className="absolute right-3 top-3 text-neutral-400 dark:text-neutral-500 pointer-events-none"
             />
           </div>
 
@@ -767,7 +769,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                 setDepartmentId(e.target.value);
                 handleFilterChange();
               }}
-              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer truncate"
+              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:bg-white dark:bg-neutral-900 transition-all appearance-none font-medium cursor-pointer truncate"
             >
               <option value="">{t("confirmVisitList.filters.allDepartments")}</option>
               {mergedDepartmentsList.map((dept) => (
@@ -778,7 +780,7 @@ export const ConfirmVisitListPage: React.FC = () => {
             </select>
             <Building2
               size={12}
-              className="absolute right-3 top-3 text-neutral-400 pointer-events-none"
+              className="absolute right-3 top-3 text-neutral-400 dark:text-neutral-500 pointer-events-none"
             />
           </div>
 
@@ -791,22 +793,22 @@ export const ConfirmVisitListPage: React.FC = () => {
                 setAppointmentDate(e.target.value);
                 handleFilterChange();
               }}
-              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all font-medium cursor-pointer"
+              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:bg-white dark:bg-neutral-900 transition-all font-medium cursor-pointer"
             />
             <Calendar
               size={12}
-              className="absolute right-3 top-3 text-neutral-400 pointer-events-none"
+              className="absolute right-3 top-3 text-neutral-400 dark:text-neutral-500 pointer-events-none"
             />
           </div>
         </div>
       </div>
 
       {/* Confirmed Visits Data Table */}
-      <div className="rounded-2xl border border-neutral-200 bg-white overflow-hidden shadow-sm min-w-0 max-w-full w-full">
+      <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 overflow-hidden shadow-sm min-w-0 max-w-full w-full">
         <div className="w-full overflow-x-auto min-w-0 table-scroll-safe">
           <table className="w-full min-w-[56rem] border-collapse text-left">
             <thead>
-              <tr className="border-b border-neutral-100 bg-neutral-50/80 text-[10px] font-bold text-neutral-400 uppercase tracking-wider sticky top-0 z-10">
+              <tr className="border-b border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/80 text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider sticky top-0 z-10">
                 <th className="py-3 px-2 sm:py-3.5 sm:px-4 w-10 sm:w-12 whitespace-nowrap">{t("confirmVisitList.table.srNo")}</th>
                 <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">{t("confirmVisitList.table.appointment")}</th>
                 <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">{t("confirmVisitList.table.patient")}</th>
@@ -818,7 +820,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                 <th className="py-3 px-2 sm:py-3.5 sm:px-4 text-right min-w-[4.5rem] whitespace-nowrap">{t("confirmVisitList.table.actions")}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100 text-[11px] sm:text-xs text-neutral-700">
+            <tbody className="divide-y divide-neutral-100 text-[11px] sm:text-xs text-neutral-700 dark:text-neutral-300">
               {loading ? (
                 // Loading Skeleton Rows
                 Array.from({ length: 5 }).map((_, idx) => (
@@ -864,10 +866,10 @@ export const ConfirmVisitListPage: React.FC = () => {
                       <div className="h-12 w-12 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-500 mb-1">
                         <User size={24} />
                       </div>
-                      <h3 className="font-extrabold text-neutral-800 text-sm">
+                      <h3 className="font-extrabold text-neutral-800 dark:text-neutral-200 text-sm">
                         {t("confirmVisitList.table.emptyTitle")}
                       </h3>
-                      <p className="text-xs text-neutral-400 max-w-[250px] mx-auto">
+                      <p className="text-xs text-neutral-400 dark:text-neutral-500 max-w-[250px] mx-auto">
                         {t("confirmVisitList.table.emptySubtitle")}
                       </p>
                       {hasActiveFilters && (
@@ -890,16 +892,16 @@ export const ConfirmVisitListPage: React.FC = () => {
                   return (
                     <tr
                       key={item.appointment_id}
-                      className="hover:bg-neutral-50/80 transition-colors"
+                      className="hover:bg-neutral-50 dark:hover:bg-neutral-800/80 transition-colors"
                     >
                       {/* Sr No */}
                       <td className="py-4 px-4 text-center">
-                        <span className="text-xs font-bold text-neutral-500">{srNo}</span>
+                        <span className="text-xs font-bold text-neutral-500 dark:text-neutral-500">{srNo}</span>
                       </td>
 
                       {/* Appointment Column */}
                       <td className="py-4 px-4">
-                        <p className="font-extrabold text-neutral-900">
+                        <p className="font-extrabold text-neutral-900 dark:text-neutral-100">
                           {item.appointment_number || `#${item.appointment_id}`}
                         </p>
                       </td>
@@ -911,7 +913,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                             {(item.patient_name || '?').charAt(0)}
                           </div>
                           <div>
-                            <p className="font-bold text-neutral-800">
+                            <p className="font-bold text-neutral-800 dark:text-neutral-200">
                               <ExpandableText text={item.patient_name || 'N/A'} maxLength={22} />
                             </p>
                           </div>
@@ -921,7 +923,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                       {/* Doctor & Department */}
                       <td className="py-4 px-4">
                         <div>
-                          <p className="font-semibold text-neutral-800">
+                          <p className="font-semibold text-neutral-800 dark:text-neutral-200">
                             <ExpandableText text={item.doctor_name || 'N/A'} maxLength={22} />
                           </p>
                           <p className="text-[10px] text-indigo-600 font-medium">
@@ -931,9 +933,9 @@ export const ConfirmVisitListPage: React.FC = () => {
                       </td>
 
                       {/* Appointment Date & Time */}
-                      <td className="py-4 px-4 font-semibold text-neutral-600">
+                      <td className="py-4 px-4 font-semibold text-neutral-600 dark:text-neutral-500">
                         <div className="flex items-center gap-1">
-                          <Clock size={11} className="text-neutral-400" />
+                          <Clock size={11} className="text-neutral-400 dark:text-neutral-500" />
                           <span>
                             {formatDateDisplay(item.appointment_date)} · {formatTimeDisplay(item.appointment_time)}
                           </span>
@@ -959,7 +961,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                       </td>
 
                       {/* Check-in Time */}
-                      <td className="py-4 px-4 font-mono text-[11px] text-neutral-600">
+                      <td className="py-4 px-4 font-mono text-[11px] text-neutral-600 dark:text-neutral-500">
                         {formatDateTimeDisplay(item.check_in_time)}
                       </td>
 
@@ -1008,7 +1010,7 @@ export const ConfirmVisitListPage: React.FC = () => {
             <SheetTitle>
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                <span className="font-extrabold text-xs text-neutral-800 tracking-tight uppercase truncate">
+                <span className="font-extrabold text-xs text-neutral-800 dark:text-neutral-200 tracking-tight uppercase truncate">
                   Confirmed Visit Details & API Data
                 </span>
               </div>
@@ -1017,7 +1019,7 @@ export const ConfirmVisitListPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
             {viewLoading ? (
-              <div className="flex flex-col items-center justify-center py-16 text-neutral-400">
+              <div className="flex flex-col items-center justify-center py-16 text-neutral-400 dark:text-neutral-500">
                 <RefreshCw size={24} className="animate-spin text-indigo-500 mb-3" />
                 <p className="text-xs font-semibold">
                   {t("confirmVisitList.details.fetching")}
@@ -1031,13 +1033,13 @@ export const ConfirmVisitListPage: React.FC = () => {
 
                 return (
                   <DetailViewBody showClose={false}>
-                    <div className="space-y-6 text-neutral-800 text-xs w-full min-w-0 overflow-x-hidden">
+                    <div className="space-y-6 text-neutral-800 dark:text-neutral-200 text-xs w-full min-w-0 overflow-x-hidden">
                       {/* Header Info */}
-                      <div className="text-center pb-4 border-b border-neutral-100 space-y-1 w-full min-w-0">
-                        <h2 className="text-base sm:text-lg font-extrabold text-neutral-900 tracking-wider truncate px-2">
+                      <div className="text-center pb-4 border-b border-neutral-100 dark:border-neutral-800 space-y-1 w-full min-w-0">
+                        <h2 className="text-base sm:text-lg font-extrabold text-neutral-900 dark:text-neutral-100 tracking-wider truncate px-2">
                           NEXACARE 360 HEALTHCARE
                         </h2>
-                        <p className="text-[10px] text-neutral-400 font-semibold uppercase tracking-widest">
+                        <p className="text-[10px] text-neutral-400 dark:text-neutral-500 font-semibold uppercase tracking-widest">
                           Confirmed Visit Details
                         </p>
                         <div className="flex items-center justify-center gap-2 mt-1 flex-wrap px-2">
@@ -1108,19 +1110,19 @@ export const ConfirmVisitListPage: React.FC = () => {
                       {/* Clinical Notes & Symptoms */}
                       <div className="space-y-4">
                         <div>
-                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-neutral-100 pb-1">
+                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-neutral-100 dark:border-neutral-800 pb-1">
                             Symptoms Presentation
                           </h4>
-                          <p className="text-xs text-neutral-600 bg-neutral-50 p-2.5 rounded-lg border border-neutral-100 leading-relaxed">
+                          <p className="text-xs text-neutral-600 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800 p-2.5 rounded-lg border border-neutral-100 dark:border-neutral-800 leading-relaxed">
                             {detail.symptoms || item.symptoms || t("confirmVisitList.details.noSymptoms")}
                           </p>
                         </div>
 
                         <div>
-                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-neutral-100 pb-1">
+                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-neutral-100 dark:border-neutral-800 pb-1">
                             Clinical Notes
                           </h4>
-                          <div className="text-xs text-neutral-700 bg-neutral-50 p-3 rounded-lg border border-neutral-100 leading-relaxed whitespace-pre-wrap">
+                          <div className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-800 p-3 rounded-lg border border-neutral-100 dark:border-neutral-800 leading-relaxed whitespace-pre-wrap">
                             <ExpandableText
                               text={detail.notes || item.notes || t('confirmVisitList.details.noNotes')}
                               maxLength={100}
@@ -1130,7 +1132,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                       </div>
 
                       {/* Verification Badge */}
-                      <div className="pt-6 flex justify-between items-end border-t border-neutral-100">
+                      <div className="pt-6 flex justify-between items-end border-t border-neutral-100 dark:border-neutral-800">
                         <div className="space-y-1">
                           <span className="inline-flex px-2.5 py-1 bg-emerald-50 border border-emerald-100 rounded-lg text-emerald-600 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
                             <CheckCircle2 size={12} />
@@ -1138,10 +1140,10 @@ export const ConfirmVisitListPage: React.FC = () => {
                           </span>
                         </div>
                         <div className="text-center space-y-1">
-                          <div className="w-32 border-b border-neutral-300 mx-auto h-8 flex items-center justify-center text-[10px] text-neutral-400 italic">
+                          <div className="w-32 border-b border-neutral-300 mx-auto h-8 flex items-center justify-center text-[10px] text-neutral-400 dark:text-neutral-500 italic">
                             NexaCare 360
                           </div>
-                          <span className="block text-[9px] text-neutral-400 font-bold uppercase tracking-wider">
+                          <span className="block text-[9px] text-neutral-400 dark:text-neutral-500 font-bold uppercase tracking-wider">
                             Authorized Signature
                           </span>
                         </div>
@@ -1156,7 +1158,7 @@ export const ConfirmVisitListPage: React.FC = () => {
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-4 mt-2">
             <button
               onClick={() => selectedVisit && handlePrintReport(selectedVisit)}
-              className="w-full sm:w-auto px-4 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all font-bold text-xs text-neutral-700 shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Printer size={12} className="shrink-0" />
               <span>{t("confirmVisitList.details.printBtn")}</span>

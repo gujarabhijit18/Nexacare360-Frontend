@@ -89,6 +89,7 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { 
   useApiQuery, 
   PageLoadingState,

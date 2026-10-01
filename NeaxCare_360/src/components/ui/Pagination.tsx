@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { AppTheme } from '../../theme/AppTheme';
 
 export interface PaginationProps {
   page: number;
@@ -51,10 +52,10 @@ export function Pagination({
 
   return (
     <div
-      className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-3 sm:px-4 py-3 border-t border-neutral-100 bg-white min-w-0 ${className}`}
+      className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-3 sm:px-4 py-3 border-t border-neutral-100 dark:border-neutral-800 bg-white dark:bg-transparent min-w-0 ${className}`}
     >
       <div className="flex items-center gap-3">
-        <span className="text-xs text-neutral-500 font-medium">
+        <span className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
           Showing {start}–{end} of {totalItems} records
         </span>
       </div>
@@ -64,7 +65,7 @@ export function Pagination({
           type="button"
           disabled={!canGoPrev}
           onClick={() => handlePageChange(1)}
-          className="h-8 w-8 rounded-full border border-neutral-200 bg-white hover:bg-neutral-50 transition-all text-neutral-700 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+          className="h-8 w-8 rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-all text-neutral-700 dark:text-neutral-300 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
         >
           «
         </button>
@@ -72,35 +73,36 @@ export function Pagination({
           type="button"
           disabled={!canGoPrev}
           onClick={() => handlePageChange(safePage - 1)}
-          className="h-8 w-8 rounded-full border border-neutral-200 bg-white hover:bg-neutral-50 transition-all text-neutral-700 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+          className="h-8 w-8 rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-all text-neutral-700 dark:text-neutral-300 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
         >
           <ChevronLeft size={14} />
         </button>
 
-        {startPage > 1 && <span className="px-1 text-xs text-neutral-400">...</span>}
+        {startPage > 1 && <span className="px-1 text-xs text-neutral-400 dark:text-neutral-500">...</span>}
 
         {pageNumbers.map((p) => (
           <button
             key={p}
             type="button"
             onClick={() => handlePageChange(p)}
+            style={p === safePage ? { backgroundColor: AppTheme.colors.brand.primary } : {}}
             className={`h-8 w-8 rounded-full text-xs font-bold transition-all ${
               p === safePage
-                ? 'bg-[#5B2D6E] text-white shadow-sm'
-                : 'border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50'
+                ? 'text-white shadow-sm'
+                : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-700'
             }`}
           >
             {p}
           </button>
         ))}
 
-        {endPage < totalPages && <span className="px-1 text-xs text-neutral-400">...</span>}
+        {endPage < totalPages && <span className="px-1 text-xs text-neutral-400 dark:text-neutral-500">...</span>}
 
         <button
           type="button"
           disabled={!canGoNext}
           onClick={() => handlePageChange(safePage + 1)}
-          className="h-8 w-8 rounded-full border border-neutral-200 bg-white hover:bg-neutral-50 transition-all text-neutral-700 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+          className="h-8 w-8 rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-all text-neutral-700 dark:text-neutral-300 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
         >
           <ChevronRight size={14} />
         </button>
@@ -108,7 +110,7 @@ export function Pagination({
           type="button"
           disabled={!canGoNext}
           onClick={() => handlePageChange(totalPages)}
-          className="h-8 w-8 rounded-full border border-neutral-200 bg-white hover:bg-neutral-50 transition-all text-neutral-700 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+          className="h-8 w-8 rounded-full border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-700 transition-all text-neutral-700 dark:text-neutral-300 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
         >
           »
         </button>

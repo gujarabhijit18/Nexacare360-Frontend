@@ -46,6 +46,7 @@ import {
 } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { AppTheme } from '@/theme/AppTheme';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
@@ -90,6 +91,7 @@ import {
   ProcedureCharge,
 } from '@/types/discharge';
 import { DialogDescription } from '@radix-ui/react-dialog';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -522,9 +524,9 @@ const buildBedLineFromContext = (
 const DISCHARGE_TABLE_CELL = 'px-3 py-3 align-top whitespace-nowrap';
 const DISCHARGE_TABLE_CELL_WRAP = 'px-3 py-3 align-middle';
 const DISCHARGE_TABLE_HEAD =
-  'px-3 py-3 text-[10px] font-bold text-neutral-500 uppercase tracking-wider align-middle';
+  'px-3 py-3 text-[10px] font-bold text-neutral-500 dark:text-neutral-500 uppercase tracking-wider align-middle';
 const ACTIVE_DISCHARGE_DATA_COL_WIDTH = '13.714%';
-const DISCHARGE_TEXT_CELL = 'text-xs font-semibold text-neutral-900';
+const DISCHARGE_TEXT_CELL = 'text-xs font-semibold text-neutral-900 dark:text-neutral-100';
 
 const ACTIVE_DISCHARGE_STATUS_FILTERS = [
   { value: 'all', label: 'All' },
@@ -536,10 +538,10 @@ const ACTIVE_DISCHARGE_STATUS_FILTERS = [
 
 const getConditionBadgeClass = (condition: string | null | undefined): string => {
   const conditionLower = String(condition || '').toLowerCase();
-  if (conditionLower === 'critical') return 'bg-red-50 text-red-700 border-red-200';
-  if (conditionLower === 'stable') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-  if (conditionLower === 'recovered') return 'bg-blue-50 text-blue-700 border-blue-200';
-  return 'bg-amber-50 text-amber-700 border-amber-200';
+  if (conditionLower === 'critical') return 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200';
+  if (conditionLower === 'stable') return 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50';
+  if (conditionLower === 'recovered') return 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200';
+  return 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50';
 };
 
 const countActiveDischargeClearances = (d: ActiveDischarge): number =>
@@ -572,16 +574,16 @@ const parseBedDisplayParts = (bedLine: string): string[] => {
 const ActiveDischargeBedCell: React.FC<{ bedLine: string }> = ({ bedLine }) => {
   const parts = parseBedDisplayParts(bedLine);
   if (parts.length === 0) {
-    return <span className="text-xs text-neutral-400">—</span>;
+    return <span className="text-xs text-neutral-400 dark:text-neutral-500">—</span>;
   }
   return (
     <div className="space-y-1 min-w-0">
       {parts.map((part, index) => (
         <div key={`${part}-${index}`} className="flex gap-2 min-w-0 text-[11px] leading-snug">
-          <span className="text-neutral-400 font-semibold shrink-0 w-10">
+          <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-10">
             {BED_PART_LABELS[index] ?? 'Info'}
           </span>
-          <span className="text-neutral-800 font-medium break-words min-w-0">{part}</span>
+          <span className="text-neutral-800 dark:text-neutral-200 font-medium break-words min-w-0">{part}</span>
         </div>
       ))}
     </div>
@@ -596,15 +598,15 @@ const ActiveDischargeStayCell: React.FC<{ admissionDate: string; dischargeDate: 
   return (
     <div className="space-y-1 min-w-0">
       <div className="flex gap-2 min-w-0 text-[11px] leading-snug">
-        <span className="text-neutral-400 font-semibold shrink-0 w-7">In</span>
-        <span className="text-neutral-800 font-medium">{formatDate(admissionDate)}</span>
+        <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">In</span>
+        <span className="text-neutral-800 dark:text-neutral-200 font-medium">{formatDate(admissionDate)}</span>
       </div>
       <div className="flex gap-2 min-w-0 text-[11px] leading-snug">
-        <span className="text-neutral-400 font-semibold shrink-0 w-7">Out</span>
-        <span className="text-neutral-800 font-medium">{formatDate(dischargeDate)}</span>
+        <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">Out</span>
+        <span className="text-neutral-800 dark:text-neutral-200 font-medium">{formatDate(dischargeDate)}</span>
       </div>
       {stayLabel && (
-        <p className="text-[10px] font-semibold text-neutral-500 bg-neutral-100 rounded-md px-2 py-0.5 inline-block mt-0.5">
+        <p className="text-[10px] font-semibold text-neutral-500 dark:text-neutral-500 bg-neutral-100 dark:bg-neutral-800 rounded-md px-2 py-0.5 inline-block mt-0.5">
           {stayLabel}
         </p>
       )}
@@ -629,14 +631,14 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
     return (
       <div className="w-full min-w-0 flex flex-col items-stretch gap-1.5">
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[9px] font-bold uppercase tracking-wide text-neutral-400">Clearances</span>
+          <span className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">Clearances</span>
           <span
-            className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600'}`}
+            className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600 dark:text-neutral-400'}`}
           >
             {cleared}/4
           </span>
         </div>
-        <div className="h-1 rounded-full bg-neutral-100 overflow-hidden">
+        <div className="h-1 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
           <div
             className={`h-full rounded-full transition-all ${cleared === 4 ? 'bg-emerald-500' : 'bg-blue-500'}`}
             style={{ width: `${progress}%` }}
@@ -649,8 +651,8 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
               title={`${step.label}: ${step.done ? 'Cleared' : 'Pending'}`}
               className={`flex-1 flex items-center justify-center py-1 rounded-md border ${
                 step.done
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-neutral-50 text-neutral-400 border-neutral-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
+                  : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-400 dark:text-neutral-500 border-neutral-200 dark:border-neutral-800'
               }`}
             >
               <step.Icon className="w-3 h-3" />
@@ -664,14 +666,14 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
   return (
     <div className="w-full min-w-[148px] max-w-[220px] mx-auto">
       <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500">Progress</span>
+        <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-500">Progress</span>
         <span
-          className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600'}`}
+          className={`text-[10px] font-bold tabular-nums ${cleared === 4 ? 'text-emerald-600' : 'text-neutral-600 dark:text-neutral-400'}`}
         >
           {cleared}/4
         </span>
       </div>
-      <div className="h-1.5 rounded-full bg-neutral-100 overflow-hidden mb-2">
+      <div className="h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden mb-2">
         <div
           className={`h-full rounded-full transition-all duration-300 ${cleared === 4 ? 'bg-emerald-500' : 'bg-blue-500'}`}
           style={{ width: `${progress}%` }}
@@ -684,8 +686,8 @@ const ActiveDischargeClearanceStrip: React.FC<{ discharge: ActiveDischarge; comp
             title={`${step.label}: ${step.done ? 'Cleared' : 'Pending'}`}
             className={`inline-flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg border text-[9px] font-semibold leading-tight ${
               step.done
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-neutral-50 text-neutral-500 border-neutral-200'
+                ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50'
+                : 'bg-neutral-50 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-500 border-neutral-200 dark:border-neutral-800'
             }`}
           >
             <step.Icon className="w-3.5 h-3.5 shrink-0" />
@@ -712,10 +714,10 @@ const FinalBillAmountCell: React.FC<{
 }> = ({ amount, tone = 'default' }) => {
   const className =
     tone === 'net'
-      ? 'text-xs font-semibold text-neutral-900 tabular-nums'
+      ? 'text-xs font-semibold text-neutral-900 dark:text-neutral-100 tabular-nums'
       : tone === 'balance'
-        ? `text-xs font-semibold tabular-nums ${amount > 0 ? 'text-amber-700' : 'text-emerald-700'}`
-        : 'text-xs font-medium text-neutral-700 tabular-nums';
+        ? `text-xs font-semibold tabular-nums ${amount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`
+        : 'text-xs font-medium text-neutral-700 dark:text-neutral-300 tabular-nums';
   return <span className={className}>{formatCurrency(amount)}</span>;
 };
 
@@ -738,18 +740,18 @@ const FinalBillMobileAmountGrid: React.FC<{
     ].map((item) => (
       <div
         key={item.label}
-        className="rounded-lg bg-neutral-50 border border-neutral-100 px-2.5 py-2 min-w-0"
+        className="rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2 min-w-0"
       >
-        <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-400">{item.label}</p>
+        <p className="text-[9px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">{item.label}</p>
         <p
           className={`mt-0.5 tabular-nums truncate ${
             item.balance
               ? balance > 0
-                ? 'font-semibold text-amber-700'
-                : 'font-semibold text-emerald-700'
+                ? 'font-semibold text-amber-700 dark:text-amber-400'
+                : 'font-semibold text-emerald-700 dark:text-emerald-400'
               : item.highlight
-                ? 'font-semibold text-neutral-900'
-                : 'font-medium text-neutral-800'
+                ? 'font-semibold text-neutral-900 dark:text-neutral-100'
+                : 'font-medium text-neutral-800 dark:text-neutral-200'
           }`}
         >
           {formatCurrency(item.value)}
@@ -1075,11 +1077,11 @@ const FinalBillDetailView = ({
     <div className="space-y-4 text-sm">
       <div className="grid grid-cols-2 gap-x-4 gap-y-2">
         <div>
-          <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.billNumber', 'Bill number')}</p>
-          <p className="font-mono font-semibold text-neutral-900">{bill.bill_number}</p>
+          <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.billNumber', 'Bill number')}</p>
+          <p className="font-mono font-semibold text-neutral-900 dark:text-neutral-100">{bill.bill_number}</p>
         </div>
         <div>
-          <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.status', 'Status')}</p>
+          <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.status', 'Status')}</p>
           <span
             className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border ${finalBillStatusClass(bill.status)}`}
           >
@@ -1088,44 +1090,44 @@ const FinalBillDetailView = ({
         </div>
         {patientLabel && (
           <div className="col-span-2">
-            <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.patient', 'Patient')}</p>
-            <p className="font-medium text-neutral-900">{patientLabel}</p>
+            <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.patient', 'Patient')}</p>
+            <p className="font-medium text-neutral-900 dark:text-neutral-100">{patientLabel}</p>
           </div>
         )}
         <div>
-          <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.created', 'Created')}</p>
-          <p className="text-neutral-900">{formatDateTime(bill.created_at)}</p>
+          <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.created', 'Created')}</p>
+          <p className="text-neutral-900 dark:text-neutral-100">{formatDateTime(bill.created_at)}</p>
         </div>
         {bill.payment_status && (
           <div>
-            <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.paymentStatus', 'Payment status')}</p>
-            <p className="text-neutral-900">{formatBillStatusLabel(bill.payment_status)}</p>
+            <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.paymentStatus', 'Payment status')}</p>
+            <p className="text-neutral-900 dark:text-neutral-100">{formatBillStatusLabel(bill.payment_status)}</p>
           </div>
         )}
         {bill.payment_mode && (
           <div>
-            <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.paymentMode', 'Payment mode')}</p>
-            <p className="text-neutral-900">{formatBillStatusLabel(bill.payment_mode)}</p>
+            <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.paymentMode', 'Payment mode')}</p>
+            <p className="text-neutral-900 dark:text-neutral-100">{formatBillStatusLabel(bill.payment_mode)}</p>
           </div>
         )}
         {bill.settled_at && (
           <div>
-            <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.settledAt', 'Settled at')}</p>
-            <p className="text-neutral-900">{formatDateTime(bill.settled_at)}</p>
+            <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.settledAt', 'Settled at')}</p>
+            <p className="text-neutral-900 dark:text-neutral-100">{formatDateTime(bill.settled_at)}</p>
           </div>
         )}
       </div>
 
       {bill.notes && (
-        <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2">
-          <p className="text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.notes', 'Notes')}</p>
-          <p className="text-neutral-800 text-sm mt-0.5 whitespace-pre-wrap">{bill.notes}</p>
+        <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 px-3 py-2">
+          <p className="text-neutral-500 dark:text-neutral-500 text-xs">{t('dischargeClearancesPage.finalBill.notes', 'Notes')}</p>
+          <p className="text-neutral-800 dark:text-neutral-200 text-sm mt-0.5 whitespace-pre-wrap">{bill.notes}</p>
         </div>
       )}
 
       {(bill.items?.length ?? 0) > 0 ? (
-        <div className="border border-neutral-200 rounded-lg overflow-hidden">
-          <div className="bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-600 uppercase tracking-wide">
+        <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden">
+          <div className="bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wide">
             {t('dischargeClearancesPage.finalBill.lineItems', 'Bill line items')}
           </div>
           <ul className="divide-y divide-neutral-100">
@@ -1135,18 +1137,18 @@ const FinalBillDetailView = ({
               return (
                 <li key={`item-${i}`} className="px-3 py-2.5 flex justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-neutral-800 font-medium text-sm leading-snug">
+                    <p className="text-neutral-800 dark:text-neutral-200 font-medium text-sm leading-snug">
                       {(item as any).item_name || item.description || t('dischargeClearancesPage.finalBill.item', 'Item')}
                     </p>
                     {(item.quantity != null || item.unit_price != null) && (
-                      <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums">
+                      <p className="text-[11px] text-neutral-500 dark:text-neutral-500 mt-0.5 tabular-nums">
                         {item.quantity != null ? `Qty ${item.quantity}` : ''}
                         {item.quantity != null && item.unit_price != null ? ' × ' : ''}
                         {item.unit_price != null ? formatCurrency(item.unit_price) : ''}
                       </p>
                     )}
                   </div>
-                  <span className="font-semibold tabular-nums text-neutral-900 shrink-0">
+                  <span className="font-semibold tabular-nums text-neutral-900 dark:text-neutral-100 shrink-0">
                     {formatCurrency(itemAmount)}
                   </span>
                 </li>
@@ -1156,8 +1158,8 @@ const FinalBillDetailView = ({
         </div>
       ) : (
         chargeLines.some((line) => line.amount !== 0) && (
-          <div className="border border-neutral-200 rounded-lg overflow-hidden">
-            <div className="bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-600 uppercase tracking-wide">
+          <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden">
+            <div className="bg-neutral-50 dark:bg-neutral-800 px-3 py-2 text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wide">
               {t('dischargeClearancesPage.finalBill.chargeBreakdown', 'Charge breakdown')}
             </div>
             <ul className="divide-y divide-neutral-100">
@@ -1165,8 +1167,8 @@ const FinalBillDetailView = ({
                 .filter((line) => line.amount !== 0)
                 .map((line) => (
                   <li key={line.label} className="flex justify-between px-3 py-2">
-                    <span className="text-neutral-600">{line.label}</span>
-                    <span className="font-medium tabular-nums text-neutral-900">
+                    <span className="text-neutral-600 dark:text-neutral-400">{line.label}</span>
+                    <span className="font-medium tabular-nums text-neutral-900 dark:text-neutral-100">
                       {formatCurrency(line.amount)}
                     </span>
                   </li>
@@ -1176,21 +1178,21 @@ const FinalBillDetailView = ({
         )
       )}
 
-      <div className="bg-neutral-50 rounded-lg p-3 space-y-2 border border-neutral-100">
+      <div className="bg-neutral-50 dark:bg-neutral-800 rounded-lg p-3 space-y-2 border border-neutral-100 dark:border-neutral-800">
         <div className="flex justify-between">
-          <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.grossTotal', 'Gross total')}</span>
+          <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.finalBill.grossTotal', 'Gross total')}</span>
           <span className="font-medium tabular-nums">{formatCurrency(bill.gross_total)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.discount', 'Discount')}</span>
+          <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.finalBill.discount', 'Discount')}</span>
           <span className="font-medium tabular-nums">{formatCurrency(discount)}</span>
         </div>
         {bill.discount_reason && (
-          <p className="text-xs text-neutral-500">{t('dischargeClearancesPage.finalBill.reason', 'Reason:')} {bill.discount_reason}</p>
+          <p className="text-xs text-neutral-500 dark:text-neutral-500">{t('dischargeClearancesPage.finalBill.reason', 'Reason:')} {bill.discount_reason}</p>
         )}
         {(bill.tax_amount != null || bill.tax != null) && (
           <div className="flex justify-between">
-            <span className="text-neutral-600">
+            <span className="text-neutral-600 dark:text-neutral-400">
               {t('dischargeClearancesPage.finalBill.tax', 'Tax')}{bill.tax_rate != null ? ` (${bill.tax_rate}%)` : ''}
             </span>
             <span className="font-medium tabular-nums">
@@ -1198,27 +1200,27 @@ const FinalBillDetailView = ({
             </span>
           </div>
         )}
-        <div className="flex justify-between border-t border-neutral-200 pt-2">
-          <span className="font-semibold text-neutral-900">{t('dischargeClearancesPage.finalBill.netTotal', 'Net total')}</span>
-          <span className="font-bold tabular-nums text-neutral-900">
+        <div className="flex justify-between border-t border-neutral-200 dark:border-neutral-800 pt-2">
+          <span className="font-semibold text-neutral-900 dark:text-neutral-100">{t('dischargeClearancesPage.finalBill.netTotal', 'Net total')}</span>
+          <span className="font-bold tabular-nums text-neutral-900 dark:text-neutral-100">
             {formatCurrency(bill.net_total)}
           </span>
         </div>
         <div className="flex justify-between">
-          <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.advanceAdjusted', 'Advance adjusted')}</span>
+          <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.finalBill.advanceAdjusted', 'Advance adjusted')}</span>
           <span className="font-medium tabular-nums">{formatCurrency(bill.advance_adjusted)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.balance', 'Balance')}</span>
+          <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.finalBill.balance', 'Balance')}</span>
           <span
-            className={`font-bold tabular-nums ${bill.balance_amount > 0 ? 'text-amber-700' : 'text-emerald-700'}`}
+            className={`font-bold tabular-nums ${bill.balance_amount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}
           >
             {formatCurrency(bill.balance_amount)}
           </span>
         </div>
         {(bill.refund_amount ?? 0) > 0 && (
           <div className="flex justify-between">
-            <span className="text-neutral-600">{t('dischargeClearancesPage.finalBill.refund', 'Refund')}</span>
+            <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.finalBill.refund', 'Refund')}</span>
             <span className="font-medium tabular-nums">{formatCurrency(bill.refund_amount)}</span>
           </div>
         )}
@@ -1230,15 +1232,15 @@ const FinalBillDetailView = ({
 const finalBillStatusClass = (status: string | null | undefined): string => {
   const key = String(status || '').toLowerCase();
   if (key.includes('paid') || key.includes('complete') || key.includes('settled')) {
-    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    return 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/50';
   }
   if (key.includes('pending') || key.includes('due') || key.includes('partial')) {
-    return 'bg-amber-50 text-amber-800 border-amber-200';
+    return 'bg-amber-50 dark:bg-amber-900/30 text-amber-800 border-amber-200 dark:border-amber-900/50';
   }
   if (key.includes('cancel') || key.includes('fail') || key.includes('void')) {
-    return 'bg-red-50 text-red-700 border-red-200';
+    return 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 border-red-200';
   }
-  return 'bg-neutral-50 text-neutral-700 border-neutral-200';
+  return 'bg-neutral-50 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-neutral-800';
 };
 
 // Status badge component
@@ -1263,7 +1265,7 @@ const StatusBadge = ({
             ? 'bg-amber-100 text-amber-800'
             : isFailed
               ? 'bg-red-100 text-red-800'
-              : 'bg-neutral-100 text-neutral-800'
+              : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
       }`}
     >
       {isCompleted && <CheckCircle className="w-4 h-4" />}
@@ -1352,11 +1354,11 @@ const ClearanceWorkflow = ({
     nextAction === 'download_gate_pass' || nextAction === 'complete';
 
   return (
-    <div className="bg-white rounded-lg border border-neutral-200 p-6">
+    <div className="bg-white dark:bg-neutral-900 rounded-lg border border-neutral-200 dark:border-neutral-800 p-6">
       <div className="mb-6">
         <div className="flex items-center justify-between mb-2">
-          <h3 className="font-semibold text-neutral-900">{t('dischargeClearancesPage.workflow.dischargeProgress', 'Discharge Progress')}</h3>
-          <span className="text-sm font-medium text-neutral-600">
+          <h3 className="font-semibold text-neutral-900 dark:text-neutral-100">{t('dischargeClearancesPage.workflow.dischargeProgress', 'Discharge Progress')}</h3>
+          <span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">
             {completedSteps}/{steps.length} {t('dischargeClearancesPage.workflow.completed', 'completed')}
           </span>
         </div>
@@ -1379,15 +1381,15 @@ const ClearanceWorkflow = ({
               <div
                 className={`flex items-start gap-4 p-3 rounded-lg transition-colors ${
                   isCurrent
-                    ? 'bg-blue-50/80 ring-1 ring-blue-100'
-                    : 'hover:bg-neutral-50'
+                    ? 'bg-blue-50 dark:bg-blue-900/30 ring-1 ring-blue-100 dark:ring-blue-900'
+                    : 'hover:bg-neutral-50 dark:hover:bg-neutral-800'
                 }`}
               >
                 <div
                   className={`flex items-center justify-center w-10 h-10 rounded-full flex-shrink-0 transition-all ${
                     step.cleared
-                      ? 'bg-green-100 text-green-700'
-                      : 'bg-neutral-100 text-neutral-400'
+                      ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
+                      : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-400 dark:text-neutral-500'
                   }`}
                 >
                   {step.cleared ? (
@@ -1399,14 +1401,14 @@ const ClearanceWorkflow = ({
                 <div className="flex-1 min-w-0">
                   <p
                     className={`font-medium ${
-                      step.cleared ? 'text-neutral-900' : 'text-neutral-600'
+                      step.cleared ? 'text-neutral-900 dark:text-neutral-100' : 'text-neutral-600 dark:text-neutral-400'
                     }`}
                   >
                     {step.title}
                   </p>
-                  <p className="text-sm text-neutral-500">{step.description}</p>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">{step.description}</p>
                   {step.cleared && step.timestamp && (
-                    <p className="text-xs text-green-600 mt-1">
+                    <p className="text-xs text-green-600 dark:text-green-400 mt-1">
                       ✓ {t('dischargeClearancesPage.workflow.completedLabel', 'Completed')} {formatDateTime(step.timestamp)}
                     </p>
                   )}
@@ -1416,7 +1418,7 @@ const ClearanceWorkflow = ({
                 <div className="ml-5 h-4 border-l-2 border-green-300 my-1" />
               )}
               {idx < steps.length - 1 && !step.cleared && (
-                <div className="ml-5 h-4 border-l-2 border-neutral-200 my-1" />
+                <div className="ml-5 h-4 border-l-2 border-neutral-200 dark:border-neutral-800 my-1" />
               )}
             </div>
           );
@@ -1425,16 +1427,16 @@ const ClearanceWorkflow = ({
 
       <div
         className={`mt-6 p-4 rounded-lg border ${
-          flowReady ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200'
+          flowReady ? 'bg-green-50 dark:bg-green-900/30 border-green-200 dark:border-green-900/50' : 'bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-900/50'
         }`}
       >
         <div className="flex items-start gap-2">
           {flowReady ? (
-            <CheckCheck className="w-5 h-5 text-green-700 flex-shrink-0 mt-0.5" />
+            <CheckCheck className="w-5 h-5 text-green-700 dark:text-green-400 flex-shrink-0 mt-0.5" />
           ) : (
-            <Info className="w-5 h-5 text-blue-700 flex-shrink-0 mt-0.5" />
+            <Info className="w-5 h-5 text-blue-700 dark:text-blue-400 flex-shrink-0 mt-0.5" />
           )}
-          <div className={`text-sm ${flowReady ? 'text-green-800' : 'text-blue-800'}`}>
+          <div className={`text-sm ${flowReady ? 'text-green-800 dark:text-green-400' : 'text-blue-800 dark:text-blue-400'}`}>
             <p className="font-medium mb-1">{t('dischargeClearancesPage.workflow.statusLabel', 'Status:')}</p>
             <p>
               {nextAction
@@ -1446,7 +1448,7 @@ const ClearanceWorkflow = ({
           </div>
         </div>
       </div>
-      {footerAction ? <div className="mt-4 pt-2 border-t border-neutral-100">{footerAction}</div> : null}
+      {footerAction ? <div className="mt-4 pt-2 border-t border-neutral-100 dark:border-neutral-800">{footerAction}</div> : null}
     </div>
   );
 };
@@ -1541,7 +1543,7 @@ const DischargeWorkflowFooter = ({
         type="button"
         onClick={onClick}
         disabled={pendingAction === pendingKey}
-        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-blue-600 font-semibold hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors disabled:opacity-50"
+        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-blue-600 font-semibold hover:text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-neutral-800 rounded-lg transition-colors disabled:opacity-50"
       >
         {pendingAction === pendingKey && <Loader2 className="w-4 h-4 animate-spin" />}
         {label}
@@ -3180,7 +3182,7 @@ const DischargeClearancesPage: React.FC = () => {
   );
 
   return (
-    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 dark:text-neutral-200 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
           <PageHeader
@@ -3194,13 +3196,13 @@ const DischargeClearancesPage: React.FC = () => {
             loading={refreshing}
           />
           <div className="relative min-w-0 w-full sm:w-auto">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500" />
             <input
               type="text"
               placeholder={t('dischargeClearancesPage.page.searchPlaceholder', 'Search by patient name...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full sm:w-auto min-w-0 pl-9 pr-4 py-2 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white shadow-xs"
+              className="w-full sm:w-auto min-w-0 pl-9 pr-4 py-2 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-900 shadow-xs"
             />
           </div>
           <button
@@ -3262,7 +3264,7 @@ const DischargeClearancesPage: React.FC = () => {
           </div>
 
         {/* Tab buttons */}
-        <div className="flex gap-2 mb-6 border-b border-neutral-200">
+        <div className="flex gap-2 mb-6 border-b border-neutral-200 dark:border-neutral-800">
           {(['active', 'bills'] as const).map((tab) => (
             <button
               key={tab}
@@ -3270,7 +3272,7 @@ const DischargeClearancesPage: React.FC = () => {
               className={`px-4 py-3 font-medium text-sm border-b-2 transition-colors ${
                 selectedTab === tab
                   ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-neutral-600 hover:text-neutral-900'
+                  : 'border-transparent text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:text-neutral-100'
               }`}
             >
               {tab === 'active' ? t('dischargeClearancesPage.tabs.activeDischarges', 'Active Discharges') : t('dischargeClearancesPage.tabs.finalBills', 'Final Bills')}
@@ -3282,11 +3284,11 @@ const DischargeClearancesPage: React.FC = () => {
         {selectedTab === 'active' && (
           <div className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2 text-sm text-neutral-600">
-                <Filter className="w-4 h-4 text-neutral-400 shrink-0" />
-                <span className="font-medium text-neutral-800">
+              <div className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+                <Filter className="w-4 h-4 text-neutral-400 dark:text-neutral-500 shrink-0" />
+                <span className="font-medium text-neutral-800 dark:text-neutral-200">
                   {filteredDischarges.length}{' '}
-                  <span className="font-normal text-neutral-500">
+                  <span className="font-normal text-neutral-500 dark:text-neutral-500">
                     {t('dischargeClearancesPage.table.resultsOf', 'of')} {activeDischarges.length}{' '}
                     {t('dischargeClearancesPage.table.resultsLabel', 'discharges')}
                   </span>
@@ -3303,7 +3305,7 @@ const DischargeClearancesPage: React.FC = () => {
                       className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all ${
                         active
                           ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                          : 'bg-white text-neutral-600 border-neutral-200 hover:border-blue-200 hover:text-blue-700'
+                          : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border-neutral-200 dark:border-neutral-800 hover:border-blue-200 hover:text-blue-700 dark:text-blue-400'
                       }`}
                     >
                       {filter.label}
@@ -3314,17 +3316,17 @@ const DischargeClearancesPage: React.FC = () => {
             </div>
 
             {loading ? (
-              <div className="text-center py-16 bg-white rounded-2xl border border-neutral-200">
+              <div className="text-center py-16 bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-                <p className="text-neutral-600">{t('dischargeClearancesPage.loading.discharges', 'Loading discharges...')}</p>
+                <p className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.loading.discharges', 'Loading discharges...')}</p>
               </div>
             ) : filteredDischarges.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-neutral-200 p-12 text-center shadow-sm">
-                <div className="w-14 h-14 rounded-2xl bg-neutral-100 flex items-center justify-center mx-auto mb-4">
-                  <LogOut className="w-7 h-7 text-neutral-400" />
+              <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-12 text-center shadow-sm">
+                <div className="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center mx-auto mb-4">
+                  <LogOut className="w-7 h-7 text-neutral-400 dark:text-neutral-500" />
                 </div>
-                <p className="text-neutral-800 font-semibold">{t('dischargeClearancesPage.empty.noDischarges', 'No Active Discharges')}</p>
-                <p className="text-neutral-500 text-sm mt-1 max-w-md mx-auto">
+                <p className="text-neutral-800 dark:text-neutral-200 font-semibold">{t('dischargeClearancesPage.empty.noDischarges', 'No Active Discharges')}</p>
+                <p className="text-neutral-500 dark:text-neutral-500 text-sm mt-1 max-w-md mx-auto">
                   {t('dischargeClearancesPage.empty.noDischargesDesc', 'Patients currently undergoing discharge processing will appear here.')}
                 </p>
                 <button
@@ -3340,22 +3342,22 @@ const DischargeClearancesPage: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="bg-white rounded-2xl border border-neutral-200/90 overflow-hidden shadow-sm">
-                <div className="px-4 sm:px-5 py-3.5 border-b border-neutral-100 bg-gradient-to-r from-slate-50 via-white to-white flex flex-wrap items-center justify-between gap-2">
+              <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800/90 overflow-hidden shadow-sm">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-neutral-100 dark:border-neutral-800 bg-gradient-to-r from-slate-50 dark:from-neutral-900 via-white dark:via-neutral-900 to-white dark:to-neutral-900 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-neutral-900">
+                    <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                       {t('dischargeClearancesPage.table.queueTitle', 'Active discharge queue')}
                     </h3>
-                    <p className="text-[11px] text-neutral-500 mt-0.5">
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-500 mt-0.5">
                       {t('dischargeClearancesPage.table.queueSubtitle', 'Open a row to complete pharmacy, billing, payment, and doctor clearance.')}
                     </p>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-400 hidden sm:inline">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-400 dark:text-neutral-500 hidden sm:inline">
                     {t('dischargeClearancesPage.table.scrollHint', 'Scroll horizontally on smaller screens')}
                   </span>
                 </div>
 
-                <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50/50">
+                <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
                   {filteredDischarges.map((d, idx) => {
                     const row = d as ActiveDischarge & Record<string, unknown>;
                     const patientName = resolveDischargePatientName(row);
@@ -3368,18 +3370,18 @@ const DischargeClearancesPage: React.FC = () => {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
-                        className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm"
+                        className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 shadow-sm"
                       >
                         <div className="mb-3 min-w-0">
-                          <p className="text-[10px] font-mono font-bold text-neutral-500">{d.discharge_number}</p>
-                          <p className="text-sm font-bold text-neutral-900 mt-1 break-words">{patientName}</p>
+                          <p className="text-[10px] font-mono font-bold text-neutral-500 dark:text-neutral-500">{d.discharge_number}</p>
+                          <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100 mt-1 break-words">{patientName}</p>
                         </div>
 
-                        <div className="mb-3 rounded-lg bg-neutral-50 border border-neutral-100 px-2.5 py-2">
+                        <div className="mb-3 rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2">
                           <ActiveDischargeBedCell bedLine={bedLine} />
                         </div>
 
-                        <div className="mb-3 rounded-lg bg-neutral-50 border border-neutral-100 px-2.5 py-2">
+                        <div className="mb-3 rounded-lg bg-neutral-50 dark:bg-neutral-800 border border-neutral-100 dark:border-neutral-800 px-2.5 py-2">
                           <ActiveDischargeStayCell admissionDate={d.admission_date} dischargeDate={d.discharge_date} />
                         </div>
 
@@ -3390,7 +3392,7 @@ const DischargeClearancesPage: React.FC = () => {
                             {conditionLabel}
                           </span>
                           {d.gate_pass_number && (
-                            <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                            <span className="inline-flex items-center gap-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/50 px-2 py-0.5 rounded-full text-[10px] font-bold">
                               <BadgeCheck className="w-3 h-3" />
                               {d.gate_pass_number}
                             </span>
@@ -3424,7 +3426,7 @@ const DischargeClearancesPage: React.FC = () => {
                       <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
                       <col style={{ width: ACTIVE_DISCHARGE_DATA_COL_WIDTH }} />
                     </colgroup>
-                    <thead className="bg-neutral-50/90 border-b border-neutral-200 sticky top-0 z-10 backdrop-blur-sm">
+                    <thead className="bg-neutral-50 dark:bg-neutral-800/90 border-b border-neutral-200 dark:border-neutral-800 sticky top-0 z-10 backdrop-blur-sm">
                       <tr>
                         <th className={`${DISCHARGE_TABLE_HEAD} text-center`}>Sr.No</th>
                         <th className={`${DISCHARGE_TABLE_HEAD} text-left`}>
@@ -3460,21 +3462,21 @@ const DischargeClearancesPage: React.FC = () => {
                         return (
                           <tr
                             key={d.id}
-                            className="hover:bg-blue-50/30 transition-colors group even:bg-neutral-50/40"
+                            className="hover:bg-blue-50 dark:hover:bg-neutral-800 transition-colors group even:bg-neutral-50 dark:even:bg-neutral-800/40"
                           >
-                            <td className={`${DISCHARGE_TABLE_CELL_WRAP} text-center text-xs font-bold text-neutral-400 tabular-nums`}>
+                            <td className={`${DISCHARGE_TABLE_CELL_WRAP} text-center text-xs font-bold text-neutral-400 dark:text-neutral-500 tabular-nums`}>
                               {idx + 1}
                             </td>
                             <td className={DISCHARGE_TABLE_CELL_WRAP}>
                               <p
-                                className="font-mono text-[11px] font-bold text-neutral-900 leading-snug break-all"
+                                className="font-mono text-[11px] font-bold text-neutral-900 dark:text-neutral-100 leading-snug break-all"
                                 title={d.discharge_number}
                               >
                                 {d.discharge_number}
                               </p>
                             </td>
                             <td className={DISCHARGE_TABLE_CELL_WRAP}>
-                              <p className="text-sm font-semibold text-neutral-900 leading-snug break-words">
+                              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug break-words">
                                 {patientName}
                               </p>
                             </td>
@@ -3494,11 +3496,11 @@ const DischargeClearancesPage: React.FC = () => {
                                 >
                                   {conditionLabel}
                                 </span>
-                                <p className="text-[11px] text-neutral-600 leading-snug break-words">
-                                  <span className="text-neutral-400 block text-[9px] font-bold uppercase tracking-wide">
+                                <p className="text-[11px] text-neutral-600 dark:text-neutral-400 leading-snug break-words">
+                                  <span className="text-neutral-400 dark:text-neutral-500 block text-[9px] font-bold uppercase tracking-wide">
                                     {t('dischargeClearancesPage.table.followUp', 'Follow up')}
                                   </span>
-                                  <span className="font-medium text-neutral-800">
+                                  <span className="font-medium text-neutral-800 dark:text-neutral-200">
                                     {d.follow_up_date
                                       ? formatDate(d.follow_up_date)
                                       : t('dischargeClearancesPage.table.notScheduled', 'Not scheduled')}
@@ -3533,26 +3535,26 @@ const DischargeClearancesPage: React.FC = () => {
         {/* Final Bills Tab */}
         {selectedTab === 'bills' && (
           <div className="space-y-4">
-            <div className="bg-white rounded-2xl border border-neutral-200/90 p-4 shadow-sm">
+            <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800/90 p-4 shadow-sm">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-                <div className="flex items-center gap-2 text-sm text-neutral-600">
-                  <Receipt className="w-4 h-4 text-neutral-400 shrink-0" />
-                  <span className="font-medium text-neutral-800">
+                <div className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
+                  <Receipt className="w-4 h-4 text-neutral-400 dark:text-neutral-500 shrink-0" />
+                  <span className="font-medium text-neutral-800 dark:text-neutral-200">
                     {finalBills.length}{' '}
-                    <span className="font-normal text-neutral-500">
+                    <span className="font-normal text-neutral-500 dark:text-neutral-500">
                       {t('dischargeClearancesPage.finalBills.resultsLabel', 'final bill(s)')}
                     </span>
                   </span>
                 </div>
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="flex-1 min-w-[200px] sm:min-w-[220px]">
-                    <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-wide mb-1">
+                    <label className="block text-[10px] font-bold text-neutral-500 dark:text-neutral-500 uppercase tracking-wide mb-1">
                       {t('dischargeClearancesPage.finalBills.patientLabel', 'Patient')}
                     </label>
                     <select
                       value={finalBillQuery.patient_id}
                       onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, patient_id: e.target.value }))}
-                      className="w-full px-3 py-2 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-neutral-50/50"
+                      className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-neutral-50 dark:bg-neutral-800/50"
                     >
                       <option value="">{t('dischargeClearancesPage.finalBills.allPatients', 'All Patients')}</option>
                       {finalBillPatientOptions.map((patient) => (
@@ -3563,13 +3565,13 @@ const DischargeClearancesPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="w-full sm:w-44">
-                    <label className="block text-[10px] font-bold text-neutral-500 uppercase tracking-wide mb-1">
+                    <label className="block text-[10px] font-bold text-neutral-500 dark:text-neutral-500 uppercase tracking-wide mb-1">
                       {t('dischargeClearancesPage.finalBills.statusLabel', 'Status')}
                     </label>
                     <select
                       value={finalBillQuery.status}
                       onChange={(e) => setFinalBillQuery((prev) => ({ ...prev, status: e.target.value }))}
-                      className="w-full px-3 py-2 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-neutral-50/50"
+                      className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-neutral-50 dark:bg-neutral-800/50"
                     >
                       <option value="all">{t('dischargeClearancesPage.finalBills.allStatus', 'All Status')}</option>
                       <option value="pending">{t('dischargeClearancesPage.finalBills.statusPending', 'Pending')}</option>
@@ -3599,7 +3601,7 @@ const DischargeClearancesPage: React.FC = () => {
                         showApiError(error, 'Failed to load final bills');
                       }
                     }}
-                    className="px-4 py-2 border border-neutral-200 rounded-xl text-sm hover:bg-neutral-50 transition-colors font-medium"
+                    className="px-4 py-2 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium"
                   >
                     {t('dischargeClearancesPage.finalBills.clear', 'Clear')}
                   </button>
@@ -3608,32 +3610,32 @@ const DischargeClearancesPage: React.FC = () => {
             </div>
 
             {loading ? (
-              <div className="text-center py-16 bg-white rounded-2xl border border-neutral-200">
+              <div className="text-center py-16 bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800">
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-                <p className="text-neutral-600">{t('dischargeClearancesPage.loading.finalBills', 'Loading final bills...')}</p>
+                <p className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.loading.finalBills', 'Loading final bills...')}</p>
               </div>
             ) : finalBills.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-neutral-200 p-12 text-center shadow-sm">
-                <div className="w-14 h-14 rounded-2xl bg-neutral-100 flex items-center justify-center mx-auto mb-4">
-                  <Receipt className="w-7 h-7 text-neutral-400" />
+              <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-12 text-center shadow-sm">
+                <div className="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center mx-auto mb-4">
+                  <Receipt className="w-7 h-7 text-neutral-400 dark:text-neutral-500" />
                 </div>
-                <p className="text-neutral-800 font-semibold">{t('dischargeClearancesPage.empty.noFinalBills', 'No Final Bills Found')}</p>
-                <p className="text-neutral-500 text-sm mt-1 max-w-md mx-auto">
+                <p className="text-neutral-800 dark:text-neutral-200 font-semibold">{t('dischargeClearancesPage.empty.noFinalBills', 'No Final Bills Found')}</p>
+                <p className="text-neutral-500 dark:text-neutral-500 text-sm mt-1 max-w-md mx-auto">
                   {t('dischargeClearancesPage.empty.noFinalBillsDesc', 'Try adjusting filters or generate a final bill from an active discharge.')}
                 </p>
               </div>
             ) : (
-              <div className="bg-white rounded-2xl border border-neutral-200/90 overflow-hidden shadow-sm">
-                <div className="px-4 sm:px-5 py-3.5 border-b border-neutral-100 bg-gradient-to-r from-slate-50 via-white to-white">
-                  <h3 className="text-sm font-bold text-neutral-900">
+              <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800/90 overflow-hidden shadow-sm">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-neutral-100 dark:border-neutral-800 bg-gradient-to-r from-slate-50 dark:from-neutral-900 via-white dark:via-neutral-900 to-white dark:to-neutral-900">
+                  <h3 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                     {t('dischargeClearancesPage.finalBills.queueTitle', 'Final bills')}
                   </h3>
-                  <p className="text-[11px] text-neutral-500 mt-0.5">
+                  <p className="text-[11px] text-neutral-500 dark:text-neutral-500 mt-0.5">
                     {t('dischargeClearancesPage.finalBills.queueSubtitle', 'Review amounts, status, and open bill or linked discharge.')}
                   </p>
                 </div>
 
-                <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50/50">
+                <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
                   {finalBills.map((bill, idx) => {
                     const patientLabel =
                       cleanDisplayValue(bill.patient_name) ||
@@ -3648,15 +3650,15 @@ const DischargeClearancesPage: React.FC = () => {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.2) }}
-                        className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm"
+                        className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 shadow-sm"
                       >
                         <div className="flex items-start justify-between gap-3 mb-3">
                           <div className="min-w-0">
-                            <p className="font-mono text-[11px] font-bold text-neutral-800 break-all">
+                            <p className="font-mono text-[11px] font-bold text-neutral-800 dark:text-neutral-200 break-all">
                               {bill.bill_number || '—'}
                             </p>
-                            <p className="text-[11px] text-neutral-500 mt-1">{formatDate(bill.created_at)}</p>
-                            <p className="text-sm font-semibold text-neutral-900 mt-2 break-words">{patientLabel}</p>
+                            <p className="text-[11px] text-neutral-500 dark:text-neutral-500 mt-1">{formatDate(bill.created_at)}</p>
+                            <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 mt-2 break-words">{patientLabel}</p>
                           </div>
                           <span
                             className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${finalBillStatusClass(bill.status)}`}
@@ -3692,7 +3694,7 @@ const DischargeClearancesPage: React.FC = () => {
                             type="button"
                             onClick={() => handleViewDischargeFromBill(bill)}
                             disabled={viewDischargeLoadingId === bill.discharge_id}
-                            className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border border-neutral-300 bg-white text-neutral-800 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-50"
+                            className="inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border border-neutral-300 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 text-sm font-semibold hover:bg-neutral-50 dark:hover:bg-neutral-800 disabled:opacity-50"
                           >
                             {viewDischargeLoadingId === bill.discharge_id ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -3722,7 +3724,7 @@ const DischargeClearancesPage: React.FC = () => {
                       <col style={{ width: FINAL_BILL_COL_STATUS }} />
                       <col style={{ width: FINAL_BILL_COL_ACTION }} />
                     </colgroup>
-                    <thead className="bg-neutral-50/90 border-b border-neutral-200 sticky top-0 z-10 backdrop-blur-sm">
+                    <thead className="bg-neutral-50 dark:bg-neutral-800/90 border-b border-neutral-200 dark:border-neutral-800 sticky top-0 z-10 backdrop-blur-sm">
                       <tr>
                         <th className={`${FINAL_BILL_TABLE_HEAD} text-center`}>Sr.No</th>
                         <th className={`${FINAL_BILL_TABLE_HEAD} text-left`}>
@@ -3769,25 +3771,25 @@ const DischargeClearancesPage: React.FC = () => {
                         return (
                           <tr
                             key={`${bill.id}-${bill.bill_number}-${idx}`}
-                            className="hover:bg-blue-50/30 transition-colors even:bg-neutral-50/40"
+                            className="hover:bg-blue-50 dark:hover:bg-neutral-800 transition-colors even:bg-neutral-50 dark:even:bg-neutral-800/40"
                           >
-                            <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-neutral-400 tabular-nums`}>
+                            <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-neutral-400 dark:text-neutral-500 tabular-nums`}>
                               {idx + 1}
                             </td>
                             <td className={FINAL_BILL_TABLE_CELL}>
                               <p
-                                className="font-mono text-[11px] font-bold text-neutral-900 leading-snug break-all"
+                                className="font-mono text-[11px] font-bold text-neutral-900 dark:text-neutral-100 leading-snug break-all"
                                 title={bill.bill_number}
                               >
                                 {bill.bill_number || '—'}
                               </p>
                               <div className="flex gap-2 mt-1 text-[11px] leading-snug">
-                                <span className="text-neutral-400 font-semibold shrink-0 w-7">On</span>
-                                <span className="text-neutral-700 font-medium">{formatDate(bill.created_at)}</span>
+                                <span className="text-neutral-400 dark:text-neutral-500 font-semibold shrink-0 w-7">On</span>
+                                <span className="text-neutral-700 dark:text-neutral-300 font-medium">{formatDate(bill.created_at)}</span>
                               </div>
                             </td>
                             <td className={FINAL_BILL_TABLE_CELL}>
-                              <p className="text-sm font-semibold text-neutral-900 leading-snug break-words">
+                              <p className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 leading-snug break-words">
                                 {patientLabel}
                               </p>
                             </td>
@@ -3835,7 +3837,7 @@ const DischargeClearancesPage: React.FC = () => {
                                   type="button"
                                   onClick={() => handleViewDischargeFromBill(bill)}
                                   disabled={viewDischargeLoadingId === bill.discharge_id}
-                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-2 border border-neutral-300 bg-white text-neutral-800 rounded-lg hover:bg-neutral-50 text-[11px] font-semibold disabled:opacity-50"
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-2 border border-neutral-300 bg-white dark:bg-neutral-900 text-neutral-800 dark:text-neutral-200 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 text-[11px] font-semibold disabled:opacity-50"
                                 >
                                   {viewDischargeLoadingId === bill.discharge_id ? (
                                     <Loader2 className="w-3 h-3 animate-spin shrink-0" />
@@ -3869,102 +3871,102 @@ const DischargeClearancesPage: React.FC = () => {
             </div>
           ) : discharge && clearance ? (
             <>
-              <SheetHeader className="bg-neutral-50/70 border-b border-neutral-200">
+              <SheetHeader className="bg-neutral-50 dark:bg-neutral-800/70 border-b border-neutral-200 dark:border-neutral-800">
                 <div className="min-w-0 flex-1">
-                  <SheetTitle className="text-lg font-black text-neutral-900 truncate">{discharge.discharge_number}</SheetTitle>
+                  <SheetTitle className="text-lg font-black text-neutral-900 dark:text-neutral-100 truncate">{discharge.discharge_number}</SheetTitle>
                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-800 truncate max-w-[260px]">{resolveDischargePatientName(discharge as any)}</span>
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-800 dark:text-neutral-200 truncate max-w-[260px]">{resolveDischargePatientName(discharge as any)}</span>
                     <StatusBadge status={discharge.discharge_status} />
                   </div>
-                  <p className="text-xs text-neutral-500 mt-1 truncate">{resolveDischargeBedLine(discharge as any)} • {formatConditionLabel(discharge.condition_on_discharge)} {discharge.follow_up_date ? `• FU: ${formatDate(discharge.follow_up_date)}` : ''}</p>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 truncate">{resolveDischargeBedLine(discharge as any)} • {formatConditionLabel(discharge.condition_on_discharge)} {discharge.follow_up_date ? `• FU: ${formatDate(discharge.follow_up_date)}` : ''}</p>
                 </div>
                 <SheetCloseButton />
               </SheetHeader>
 
               <div className="space-y-6 py-6">
                 {/* Patient Information */}
-                <div className="bg-white rounded-xl border border-neutral-200 p-4">
-                  <h3 className="font-bold text-neutral-900 mb-3 flex items-center gap-2">
-                    <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><CheckCheck className="w-4 h-4" /></span>
+                <div className="bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200 dark:border-neutral-800 p-4">
+                  <h3 className="font-bold text-neutral-900 dark:text-neutral-100 mb-3 flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-600 flex items-center justify-center"><CheckCheck className="w-4 h-4" /></span>
                     {t('dischargeClearancesPage.drawer.patientAdmissionTitle', 'Patient & Admission')}
                   </h3>
                   <div className="space-y-3 text-sm">
                     <div className="flex justify-between gap-2">
-                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.patientLabel', 'Patient:')}</span>
-                      <span className="font-semibold text-neutral-900 text-right truncate max-w-[65%]">{resolveDischargePatientName(discharge as any) || '—'}</span>
+                      <span className="text-neutral-500 dark:text-neutral-400 shrink-0">{t('dischargeClearancesPage.drawer.patientLabel', 'Patient:')}</span>
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-100 text-right truncate max-w-[65%]">{resolveDischargePatientName(discharge as any) || '—'}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.appointmentLabel', 'Appointment:')}</span>
-                      <span className="font-mono font-semibold text-blue-700 text-right">{`APT-${discharge.appointment_id}`}</span>
+                      <span className="text-neutral-500 dark:text-neutral-400 shrink-0">{t('dischargeClearancesPage.drawer.appointmentLabel', 'Appointment:')}</span>
+                      <span className="font-mono font-semibold text-blue-700 dark:text-blue-400 text-right">{`APT-${discharge.appointment_id}`}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.doctorLabel', 'Doctor:')}</span>
-                      <span className="font-medium text-neutral-900 text-right truncate max-w-[65%]">{resolveDischargeDoctorName(discharge as any)}</span>
+                      <span className="text-neutral-500 dark:text-neutral-400 shrink-0">{t('dischargeClearancesPage.drawer.doctorLabel', 'Doctor:')}</span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-100 text-right truncate max-w-[65%]">{resolveDischargeDoctorName(discharge as any)}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.bedLabel', 'Bed:')}</span>
-                      <span className="font-medium text-neutral-900 text-right truncate max-w-[65%] text-xs">{resolveDischargeBedLine(discharge as any) || '—'}</span>
+                      <span className="text-neutral-500 dark:text-neutral-400 shrink-0">{t('dischargeClearancesPage.drawer.bedLabel', 'Bed:')}</span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-100 text-right truncate max-w-[65%] text-xs">{resolveDischargeBedLine(discharge as any) || '—'}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.admissionLabel', 'Admission:')}</span>
-                      <span className="font-medium text-neutral-900">{formatDate(discharge.admission_date)}</span>
+                      <span className="text-neutral-500 dark:text-neutral-400 shrink-0">{t('dischargeClearancesPage.drawer.admissionLabel', 'Admission:')}</span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-100">{formatDate(discharge.admission_date)}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.dischargeLabel', 'Discharge:')}</span>
-                      <span className="font-medium text-neutral-900">{formatDate(discharge.discharge_date)}</span>
+                      <span className="text-neutral-500 dark:text-neutral-400 shrink-0">{t('dischargeClearancesPage.drawer.dischargeLabel', 'Discharge:')}</span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-100">{formatDate(discharge.discharge_date)}</span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-neutral-500 shrink-0">{t('dischargeClearancesPage.drawer.followUpLabel', 'Follow-up:')}</span>
-                      <span className="font-medium text-neutral-900">{discharge.follow_up_date ? formatDate(discharge.follow_up_date) : '—'}</span>
+                      <span className="text-neutral-500 dark:text-neutral-400 shrink-0">{t('dischargeClearancesPage.drawer.followUpLabel', 'Follow-up:')}</span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-100">{discharge.follow_up_date ? formatDate(discharge.follow_up_date) : '—'}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Clinical Information */}
-                <div className="bg-neutral-50 rounded-lg p-4">
-                  <h3 className="font-semibold text-neutral-900 mb-3">
+                <div className="bg-neutral-50 dark:bg-neutral-800 rounded-lg p-4">
+                  <h3 className="font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
                     {t('dischargeClearancesPage.drawer.clinicalInfoTitle', 'Clinical Information')}
                   </h3>
                   <div className="space-y-3 text-sm">
                     <div>
-                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.diagnosisAdmission', 'Diagnosis at Admission')}</p>
-                      <p className="text-neutral-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 dark:text-neutral-400 mb-1">{t('dischargeClearancesPage.drawer.diagnosisAdmission', 'Diagnosis at Admission')}</p>
+                      <p className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900 p-2 rounded">
                         {discharge.diagnosis_at_admission}
                       </p>
                     </div>
                     <div>
-                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.diagnosisDischarge', 'Diagnosis at Discharge')}</p>
-                      <p className="text-neutral-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 dark:text-neutral-400 mb-1">{t('dischargeClearancesPage.drawer.diagnosisDischarge', 'Diagnosis at Discharge')}</p>
+                      <p className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900 p-2 rounded">
                         {discharge.diagnosis_at_discharge}
                       </p>
                     </div>
                     <div>
-                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.treatmentSummary', 'Treatment Summary')}</p>
-                      <p className="text-neutral-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 dark:text-neutral-400 mb-1">{t('dischargeClearancesPage.drawer.treatmentSummary', 'Treatment Summary')}</p>
+                      <p className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900 p-2 rounded">
                         {discharge.treatment_summary}
                       </p>
                     </div>
                     <div>
-                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.conditionDischarge', 'Condition on Discharge')}</p>
-                      <p className="text-neutral-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 dark:text-neutral-400 mb-1">{t('dischargeClearancesPage.drawer.conditionDischarge', 'Condition on Discharge')}</p>
+                      <p className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900 p-2 rounded">
                         {discharge.condition_on_discharge}
                       </p>
                     </div>
                     <div>
-                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.postMedications', 'Post Medications')}</p>
-                      <p className="text-neutral-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 dark:text-neutral-400 mb-1">{t('dischargeClearancesPage.drawer.postMedications', 'Post Medications')}</p>
+                      <p className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900 p-2 rounded">
                         {discharge.post_medications}
                       </p>
                     </div>
                     <div>
-                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.homeCareInstructions', 'Home Care Instructions')}</p>
-                      <p className="text-neutral-900 bg-white p-2 rounded">
+                      <p className="text-neutral-600 dark:text-neutral-400 mb-1">{t('dischargeClearancesPage.drawer.homeCareInstructions', 'Home Care Instructions')}</p>
+                      <p className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900 p-2 rounded">
                         {discharge.home_care_instructions}
                       </p>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.followUpDateLabel', 'Follow-up Date:')}</span>
-                      <span className="font-medium text-neutral-900">
+                      <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.followUpDateLabel', 'Follow-up Date:')}</span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-100">
                         {formatDate(discharge.follow_up_date)}
                       </span>
                     </div>
@@ -3972,40 +3974,40 @@ const DischargeClearancesPage: React.FC = () => {
                 </div>
 
                 {/* Discharge Overview from GET /discharge/{id} */}
-                <div className="bg-neutral-50 rounded-lg p-4 border border-neutral-100">
-                  <h3 className="font-semibold text-neutral-900 mb-3 flex items-center gap-2">
+                <div className="bg-neutral-50 dark:bg-neutral-800 rounded-lg p-4 border border-neutral-100 dark:border-neutral-800">
+                  <h3 className="font-semibold text-neutral-900 dark:text-neutral-100 mb-3 flex items-center gap-2">
                     <BadgeCheck className="w-4 h-4 text-blue-600" /> {t('dischargeClearancesPage.drawer.dischargeOverviewTitle', 'Discharge Overview')}
                   </h3>
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between gap-2">
-                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.dischargeNoLabel', 'Discharge No:')}</span>
-                      <span className="font-mono font-medium text-neutral-900 truncate">{discharge.discharge_number}</span>
+                      <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.dischargeNoLabel', 'Discharge No:')}</span>
+                      <span className="font-mono font-medium text-neutral-900 dark:text-neutral-100 truncate">{discharge.discharge_number}</span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.statusLabel', 'Status:')}</span>
+                      <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.statusLabel', 'Status:')}</span>
                       <StatusBadge status={discharge.discharge_status} />
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.gatePassLabel', 'Gate Pass:')}</span>
-                      <span className="font-mono font-medium text-neutral-900">{discharge.gate_pass_number || '—'}</span>
+                      <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.gatePassLabel', 'Gate Pass:')}</span>
+                      <span className="font-mono font-medium text-neutral-900 dark:text-neutral-100">{discharge.gate_pass_number || '—'}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.createdLabel', 'Created:')}</span>
-                      <span className="font-medium text-neutral-900">{formatDateTime(discharge.created_at)}</span>
+                      <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.createdLabel', 'Created:')}</span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-100">{formatDateTime(discharge.created_at)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.updatedLabel', 'Updated:')}</span>
-                      <span className="font-medium text-neutral-900">{formatDateTime(discharge.updated_at)}</span>
+                      <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.updatedLabel', 'Updated:')}</span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-100">{formatDateTime(discharge.updated_at)}</span>
                     </div>
                     <div>
-                      <p className="text-neutral-600 mb-1">{t('dischargeClearancesPage.drawer.dischargeNotesTitle', 'Discharge Notes')}</p>
-                      <p className="text-neutral-900 bg-white p-2 rounded border border-neutral-100 min-h-[36px]">{discharge.discharge_notes || '—'}</p>
+                      <p className="text-neutral-600 dark:text-neutral-400 mb-1">{t('dischargeClearancesPage.drawer.dischargeNotesTitle', 'Discharge Notes')}</p>
+                      <p className="text-neutral-900 dark:text-neutral-100 bg-white dark:bg-neutral-900 p-2 rounded border border-neutral-100 dark:border-neutral-800 min-h-[36px]">{discharge.discharge_notes || '—'}</p>
                     </div>
                     {(discharge.pharmacy_notes || discharge.billing_notes || discharge.payment_notes) && (
                       <div className="pt-2 space-y-1">
-                        {discharge.pharmacy_notes && <div className="text-xs"><span className="font-semibold text-neutral-700">Pharmacy:</span> <span className="text-neutral-600">{discharge.pharmacy_notes}</span></div>}
-                        {discharge.billing_notes && <div className="text-xs"><span className="font-semibold text-neutral-700">Billing:</span> <span className="text-neutral-600">{discharge.billing_notes}</span></div>}
-                        {discharge.payment_notes && <div className="text-xs"><span className="font-semibold text-neutral-700">Payment:</span> <span className="text-neutral-600">{discharge.payment_notes}</span></div>}
+                        {discharge.pharmacy_notes && <div className="text-xs"><span className="font-semibold text-neutral-700 dark:text-neutral-300">Pharmacy:</span> <span className="text-neutral-600 dark:text-neutral-400">{discharge.pharmacy_notes}</span></div>}
+                        {discharge.billing_notes && <div className="text-xs"><span className="font-semibold text-neutral-700 dark:text-neutral-300">Billing:</span> <span className="text-neutral-600 dark:text-neutral-400">{discharge.billing_notes}</span></div>}
+                        {discharge.payment_notes && <div className="text-xs"><span className="font-semibold text-neutral-700 dark:text-neutral-300">Payment:</span> <span className="text-neutral-600 dark:text-neutral-400">{discharge.payment_notes}</span></div>}
                       </div>
                     )}
                   </div>
@@ -4037,46 +4039,46 @@ const DischargeClearancesPage: React.FC = () => {
 
                 {/* Final Bill */}
                 {finalBill && (
-                  <div className="bg-neutral-50 rounded-lg p-4">
-                    <h3 className="font-semibold text-neutral-900 mb-3">
+                  <div className="bg-neutral-50 dark:bg-neutral-800 rounded-lg p-4">
+                    <h3 className="font-semibold text-neutral-900 dark:text-neutral-100 mb-3">
                       {t('dischargeClearancesPage.drawer.finalBillTitle', 'Final Bill')}
                     </h3>
                     {dischargeNextAction === 'generate_final_bill' && (
-                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded px-2 py-1.5 mb-3">
+                      <p className="text-xs text-amber-800 bg-amber-50 dark:bg-amber-900/30 border border-amber-100 rounded px-2 py-1.5 mb-3">
                         {t('dischargeClearancesPage.drawer.requiredBeforeBilling', 'Required before billing clearance.')}
                       </p>
                     )}
                     <div className="space-y-2 text-sm">
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.billNumberLabel', 'Bill Number:')}</span>
-                        <span className="font-medium text-neutral-900">
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.billNumberLabel', 'Bill Number:')}</span>
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {finalBill.bill_number}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.grossTotalLabel', 'Gross Total:')}</span>
-                        <span className="font-medium text-neutral-900">
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.grossTotalLabel', 'Gross Total:')}</span>
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {formatCurrency(finalBill.gross_total)}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.discountLabel', 'Discount:')}</span>
-                        <span className="font-medium text-neutral-900">
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.discountLabel', 'Discount:')}</span>
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {formatCurrency(
                             finalBill.discount_amount ?? finalBill.discount
                           )}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.netTotalLabel', 'Net Total:')}</span>
-                        <span className="font-medium text-neutral-900">
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.netTotalLabel', 'Net Total:')}</span>
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {formatCurrency(finalBill.net_total)}
                         </span>
                       </div>
                       <div className="border-t border-neutral-300 pt-2">
                         <div className="flex justify-between">
-                          <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.balanceAmountLabel', 'Balance Amount:')}</span>
-                          <span className="font-bold text-neutral-900">
+                          <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.balanceAmountLabel', 'Balance Amount:')}</span>
+                          <span className="font-bold text-neutral-900 dark:text-neutral-100">
                             {formatCurrency(finalBill.balance_amount)}
                           </span>
                         </div>
@@ -4090,35 +4092,35 @@ const DischargeClearancesPage: React.FC = () => {
                   <div className="border-2 border-green-500 rounded-lg p-4 bg-green-50">
                     <div className="flex items-center gap-2 mb-3">
                       <CheckCircle className="w-5 h-5 text-green-600" />
-                      <h3 className="font-semibold text-neutral-900">{t('dischargeClearancesPage.drawer.gatePassTitle', 'Gate Pass')}</h3>
+                      <h3 className="font-semibold text-neutral-900 dark:text-neutral-100">{t('dischargeClearancesPage.drawer.gatePassTitle', 'Gate Pass')}</h3>
                     </div>
-                    <div className="space-y-2 text-sm bg-white p-3 rounded">
+                    <div className="space-y-2 text-sm bg-white dark:bg-neutral-900 p-3 rounded">
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.gatePassNoLabel', 'Gate Pass #:')}</span>
-                        <span className="font-medium text-neutral-900">
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.gatePassNoLabel', 'Gate Pass #:')}</span>
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {gatePass.gate_pass_number}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.patientCardLabel', 'Patient:')}</span>
-                        <span className="font-medium text-neutral-900">
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.patientCardLabel', 'Patient:')}</span>
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {gatePass.patient_name}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.wardLabel', 'Ward:')}</span>
-                        <span className="font-medium text-neutral-900">
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.wardLabel', 'Ward:')}</span>
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {gatePass.ward_name}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.bedCardLabel', 'Bed:')}</span>
-                        <span className="font-medium text-neutral-900">
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.bedCardLabel', 'Bed:')}</span>
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
                           {gatePass.bed_number}
                         </span>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-neutral-600">{t('dischargeClearancesPage.drawer.paymentStatusLabel', 'Payment Status:')}</span>
+                        <span className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.drawer.paymentStatusLabel', 'Payment Status:')}</span>
                         <span className="font-medium text-green-600">
                           {gatePass.payment_status}
                         </span>
@@ -4149,7 +4151,7 @@ const DischargeClearancesPage: React.FC = () => {
 
           <SheetBody className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.patientName', 'Patient Name')} <span className="text-red-500">*</span>
               </label>
               <select
@@ -4175,7 +4177,7 @@ const DischargeClearancesPage: React.FC = () => {
                 onFocus={() => {
                   if (initiatePatients.length === 0) fetchInitiateMeta();
                 }}
-                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white cursor-pointer ${initiateFormErrors.patient_id ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white dark:bg-neutral-900 cursor-pointer ${initiateFormErrors.patient_id ? 'border-red-500 focus:ring-red-500' : 'border-neutral-300'}`}
               >
                 <option value="">
                   {admittedPatients.length === 0
@@ -4191,7 +4193,7 @@ const DischargeClearancesPage: React.FC = () => {
                 ))}
               </select>
               {admittedPatients.length === 0 && initiatePatients.length > 0 && bedFloors.length > 0 && (
-                <p className="text-xs text-neutral-500 mt-1.5">
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1.5">
                   {t('dischargeClearancesPage.dialogs.admittedHint1', 'Only patients currently admitted (occupying a bed) are listed.')}
                   {' '}
                   {t('dischargeClearancesPage.dialogs.admittedHint2', 'Assign patient to bed first.')}
@@ -4202,36 +4204,36 @@ const DischargeClearancesPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
-                  {t('dischargeClearancesPage.dialogs.appointment', 'Appointment')} <span className="text-red-500">*</span> <span className="text-[11px] text-neutral-400 font-normal">{t('dischargeClearancesPage.dialogs.autoFilled', '(auto-filled)')}</span>
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                  {t('dischargeClearancesPage.dialogs.appointment', 'Appointment')} <span className="text-red-500">*</span> <span className="text-[11px] text-neutral-400 dark:text-neutral-400 font-normal">{t('dischargeClearancesPage.dialogs.autoFilled', '(auto-filled)')}</span>
                 </label>
-                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex items-center ${initiateFormErrors.appointment_id ? 'border-red-500 bg-red-50/30' : selectedAppointmentDisplay ? 'border-blue-200 bg-blue-50/40 text-blue-900' : 'border-neutral-300 bg-neutral-50 text-neutral-400'}`}>
-                  <span className={`truncate font-mono font-semibold ${selectedAppointmentDisplay ? 'text-blue-900' : ''}`}>{selectedAppointmentDisplay || t('dischargeClearancesPage.dialogs.selectPatientFirst', '— Select patient first')}</span>
+                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex items-center ${initiateFormErrors.appointment_id ? 'border-red-500 bg-red-50 dark:bg-red-900/30/30' : selectedAppointmentDisplay ? 'border-blue-200 bg-blue-50 dark:bg-blue-900/30/40 text-blue-900 dark:text-blue-100' : 'border-neutral-300 bg-neutral-50 dark:bg-neutral-800 text-neutral-400 dark:text-neutral-400'}`}>
+                  <span className={`truncate font-mono font-semibold ${selectedAppointmentDisplay ? 'text-blue-900 dark:text-blue-100' : ''}`}>{selectedAppointmentDisplay || t('dischargeClearancesPage.dialogs.selectPatientFirst', '— Select patient first')}</span>
                 </div>
                 {initiateFormErrors.appointment_id && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.appointment_id}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
-                  {t('dischargeClearancesPage.dialogs.bedDetails', 'Bed Details')} <span className="text-red-500">*</span> <span className="text-[11px] text-neutral-400 font-normal">{t('dischargeClearancesPage.dialogs.autoFilled', '(auto-filled)')}</span>
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                  {t('dischargeClearancesPage.dialogs.bedDetails', 'Bed Details')} <span className="text-red-500">*</span> <span className="text-[11px] text-neutral-400 dark:text-neutral-400 font-normal">{t('dischargeClearancesPage.dialogs.autoFilled', '(auto-filled)')}</span>
                 </label>
-                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex flex-col justify-center ${initiateFormErrors.bed_id ? 'border-red-500 bg-red-50/30' : selectedBedDetail ? 'border-emerald-200 bg-emerald-50/40' : 'border-neutral-300 bg-neutral-50 text-neutral-400'}`}>
+                <div className={`w-full px-3 py-2 border rounded-lg text-sm min-h-[38px] flex flex-col justify-center ${initiateFormErrors.bed_id ? 'border-red-500 bg-red-50 dark:bg-red-900/30/30' : selectedBedDetail ? 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-900/30/40' : 'border-neutral-300 bg-neutral-50 dark:bg-neutral-800 text-neutral-400 dark:text-neutral-400'}`}>
                   {selectedBedDetail ? (
                     <div className="space-y-0.5">
                       <div className="font-bold text-emerald-900 truncate text-xs">{selectedBedDetail.floor}</div>
-                      <div className="font-medium text-neutral-800 truncate text-xs">{selectedBedDetail.room}</div>
-                      <div className="font-mono font-semibold text-blue-700 truncate text-xs">{selectedBedDetail.bed} • ID: {initiateForm.bed_id}</div>
+                      <div className="font-medium text-neutral-800 dark:text-neutral-200 truncate text-xs">{selectedBedDetail.room}</div>
+                      <div className="font-mono font-semibold text-blue-700 dark:text-blue-400 truncate text-xs">{selectedBedDetail.bed} • ID: {initiateForm.bed_id}</div>
                     </div>
                   ) : (
-                    <span className="text-sm text-neutral-400">{t('dischargeClearancesPage.dialogs.selectPatientAutoFill', '— Select patient to auto-fill')}</span>
+                    <span className="text-sm text-neutral-400 dark:text-neutral-400">{t('dischargeClearancesPage.dialogs.selectPatientAutoFill', '— Select patient to auto-fill')}</span>
                   )}
                 </div>
                 {initiateFormErrors.bed_id && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.bed_id}</p>}
-                {!selectedBedDetail && initiateForm.bed_id > 0 && <p className="text-xs text-neutral-500 mt-1">Bed ID: {initiateForm.bed_id}</p>}
+                {!selectedBedDetail && initiateForm.bed_id > 0 && <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Bed ID: {initiateForm.bed_id}</p>}
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.diagnosisAtDischarge', 'Diagnosis at Discharge')} <span className="text-red-500">*</span>
               </label>
               <textarea
@@ -4248,7 +4250,7 @@ const DischargeClearancesPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.treatmentSummary', 'Treatment Summary')} <span className="text-red-500">*</span>
               </label>
               <textarea
@@ -4266,7 +4268,7 @@ const DischargeClearancesPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   {t('dischargeClearancesPage.dialogs.conditionOnDischarge', 'Condition on Discharge')} <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -4286,7 +4288,7 @@ const DischargeClearancesPage: React.FC = () => {
                 {initiateFormErrors.condition_on_discharge && <p className="text-xs text-red-600 mt-1">{initiateFormErrors.condition_on_discharge}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   {t('dischargeClearancesPage.dialogs.followUpDate', 'Follow-up Date')} <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -4303,7 +4305,7 @@ const DischargeClearancesPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.postMedications', 'Post Medications')}
               </label>
               <textarea
@@ -4316,7 +4318,7 @@ const DischargeClearancesPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.homeCareInstructions', 'Home Care Instructions')}
               </label>
               <textarea
@@ -4329,7 +4331,7 @@ const DischargeClearancesPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.dischargeNotes', 'Discharge Notes')}
               </label>
               <textarea
@@ -4347,7 +4349,7 @@ const DischargeClearancesPage: React.FC = () => {
                 setInitiateDischargeDlgOpen(false);
                 setInitiateFormErrors({});
               }}
-              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium text-sm w-full sm:w-auto"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium text-sm w-full sm:w-auto"
             >
               {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
@@ -4375,14 +4377,14 @@ const DischargeClearancesPage: React.FC = () => {
 
           <div className="space-y-4 py-4">
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.notesLabel', 'Notes')}
               </label>
               <textarea
                 value={pharmacyNotes}
                 onChange={(e) => setPharmacyNotes(e.target.value)}
                 rows={4}
-                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder={t('dischargeClearancesPage.dialogs.addClearanceNotes', 'Add clearance notes...')}
               />
             </div>
@@ -4391,7 +4393,7 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setClearPharmacyDlgOpen(false)}
-              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium"
             >
               {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
@@ -4429,7 +4431,7 @@ const DischargeClearancesPage: React.FC = () => {
           </DialogHeader>
 
           {discharge && (
-            <div className="rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-xs text-blue-900">
+            <div className="rounded-lg border border-blue-100 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-900/30 px-3 py-2 text-xs text-blue-900 dark:text-blue-100">
               <p>
                 <span className="font-semibold">{t('dischargeClearancesPage.dialogs.patient', 'Patient')}:</span>{' '}
                 {resolveDischargePatientName(discharge as ActiveDischarge & Record<string, unknown>)}
@@ -4437,48 +4439,48 @@ const DischargeClearancesPage: React.FC = () => {
               <p className="mt-1">
                 <span className="font-semibold">{t('dischargeClearancesPage.dialogs.dischargeRef', 'Discharge')}:</span>{' '}
                 {discharge.discharge_number}
-                <span className="text-blue-700/80"> · ID {discharge.id}</span>
+                <span className="text-blue-700 dark:text-blue-400/80"> · ID {discharge.id}</span>
               </p>
             </div>
           )}
 
           <div className="space-y-4 py-4">
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.admissionBed', 'Admission bed')}{' '}
                 <span className="text-red-500">*</span>
               </label>
               {generateBillBedLoading ? (
-                <div className="flex items-center gap-2 px-3 py-3 border border-neutral-200 rounded-lg bg-neutral-50 text-sm text-neutral-600">
+                <div className="flex items-center gap-2 px-3 py-3 border border-neutral-200 dark:border-neutral-800 rounded-lg bg-neutral-50 dark:bg-neutral-800 text-sm text-neutral-600 dark:text-neutral-400">
                   <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
                   {t('dischargeClearancesPage.dialogs.loadingBed', 'Fetching bed from discharge & appointment…')}
                 </div>
               ) : generateBillBedDetail && isValidNumericId(generateBillBedDetail.bedId) ? (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 space-y-1.5">
-                  <p className="text-xs font-mono font-bold text-emerald-800">
+                <div className="rounded-lg border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-900/30 px-3 py-2.5 space-y-1.5">
+                  <p className="text-xs font-mono font-bold text-emerald-800 dark:text-emerald-400">
                     {t('dischargeClearancesPage.dialogs.bedId', 'Bed ID')}: {generateBillBedDetail.bedId}
                   </p>
                   {generateBillBedDetail.floor && (
-                    <p className="text-[11px] text-neutral-700">
-                      <span className="font-semibold text-neutral-500">{t('dischargeClearancesPage.table.bed', 'Bed')} · Floor:</span>{' '}
+                    <p className="text-[11px] text-neutral-700 dark:text-neutral-300">
+                      <span className="font-semibold text-neutral-500 dark:text-neutral-500">{t('dischargeClearancesPage.table.bed', 'Bed')} · Floor:</span>{' '}
                       {generateBillBedDetail.floor}
                     </p>
                   )}
                   {generateBillBedDetail.room && (
-                    <p className="text-[11px] text-neutral-700">
-                      <span className="font-semibold text-neutral-500">Room:</span> {generateBillBedDetail.room}
+                    <p className="text-[11px] text-neutral-700 dark:text-neutral-300">
+                      <span className="font-semibold text-neutral-500 dark:text-neutral-500">Room:</span> {generateBillBedDetail.room}
                     </p>
                   )}
                   {generateBillBedDetail.bed && (
-                    <p className="text-[11px] text-neutral-800 font-medium">{generateBillBedDetail.bed}</p>
+                    <p className="text-[11px] text-neutral-800 dark:text-neutral-200 font-medium">{generateBillBedDetail.bed}</p>
                   )}
                   {generateBillBedDetail.detail && (
-                    <p className="text-[10px] text-neutral-500 leading-snug">{generateBillBedDetail.detail}</p>
+                    <p className="text-[10px] text-neutral-500 dark:text-neutral-500 leading-snug">{generateBillBedDetail.detail}</p>
                   )}
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-900/50 rounded-lg px-3 py-2">
                     {t(
                       'dischargeClearancesPage.dialogs.bedNotFound',
                       'Could not auto-detect bed. Enter Bed ID from admission (Swagger bed_id).',
@@ -4495,14 +4497,14 @@ const DischargeClearancesPage: React.FC = () => {
                       })
                     }
                     placeholder="e.g. 11"
-                    className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.discountAmount', 'Discount Amount')}
               </label>
               <input
@@ -4515,12 +4517,12 @@ const DischargeClearancesPage: React.FC = () => {
                   })
                 }
                 min={0}
-                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.additionalDoctorVisits', 'Additional Doctor Visits')}
               </label>
               <input
@@ -4533,12 +4535,12 @@ const DischargeClearancesPage: React.FC = () => {
                   })
                 }
                 min={0}
-                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.gstRate', 'GST Rate (%)')}
               </label>
               <input
@@ -4552,9 +4554,9 @@ const DischargeClearancesPage: React.FC = () => {
                     gst_rate: Math.min(28, Math.max(0, Number(e.target.value) || 0)),
                   })
                 }
-                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              <p className="text-[11px] text-neutral-500 mt-1">
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-500 mt-1">
                 {t('dischargeClearancesPage.dialogs.gstRateHint', 'Allowed range: 0–28% (sent as gst_rate to API)')}
               </p>
             </div>
@@ -4572,13 +4574,13 @@ const DischargeClearancesPage: React.FC = () => {
                 }
                 className="w-4 h-4 rounded border-neutral-300"
               />
-              <label htmlFor="priorOpd" className="text-sm text-neutral-700">
+              <label htmlFor="priorOpd" className="text-sm text-neutral-700 dark:text-neutral-300">
                 {t('dischargeClearancesPage.dialogs.includePriorOpd', 'Include Prior OPD Balance')}
               </label>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-2">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">
                 {t('dischargeClearancesPage.dialogs.procedureCharges', 'Procedure Charges')}
               </label>
               <div className="space-y-2">
@@ -4622,7 +4624,7 @@ const DischargeClearancesPage: React.FC = () => {
                           procedure_charges: updated,
                         });
                       }}
-                      className="px-2 py-1 text-red-600 hover:bg-red-50 rounded text-sm"
+                      className="px-2 py-1 text-red-600 hover:bg-red-50 dark:hover:bg-neutral-800 rounded text-sm"
                     >
                       {t('dischargeClearancesPage.dialogs.removeCharge', 'Remove')}
                     </button>
@@ -4639,14 +4641,14 @@ const DischargeClearancesPage: React.FC = () => {
                     ],
                   })
                 }
-                className="mt-2 text-sm text-blue-600 hover:text-blue-700 font-medium"
+                className="mt-2 text-sm text-blue-600 hover:text-blue-700 dark:text-blue-400 font-medium"
               >
                 {t('dischargeClearancesPage.dialogs.addProcedureCharge', '+ Add Procedure Charge')}
               </button>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.notesLabel', 'Notes')}
               </label>
               <textarea
@@ -4658,7 +4660,7 @@ const DischargeClearancesPage: React.FC = () => {
                   })
                 }
                 rows={2}
-                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           </div>
@@ -4666,7 +4668,7 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setGenerateBillDlgOpen(false)}
-              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium"
             >
               {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
@@ -4699,14 +4701,14 @@ const DischargeClearancesPage: React.FC = () => {
 
           <div className="space-y-4 py-4">
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.billingNotes', 'Billing Notes')}
               </label>
               <textarea
                 value={billingNotes}
                 onChange={(e) => setBillingNotes(e.target.value)}
                 rows={4}
-                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder={t('dischargeClearancesPage.dialogs.addClearanceNotes', 'Add clearance notes...')}
               />
             </div>
@@ -4715,7 +4717,7 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setClearBillingDlgOpen(false)}
-              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium"
             >
               {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
@@ -4748,7 +4750,7 @@ const DischargeClearancesPage: React.FC = () => {
 
           <div className="space-y-4 py-4">
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.paymentMethod', 'Payment Method')}
               </label>
               <select
@@ -4756,7 +4758,7 @@ const DischargeClearancesPage: React.FC = () => {
                 onChange={(e) =>
                   setPaymentMethod(e.target.value as any)
                 }
-                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="cash">{t('dischargeClearancesPage.paymentMethods.cash', 'Cash')}</option>
                 <option value="card">{t('dischargeClearancesPage.paymentMethods.card', 'Card')}</option>
@@ -4768,28 +4770,28 @@ const DischargeClearancesPage: React.FC = () => {
 
             {paymentMethod !== 'cash' && (
               <div>
-                <label className="block text-sm font-medium text-neutral-700 mb-1">
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                   {t('dischargeClearancesPage.dialogs.transactionRef', 'Transaction Reference *')}
                 </label>
                 <input
                   type="text"
                   value={transactionRef}
                   onChange={(e) => setTransactionRef(e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder={t('dischargeClearancesPage.dialogs.enterTransactionId', 'Enter transaction ID/reference')}
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-1">
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
                 {t('dischargeClearancesPage.dialogs.notesLabel', 'Notes')}
               </label>
               <textarea
                 value={paymentNotes}
                 onChange={(e) => setPaymentNotes(e.target.value)}
                 rows={3}
-                className="w-full px-3 py-2 border border-neutral-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder={t('dischargeClearancesPage.dialogs.addPaymentNotes', 'Add payment notes...')}
               />
             </div>
@@ -4798,7 +4800,7 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setClearPaymentDlgOpen(false)}
-              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium"
             >
               {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
@@ -4838,7 +4840,7 @@ const DischargeClearancesPage: React.FC = () => {
           <div className="flex gap-2 justify-end mt-6">
             <button
               onClick={() => setApproveDlgOpen(false)}
-              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium"
             >
               {t('dischargeClearancesPage.dialogs.cancel', 'Cancel')}
             </button>
@@ -4877,18 +4879,18 @@ const DischargeClearancesPage: React.FC = () => {
           {viewBillLoading ? (
             <div className="py-12 flex flex-col items-center gap-2">
               <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-              <p className="text-sm text-neutral-600">{t('dischargeClearancesPage.loading.bill', 'Loading bill…')}</p>
+              <p className="text-sm text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.loading.bill', 'Loading bill…')}</p>
             </div>
           ) : viewedFinalBill ? (
             <FinalBillDetailView bill={viewedFinalBill} patientLabel={viewBillPatientLabel} />
           ) : (
-            <p className="text-sm text-neutral-500 py-4">{t('dischargeClearancesPage.dialogs.noBillData', 'No bill data available.')}</p>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 py-4">{t('dischargeClearancesPage.dialogs.noBillData', 'No bill data available.')}</p>
           )}
-          <div className="flex justify-end mt-4 pt-2 border-t border-neutral-100">
+          <div className="flex justify-end mt-4 pt-2 border-t border-neutral-100 dark:border-neutral-800">
             <button
               type="button"
               onClick={() => setViewBillDlgOpen(false)}
-              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 transition-colors font-medium text-sm"
+              className="px-4 py-2 border border-neutral-300 rounded-lg hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors font-medium text-sm"
             >
               {t('dischargeClearancesPage.dialogs.close', 'Close')}
             </button>

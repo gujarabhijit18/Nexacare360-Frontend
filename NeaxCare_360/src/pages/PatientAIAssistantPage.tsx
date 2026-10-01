@@ -58,6 +58,8 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { 
   useApiQuery, 
   PageLoadingState,

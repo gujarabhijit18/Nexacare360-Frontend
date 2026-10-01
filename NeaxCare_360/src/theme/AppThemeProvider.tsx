@@ -25,51 +25,86 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     root.style.setProperty('--text-primary', AppTheme.colors.text.primary);
     root.style.setProperty('--text-secondary', AppTheme.colors.text.secondary);
 
-    // Dynamic style block injection to override and enforce Premium Healthcare Design System
+    // Dynamic style block injection to enforce Premium Healthcare Design System with Dark/Light scoping
     const style = document.createElement('style');
     style.innerHTML = `
       * {
         font-family: ${AppTheme.typography.fontFamily.primary}, ${AppTheme.typography.fontFamily.fallback} !important;
       }
-      body {
+      
+      /* Light Mode Enforcement */
+      html:not(.dark) body {
         background-color: ${AppTheme.colors.background.app} !important;
         color: ${AppTheme.colors.text.primary} !important;
       }
-      h1, h2, h3, h4, h5, h6, .font-heading {
+      html:not(.dark) h1, html:not(.dark) h2, html:not(.dark) h3, html:not(.dark) h4, html:not(.dark) h5, html:not(.dark) h6, html:not(.dark) .font-heading {
         color: ${AppTheme.colors.text.heading} !important;
       }
-      /* Cards */
-      .glass-card, .glassmorphism, .card {
+      html:not(.dark) .glass-card, html:not(.dark) .glassmorphism, html:not(.dark) .card {
         background: ${AppTheme.components.card.background} !important;
         border-radius: ${AppTheme.components.card.radius} !important;
         border: ${AppTheme.components.card.border} !important;
         box-shadow: ${AppTheme.components.card.shadow} !important;
       }
-      /* Inputs */
-      input, select, textarea {
+      html:not(.dark) input, html:not(.dark) select, html:not(.dark) textarea {
         background-color: ${AppTheme.components.input.background} !important;
         border: 1px solid ${AppTheme.components.input.border} !important;
         color: ${AppTheme.components.input.text} !important;
         border-radius: ${AppTheme.components.input.radius} !important;
-        height: ${AppTheme.components.input.height};
       }
-      input:focus, select:focus, textarea:focus {
+      html:not(.dark) input:focus, html:not(.dark) select:focus, html:not(.dark) textarea:focus {
         border-color: ${AppTheme.components.input.focusBorder} !important;
         outline: none !important;
         box-shadow: 0 0 0 2px ${AppTheme.colors.brand.primaryLight} !important;
       }
-      input::placeholder, textarea::placeholder {
+      html:not(.dark) input::placeholder, html:not(.dark) textarea::placeholder {
         color: ${AppTheme.components.input.placeholder} !important;
       }
-      /* Tables */
-      th, thead {
+      html:not(.dark) th, html:not(.dark) thead {
         background-color: ${AppTheme.components.table.header.background} !important;
         color: ${AppTheme.components.table.header.text} !important;
       }
-      tr:hover td {
-        background-color: ${AppTheme.components.table.row.hover} !important;
+      html:not(.dark) .text-neutral-400, html:not(.dark) .text-neutral-500 {
+        color: ${AppTheme.colors.text.secondary} !important;
       }
-      /* Buttons (Primary) */
+
+      /* Dark Mode Enforcement */
+      html.dark body {
+        background-color: #030712 !important;
+        color: #f8fafc !important;
+      }
+      html.dark h1, html.dark h2, html.dark h3, html.dark h4, html.dark h5, html.dark h6, html.dark .font-heading {
+        color: #ffffff !important;
+      }
+      html.dark .glass-card, html.dark .glassmorphism, html.dark .card {
+        background: #0b0f19 !important;
+        border-radius: ${AppTheme.components.card.radius} !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+      }
+      html.dark input, html.dark select, html.dark textarea {
+        background-color: #0f172a !important;
+        border: 1px solid rgba(255, 255, 255, 0.15) !important;
+        color: #ffffff !important;
+        border-radius: ${AppTheme.components.input.radius} !important;
+      }
+      html.dark input:focus, html.dark select:focus, html.dark textarea:focus {
+        border-color: #6366f1 !important;
+        outline: none !important;
+        box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25) !important;
+      }
+      html.dark input::placeholder, html.dark textarea::placeholder {
+        color: #94a3b8 !important;
+      }
+      html.dark th, html.dark thead {
+        background-color: #0f172a !important;
+        color: #f8fafc !important;
+      }
+      html.dark .text-neutral-400, html.dark .text-neutral-500 {
+        color: #cbd5e1 !important;
+      }
+
+      /* Shared Buttons (Primary) */
       button.bg-indigo-600, button.bg-blue-600, .btn-primary {
         background-color: ${AppTheme.components.button.primary.background} !important;
         color: ${AppTheme.components.button.primary.text} !important;
@@ -77,13 +112,6 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       button.bg-indigo-600:hover, button.bg-blue-600:hover, .btn-primary:hover {
         background-color: ${AppTheme.components.button.primary.hover} !important;
-      }
-      /* Utility colors */
-      .text-neutral-400, .text-neutral-500 {
-        color: ${AppTheme.colors.text.secondary} !important;
-      }
-      .bg-[#0b0f19], .bg-neutral-900 {
-        background-color: ${AppTheme.colors.background.page} !important;
       }
     `;
     document.head.appendChild(style);
@@ -95,3 +123,4 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   return <>{children}</>;
 };
+

@@ -33,6 +33,8 @@ import {
 import type { Department, PaginatedDepartments } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -423,9 +425,7 @@ export function DepartmentManagementPage() {
       <div className="mx-auto w-full min-w-0 max-w-[96rem] space-y-4 sm:space-y-5 md:space-y-6">
         <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4 border-b border-neutral-200 pb-3 sm:pb-4 min-w-0">
           <div className="min-w-0 flex-1">
-            <h1 className="text-[clamp(1.25rem,2.5vw+0.75rem,1.875rem)] font-bold tracking-tight text-neutral-900 break-words leading-tight">
-              {pageTitle}
-            </h1>
+            <PageHeader title={pageTitle} />
             <p className="text-neutral-500 text-xs sm:text-sm mt-1 break-words leading-snug">
               {pageSubtitle}
             </p>

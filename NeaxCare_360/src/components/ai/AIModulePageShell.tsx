@@ -4,6 +4,7 @@ import { Sparkles, TrendingUp, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard, StatColor } from '@/components/cards/StatCard';
 
 export interface AIModuleKpi {
@@ -93,39 +94,45 @@ export function AIModulePageShell({
       noOverflow
       className="space-y-6 text-left relative pb-16"
     >
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-neutral-200 shadow-sm">
-        <div>
+      <PageHeader
+        title={
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl md:text-3xl font-extrabold text-neutral-900 tracking-tight flex items-center gap-2">
+            <div className="flex items-center gap-2">
               <Icon className="text-indigo-600 h-7 w-7" />
-              {title}
-            </h1>
+              <span>{title}</span>
+            </div>
             <span className="relative flex h-3 w-3">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
             </span>
           </div>
-          <p className="text-neutral-500 text-sm mt-1">{subtitle}</p>
-          {lastUpdated && (
-            <p className="text-[10px] text-neutral-400 mt-1 font-mono">Last updated: {lastUpdated}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="px-3.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 flex items-center gap-2">
-            <CheckCircle className="h-4 w-4 text-emerald-600" />
-            <span className="text-[11px] font-bold text-emerald-700">{statusLabel}</span>
+        }
+        subtitle={
+          <div className="flex flex-col">
+            <span>{subtitle}</span>
+            {lastUpdated && (
+              <span className="text-[10px] text-neutral-400 mt-1 font-mono">Last updated: {lastUpdated}</span>
+            )}
           </div>
-          <RefreshButton
-            onRefresh={handleRefreshClick}
-            loading={isRefreshing || internalRefreshing}
-          />
-          {quickActionLabel && onQuickAction && (
-            <Button size="sm" onClick={onQuickAction}>
-              {quickActionLabel}
-            </Button>
-          )}
-        </div>
-      </div>
+        }
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="px-3.5 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-500/20 bg-emerald-50 dark:bg-emerald-500/10 flex items-center gap-2">
+              <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">{statusLabel}</span>
+            </div>
+            <RefreshButton
+              onRefresh={handleRefreshClick}
+              loading={isRefreshing || internalRefreshing}
+            />
+            {quickActionLabel && onQuickAction && (
+              <Button size="sm" onClick={onQuickAction}>
+                {quickActionLabel}
+              </Button>
+            )}
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         {kpis.map((c, i) => (

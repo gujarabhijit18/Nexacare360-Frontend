@@ -9,6 +9,7 @@ import {
   Bed, LogOut, Stethoscope, UserPlus,
 } from 'lucide-react';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { AppTheme } from '@/theme/AppTheme';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
@@ -74,6 +75,7 @@ import type {
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -1905,12 +1907,12 @@ export function PatientsPage() {
       </BentoGrid>
 
 
-      <div className="bg-white border border-neutral-200 rounded-2xl shadow-xs min-w-0 overflow-x-auto">
+      <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl shadow-xs min-w-0 overflow-x-auto">
         <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4 w-full min-w-0">
           <div className="relative shrink-0 w-[12rem] sm:w-[14rem] md:w-[16rem] lg:flex-1 lg:min-w-[10rem] lg:max-w-[18rem]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 pointer-events-none" />
             <Input
-              className="w-full h-9 pl-10 bg-neutral-50 border-neutral-200 text-neutral-800 placeholder:text-neutral-400 text-xs"
+              className="w-full h-9 pl-10 bg-neutral-50 dark:bg-slate-800/80 border-neutral-200 dark:border-white/10 text-neutral-800 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-slate-400 text-xs"
               placeholder={t('patientsPage.search.placeholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -1918,7 +1920,7 @@ export function PatientsPage() {
           </div>
 
           <select
-            className="h-9 shrink-0 rounded-xl bg-white border border-neutral-200 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 min-w-[6.5rem]"
+            className="h-9 shrink-0 rounded-xl bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 dark:text-neutral-200 min-w-[6.5rem]"
             value={filters.status}
             onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
           >
@@ -1927,7 +1929,7 @@ export function PatientsPage() {
             <option value="inactive">{t('patientsPage.filters.inactive')}</option>
           </select>
           <select
-            className="h-9 shrink-0 rounded-xl bg-white border border-neutral-200 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 min-w-[6.5rem]"
+            className="h-9 shrink-0 rounded-xl bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 dark:text-neutral-200 min-w-[6.5rem]"
             value={filters.gender}
             onChange={(e) => setFilters((f) => ({ ...f, gender: e.target.value }))}
           >
@@ -1939,7 +1941,7 @@ export function PatientsPage() {
             ))}
           </select>
           <select
-            className="h-9 shrink-0 rounded-xl bg-white border border-neutral-200 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 min-w-[6.5rem]"
+            className="h-9 shrink-0 rounded-xl bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-2.5 sm:px-3 text-xs font-medium text-neutral-700 dark:text-neutral-200 min-w-[6.5rem]"
             value={filters.blood_group}
             onChange={(e) => setFilters((f) => ({ ...f, blood_group: e.target.value }))}
           >
@@ -1954,10 +1956,10 @@ export function PatientsPage() {
           <button
             type="button"
             onClick={resetFilters}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 hover:text-neutral-900 text-neutral-700 font-semibold text-xs px-3 py-2 shadow-2xs transition-all cursor-pointer active:scale-95 hover:border-neutral-300 shrink-0 whitespace-nowrap"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-700 text-neutral-700 dark:text-neutral-200 hover:text-neutral-900 dark:hover:text-white font-semibold text-xs px-3 py-2 shadow-2xs transition-all cursor-pointer active:scale-95 shrink-0 whitespace-nowrap"
             title={t('patientsPage.filters.resetTitle')}
           >
-            <RefreshCw size={13} className="text-neutral-500 shrink-0" />
+            <RefreshCw size={13} className="text-neutral-500 dark:text-neutral-400 shrink-0" />
             <span>{t('patientsPage.filters.reset')}</span>
           </button>
 
@@ -1982,7 +1984,7 @@ export function PatientsPage() {
               variant="outline"
               disabled={downloadingTemplate}
               onClick={handleDownloadBulkTemplate}
-              className="h-9 border-neutral-200 text-neutral-700 hover:bg-neutral-50 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+              className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
             >
               {downloadingTemplate ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Download size={14} className="mr-1 shrink-0" />}
               {t('patientsPage.actions.template')}
@@ -1991,7 +1993,7 @@ export function PatientsPage() {
               variant="outline"
               disabled={uploadingBulkPatients}
               onClick={() => bulkUploadInputRef.current?.click()}
-              className="h-9 border-neutral-200 text-neutral-700 hover:bg-neutral-50 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+              className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
             >
               {uploadingBulkPatients ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Upload size={14} className="mr-1 shrink-0" />}
               {t('patientsPage.actions.bulkUpload')}
@@ -2004,7 +2006,7 @@ export function PatientsPage() {
                 setExportStatus(filters.status !== 'All' ? filters.status : '');
                 setShowExportPopup(true);
               }}
-              className="h-9 border-neutral-200 text-neutral-700 hover:bg-neutral-50 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
+              className="h-9 border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800 font-semibold text-xs px-3 shadow-2xs rounded-xl whitespace-nowrap"
             >
               {exportingPatients ? <Loader2 size={14} className="animate-spin mr-1 shrink-0" /> : <Download size={14} className="mr-1 shrink-0" />}
               {t('patientsPage.actions.export')}
@@ -2014,28 +2016,28 @@ export function PatientsPage() {
       </div>
 
       <Dialog open={showExportPopup} onOpenChange={setShowExportPopup}>
-        <DialogContent className="w-[min(100%,28rem)] max-w-[calc(100vw-2rem)] sm:max-w-md p-0">
+        <DialogContent className="w-[min(100%,28rem)] max-w-[calc(100vw-2rem)] sm:max-w-md p-0 dark:bg-slate-900 dark:border-white/10">
           <DialogHeader className="px-4 sm:px-6 pt-5 sm:pt-6 pb-0">
-            <DialogTitle className="text-base sm:text-lg font-bold text-neutral-900 break-words">{t('patientsPage.export.title')}</DialogTitle>
+            <DialogTitle className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white break-words">{t('patientsPage.export.title')}</DialogTitle>
           </DialogHeader>
           <div className="px-4 sm:px-6 py-4 space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-neutral-600 mb-1.5">{t('patientsPage.export.format')}</label>
+              <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1.5">{t('patientsPage.export.format')}</label>
               <select
                 value={exportFormat}
                 onChange={(e) => setExportFormat(e.target.value as 'excel' | 'pdf')}
-                className="w-full rounded-xl border border-neutral-200 px-3 py-2.5 text-sm text-neutral-700 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-200 dark:border-white/10 px-3 py-2.5 text-sm text-neutral-700 dark:text-neutral-200 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
               >
                 <option value="excel">excel</option>
                 <option value="pdf">pdf</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-neutral-600 mb-1.5">{t('patientsPage.export.status')}</label>
+              <label className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1.5">{t('patientsPage.export.status')}</label>
               <select
                 value={exportStatus}
                 onChange={(e) => setExportStatus(e.target.value)}
-                className="w-full rounded-xl border border-neutral-200 px-3 py-2.5 text-sm text-neutral-700 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
+                className="w-full rounded-xl border border-neutral-200 dark:border-white/10 px-3 py-2.5 text-sm text-neutral-700 dark:text-neutral-200 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/30 focus:border-cyan-500"
               >
                 <option value="">{t('patientsPage.export.all')}</option>
                 <option value="active">active</option>
@@ -2045,7 +2047,7 @@ export function PatientsPage() {
           </div>
           <div className="px-4 sm:px-6 pb-5 sm:pb-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
             <DialogClose asChild>
-              <Button variant="outline" className="border-neutral-200 text-neutral-600 text-xs font-semibold w-full sm:w-auto">
+              <Button variant="outline" className="border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-300 text-xs font-semibold w-full sm:w-auto">
                 {t('patientsPage.export.cancel')}
               </Button>
             </DialogClose>
@@ -2064,9 +2066,9 @@ export function PatientsPage() {
 
 
       {error && (
-        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
-          <p className="text-sm text-rose-700 break-words min-w-0">{error}</p>
-          <Button size="sm" variant="outline" onClick={() => fetchPatients(true)} className="border-rose-200 shrink-0 w-full sm:w-auto">
+        <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-w-0">
+          <p className="text-sm text-rose-700 dark:text-rose-300 break-words min-w-0">{error}</p>
+          <Button size="sm" variant="outline" onClick={() => fetchPatients(true)} className="border-rose-200 dark:border-rose-800 shrink-0 w-full sm:w-auto">
             <RefreshCw size={14} className="mr-1" /> {t('patientsPage.actions.retry')}
           </Button>
         </div>
@@ -2074,13 +2076,13 @@ export function PatientsPage() {
 
       <div className="min-w-0 w-full">
         {loading && (
-          <div className="bg-white border border-neutral-200 rounded-2xl p-8 text-center animate-pulse text-neutral-400 font-semibold text-sm">
+          <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl p-8 text-center animate-pulse text-neutral-400 dark:text-neutral-400 font-semibold text-sm">
             {t('patientsPage.loading')}
           </div>
         )}
 
         {!loading && (
-          <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
+          <div className="bg-white dark:bg-[#0b0f19] border border-neutral-200 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
             <div className="min-w-0 w-full overflow-x-auto">
               <AISmartTable
                 title=""
@@ -2214,7 +2216,7 @@ export function PatientsPage() {
                       setLoadingAppointments(false);
                     }
                   }}
-                  className={`border-cyan-200 text-cyan-700 hover:bg-cyan-50 text-xs ${showAppointmentsView ? 'bg-cyan-100' : ''}`}
+                  className={`border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-400 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 text-xs ${showAppointmentsView ? 'bg-cyan-100 dark:bg-cyan-900/50' : ''}`}
                 >
                   <Calendar size={12} className="mr-1 shrink-0" />
                   <span className="hidden sm:inline">{showAppointmentsView ? t('patientsPage.drawer.backToDetails') : t('patientsPage.drawer.viewAppointments')}</span>
@@ -2227,6 +2229,7 @@ export function PatientsPage() {
                     size="sm"
                     variant="outline"
                     onClick={() => openEditModal(selectedPatient)}
+                    className="border-neutral-200 dark:border-white/10 text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-slate-800"
                   >
                     <Edit2 size={12} className="mr-1" /> {t('patientsPage.drawer.edit')}
                   </Button>
@@ -2234,7 +2237,7 @@ export function PatientsPage() {
                     size="sm"
                     variant="destructive"
                     onClick={() => requestDelete(selectedPatient.id)}
-                    className="bg-rose-50 text-rose-600 border border-rose-200"
+                    className="bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 hover:bg-rose-100 dark:hover:bg-rose-900/60"
                   >
                     <Trash2 size={12} className="mr-1" /> {t('patientsPage.drawer.delete')}
                   </Button>
@@ -2254,15 +2257,15 @@ export function PatientsPage() {
 
             {!drawerLoading && selectedPatient && !showAppointmentsView && (
               <DetailViewBody showClose={false}>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-neutral-50 p-3 sm:p-4 rounded-2xl border border-neutral-100 min-w-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-neutral-50 dark:bg-[#0b0f19]/50 p-3 sm:p-4 rounded-2xl border border-neutral-100 dark:border-white/10 min-w-0">
                   <img
                     src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(selectedPatient))}&background=e0f2fe&color=0369a1`}
                     alt=""
-                    className="h-14 w-14 rounded-xl border border-neutral-200 shrink-0"
+                    className="h-14 w-14 rounded-xl border border-neutral-200 dark:border-white/10 shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-base sm:text-lg font-bold text-neutral-900 break-words">{displayName(selectedPatient)}</h2>
-                    <p className="text-xs text-neutral-500 break-words">
+                    <h2 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white break-words">{displayName(selectedPatient)}</h2>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 break-words">
                       {selectedPatient.patient_code ?? `#${selectedPatient.id}`} · Age{' '}
                       {ageFromDob(selectedPatient.dob)} · {selectedPatient.gender}
                     </p>
@@ -2274,7 +2277,7 @@ export function PatientsPage() {
                         <Badge variant="secondary">{selectedPatient.blood_group}</Badge>
                       )}
                       {selectedPatient.condition_status && (
-                        <Badge variant="warning" className="text-amber-600 border-amber-200 bg-amber-50">
+                        <Badge variant="warning" className="text-amber-600 border-amber-200 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-900/50">
                           {selectedPatient.condition_status}
                         </Badge>
                       )}
@@ -2572,16 +2575,16 @@ export function PatientsPage() {
                         return (
                           <div
                             key={docId ?? `doc-${i}`}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white border border-neutral-200/80 rounded-2xl shadow-xs hover:shadow-sm hover:border-indigo-200 transition-all gap-2"
+                            className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-white dark:bg-slate-800/80 border border-neutral-200/80 dark:border-white/10 rounded-2xl shadow-xs hover:shadow-sm hover:border-indigo-200 dark:hover:border-indigo-500/30 transition-all gap-2"
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 mb-0.5">
-                                <span className="px-2 py-0.5 rounded-md bg-neutral-100 text-neutral-700 font-bold text-[9px] uppercase tracking-wider">
+                                <span className="px-2 py-0.5 rounded-md bg-neutral-100 dark:bg-slate-700 text-neutral-700 dark:text-neutral-200 font-bold text-[9px] uppercase tracking-wider">
                                   {docType}
                                 </span>
-                                <p className="font-bold text-neutral-800 text-xs truncate" title={name}>{name}</p>
+                                <p className="font-bold text-neutral-800 dark:text-white text-xs truncate" title={name}>{name}</p>
                               </div>
-                              <p className="text-[10px] text-neutral-400 flex items-center gap-1">
+                              <p className="text-[10px] text-neutral-400 dark:text-neutral-400 flex items-center gap-1">
                                 <Clock size={10} />
                                 <span>{formatDate(doc.created_at ?? doc.uploaded_at)}</span>
                               </p>
@@ -2593,10 +2596,10 @@ export function PatientsPage() {
                                 variant="outline"
                                 disabled={isViewing}
                                 onClick={() => handleViewDocument(docId, name, filePath || url)}
-                                className="h-7 px-2.5 text-[11px] font-semibold border-cyan-200 text-cyan-700 bg-cyan-50/50 hover:bg-cyan-100 hover:border-cyan-300 transition-all cursor-pointer"
+                                className="h-7 px-2.5 text-[11px] font-semibold border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-400 bg-cyan-50/50 dark:bg-cyan-950/40 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 hover:border-cyan-300 transition-all cursor-pointer"
                                 title={t('patientsPage.documents.view')}
                               >
-                                {isViewing ? <Loader2 size={12} className="animate-spin mr-1 text-cyan-600" /> : <Eye size={12} className="mr-1 text-cyan-600" />}
+                                {isViewing ? <Loader2 size={12} className="animate-spin mr-1 text-cyan-600 dark:text-cyan-400" /> : <Eye size={12} className="mr-1 text-cyan-600 dark:text-cyan-400" />}
                                 {t('patientsPage.documents.view')}
                               </Button>
                               <Button
@@ -2605,10 +2608,10 @@ export function PatientsPage() {
                                 variant="outline"
                                 disabled={isDownloading || docId == null}
                                 onClick={() => handleDownloadDocument(docId, name, filePath || url)}
-                                className="h-7 px-2.5 text-[11px] font-semibold border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-100 hover:border-indigo-300 transition-all cursor-pointer"
+                                className="h-7 px-2.5 text-[11px] font-semibold border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 hover:border-indigo-300 transition-all cursor-pointer"
                                 title={t('patientsPage.documents.download')}
                               >
-                                {isDownloading ? <Loader2 size={12} className="animate-spin mr-1 text-indigo-600" /> : <Download size={12} className="mr-1 text-indigo-600" />}
+                                {isDownloading ? <Loader2 size={12} className="animate-spin mr-1 text-indigo-600 dark:text-indigo-400" /> : <Download size={12} className="mr-1 text-indigo-600 dark:text-indigo-400" />}
                                 {t('patientsPage.documents.download')}
                               </Button>
                               {activeRole !== 'nurse' && (
@@ -2618,13 +2621,13 @@ export function PatientsPage() {
                                   variant="outline"
                                   disabled={deletingDocId === docId}
                                   onClick={() => handleDeleteDocument(docId)}
-                                  className="h-7 px-2 text-[11px] font-semibold border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 transition-all cursor-pointer"
+                                  className="h-7 px-2 text-[11px] font-semibold border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-300 transition-all cursor-pointer"
                                   title={t('patientsPage.documents.delete')}
                                 >
                                   {deletingDocId === docId ? (
-                                    <Loader2 size={12} className="animate-spin mr-1 text-rose-600" />
+                                    <Loader2 size={12} className="animate-spin mr-1 text-rose-600 dark:text-rose-400" />
                                   ) : (
-                                    <Trash2 size={12} className="mr-1 text-rose-600" />
+                                    <Trash2 size={12} className="mr-1 text-rose-600 dark:text-rose-400" />
                                   )}
                                   {t('patientsPage.documents.delete')}
                                 </Button>
@@ -2638,25 +2641,25 @@ export function PatientsPage() {
                 </div>
 
                 <div className="space-y-3">
-                  <h4 className="text-[10px] font-bold text-neutral-400 uppercase flex items-center gap-1">
+                  <h4 className="text-[10px] font-bold text-neutral-400 dark:text-neutral-400 uppercase flex items-center gap-1">
                     <UsersRound size={11} /> {t('patientsPage.familyMembers.title')}
                     {familyMembers.length > 0 && (
-                      <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cyan-50 text-cyan-700 text-[9px] font-bold normal-case">
+                      <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 text-[9px] font-bold normal-case">
                         {familyMembers.length}
                       </span>
                     )}
                   </h4>
                   {familyMembers.length === 0 ? (
-                    <p className="text-xs text-neutral-400 italic">{t('patientsPage.familyMembers.noMembers')}</p>
+                    <p className="text-xs text-neutral-400 dark:text-neutral-400 italic">{t('patientsPage.familyMembers.noMembers')}</p>
                   ) : (
                     <div className="space-y-2">
                       {familyMembers.map((fm, i) => (
                         <div
                           key={fm.id ?? i}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-neutral-100 shadow-sm min-w-0"
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-800/80 p-3 rounded-xl border border-neutral-100 dark:border-white/10 shadow-sm min-w-0"
                         >
                           <div className="flex items-start gap-3 min-w-0 flex-1">
-                            <div className="h-9 w-9 rounded-full bg-cyan-50 border border-cyan-100 flex items-center justify-center text-[10px] font-bold text-cyan-700 shrink-0">
+                            <div className="h-9 w-9 rounded-full bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-100 dark:border-cyan-800 flex items-center justify-center text-[10px] font-bold text-cyan-700 dark:text-cyan-400 shrink-0">
                               {fm.full_name
                                 .split(/\s+/)
                                 .map((n) => n[0])
@@ -2666,17 +2669,17 @@ export function PatientsPage() {
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <p className="font-bold text-neutral-800 text-xs">{fm.full_name}</p>
-                                <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-neutral-100 text-neutral-500">
+                                <p className="font-bold text-neutral-800 dark:text-white text-xs">{fm.full_name}</p>
+                                <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-neutral-100 dark:bg-slate-700 text-neutral-500 dark:text-neutral-300">
                                   {fm.relationship_type}
                                 </span>
                               </div>
-                              <p className="text-[10px] text-neutral-500 flex items-center gap-1 mt-1">
+                              <p className="text-[10px] text-neutral-500 dark:text-neutral-400 flex items-center gap-1 mt-1">
                                 <Phone size={10} className="shrink-0" />
                                 {fm.phone}
                               </p>
                               {fm.email && (
-                                <p className="text-[10px] text-neutral-400 flex items-center gap-1 mt-0.5">
+                                <p className="text-[10px] text-neutral-400 dark:text-neutral-400 flex items-center gap-1 mt-0.5">
                                   <Mail size={10} className="shrink-0" />
                                   {fm.email}
                                 </p>
@@ -2690,13 +2693,13 @@ export function PatientsPage() {
                               variant="outline"
                               disabled={deletingFamilyMemberId === fm.id}
                               onClick={() => handleDeleteFamilyMember(fm.id!)}
-                              className="h-7 px-2 text-[10px] border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 shrink-0 self-end sm:self-center"
+                              className="h-7 px-2 text-[10px] border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:border-rose-300 shrink-0 self-end sm:self-center"
                               title="Delete Family Member"
                             >
                               {deletingFamilyMemberId === fm.id ? (
                                 <Loader2 size={12} className="animate-spin mr-1" />
                               ) : (
-                                <Trash2 size={12} className="mr-1 text-rose-600" />
+                                <Trash2 size={12} className="mr-1 text-rose-600 dark:text-rose-400" />
                               )}
                               Delete
                             </Button>
@@ -2708,9 +2711,9 @@ export function PatientsPage() {
                   <form
                     noValidate
                     onSubmit={handleAddFamilyMember}
-                    className="space-y-2 bg-neutral-50 p-3 rounded-xl border border-neutral-100"
+                    className="space-y-2 bg-neutral-50 dark:bg-slate-900/60 p-3 rounded-xl border border-neutral-100 dark:border-white/10"
                   >
-                    <p className="text-[9px] font-bold text-neutral-400 uppercase">{t('patientsPage.familyMembers.addTitle')}</p>
+                    <p className="text-[9px] font-bold text-neutral-400 dark:text-neutral-400 uppercase">{t('patientsPage.familyMembers.addTitle')}</p>
                     <div>
                       <Input
                         placeholder={t('patientsPage.familyMembers.fullNamePlaceholder')}
@@ -2727,14 +2730,14 @@ export function PatientsPage() {
                             setFamilyFormErrors((prev) => ({ ...prev, fullName: err }));
                           }
                         }}
-                        className={`text-xs bg-white ${familyFormErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
+                        className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
                       />
                       {familyFormErrors.fullName && (
-                        <p className="text-[10px] text-rose-600 mt-0.5 font-medium">{familyFormErrors.fullName}</p>
+                        <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.fullName}</p>
                       )}
                     </div>
                     <select
-                      className="w-full rounded-lg border border-neutral-200 px-2 py-1.5 text-xs bg-white"
+                      className="w-full rounded-lg border border-neutral-200 dark:border-white/10 px-2 py-1.5 text-xs bg-white dark:bg-slate-800 dark:text-white"
                       value={familyRelationship}
                       onChange={(e) => setFamilyRelationship(e.target.value)}
                     >
@@ -2763,10 +2766,10 @@ export function PatientsPage() {
                             }
                           }
                         }}
-                        className={`text-xs bg-white ${familyFormErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
+                        className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
                       />
                       {familyFormErrors.phone && (
-                        <p className="text-[10px] text-rose-600 mt-0.5 font-medium">{familyFormErrors.phone}</p>
+                        <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.phone}</p>
                       )}
                     </div>
                     <div>
@@ -2786,17 +2789,17 @@ export function PatientsPage() {
                             setFamilyFormErrors((prev) => ({ ...prev, email: err }));
                           }
                         }}
-                        className={`text-xs bg-white ${familyFormErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
+                        className={`text-xs bg-white dark:bg-slate-800 dark:text-white dark:border-white/10 ${familyFormErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
                       />
                       {familyFormErrors.email && (
-                        <p className="text-[10px] text-rose-600 mt-0.5 font-medium">{familyFormErrors.email}</p>
+                        <p className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 font-medium">{familyFormErrors.email}</p>
                       )}
                     </div>
                     <Button
                       type="submit"
                       size="sm"
                       disabled={familySubmitting}
-                      className="bg-neutral-800 text-white text-xs w-full"
+                      className="bg-neutral-800 dark:bg-slate-700 hover:dark:bg-slate-600 text-white text-xs w-full"
                     >
                       {familySubmitting ? t('patientsPage.familyMembers.adding') : t('patientsPage.familyMembers.addMember')}
                     </Button>
@@ -2807,8 +2810,8 @@ export function PatientsPage() {
             {!drawerLoading && selectedPatient && showAppointmentsView && (
               <div className="space-y-3">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-neutral-800 flex items-start gap-2 break-words">
-                    <Calendar size={14} className="text-cyan-600 shrink-0 mt-0.5" />
+                  <h3 className="text-sm font-bold text-neutral-800 dark:text-white flex items-start gap-2 break-words">
+                    <Calendar size={14} className="text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" />
                     <span>{t('patientsPage.appointmentsView.title')} — {displayName(selectedPatient)}</span>
                   </h3>
                 </div>
@@ -2818,7 +2821,7 @@ export function PatientsPage() {
                     <span className="text-sm">{t('patientsPage.appointmentsView.loading')}</span>
                   </div>
                 ) : patientAppointments.length === 0 ? (
-                  <div className="text-center py-8 text-neutral-400">
+                  <div className="text-center py-8 text-neutral-400 dark:text-neutral-400">
                     <Calendar size={32} className="mx-auto mb-2 opacity-40" />
                     <p className="text-sm font-medium">{t('patientsPage.appointmentsView.noAppointments')}</p>
                     <p className="text-xs mt-1">{t('patientsPage.appointmentsView.noAppointmentsHint')}</p>
@@ -2834,22 +2837,22 @@ export function PatientsPage() {
                       const notes = appt.notes || '';
                       const statusColor =
                         status === 'Completed' || status === 'confirmed'
-                          ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                          ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                           : status === 'Cancelled'
-                            ? 'bg-rose-100 text-rose-700 border-rose-200'
-                            : 'bg-indigo-100 text-indigo-700 border-indigo-200';
+                            ? 'bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                            : 'bg-indigo-100 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800';
                       return (
                         <div
                           key={appt.id ?? idx}
-                          className="bg-white border border-neutral-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
+                          className="bg-white dark:bg-slate-800/80 border border-neutral-200 dark:border-white/10 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs font-bold text-neutral-800">
+                                <span className="text-xs font-bold text-neutral-800 dark:text-white">
                                   {dateStr ? formatDate(dateStr) : '—'}
                                 </span>
-                                <span className="text-[10px] font-mono text-neutral-500">
+                                <span className="text-[10px] font-mono text-neutral-500 dark:text-neutral-400">
                                   {timeStr || '—'}
                                 </span>
                                 <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${statusColor}`}>
@@ -2894,36 +2897,36 @@ export function PatientsPage() {
             <form noValidate onSubmit={handleSubmit} className="space-y-4 text-xs min-w-0">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 min-w-0">
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.firstName')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.firstName')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <Input
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
-                    className={`bg-neutral-50 ${formErrors.firstName ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.firstName ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     required
                   />
                   {formErrors.firstName && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.firstName}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.firstName}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.lastName')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.lastName')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <Input
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
-                    className={`bg-neutral-50 ${formErrors.lastName ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.lastName ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     required
                   />
                   {formErrors.lastName && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.lastName}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.lastName}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.phone')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.phone')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <Input
                     type="tel"
@@ -2932,48 +2935,48 @@ export function PatientsPage() {
                       const d = e.target.value.replace(/\D/g, '').slice(0, 10);
                       if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setPhone(d);
                     }}
-                    className={`bg-neutral-50 ${formErrors.phone ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.phone ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     required
                   />
                   {formErrors.phone && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.phone}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.phone}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.email')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.email')}</label>
                   <Input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className={`bg-neutral-50 ${formErrors.email ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.email ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                   />
                   {formErrors.email && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.email}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.email}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.dateOfBirth')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.dateOfBirth')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <Input
                     type="date"
                     max={todayStr}
                     value={dob}
                     onChange={(e) => setDob(e.target.value)}
-                    className={`bg-neutral-50 ${formErrors.dob ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.dob ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                     required
                   />
                   {formErrors.dob && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dob}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.dob}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.gender')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.gender')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <select
-                    className={`w-full rounded-xl bg-neutral-50 border ${formErrors.gender ? 'border-rose-400' : 'border-neutral-200'
-                      } px-3 py-2 text-neutral-800`}
+                    className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.gender ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
+                      } px-3 py-2 text-neutral-800 dark:text-white`}
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
                   >
@@ -2985,16 +2988,16 @@ export function PatientsPage() {
                     ))}
                   </select>
                   {formErrors.gender && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.gender}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.gender}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.bloodGroup')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.bloodGroup')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <select
-                    className={`w-full rounded-xl bg-neutral-50 border ${formErrors.bloodGroup ? 'border-rose-400' : 'border-neutral-200'
-                      } px-3 py-2 text-neutral-800`}
+                    className={`w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border ${formErrors.bloodGroup ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'
+                      } px-3 py-2 text-neutral-800 dark:text-white`}
                     value={bloodGroup}
                     onChange={(e) => setBloodGroup(e.target.value)}
                   >
@@ -3006,13 +3009,13 @@ export function PatientsPage() {
                     ))}
                   </select>
                   {formErrors.bloodGroup && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.bloodGroup}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.bloodGroup}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.maritalStatus')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.maritalStatus')}</label>
                   <select
-                    className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-800 dark:text-white"
                     value={maritalStatus}
                     onChange={(e) => setMaritalStatus(e.target.value)}
                   >
@@ -3024,11 +3027,11 @@ export function PatientsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.status')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.status')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <select
-                    className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 border border-neutral-200 dark:border-white/10 px-3 py-2 text-neutral-800 dark:text-white"
                     value={patientStatus}
                     onChange={(e) => setPatientStatus(e.target.value as PatientStatus)}
                   >
@@ -3037,25 +3040,25 @@ export function PatientsPage() {
                   </select>
                 </div>
                 <div className="md:col-span-2">
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.address')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.address')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <Input
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    className={`bg-neutral-50 ${formErrors.address ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.address ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                   />
                   {formErrors.address && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.address}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.address}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.city')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.city')}</label>
                   <Input
                     list="city-suggestions"
                     value={city}
                     onChange={(e) => setCity(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
-                    className="bg-neutral-50 border-neutral-200"
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
                   />
                   <datalist id="city-suggestions">
                     {uniqueCities.map((c) => (
@@ -3064,34 +3067,34 @@ export function PatientsPage() {
                   </datalist>
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.state')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.state')}</label>
                   <Input
                     value={state}
                     onChange={(e) => setState(e.target.value)}
-                    className="bg-neutral-50 border-neutral-200"
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.pincode')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.pincode')}</label>
                   <Input
                     value={pincode}
                     onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    className={`bg-neutral-50 ${formErrors.pincode ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.pincode ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                   />
                   {formErrors.pincode && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.pincode}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.pincode}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.emergencyContactName')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.emergencyContactName')}</label>
                   <Input
                     value={emergencyName}
                     onChange={(e) => setEmergencyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
-                    className="bg-neutral-50 border-neutral-200"
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
                   />
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.emergencyContactPhone')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.emergencyContactPhone')}</label>
                   <Input
                     type="tel"
                     value={emergencyPhone}
@@ -3099,18 +3102,18 @@ export function PatientsPage() {
                       const d = e.target.value.replace(/\D/g, '').slice(0, 10);
                       if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setEmergencyPhone(d);
                     }}
-                    className={`bg-neutral-50 ${formErrors.emergencyPhone ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.emergencyPhone ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                   />
                   {formErrors.emergencyPhone && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.emergencyPhone}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.emergencyPhone}</p>
                   )}
                 </div>
                 <div className="md:col-span-2">
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.allergies')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.allergies')}</label>
                   <Input
                     value={allergies}
                     onChange={(e) => setAllergies(e.target.value)}
-                    className="bg-neutral-50 border-neutral-200"
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
                   />
                 </div>
                 <div className="md:col-span-2">
@@ -3119,37 +3122,37 @@ export function PatientsPage() {
                     rows={2}
                     value={medicalHistory}
                     onChange={(e) => setMedicalHistory(e.target.value)}
-                    className="w-full rounded-xl bg-neutral-50 border border-neutral-200 p-2 text-sm"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 dark:text-white border border-neutral-200 dark:border-white/10 p-2 text-sm"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.chronicDisease')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.chronicDisease')}</label>
                   <Input
                     value={chronicDisease}
                     onChange={(e) => setChronicDisease(e.target.value)}
-                    className="bg-neutral-50 border-neutral-200"
+                    className="bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 border-neutral-200 dark:border-white/10"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="font-semibold text-neutral-500 block mb-1">
-                    {t('patientsPage.form.fields.diagnosis')} <span className="text-rose-600">{t('patientsPage.form.required')}</span>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">
+                    {t('patientsPage.form.fields.diagnosis')} <span className="text-rose-600 dark:text-rose-400">{t('patientsPage.form.required')}</span>
                   </label>
                   <Input
                     placeholder={t('patientsPage.form.fields.diagnosisPlaceholder')}
                     value={diagnosis}
                     onChange={(e) => setDiagnosis(e.target.value)}
-                    className={`bg-neutral-50 ${formErrors.diagnosis ? 'border-rose-400' : 'border-neutral-200'}`}
+                    className={`bg-neutral-50 dark:bg-slate-800 dark:text-white dark:placeholder:text-slate-400 ${formErrors.diagnosis ? 'border-rose-400' : 'border-neutral-200 dark:border-white/10'}`}
                   />
                   {formErrors.diagnosis && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.diagnosis}</p>
+                    <p className="text-rose-600 dark:text-rose-400 text-[10px] mt-0.5">{formErrors.diagnosis}</p>
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.preferredLanguage')}</label>
+                  <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.preferredLanguage')}</label>
                   <select
                     value={preferredLanguage}
                     onChange={(e) => setPreferredLanguage(e.target.value)}
-                    className="w-full rounded-xl bg-neutral-50 border border-neutral-200 px-3 py-2 text-sm"
+                    className="w-full rounded-xl bg-neutral-50 dark:bg-slate-800 dark:text-white border border-neutral-200 dark:border-white/10 px-3 py-2 text-sm"
                   >
                     <option value="English">English</option>
                     <option value="Marathi">Marathi</option>
@@ -3159,7 +3162,7 @@ export function PatientsPage() {
               </div>
 
               <div className="md:col-span-2">
-                <label className="font-semibold text-neutral-500 block mb-1">{t('patientsPage.form.fields.consentForm')}</label>
+                <label className="font-semibold text-neutral-500 dark:text-neutral-400 block mb-1">{t('patientsPage.form.fields.consentForm')}</label>
                 <input
                   ref={consentFormInputRef}
                   type="file"
@@ -3169,12 +3172,12 @@ export function PatientsPage() {
                 />
                 <div
                   onClick={() => consentFormInputRef.current?.click()}
-                  className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 px-3 sm:px-4 py-3 cursor-pointer hover:border-cyan-400 hover:bg-cyan-50/30 transition-all min-w-0"
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-neutral-300 dark:border-white/20 bg-neutral-50 dark:bg-slate-800/50 px-3 sm:px-4 py-3 cursor-pointer hover:border-cyan-400 dark:hover:border-cyan-400 hover:bg-cyan-50/30 dark:hover:bg-cyan-950/30 transition-all min-w-0"
                 >
-                  <Upload size={16} className="text-neutral-400 shrink-0" />
-                  <span className="text-xs text-neutral-600 min-w-0 flex-1 break-all">
+                  <Upload size={16} className="text-neutral-400 dark:text-neutral-400 shrink-0" />
+                  <span className="text-xs text-neutral-600 dark:text-neutral-300 min-w-0 flex-1 break-all">
                     {consentFormFile ? (
-                      <span className="font-semibold text-cyan-700">{consentFormFile.name}</span>
+                      <span className="font-semibold text-cyan-700 dark:text-cyan-400">{consentFormFile.name}</span>
                     ) : (
                       t('patientsPage.form.fields.consentFormUploadHint')
                     )}
@@ -3183,7 +3186,7 @@ export function PatientsPage() {
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); setConsentFormFile(null); if (consentFormInputRef.current) consentFormInputRef.current.value = ''; }}
-                      className="text-rose-500 hover:text-rose-700 text-xs font-semibold shrink-0"
+                      className="text-rose-500 hover:text-rose-700 dark:text-rose-400 hover:dark:text-rose-300 text-xs font-semibold shrink-0"
                     >
                       {t('patientsPage.form.fields.removeConsentForm')}
                     </button>
@@ -3191,7 +3194,7 @@ export function PatientsPage() {
                 </div>
               </div>
 
-              <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 sm:justify-end pt-4 border-t border-neutral-100">
+              <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 sm:justify-end pt-4 border-t border-neutral-100 dark:border-white/10">
                 <Button
                   type="button"
                   variant="secondary"

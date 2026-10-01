@@ -31,6 +31,8 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -1394,9 +1396,7 @@ export function LabReportsPage() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900 tracking-tight">
-            Lab Reports & Tests
-          </h1>
+          <PageHeader title="Lab Reports & Tests" />
           <p className="text-neutral-500 text-sm mt-0.5">
             Manage test templates and process patient lab orders
           </p>

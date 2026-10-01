@@ -27,6 +27,7 @@ import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { useToast } from '@/hooks/useToast';
 import { PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { 
   useApiQuery, 
   PageLoadingState,

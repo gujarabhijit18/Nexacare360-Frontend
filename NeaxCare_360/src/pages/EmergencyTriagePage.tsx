@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { useApp } from '@/context/AppContext';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import {
   Flame,
   Plus,
@@ -587,9 +589,7 @@ export function EmergencyTriagePage() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900">
-                Emergency Department (ED) Triage
-              </h1>
+              <PageHeader title="Emergency Department (ED) Triage" />
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-rose-100 text-rose-700 border border-rose-200">
                 Level 1 Trauma Center
               </span>

@@ -7,6 +7,8 @@ import { LoginVisualPanel } from '@/components/login/LoginVisualPanel';
 import { LoginBrandHeader } from '@/components/login/LoginBrandHeader';
 import { getRolesApi, registerApi, loginApi, getMeApi } from '../api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -222,7 +224,7 @@ export function RegisterPage() {
             <LoginBrandHeader />
           </div>
 
-          <h1 className="text-3xl font-bold text-neutral-900">Create Account</h1>
+          <PageHeader title="Create Account" />
           <p className="mt-2 text-sm text-neutral-500 leading-relaxed">
             Join <strong className="text-neutral-700 font-semibold">NexaCare AI 360</strong>. Please fill out the form to register your account.
           </p>

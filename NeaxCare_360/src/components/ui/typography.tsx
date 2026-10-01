@@ -12,9 +12,9 @@ const defaultElement: Record<TypographyVariant, TypographyElement> = {
 };
 
 const variantStyles: Record<TypographyVariant, string> = {
-  title: 'text-title font-bold font-heading text-neutral-900 dark:text-white',
-  subtitle: 'text-subtitle font-medium text-neutral-500 dark:text-neutral-400',
-  info: 'text-info text-neutral-500 dark:text-neutral-400',
+  title: 'text-2xl sm:text-3xl font-bold font-heading text-neutral-900 dark:text-white',
+  subtitle: 'text-base sm:text-lg font-medium text-neutral-500 dark:text-neutral-400',
+  info: 'text-sm sm:text-base text-neutral-500 dark:text-neutral-400',
 };
 
 export interface TypographyProps extends React.HTMLAttributes<HTMLElement> {
@@ -40,8 +40,8 @@ export function Typography({
 }
 
 export interface PageTitleBlockProps {
-  title: string;
-  subtitle?: string;
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
   info?: string;
   className?: string;
   titleClassName?: string;
