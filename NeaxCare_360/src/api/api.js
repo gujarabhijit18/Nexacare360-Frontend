@@ -4504,7 +4504,7 @@ export const getLabOrderByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/orders/${id}`));
 
 export const updateLabOrderApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/lab/test-orders/${id}`, payload));
+  handleApiRequest(() => api.put(`/lab/orders/${id}`, payload));
 
 export const deleteLabOrderApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/orders/${id}`));
@@ -4686,6 +4686,15 @@ export const getLabDashboardApi = async (params = {}) =>
 
 export const approveLabReportApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/reports/${id}/approve`, payload));
+
+export const rejectLabReportApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/lab/reports/${id}/reject`, payload));
+
+export const verifyLabReportTechnicianApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/lab/reports/${id}/verify-technician`, payload));
+
+export const verifyLabReportDoctorApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/lab/reports/${id}/verify-doctor`, payload));
 
 export const downloadLabReportApi = async (id) => {
   try {

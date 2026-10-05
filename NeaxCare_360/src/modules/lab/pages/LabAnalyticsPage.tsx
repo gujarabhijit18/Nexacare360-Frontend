@@ -50,7 +50,7 @@ export function LabAnalyticsPage() {
   // KPI Calculations
   const totalProcessed = reports.filter(r => r.status === 'Approved').length;
   
-  // Turnaround Time calculations (mocked/simulated based on data)
+  // Turnaround Time calculations (simulated based on data)
   const averageTAT = 2.4; // hours
   
   const abnormalRate = useMemo(() => {

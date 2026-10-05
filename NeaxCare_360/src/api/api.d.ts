@@ -1888,6 +1888,8 @@ export interface LabOrder {
   completed_at: string | null;
   lab_test?: LabTest;
   created_at: string;
+  created_by_name?: string;
+  test_name?: string;
 }
 
 export declare const listLabOrdersApi: (params?: {
@@ -2024,6 +2026,7 @@ export declare const enterLabResultApi: (payload: {
 export declare const listLabResultsApi: (params?: {
   page?: number;
   size?: number;
+  test_order_id?: number;
 }) => Promise<ApiResponse<{
   items: LabResult[];
   total: number;
@@ -2074,6 +2077,7 @@ export declare const createLabReportApi: (payload: {
 export declare const listLabReportsApi: (params?: {
   page?: number;
   size?: number;
+  status?: string;
 }) => Promise<ApiResponse<{
   items: LabReport[];
   total: number;
@@ -2097,6 +2101,21 @@ export declare const approveLabReportApi: (
     summary?: string;
     remarks?: string;
   }
+) => Promise<ApiResponse<LabReport>>;
+
+export declare const rejectLabReportApi: (
+  id: number | string,
+  payload: { remarks: string; }
+) => Promise<ApiResponse<LabReport>>;
+
+export declare const verifyLabReportTechnicianApi: (
+  id: number | string,
+  payload: { technician_remarks?: string; }
+) => Promise<ApiResponse<LabReport>>;
+
+export declare const verifyLabReportDoctorApi: (
+  id: number | string,
+  payload: { doctor_remarks?: string; }
 ) => Promise<ApiResponse<LabReport>>;
 
 export declare const downloadLabReportApi: (

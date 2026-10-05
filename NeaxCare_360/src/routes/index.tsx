@@ -78,6 +78,7 @@ import {
   LabReportApprovalPage,
   LabResultSharingPage,
   LabAnalyticsPage,
+  LabReportsManagementPage,
 } from '@/modules/lab/pages';
 import { PatientPortalGuard } from '@/modules/patient/routes/PatientPortalGuard';
 import { PatientAuthLayout } from '@/modules/patient/layouts/PatientAuthLayout';
@@ -252,9 +253,10 @@ export function AppRoutes() {
         <Route path="lab-test-orders" element={<LabTestOrderManagementPage />} />
         <Route path="lab-samples" element={<LabSampleCollectionPage />} />
         <Route path="lab-processing" element={<LabTestProcessingPage />} />
-        <Route path="lab-report-approval" element={<LabReportApprovalPage />} />
+        <Route path="lab-report-approval" element={<LabReportsManagementPage />} />
         <Route path="lab-result-sharing" element={<LabResultSharingPage />} />
         <Route path="lab-analytics" element={<LabAnalyticsPage />} />
+        <Route path="lab-reports-management" element={<LabReportsManagementPage />} />
         <Route path="voice-ai" element={<VoiceAiControlCenterPage />} />
         <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
         <Route path="ai-message-reminder" element={<AIMessageReminderPage />} />

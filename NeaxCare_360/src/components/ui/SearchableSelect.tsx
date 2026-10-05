@@ -116,16 +116,15 @@ export function SearchableSelect({
         type="button"
         disabled={disabled}
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full flex items-center justify-between bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-left transition-all duration-150 outline-none focus:outline-none focus:border-indigo-600 focus:bg-white focus:ring-1 focus:ring-indigo-500/20 ${
-          disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-neutral-300'
-        }`}
+        className={`w-full max-w-full flex items-center justify-between bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs text-left transition-all duration-150 outline-none focus:outline-none focus:border-indigo-600 focus:bg-white focus:ring-1 focus:ring-indigo-500/20 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-neutral-300'
+          }`}
       >
-        <div className="flex items-center gap-2 overflow-hidden mr-2">
+        <div className="flex items-center gap-2 overflow-hidden mr-2 min-w-0">
           {selectedOption ? (
-            <div className="flex items-center gap-2 truncate">
-              <span className="font-semibold text-neutral-900 truncate">{selectedOption.label}</span>
+            <div className="flex items-center gap-2 truncate min-w-0">
+              <span className="font-semibold text-neutral-900 truncate min-w-0">{selectedOption.label}</span>
               {selectedOption.subLabel && (
-                <span className="text-[10px] text-neutral-500 bg-neutral-200/60 px-1.5 py-0.5 rounded font-mono shrink-0">
+                <span className="text-[10px] text-neutral-500 bg-neutral-200/60 px-1.5 py-0.5 rounded font-mono shrink-0 truncate max-w-[120px]">
                   {selectedOption.subLabel}
                 </span>
               )}
@@ -180,7 +179,7 @@ export function SearchableSelect({
           </div>
 
           {/* Options List */}
-          <div className="max-h-56 overflow-y-auto p-1 divide-y divide-neutral-100/50">
+          <div className="max-h-[300px] overflow-y-auto p-1 divide-y divide-neutral-100/50">
             {filteredOptions.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-neutral-400 font-medium">
                 {emptyText}
@@ -195,11 +194,10 @@ export function SearchableSelect({
                     type="button"
                     onClick={() => handleSelect(opt.value)}
                     onMouseEnter={() => setHighlightedIndex(index)}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                      isSelected || isHighlighted
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${isSelected || isHighlighted
                         ? 'bg-indigo-50/90 text-indigo-950 font-semibold'
                         : 'hover:bg-neutral-100/80 text-neutral-700 font-medium'
-                    }`}
+                      }`}
                   >
                     <div className="flex flex-col min-w-0 pr-2 space-y-0.5">
                       <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">

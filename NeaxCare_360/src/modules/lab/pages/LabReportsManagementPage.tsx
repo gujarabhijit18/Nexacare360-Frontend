@@ -1,0 +1,754 @@
+import React, { useState, useMemo, useCallback } from 'react';
+import {
+  Search, ShieldCheck, XCircle, Printer, Download, FileText,
+  FileSignature, Loader2, RefreshCcw, Trash2, FilePlus,
+  CheckCircle2, Clock, ClipboardList, AlertCircle,
+  Stethoscope, UserCheck, CalendarDays,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import {
+  hasApiAccessToken, listLabReportsApi, getLabReportByIdApi,
+  approveLabReportApi, rejectLabReportApi, verifyLabReportTechnicianApi,
+  verifyLabReportDoctorApi, deleteLabReportApi, downloadLabReportFileApi,
+  createLabReportApi, getLabDashboardApi, listLabOrdersApi,
+  type LabReport, type LabDashboardData, type LabOrder,
+} from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useApiQuery, TableLoadingSkeleton, EmptyDataState, QueryErrorState } from '@/shared/performance';
+import { Modal } from '@/components/ui/modal';
+import { Pagination } from '@/components/ui/Pagination';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/SearchableSelect';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type TabFilter = 'pending' | 'decided';
+
+interface ReportsApiResponse {
+  data?: { items?: LabReport[]; total?: number; page?: number; size?: number; pages?: number; };
+  items?: LabReport[];
+  total?: number;
+  pages?: number;
+}
+
+// ─── Utilities ────────────────────────────────────────────────────────────────
+
+function formatDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short',
+      year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
+    });
+  } catch { return iso; }
+}
+
+function getStatusBadgeClass(status?: string): string {
+  if (!status) return 'bg-slate-100 text-slate-500 border border-slate-200';
+  const s = status.toLowerCase();
+  if (s.includes('approved') || s.includes('completed')) return 'bg-emerald-50 text-emerald-600 border border-emerald-200';
+  if (s.includes('rejected')) return 'bg-rose-50 text-rose-600 border border-rose-200';
+  if (s.includes('pending') || s.includes('verify') || s.includes('review')) return 'bg-amber-50 text-amber-600 border border-amber-200';
+  if (s.includes('draft')) return 'bg-slate-50 text-slate-500 border border-slate-200';
+  if (s.includes('verified') || s.includes('technician')) return 'bg-teal-50 text-teal-600 border border-teal-200';
+  return 'bg-slate-100 text-slate-500 border border-slate-200';
+}
+
+function isDecided(status?: string): boolean {
+  if (!status) return false;
+  const s = status.toLowerCase();
+  return s.includes('approved') || s.includes('rejected') || s.includes('completed');
+}
+
+// ─── Sub-Components ───────────────────────────────────────────────────────────
+
+function StatCard({ label, value, icon, loading }: { label: string; value: number | string | undefined; icon: React.ReactNode; loading?: boolean; }) {
+  return (
+    <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm flex flex-col justify-between h-[100px] min-w-0">
+      <p className="text-sm font-medium text-slate-500 truncate">{label}</p>
+      <div className="flex items-end justify-between gap-2">
+        {loading ? <div className="h-7 w-16 rounded bg-slate-100 animate-pulse" /> : <h3 className="text-2xl font-bold text-slate-900">{value ?? 0}</h3>}
+        <div className="shrink-0 mb-0.5">{icon}</div>
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status?: string }) {
+  return (
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide whitespace-nowrap ${getStatusBadgeClass(status)}`}>
+      {status || 'Unknown'}
+    </span>
+  );
+}
+
+function WorkflowTimeline({ report }: { report: LabReport }) {
+  const rejected = report.status?.toLowerCase().includes('rejected');
+  const steps = [
+    { label: 'Report Generated', timestamp: report.generated_at, remarks: null as string | null | undefined, done: !!report.generated_at, isRejected: false },
+    { label: 'Technician Verified', timestamp: report.technician_verified_at, remarks: report.technician_remarks, done: !!report.technician_verified_at, isRejected: false },
+    { label: 'Doctor Verified', timestamp: report.doctor_verified_at, remarks: report.doctor_remarks, done: !!report.doctor_verified_at, isRejected: false },
+    { label: rejected ? 'Rejected' : 'Approved', timestamp: report.approved_at, remarks: report.remarks, done: !!report.approved_at || rejected, isRejected: rejected },
+  ];
+  return (
+    <div className="relative border-l-2 border-slate-200 ml-3 space-y-5 pb-1">
+      {steps.map((step, idx) => {
+        const dotColor = step.isRejected ? 'bg-rose-500' : step.done ? 'bg-emerald-500' : 'bg-slate-300';
+        return (
+          <div key={idx} className="relative pl-6">
+            <div className={`absolute -left-[9px] top-[3px] h-4 w-4 rounded-full border-2 border-white shadow-sm ${dotColor}`} />
+            <p className="text-xs font-bold text-slate-800">{step.label}</p>
+            {step.done && step.timestamp ? (
+              <p className="text-[11px] text-slate-500 mt-0.5">{formatDateTime(step.timestamp)}</p>
+            ) : !step.done ? (
+              <p className="text-[11px] text-slate-400 mt-0.5 italic">Pending</p>
+            ) : (
+              <p className="text-[11px] text-slate-500 mt-0.5">Completed</p>
+            )}
+            {step.remarks && <p className="text-[11px] italic text-slate-500 mt-0.5 leading-relaxed">"{step.remarks}"</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function DetailField({ label, value }: { label: string; value?: string | number | null }) {
+  return (
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+      <p className="text-sm text-slate-800 font-medium mt-0.5 break-words">
+        {value != null && value !== '' ? String(value) : <span className="text-slate-400 font-normal">Not available</span>}
+      </p>
+    </div>
+  );
+}
+
+const PRINT_STYLE = `
+@media print {
+  body > *:not(#lrm-print-area) { display: none !important; }
+  #lrm-print-area { display: block !important; }
+  .no-print { display: none !important; }
+}
+`;
+
+function ensurePrintStyles() {
+  if (!document.getElementById('lrm-print-styles')) {
+    const el = document.createElement('style');
+    el.id = 'lrm-print-styles';
+    el.textContent = PRINT_STYLE;
+    document.head.appendChild(el);
+  }
+}
+
+// ─── Main Page ─────────────────────────────────────────────────────────────────
+
+export function LabReportsManagementPage() {
+  const { toast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<TabFilter>('pending');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const limit = 20;
+
+  const [showDetailDrawer, setShowDetailDrawer] = useState(false);
+  const [selectedReport, setSelectedReport] = useState<LabReport | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const [showVerifyTechModal, setShowVerifyTechModal] = useState(false);
+  const [showVerifyDoctorModal, setShowVerifyDoctorModal] = useState(false);
+  const [showApproveModal, setShowApproveModal] = useState(false);
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+
+  const [technicianRemarks, setTechnicianRemarks] = useState('');
+  const [doctorRemarks, setDoctorRemarks] = useState('');
+  const [approvalRemarks, setApprovalRemarks] = useState('');
+  const [rejectionRemarks, setRejectionRemarks] = useState('');
+  const [createForm, setCreateForm] = useState({ test_order_id: '', summary: '' });
+
+  // ── Queries ──────────────────────────────────────────────────────────────────
+
+  const statusParam = activeTab === 'pending' ? 'Pending Approval' : undefined;
+
+  const { data: reportsRaw, isLoading: reportsLoading, isError: reportsError, refetch: refetchReports, isFetching: reportsFetching } = useApiQuery({
+    queryKey: ['lrm-reports', page, limit, activeTab],
+    queryFn: () => listLabReportsApi({ page, size: limit, ...(statusParam ? { status: statusParam } : {}) }),
+    cachePolicy: 'no-cache',
+    enabled: hasApiAccessToken(),
+  });
+
+  const { data: dashboardRaw, refetch: refetchDashboard } = useApiQuery({
+    queryKey: ['lrm-dashboard'],
+    queryFn: () => getLabDashboardApi(),
+    cachePolicy: 'dynamic',
+    enabled: hasApiAccessToken(),
+  });
+
+  const { data: ordersRaw, isLoading: ordersLoading } = useApiQuery({
+    queryKey: ['lrm-orders-for-create'],
+    queryFn: () => listLabOrdersApi({ size: 100, sort_by: 'ordered_at', sort_order: 'desc' }),
+    cachePolicy: 'dynamic',
+    enabled: showCreateModal && hasApiAccessToken(),
+  });
+
+  // ── Derived data ─────────────────────────────────────────────────────────────
+
+  const dashboardData = useMemo<Partial<LabDashboardData>>(() => {
+    const raw = dashboardRaw as { data?: LabDashboardData } | LabDashboardData | undefined;
+    if (!raw) return {};
+    return (raw as { data?: LabDashboardData }).data ?? (raw as LabDashboardData) ?? {};
+  }, [dashboardRaw]);
+
+  const availableOrders = useMemo<LabOrder[]>(() => {
+    const raw = ordersRaw as { data?: { items?: LabOrder[] } } | { items?: LabOrder[] } | undefined;
+    if (!raw) return [];
+    return (raw as { data?: { items?: LabOrder[] } }).data?.items ?? (raw as { items?: LabOrder[] }).items ?? [];
+  }, [ordersRaw]);
+
+  const testOrderOptions = useMemo<SearchableSelectOption[]>(() => {
+    return availableOrders.map(order => ({
+      value: String(order.id),
+      label: `${order.order_number || `#${order.id}`} — ${order.patient_name || `Patient #${order.patient_id}`}`,
+      subLabel: order.test_name || `Test #${order.lab_test_id}`
+    }));
+  }, [availableOrders]);
+
+  const { reports, totalItems, totalPages } = useMemo(() => {
+    const raw = reportsRaw as ReportsApiResponse | undefined;
+    if (!raw) return { reports: [], totalItems: 0, totalPages: 1 };
+    const inner = raw.data ?? raw;
+    const items: LabReport[] = Array.isArray(inner) ? (inner as LabReport[]) : ((inner as { items?: LabReport[] }).items ?? []);
+    const total = (inner as { total?: number }).total ?? items.length;
+    const pages = (inner as { pages?: number }).pages ?? (Math.ceil(total / limit) || 1);
+    return { reports: items, totalItems: total, totalPages: pages };
+  }, [reportsRaw, limit]);
+
+  const filteredReports = useMemo(() => {
+    const tabFiltered = activeTab === 'decided'
+      ? reports.filter((r) => isDecided(r.status))
+      : reports.filter((r) => !isDecided(r.status));
+    if (!searchQuery.trim()) return tabFiltered;
+    const q = searchQuery.toLowerCase();
+    return tabFiltered.filter((r) =>
+      r.report_number?.toLowerCase().includes(q) ||
+      r.patient_name?.toLowerCase().includes(q) ||
+      r.test_name?.toLowerCase().includes(q) ||
+      String(r.id).includes(q)
+    );
+  }, [reports, searchQuery, activeTab]);
+
+  const pendingCount = dashboardData.reports_pending_approval ?? 0;
+  const approvedCount = dashboardData.approved_reports ?? 0;
+  const criticalCount = dashboardData.critical_reports ?? 0;
+  const totalCount = pendingCount + approvedCount;
+
+  // ── Handlers ─────────────────────────────────────────────────────────────────
+
+  const handleRefresh = useCallback(async () => {
+    await Promise.all([refetchReports(), refetchDashboard()]);
+  }, [refetchReports, refetchDashboard]);
+
+  const handleTabChange = useCallback((tab: TabFilter) => {
+    setActiveTab(tab); setPage(1); setSearchQuery('');
+  }, []);
+
+  const loadReportDetails = useCallback(async (report: LabReport) => {
+    setSelectedReport(report);
+    setShowDetailDrawer(true);
+    setDetailLoading(true);
+    try {
+      const res = await getLabReportByIdApi(report.id);
+      const detail = (res as { data?: LabReport }).data ?? (res as unknown as LabReport);
+      setSelectedReport(detail ?? report);
+    } catch { toast.error('Failed to load report details.'); }
+    finally { setDetailLoading(false); }
+  }, [toast]);
+
+  const handleVerifyTech = async () => {
+    if (!selectedReport || !technicianRemarks.trim()) return;
+    setActionLoading(true);
+    try {
+      await verifyLabReportTechnicianApi(selectedReport.id, { technician_remarks: technicianRemarks });
+      toast.success('Technician verification completed.');
+      setShowVerifyTechModal(false);
+      await loadReportDetails(selectedReport);
+      handleRefresh();
+    } catch (err) { showApiError(err, 'Failed to verify technician.'); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleVerifyDoctor = async () => {
+    if (!selectedReport || !doctorRemarks.trim()) return;
+    setActionLoading(true);
+    try {
+      await verifyLabReportDoctorApi(selectedReport.id, { doctor_remarks: doctorRemarks });
+      toast.success('Doctor verification completed.');
+      setShowVerifyDoctorModal(false);
+      await loadReportDetails(selectedReport);
+      handleRefresh();
+    } catch (err) { showApiError(err, 'Failed to verify doctor.'); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleApprove = async () => {
+    if (!selectedReport) return;
+    setActionLoading(true);
+    try {
+      await approveLabReportApi(selectedReport.id, { approved: true, summary: selectedReport.summary, remarks: approvalRemarks || undefined });
+      toast.success(`Report ${selectedReport.report_number || selectedReport.id} approved.`);
+      setShowApproveModal(false); setShowDetailDrawer(false); handleRefresh();
+    } catch (err) { showApiError(err, 'Failed to approve report.'); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleReject = async () => {
+    if (!selectedReport || !rejectionRemarks.trim()) return;
+    setActionLoading(true);
+    try {
+      await rejectLabReportApi(selectedReport.id, { remarks: rejectionRemarks });
+      toast.success(`Report ${selectedReport.report_number || selectedReport.id} rejected.`);
+      setShowRejectModal(false); setShowDetailDrawer(false); handleRefresh();
+    } catch (err) { showApiError(err, 'Failed to reject report.'); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedReport) return;
+    setActionLoading(true);
+    try {
+      await deleteLabReportApi(selectedReport.id);
+      toast.success('Report deleted successfully.');
+      setShowDeleteModal(false); setShowDetailDrawer(false); handleRefresh();
+    } catch (err) { showApiError(err, 'Failed to delete report.'); }
+    finally { setActionLoading(false); }
+  };
+
+  const handleDownload = async (report: LabReport) => {
+    try {
+      toast.info(`Preparing download for ${report.report_number || report.id}…`);
+      const result = await downloadLabReportFileApi(report.id) as { blob: Blob; filename: string | null };
+      const url = window.URL.createObjectURL(result.blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', result.filename || `LabReport_${report.report_number || report.id}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode?.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) { showApiError(err, 'Failed to download report.'); }
+  };
+
+  const handlePrint = (report: LabReport) => {
+    ensurePrintStyles();
+    setSelectedReport(report);
+    setTimeout(() => window.print(), 400);
+  };
+
+  const handleCreate = async () => {
+    const orderId = parseInt(createForm.test_order_id, 10);
+    if (isNaN(orderId) || orderId <= 0) { toast.error('Please enter a valid Test Order ID.'); return; }
+    if (!createForm.summary.trim()) { toast.error('Summary is required.'); return; }
+    setActionLoading(true);
+    try {
+      await createLabReportApi({ test_order_id: orderId, summary: createForm.summary });
+      toast.success('Lab report created successfully.');
+      setShowCreateModal(false); setCreateForm({ test_order_id: '', summary: '' }); handleRefresh();
+    } catch (err) { showApiError(err, 'Failed to create report.'); }
+    finally { setActionLoading(false); }
+  };
+
+  if (reportsError) {
+    return <QueryErrorState error={new Error('Failed to load lab reports.')} onRetry={handleRefresh} />;
+  }
+
+  const isBusy = reportsLoading || reportsFetching;
+  const reportNotDecided = selectedReport && !selectedReport.approved_at &&
+    !selectedReport.status?.toLowerCase().includes('rejected') &&
+    !selectedReport.status?.toLowerCase().includes('approved');
+
+  return (
+    <ResponsiveLayout className="space-y-5 text-slate-800 bg-[#f4f7fa] min-h-screen" fullWidth padding="none" noOverflow>
+
+      {/* Header */}
+      <div className="flex flex-wrap justify-between items-start gap-3">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">Lab Reports</h1>
+          <p className="text-slate-500 text-sm mt-0.5">Manage, review, verify and approve laboratory reports.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={handleRefresh} disabled={isBusy} variant="outline" className="border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-sm" aria-label="Refresh">
+            <RefreshCcw size={15} className={`mr-2 ${isBusy ? 'animate-spin' : ''}`} />Refresh
+          </Button>
+          <Button className="bg-[#0096B4] hover:bg-[#00829c] text-white shadow-sm font-semibold" onClick={() => { setCreateForm({ test_order_id: '', summary: '' }); setShowCreateModal(true); }} aria-label="Create new report">
+            <FilePlus size={15} className="mr-2" />Create Report
+          </Button>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+        <StatCard label="Pending Review" value={pendingCount} icon={<Clock size={20} className="text-amber-500" />} loading={!dashboardRaw} />
+        <StatCard label="Approved" value={approvedCount} icon={<CheckCircle2 size={20} className="text-emerald-500" />} loading={!dashboardRaw} />
+        <StatCard label="Critical / Rejected" value={criticalCount} icon={<XCircle size={20} className="text-rose-400" />} loading={!dashboardRaw} />
+        <StatCard label="Total Reports" value={totalCount} icon={<FileText size={20} className="text-[#0096B4]" />} loading={!dashboardRaw} />
+      </div>
+
+      {/* Table Card */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+
+        {/* Tabs + Search */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 p-4">
+          <div className="flex bg-slate-600 p-1 rounded-lg shrink-0">
+            <button onClick={() => handleTabChange('pending')} aria-label="Pending Approval tab"
+              className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all ${activeTab === 'pending' ? 'bg-[#0096B4] text-white shadow-sm' : 'text-white hover:bg-slate-500'}`}>
+              Pending Approval
+              {pendingCount > 0 && <span className="ml-1.5 bg-white/20 text-white rounded-full px-1.5 py-0.5 text-[9px] font-bold">{pendingCount}</span>}
+            </button>
+            <button onClick={() => handleTabChange('decided')} aria-label="Decided tab"
+              className={`px-3 py-1.5 text-xs font-bold rounded-md transition-all ${activeTab === 'decided' ? 'bg-[#0096B4] text-white shadow-sm' : 'text-white hover:bg-slate-500'}`}>
+              Decided
+            </button>
+          </div>
+          <div className="relative w-full sm:w-56">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
+            <Input className="pl-9 bg-white border-slate-200 text-slate-800 text-xs placeholder:text-slate-400 rounded-md shadow-sm h-9" placeholder="Search reports on this page…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} aria-label="Search" />
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="min-h-[360px]">
+          {reportsLoading ? (
+            <div className="p-5"><TableLoadingSkeleton rows={6} columns={6} /></div>
+          ) : filteredReports.length === 0 ? (
+            <EmptyDataState
+              icon={<ClipboardList className="h-8 w-8 text-slate-400" />}
+              title={searchQuery ? 'No results found' : 'No lab reports found'}
+              description={searchQuery ? 'Try adjusting your search terms.' : `No reports in the "${activeTab === 'pending' ? 'Pending Approval' : 'Decided'}" category.`}
+            />
+          ) : (
+            <div className="overflow-x-auto min-w-0 bg-white">
+              <table className="w-full min-w-[720px] table-auto text-left border-collapse">
+                <thead>
+                  <tr className="bg-neutral-50 border-b border-neutral-100 text-[10px] uppercase font-bold text-neutral-400 tracking-wider">
+                    {['Report #', 'Patient', 'Test Name', 'Generated At', 'Status', 'Actions'].map((h) => (
+                      <th key={h} className="px-4 py-3">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-100 text-sm text-neutral-700">
+                  {filteredReports.map((row, i) => (
+                    <tr key={row.id ?? i} className="hover:bg-neutral-50/50 transition-colors cursor-pointer group bg-white">
+                      <td className="px-4 py-3 font-medium text-neutral-700 font-mono text-xs">{row.report_number || `#${row.id}`}</td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-neutral-900 group-hover:text-emerald-600 transition-colors">
+                          {row.patient_name || <span className="text-neutral-400 text-xs font-normal">Not available</span>}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 max-w-[180px]">
+                        <span className="font-medium text-neutral-800 block truncate" title={row.test_name || undefined}>
+                          {row.test_name || <span className="text-neutral-400 text-xs font-normal">Not available</span>}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-neutral-600 font-medium whitespace-nowrap">
+                        {formatDateTime(row.generated_at)}
+                      </td>
+                      <td className="px-4 py-3"><StatusBadge status={row.status} /></td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex justify-end gap-1.5 items-center">
+                          <Button size="sm" onClick={() => loadReportDetails(row)} className="bg-[#0096B4] hover:bg-[#00829c] border-none text-white text-[10px] h-7 px-3 font-semibold rounded-md shadow-sm" aria-label={`View report ${row.report_number}`}>
+                            <ShieldCheck size={11} className="mr-1" />View
+                          </Button>
+                          <button onClick={() => handlePrint(row)} className="p-1.5 text-neutral-400 hover:text-cyan-600 hover:bg-neutral-50 rounded-lg transition" title="Print" aria-label="Print report"><Printer size={13} /></button>
+                          <button onClick={() => handleDownload(row)} className="p-1.5 text-neutral-400 hover:text-emerald-600 hover:bg-neutral-50 rounded-lg transition" title="Download" aria-label="Download report"><Download size={13} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <Pagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={limit} onPageChange={setPage} />
+      </div>
+
+      {/* Detail Drawer */}
+      <Sheet open={showDetailDrawer} onOpenChange={(val) => { if (!val) setShowDetailDrawer(false); }}>
+        <SheetContent className="w-full sm:max-w-[520px] md:max-w-[560px] border-l border-slate-200 bg-white p-0 flex flex-col shadow-2xl">
+          <SheetHeader className="px-6 py-4 border-b border-slate-100 bg-slate-50">
+            <SheetTitle className="flex items-center gap-2 text-slate-800">
+              <FileSignature size={17} className="text-[#0096B4]" />Report Details
+            </SheetTitle>
+            <SheetCloseButton className="text-slate-400 hover:text-slate-700" />
+          </SheetHeader>
+          <SheetBody className="p-5 flex-1 overflow-y-auto bg-white">
+            {detailLoading ? (
+              <div className="flex flex-col items-center justify-center h-48 gap-3 text-[#0096B4]">
+                <Loader2 size={26} className="animate-spin" />
+                <span className="text-xs font-medium text-slate-500">Loading report details…</span>
+              </div>
+            ) : selectedReport ? (
+              <div className="space-y-5 text-slate-700" id="lrm-print-area">
+                {/* Identity */}
+                <div className="flex justify-between items-start gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-slate-900 truncate">{selectedReport.patient_name || <span className="text-slate-400 font-normal text-sm">Patient not available</span>}</h2>
+                    <p className="text-xs text-slate-500 mt-0.5 truncate">{selectedReport.test_name || <span className="text-slate-400">Test not available</span>}</p>
+                  </div>
+                  <div className="shrink-0"><StatusBadge status={selectedReport.status} /></div>
+                </div>
+
+                {/* Core Info */}
+                <div className="grid grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100">
+                  <DetailField label="Report Number" value={selectedReport.report_number || String(selectedReport.id)} />
+                  <DetailField label="Test Order ID" value={selectedReport.test_order_id || null} />
+                  <DetailField label="Generated At" value={formatDateTime(selectedReport.generated_at)} />
+                  <DetailField label="Created At" value={formatDateTime(selectedReport.created_at)} />
+                  {selectedReport.report_path && <div className="col-span-2"><DetailField label="Report Path" value={selectedReport.report_path} /></div>}
+                </div>
+
+                {/* Summary */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Diagnostic Summary</p>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed min-h-[48px]">
+                    {selectedReport.summary || <span className="text-slate-400 text-xs">No summary provided.</span>}
+                  </div>
+                </div>
+
+                {/* Remarks */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Remarks</p>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed min-h-[40px]">
+                    {selectedReport.remarks || <span className="text-slate-400 text-xs">No remarks provided.</span>}
+                  </div>
+                </div>
+
+                {/* Verification */}
+                <div className="space-y-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Verification Details</p>
+
+                  <div className="p-3.5 rounded-xl bg-teal-50 border border-teal-100">
+                    <p className="text-xs font-bold text-teal-700 flex items-center gap-1.5 mb-2"><UserCheck size={13} />Technician Verification</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <DetailField label="Verified At" value={selectedReport.technician_verified_at ? formatDateTime(selectedReport.technician_verified_at) : null} />
+                      <DetailField label="Verified By (ID)" value={selectedReport.technician_verified_by ?? null} />
+                      {selectedReport.technician_remarks && <div className="col-span-2"><DetailField label="Remarks" value={selectedReport.technician_remarks} /></div>}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-100">
+                    <p className="text-xs font-bold text-blue-700 flex items-center gap-1.5 mb-2"><Stethoscope size={13} />Doctor Verification</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <DetailField label="Verified At" value={selectedReport.doctor_verified_at ? formatDateTime(selectedReport.doctor_verified_at) : null} />
+                      <DetailField label="Verified By (ID)" value={selectedReport.doctor_verified_by ?? null} />
+                      {selectedReport.doctor_remarks && <div className="col-span-2"><DetailField label="Remarks" value={selectedReport.doctor_remarks} /></div>}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-100">
+                    <p className="text-xs font-bold text-emerald-700 flex items-center gap-1.5 mb-2"><CheckCircle2 size={13} />Approval</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <DetailField label="Approved At" value={selectedReport.approved_at ? formatDateTime(selectedReport.approved_at) : null} />
+                      <DetailField label="Approved By (ID)" value={selectedReport.approved_by ?? null} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Timeline */}
+                <div className="space-y-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><CalendarDays size={11} />Workflow Timeline</p>
+                  <WorkflowTimeline report={selectedReport} />
+                </div>
+              </div>
+            ) : null}
+          </SheetBody>
+
+          {selectedReport && !detailLoading && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 shrink-0 bg-slate-50 border-t border-slate-100 no-print">
+              <Button variant="outline" size="sm" onClick={() => setShowDetailDrawer(false)} className="text-slate-500 border-slate-300 hover:bg-slate-100">Close</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => handleDownload(selectedReport)} className="text-[#0096B4] border-[#0096B4]/30 hover:bg-[#0096B4]/5" aria-label="Download">
+                  <Download size={12} className="mr-1" />Download
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setShowDeleteModal(true)} className="text-rose-500 border-rose-200 hover:bg-rose-50" aria-label="Delete">
+                  <Trash2 size={12} className="mr-1" />Delete
+                </Button>
+                {!selectedReport.technician_verified_at && (
+                  <Button variant="outline" size="sm" onClick={() => { setTechnicianRemarks(''); setShowVerifyTechModal(true); }} className="text-teal-600 border-teal-200 hover:bg-teal-50 font-semibold" aria-label="Verify Technician">
+                    <UserCheck size={12} className="mr-1" />Verify Tech
+                  </Button>
+                )}
+                {selectedReport.technician_verified_at && !selectedReport.doctor_verified_at && (
+                  <Button variant="outline" size="sm" onClick={() => { setDoctorRemarks(''); setShowVerifyDoctorModal(true); }} className="text-blue-600 border-blue-200 hover:bg-blue-50 font-semibold" aria-label="Verify Doctor">
+                    <Stethoscope size={12} className="mr-1" />Verify Doctor
+                  </Button>
+                )}
+                {reportNotDecided && (
+                  <>
+                    <Button variant="outline" size="sm" onClick={() => { setRejectionRemarks(''); setShowRejectModal(true); }} className="text-rose-600 border-rose-200 hover:bg-rose-50 font-semibold" aria-label="Reject">
+                      <XCircle size={12} className="mr-1" />Reject
+                    </Button>
+                    <Button size="sm" onClick={() => { setApprovalRemarks(''); setShowApproveModal(true); }} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" aria-label="Approve">
+                      <CheckCircle2 size={12} className="mr-1" />Approve
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Verify Technician Modal */}
+      <Modal isOpen={showVerifyTechModal} onClose={() => setShowVerifyTechModal(false)} title={<span className="flex items-center gap-2"><UserCheck size={16} className="text-teal-600" />Verify Technician</span>}>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-slate-500">Report</p>
+            <span className="font-mono text-xs font-bold text-slate-700">{selectedReport?.report_number || selectedReport?.id}</span>
+          </div>
+          <div>
+            <label htmlFor="tech-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Technician Remarks <span className="text-rose-500">*</span></label>
+            <textarea id="tech-remarks" className="w-full min-h-[90px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 resize-none" placeholder="Enter verification remarks…" value={technicianRemarks} onChange={(e) => setTechnicianRemarks(e.target.value)} />
+            {!technicianRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Remarks are required.</p>}
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setShowVerifyTechModal(false)} disabled={actionLoading}>Cancel</Button>
+            <Button onClick={handleVerifyTech} disabled={actionLoading || !technicianRemarks.trim()} className="bg-teal-600 hover:bg-teal-700 text-white">
+              {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <UserCheck size={14} className="mr-1.5" />}
+              {actionLoading ? 'Verifying…' : 'Verify Technician'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Verify Doctor Modal */}
+      <Modal isOpen={showVerifyDoctorModal} onClose={() => setShowVerifyDoctorModal(false)} title={<span className="flex items-center gap-2"><Stethoscope size={16} className="text-blue-600" />Verify Doctor</span>}>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-slate-500">Report</p>
+            <span className="font-mono text-xs font-bold text-slate-700">{selectedReport?.report_number || selectedReport?.id}</span>
+          </div>
+          <div>
+            <label htmlFor="doctor-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Doctor Remarks <span className="text-rose-500">*</span></label>
+            <textarea id="doctor-remarks" className="w-full min-h-[90px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none" placeholder="Enter doctor verification remarks…" value={doctorRemarks} onChange={(e) => setDoctorRemarks(e.target.value)} />
+            {!doctorRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Remarks are required.</p>}
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setShowVerifyDoctorModal(false)} disabled={actionLoading}>Cancel</Button>
+            <Button onClick={handleVerifyDoctor} disabled={actionLoading || !doctorRemarks.trim()} className="bg-blue-600 hover:bg-blue-700 text-white">
+              {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <Stethoscope size={14} className="mr-1.5" />}
+              {actionLoading ? 'Verifying…' : 'Verify Doctor'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Approve Modal */}
+      <Modal isOpen={showApproveModal} onClose={() => setShowApproveModal(false)} title={<span className="flex items-center gap-2"><CheckCircle2 size={16} className="text-emerald-600" />Approve Report</span>}>
+        <div className="space-y-4">
+          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-emerald-700 font-semibold">{selectedReport?.report_number || `Report #${selectedReport?.id}`}</p>
+              <p className="text-[11px] text-emerald-600 mt-0.5">Status: <span className="font-bold">{selectedReport?.status || 'Unknown'}</span></p>
+            </div>
+            <CheckCircle2 size={24} className="text-emerald-400" />
+          </div>
+          <p className="text-sm text-slate-600">Are you sure you want to approve this report?</p>
+          <div>
+            <label htmlFor="approve-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Approval Remarks <span className="text-slate-400">(optional)</span></label>
+            <textarea id="approve-remarks" className="w-full min-h-[80px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400 resize-none" placeholder="Optional approval remarks…" value={approvalRemarks} onChange={(e) => setApprovalRemarks(e.target.value)} />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setShowApproveModal(false)} disabled={actionLoading}>Cancel</Button>
+            <Button onClick={handleApprove} disabled={actionLoading} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+              {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <CheckCircle2 size={14} className="mr-1.5" />}
+              {actionLoading ? 'Approving…' : 'Approve Report'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Reject Modal */}
+      <Modal isOpen={showRejectModal} onClose={() => setShowRejectModal(false)} title={<span className="flex items-center gap-2"><XCircle size={16} className="text-rose-600" />Reject Report</span>}>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-slate-500">Report</p>
+            <span className="font-mono text-xs font-bold text-slate-700">{selectedReport?.report_number || selectedReport?.id}</span>
+          </div>
+          <p className="text-sm text-slate-600">Please provide a reason for rejecting this report. This action cannot be undone.</p>
+          <div>
+            <label htmlFor="reject-remarks" className="block text-xs font-semibold text-slate-600 mb-1.5">Rejection Reason <span className="text-rose-500">*</span></label>
+            <textarea id="reject-remarks" className="w-full min-h-[90px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 resize-none" placeholder="Enter reason for rejection…" value={rejectionRemarks} onChange={(e) => setRejectionRemarks(e.target.value)} />
+            {!rejectionRemarks.trim() && <p className="text-[11px] text-rose-500 mt-1">Rejection reason is required.</p>}
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setShowRejectModal(false)} disabled={actionLoading}>Cancel</Button>
+            <Button onClick={handleReject} disabled={actionLoading || !rejectionRemarks.trim()} className="bg-rose-600 hover:bg-rose-700 text-white font-semibold">
+              {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <XCircle size={14} className="mr-1.5" />}
+              {actionLoading ? 'Rejecting…' : 'Reject Report'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Delete Modal */}
+      <Modal isOpen={showDeleteModal} onClose={() => setShowDeleteModal(false)} title={<span className="flex items-center gap-2 text-rose-600"><Trash2 size={16} />Delete Lab Report</span>}>
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-100">
+            <p className="text-sm font-semibold text-rose-800">{selectedReport?.report_number || `Report #${selectedReport?.id}`}</p>
+            <p className="text-xs text-rose-600 mt-0.5">Status: {selectedReport?.status || 'Unknown'}</p>
+          </div>
+          <div className="flex items-start gap-2.5 p-3 rounded-lg bg-amber-50 border border-amber-100">
+            <AlertCircle size={15} className="text-amber-600 shrink-0 mt-0.5" />
+            <p className="text-xs text-amber-700 leading-relaxed">This action is <strong>permanent and cannot be undone</strong>. All associated data will be permanently deleted.</p>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setShowDeleteModal(false)} disabled={actionLoading}>Cancel</Button>
+            <Button onClick={handleDelete} disabled={actionLoading} className="bg-rose-600 hover:bg-rose-700 text-white font-semibold">
+              {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <Trash2 size={14} className="mr-1.5" />}
+              {actionLoading ? 'Deleting…' : 'Delete Report'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Create Report Modal */}
+      <Modal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} className="!overflow-visible" title={<span className="flex items-center gap-2"><FilePlus size={16} className="text-[#0096B4]" />Create Lab Report</span>}>
+        <div className="space-y-4 w-full max-w-full min-w-0">
+          <p className="text-sm text-slate-600">Create a new lab report by providing the test order reference and diagnostic summary.</p>
+          <div>
+            <label htmlFor="create-order-id" className="block text-xs font-semibold text-slate-600 mb-1.5">Test Order ID <span className="text-rose-500">*</span></label>
+            <SearchableSelect
+              options={testOrderOptions}
+              value={createForm.test_order_id}
+              onChange={(val) => setCreateForm((f) => ({ ...f, test_order_id: val }))}
+              placeholder={ordersLoading ? 'Loading orders...' : 'Select a test order'}
+              searchPlaceholder="Search order number, patient or test..."
+              disabled={ordersLoading}
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label htmlFor="create-summary" className="block text-xs font-semibold text-slate-600 mb-1.5">Diagnostic Summary <span className="text-rose-500">*</span></label>
+            <textarea id="create-summary" className="w-full max-w-full min-h-[100px] rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0096B4] resize-none" placeholder="Enter diagnostic summary…" value={createForm.summary} onChange={(e) => setCreateForm((f) => ({ ...f, summary: e.target.value }))} />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button variant="outline" onClick={() => setShowCreateModal(false)} disabled={actionLoading}>Cancel</Button>
+            <Button onClick={handleCreate} disabled={actionLoading || !createForm.test_order_id.trim() || !createForm.summary.trim()} className="bg-[#0096B4] hover:bg-[#00829c] text-white font-semibold">
+              {actionLoading ? <Loader2 size={14} className="animate-spin mr-1.5" /> : <FilePlus size={14} className="mr-1.5" />}
+              {actionLoading ? 'Creating…' : 'Create Report'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+    </ResponsiveLayout>
+  );
+}

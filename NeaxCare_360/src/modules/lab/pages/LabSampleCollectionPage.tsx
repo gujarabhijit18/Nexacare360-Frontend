@@ -14,7 +14,7 @@ import {
   DetailViewGrid,
 } from '@/components/ui/detail-view';
 import { useApp } from '@/context/AppContext';
-import { hasApiAccessToken, listLabSamplesApi, listLabOrdersApi, getLabSampleByIdApi, deleteLabSampleApi } from '@/api/api';
+import { hasApiAccessToken, listLabSamplesApi, listLabOrdersApi, getLabSampleByIdApi, deleteLabSampleApi, collectSampleApi, updateLabSampleApi } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -26,6 +26,8 @@ import {
   QueryErrorState, 
   EmptyDataState 
 } from '@/shared/performance';
+import { Edit } from 'lucide-react';
+import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 
 
 const isScanOrRay = (type: string) => {
@@ -41,11 +43,13 @@ export function LabSampleCollectionPage() {
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
+  const [sampleToDelete, setSampleToDelete] = useState<any>(null);
+  const [isDeletingSample, setIsDeletingSample] = useState(false);
 
   // Modals
   const [showCollectModal, setShowCollectModal] = useState(false);
-  const [showLabelModal, setShowLabelModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [fetchedSampleDetails, setFetchedSampleDetails] = useState<any>(null);
   const [selectedSample, setSelectedSample] = useState<any>(null);
 
@@ -54,6 +58,51 @@ export function LabSampleCollectionPage() {
   const [quantity, setQuantity] = useState('5 mL');
   const [condition, setCondition] = useState<any>('Good');
   const [sampleType, setSampleType] = useState<any>('Blood');
+  const [editStatus, setEditStatus] = useState('collected');
+
+  const handleEditSample = (row: any) => {
+    setSelectedSample(row);
+    setSampleType(row.sampleType || 'Blood');
+    setQuantity(row.quantity || '5 mL');
+    setCondition(row.condition || 'Good');
+    const statusLower = String(row.status || '').toLowerCase().replace(/\s+/g, '_');
+    if (statusLower === 'sent_to_lab') setEditStatus('sent_to_lab');
+    else if (statusLower === 'collected' || statusLower === 'completed') setEditStatus('collected');
+    else setEditStatus('pending');
+    setShowEditModal(true);
+  };
+
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedSample) return;
+
+    try {
+      const sampleId = selectedSample.dbId || selectedSample.id;
+      let isoDate = new Date().toISOString();
+      if (selectedSample.collectionDate) {
+        try {
+           isoDate = new Date(`${selectedSample.collectionDate}T${selectedSample.collectionTime || '00:00'}:00`).toISOString();
+        } catch { }
+      }
+      
+      const payload = {
+        sample_type: sampleType,
+        volume: quantity,
+        notes: `Condition: ${condition}`,
+        status: editStatus,
+        collection_date: isoDate
+      };
+      
+      const res = await updateLabSampleApi(sampleId, payload);
+      if (res?.success || res?.message === "Success") {
+        toast.success(res?.message || `Sample updated successfully`);
+        setShowEditModal(false);
+        await fetchLiveSamples();
+      }
+    } catch (err: any) {
+      showApiError(err, 'Failed to update sample.');
+    }
+  };
 
   // Direct API Samples & Orders state
   const [liveApiSamples, setLiveApiSamples] = useState<any[]>([]);
@@ -170,37 +219,43 @@ export function LabSampleCollectionPage() {
     }
   };
 
-  const handleDeleteSample = async (sample: any) => {
+  const handleDeleteSample = async () => {
+    if (!sampleToDelete) return;
+    setIsDeletingSample(true);
+
     let dbId: any = null;
     let sampleIdStr: string = '';
 
-    if (typeof sample === 'object' && sample !== null) {
-      dbId = sample.dbId || sample.id;
-      sampleIdStr = sample.id;
+    if (typeof sampleToDelete === 'object' && sampleToDelete !== null) {
+      dbId = sampleToDelete.dbId || sampleToDelete.id;
+      sampleIdStr = sampleToDelete.id;
     } else {
-      sampleIdStr = String(sample);
+      sampleIdStr = String(sampleToDelete);
       const matchDb = samples.find(s => s.id === sampleIdStr || String(s.dbId) === sampleIdStr);
       if (matchDb) dbId = matchDb.dbId;
       else if (!isNaN(Number(sampleIdStr))) dbId = Number(sampleIdStr);
     }
 
-    if (window.confirm(`Are you sure you want to delete sample ${sampleIdStr}?`)) {
-      try {
-        if (hasApiAccessToken() && dbId && !isNaN(Number(dbId))) {
-          const res = await deleteLabSampleApi(Number(dbId));
-          if (res?.success || res?.data?.success) {
-            toast.success(res?.message || `Sample ${sampleIdStr} deleted successfully.`);
-            await fetchLiveSamples();
-            return;
-          }
+    try {
+      if (hasApiAccessToken() && dbId && !isNaN(Number(dbId))) {
+        const res = await deleteLabSampleApi(Number(dbId));
+        if (res?.success || (res as any)?.data?.success) {
+          toast.success(res?.message || `Sample ${sampleIdStr} deleted successfully.`);
+          await fetchLiveSamples();
+          setIsDeletingSample(false);
+          setSampleToDelete(null);
+          return;
         }
-
-        await deleteSample(sampleIdStr);
-        toast.success(`Sample ${sampleIdStr} deleted successfully.`);
-        await fetchLiveSamples();
-      } catch (err) {
-        showApiError(err, 'Failed to delete sample.');
       }
+
+      await deleteSample(sampleIdStr);
+      toast.success(`Sample ${sampleIdStr} deleted successfully.`);
+      await fetchLiveSamples();
+    } catch (err) {
+      showApiError(err, 'Failed to delete sample.');
+    } finally {
+      setIsDeletingSample(false);
+      setSampleToDelete(null);
     }
   };
 
@@ -210,25 +265,42 @@ export function LabSampleCollectionPage() {
 
     try {
       const sampleIdToCollect = selectedSample.dbId || selectedSample.id;
+      if (hasApiAccessToken()) {
+         const payload = {
+            test_order_id: selectedSample.testOrderId || sampleIdToCollect,
+            sample_type: sampleType,
+            volume: quantity,
+            notes: `Collected by: ${collectedBy}, Condition: ${condition}`,
+            status: 'collected',
+            collection_date: new Date().toISOString()
+         };
+         try {
+             const res = await collectSampleApi(payload);
+             if (res?.success || (res?.data as any)?.success || res?.message === "Success") {
+                toast.success(`Sample collected successfully!`);
+                setShowCollectModal(false);
+                await fetchLiveSamples();
+                await refreshOrders();
+                return;
+             }
+         } catch(err: any) {
+             const errMsg = err?.response?.data?.message || err?.data?.message || err?.message || String(err);
+             if (errMsg.toLowerCase().includes('already been collected') || errMsg.toLowerCase().includes('already collected')) {
+               toast.info(`Sample ${selectedSample.id} is already marked as collected.`);
+               setShowCollectModal(false);
+               await fetchLiveSamples();
+               await refreshOrders();
+               return;
+             }
+             throw err;
+         }
+      }
+
       const result = await collectSample(String(sampleIdToCollect), collectedBy, quantity, condition, sampleType);
       toast.success(`Sample ${result?.id || selectedSample.id} collected successfully!`);
       setShowCollectModal(false);
       await refreshOrders();
       await fetchLiveSamples();
-
-      // Auto-trigger label print preview
-      const updated = result || {
-        ...selectedSample,
-        collectedBy,
-        quantity,
-        condition,
-        sampleType,
-        collectionDate: new Date().toISOString().split('T')[0],
-        collectionTime: new Date().toTimeString().split(' ')[0].substring(0, 5),
-        status: 'Collected',
-      };
-      setSelectedSample(updated);
-      setShowLabelModal(true);
     } catch (err: any) {
       const errMsg = err?.response?.data?.message || err?.data?.message || err?.message || String(err);
       if (errMsg.toLowerCase().includes('already been collected') || errMsg.toLowerCase().includes('already collected')) {
@@ -511,11 +583,40 @@ Status      : ${sample.status}
 
                   return (
                     <div className="flex gap-2 items-center">
+                      <ViewActionButton
+                        onClick={() => handleViewDetails(row)}
+                        title="View Details"
+                        size={12}
+                        variant="dark"
+                      />
+                      <button
+                        onClick={() => handleEditSample(row)}
+                        className="p-1 hover:bg-white/10 rounded-lg text-amber-400 hover:text-amber-500"
+                        title="Edit Sample"
+                      >
+                        <Edit size={12} />
+                      </button>
+                      <button
+                        onClick={() => setSampleToDelete(row)}
+                        className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
+                        title="Delete Sample"
+                      >
+                        <Trash2 size={12} />
+                      </button>
                       {isCollected ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-bold select-none">
-                          <Check size={12} />
-                          Collected
-                        </span>
+                        <button
+                          onClick={() => {
+                            setSelectedSample(row);
+                            setSampleType(row.sampleType || 'Blood');
+                            setQuantity(row.quantity || '10ml');
+                            setShowCollectModal(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600/50 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                          title="Collect Sample Again"
+                        >
+                          <FlaskConical size={12} />
+                          Collect
+                        </button>
                       ) : (
                         <button
                           onClick={() => {
@@ -531,36 +632,6 @@ Status      : ${sample.status}
                           Collect
                         </button>
                       )}
-                      <ViewActionButton
-                        onClick={() => handleViewDetails(row)}
-                        title="View Details"
-                        size={12}
-                        variant="dark"
-                      />
-                      <button
-                        onClick={() => {
-                          setSelectedSample(row);
-                          setShowLabelModal(true);
-                        }}
-                        className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
-                        title="Print Barcode Label"
-                      >
-                        <Printer size={12} />
-                      </button>
-                      <button
-                        onClick={() => handleDownloadSampleLabel(row)}
-                        className="p-1 hover:bg-white/10 rounded-lg text-emerald-400 hover:text-emerald-300 transition-colors cursor-pointer"
-                        title="Download Specimen Label"
-                      >
-                        <Download size={12} />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteSample(row)}
-                        className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
-                        title="Delete Sample"
-                      >
-                        <Trash2 size={12} />
-                      </button>
                     </div>
                   );
                 }
@@ -696,58 +767,115 @@ Status      : ${sample.status}
         </SheetContent>
       </Sheet>
 
-      {/* Vial Barcode Sticker Modal */}
-      <Sheet open={showLabelModal && !!selectedSample} onOpenChange={(val) => { if (!val) setShowLabelModal(false); }}>
+      {/* Edit Sample Modal */}
+      <Sheet open={showEditModal && !!selectedSample} onOpenChange={(val) => { if (!val) setShowEditModal(false); }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle className="flex items-center gap-1.5 text-sm">
-              <Printer className="text-cyan-400" size={16} />
-              Print Barcode Sticker
+              <Edit className="text-amber-400" size={16} />
+              Edit Sample Information
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
             {selectedSample && (
-              <>
-                {/* Barcode label visual sticker */}
-                <div className="p-4 bg-white flex justify-center rounded-lg border border-neutral-200 mb-4">
-                  <div className="w-[240px] border-2 border-neutral-900 p-3 bg-white text-neutral-900 font-mono text-[9px] rounded shadow-sm leading-tight select-none">
-                    <div className="flex justify-between font-bold border-b border-neutral-400 pb-1 mb-1.5 text-[10px]">
-                      <span>{selectedSample.sampleType.toUpperCase()}</span>
-                      <span>{selectedSample.id}</span>
-                    </div>
-                    <div><span className="font-bold">PATIENT:</span> {selectedSample.patientName}</div>
-                    <div><span className="font-bold">ORDER ID:</span> {selectedSample.orderId}</div>
-                    <div><span className="font-bold">COLLECTED:</span> {selectedSample.collectionDate || new Date().toISOString().split('T')[0]} {selectedSample.collectionTime || '08:30'}</div>
-                    <div><span className="font-bold">BY:</span> {selectedSample.collectedBy || 'Sarah Jenkins'}</div>
+              <form onSubmit={handleUpdate} className="space-y-4 text-xs">
+                <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-1">
+                  <div className="text-[10px] text-neutral-400 font-semibold uppercase">Patient</div>
+                  <div className="text-sm font-bold text-white">{selectedSample.patientName}</div>
+                  <div className="text-[10px] text-neutral-500">Order ID: {selectedSample.orderId}</div>
+                </div>
 
-                    {/* barcode graphic lines */}
-                    <div className="mt-3 pt-2 border-t border-neutral-200 flex flex-col items-center gap-1">
-                      <div className="h-6 w-full bg-neutral-950 flex gap-[1.5px] items-stretch px-1">
-                        {Array.from({ length: 42 }).map((_, i) => (
-                          <div key={i} className="bg-white flex-1" style={{ opacity: i % 3 === 0 || i % 7 === 0 ? 0 : 1 }} />
-                        ))}
-                      </div>
-                      <span className="text-[7px] text-neutral-500 font-bold">{selectedSample.id}</span>
-                    </div>
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">Specimen Type</label>
+                  <select
+                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={sampleType}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSampleType(val as any);
+                      if (isScanOrRay(val)) {
+                        setQuantity('1 Scan');
+                      } else if (quantity === '1 Scan') {
+                        setQuantity('5 mL');
+                      }
+                    }}
+                  >
+                    <option className="bg-[#0b0f19]" value="Blood">Blood</option>
+                    <option className="bg-[#0b0f19]" value="Urine">Urine</option>
+                    <option className="bg-[#0b0f19]" value="Stool">Stool</option>
+                    <option className="bg-[#0b0f19]" value="Saliva">Saliva</option>
+                    <option className="bg-[#0b0f19]" value="Sputum">Sputum</option>
+                    <option className="bg-[#0b0f19]" value="Tissue">Tissue</option>
+                    <option className="bg-[#0b0f19]" value="X-Ray">X-Ray (Film)</option>
+                    <option className="bg-[#0b0f19]" value="MRI">MRI Scan</option>
+                    <option className="bg-[#0b0f19]" value="CT Scan">CT Scan</option>
+                    <option className="bg-[#0b0f19]" value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-neutral-400">Quantity / Volume</label>
+                    <Input
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                      placeholder="E.g., 5 mL or 2 tubes"
+                      value={quantity}
+                      onChange={(e) => setQuantity(e.target.value)}
+                      required={!isScanOrRay(sampleType)}
+                      disabled={isScanOrRay(sampleType)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-neutral-400">Vial Condition</label>
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={condition}
+                      onChange={(e) => setCondition(e.target.value as any)}
+                    >
+                      <option className="bg-[#0b0f19]" value="Good">Good / Intact</option>
+                      <option className="bg-[#0b0f19]" value="Leaking">Leaking</option>
+                      <option className="bg-[#0b0f19]" value="Contaminated">Contaminated</option>
+                      <option className="bg-[#0b0f19]" value="Insufficient">Insufficient Qty</option>
+                    </select>
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 text-xs">
-                  <Button variant="outline" size="sm" onClick={() => setShowLabelModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
-                    Close
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-neutral-400">Status</label>
+                  <select
+                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value)}
+                  >
+                    <option className="bg-[#0b0f19]" value="pending">Pending Collection</option>
+                    <option className="bg-[#0b0f19]" value="collected">Collected</option>
+                    <option className="bg-[#0b0f19]" value="sent_to_lab">Sent to Lab</option>
+                  </select>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-4 text-xs">
+                  <Button variant="outline" size="sm" type="button" onClick={() => setShowEditModal(false)} className="text-neutral-300 border-white/10 hover:bg-white/5">
+                    Cancel
                   </Button>
-                  <Button size="sm" onClick={() => {
-                    window.print();
-                  }} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                    Print Sticker
+                  <Button size="sm" type="submit" className="bg-amber-500 hover:bg-amber-600 text-white font-bold">
+                    Update Sample
                   </Button>
                 </div>
-              </>
+              </form>
             )}
           </SheetBody>
         </SheetContent>
       </Sheet>
+
+      <ConfirmDeleteDialog
+        open={!!sampleToDelete}
+        title="Delete Sample"
+        description={`Are you sure you want to delete sample ${sampleToDelete?.id || sampleToDelete}? This action cannot be undone.`}
+        onConfirm={handleDeleteSample}
+        onCancel={() => setSampleToDelete(null)}
+        isDeleting={isDeletingSample}
+      />
     </ResponsiveLayout>
   );
 }
