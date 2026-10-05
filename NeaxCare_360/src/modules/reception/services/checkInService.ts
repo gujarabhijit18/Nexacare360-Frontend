@@ -2,7 +2,19 @@ import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, lis
 import { mapApiAppointmentToFrontend, demoAppointments } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
-import { updateTokenStatus, markAppointmentConfirmed, markAppointmentCheckedIn, markAppointmentCheckedOut, isAppointmentConfirmed, isAppointmentCheckedOut, isPatientCheckedInForAppt, isTokenCompletedForAppt } from './tokenService';
+import {
+  updateTokenStatus,
+  markAppointmentConfirmed,
+  markAppointmentCheckedIn,
+  markAppointmentCheckedOut,
+  isAppointmentConfirmed,
+  isAppointmentCheckedOut,
+  isPatientCheckedInForAppt,
+  isTokenCompletedForAppt,
+  isAppointmentCompleted,
+  markAppointmentCompleted,
+  markTokenCompleted
+} from './tokenService';
 import {
   useApiQuery,
   PageLoadingState,
