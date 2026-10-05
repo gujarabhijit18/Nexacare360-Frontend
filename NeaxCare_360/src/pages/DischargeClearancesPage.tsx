@@ -47,6 +47,7 @@ import {
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AppTheme } from '@/theme/AppTheme';
+import { Pagination } from '@/components/ui/Pagination';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { StatCard } from '@/components/cards/StatCard';
 import { useToast } from '@/hooks/useToast';
@@ -1575,12 +1576,28 @@ const DischargeClearancesPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [selectedTab, setSelectedTab] = useState<'active' | 'bills'>('active');
   const [searchQuery, setSearchQuery] = useState('');
+  
+  // Pagination State
+  const [activePage, setActivePage] = useState(1);
+  const [activePageSize, setActivePageSize] = useState(20);
+  const [finalBillsPage, setFinalBillsPage] = useState(1);
+  const [finalBillsPageSize, setFinalBillsPageSize] = useState(20);
+
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [finalBillQuery, setFinalBillQuery] = useState({ patient_id: '', status: 'all' });
   const [finalBillPatientCatalog, setFinalBillPatientCatalog] = useState<Record<string, string>>({});
   const [selectedDischargeId, setSelectedDischargeId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    setActivePage(1);
+  }, [searchQuery, statusFilter]);
+
+  useEffect(() => {
+    setFinalBillsPage(1);
+  }, [searchQuery, finalBillQuery]);
+
 
   // Drawer state
   const [discharge, setDischarge] = useState<ActiveDischarge | null>(null);
@@ -3123,24 +3140,26 @@ const DischargeClearancesPage: React.FC = () => {
     let result = activeDischarges;
 
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter((d) => {
-        const row = d as ActiveDischarge & Record<string, unknown>;
-        const patientName = resolveDischargePatientName(row).toLowerCase();
-        const bedLine = resolveDischargeBedLine(row).toLowerCase();
-        const doctorName = resolveDischargeDoctorName(row).toLowerCase();
-        return (
-          String(d.discharge_number || '').toLowerCase().includes(q) ||
-          patientName.includes(q) ||
-          bedLine.includes(q) ||
-          doctorName.includes(q) ||
-          String(d.patient_id || '').includes(q) ||
-          String(d.appointment_id || '').includes(q) ||
-          String(d.doctor_id || '').includes(q) ||
-          String(d.bed_id || '').includes(q) ||
-          String(d.gate_pass_number || '').toLowerCase().includes(q)
-        );
-      });
+      const q = searchQuery.toLowerCase().trim();
+      if (q) {
+        result = result.filter((d) => {
+          const row = d as ActiveDischarge & Record<string, unknown>;
+          const patientName = resolveDischargePatientName(row).toLowerCase();
+          const bedLine = resolveDischargeBedLine(row).toLowerCase();
+          const doctorName = resolveDischargeDoctorName(row).toLowerCase();
+          return (
+            String(d.discharge_number || '').toLowerCase().includes(q) ||
+            patientName.includes(q) ||
+            bedLine.includes(q) ||
+            doctorName.includes(q) ||
+            String(d.patient_id || '').includes(q) ||
+            String(d.appointment_id || '').includes(q) ||
+            String(d.doctor_id || '').includes(q) ||
+            String(d.bed_id || '').includes(q) ||
+            String(d.gate_pass_number || '').toLowerCase().includes(q)
+          );
+        });
+      }
     }
 
     if (statusFilter !== 'all') {
@@ -3172,6 +3191,36 @@ const DischargeClearancesPage: React.FC = () => {
     resolveDischargeBedLine,
     resolveDischargeDoctorName,
   ]);
+
+  const filteredFinalBills = useMemo(() => {
+    let result = finalBills;
+
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase().trim();
+      if (q) {
+        result = result.filter((b) => {
+          const patientLabel = (cleanDisplayValue(b.patient_name) || '').toLowerCase();
+          return (
+            String(b.bill_number || '').toLowerCase().includes(q) ||
+            patientLabel.includes(q) ||
+            String(b.patient_id || '').includes(q)
+          );
+        });
+      }
+    }
+
+    return result;
+  }, [finalBills, searchQuery]);
+
+  const paginatedDischarges = useMemo(() => {
+    const startIndex = (activePage - 1) * activePageSize;
+    return filteredDischarges.slice(startIndex, startIndex + activePageSize);
+  }, [filteredDischarges, activePage, activePageSize]);
+
+  const paginatedFinalBills = useMemo(() => {
+    const startIndex = (finalBillsPage - 1) * finalBillsPageSize;
+    return filteredFinalBills.slice(startIndex, startIndex + finalBillsPageSize);
+  }, [filteredFinalBills, finalBillsPage, finalBillsPageSize]);
 
   const openDischargeFromRow = useCallback(
     (dischargeId: number) => {
@@ -3358,7 +3407,7 @@ const DischargeClearancesPage: React.FC = () => {
                 </div>
 
                 <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
-                  {filteredDischarges.map((d, idx) => {
+                  {paginatedDischarges.map((d, idx) => {
                     const row = d as ActiveDischarge & Record<string, unknown>;
                     const patientName = resolveDischargePatientName(row);
                     const bedLine = resolveDischargeBedLine(row);
@@ -3453,7 +3502,7 @@ const DischargeClearancesPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
-                      {filteredDischarges.map((d, idx) => {
+                      {paginatedDischarges.map((d, idx) => {
                         const row = d as ActiveDischarge & Record<string, unknown>;
                         const patientName = resolveDischargePatientName(row);
                         const bedLine = resolveDischargeBedLine(row);
@@ -3465,7 +3514,7 @@ const DischargeClearancesPage: React.FC = () => {
                             className="hover:bg-blue-50 dark:hover:bg-neutral-800 transition-colors group even:bg-neutral-50 dark:even:bg-neutral-800/40"
                           >
                             <td className={`${DISCHARGE_TABLE_CELL_WRAP} text-center text-xs font-bold text-neutral-400 dark:text-neutral-500 tabular-nums`}>
-                              {idx + 1}
+                              {(activePage - 1) * activePageSize + idx + 1}
                             </td>
                             <td className={DISCHARGE_TABLE_CELL_WRAP}>
                               <p
@@ -3527,6 +3576,18 @@ const DischargeClearancesPage: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
+                {filteredDischarges.length > activePageSize && (
+                  <Pagination
+                    page={activePage}
+                    totalPages={Math.ceil(filteredDischarges.length / activePageSize)}
+                    totalItems={filteredDischarges.length}
+                    pageSize={activePageSize}
+                    onPageChange={setActivePage}
+                    onPageSizeChange={setActivePageSize}
+                    pageSizeOptions={[10, 20, 50]}
+                    alwaysShow={false}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -3540,7 +3601,7 @@ const DischargeClearancesPage: React.FC = () => {
                 <div className="flex items-center gap-2 text-sm text-neutral-600 dark:text-neutral-400">
                   <Receipt className="w-4 h-4 text-neutral-400 dark:text-neutral-500 shrink-0" />
                   <span className="font-medium text-neutral-800 dark:text-neutral-200">
-                    {finalBills.length}{' '}
+                    {filteredFinalBills.length}{' '}
                     <span className="font-normal text-neutral-500 dark:text-neutral-500">
                       {t('dischargeClearancesPage.finalBills.resultsLabel', 'final bill(s)')}
                     </span>
@@ -3614,7 +3675,7 @@ const DischargeClearancesPage: React.FC = () => {
                 <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
                 <p className="text-neutral-600 dark:text-neutral-400">{t('dischargeClearancesPage.loading.finalBills', 'Loading final bills...')}</p>
               </div>
-            ) : finalBills.length === 0 ? (
+            ) : filteredFinalBills.length === 0 ? (
               <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 p-12 text-center shadow-sm">
                 <div className="w-14 h-14 rounded-2xl bg-neutral-100 dark:bg-neutral-800 flex items-center justify-center mx-auto mb-4">
                   <Receipt className="w-7 h-7 text-neutral-400 dark:text-neutral-500" />
@@ -3636,7 +3697,7 @@ const DischargeClearancesPage: React.FC = () => {
                 </div>
 
                 <div className="lg:hidden p-3 sm:p-4 space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
-                  {finalBills.map((bill, idx) => {
+                  {paginatedFinalBills.map((bill, idx) => {
                     const patientLabel =
                       cleanDisplayValue(bill.patient_name) ||
                       (isValidNumericId(bill.patient_id) ? `Patient #${bill.patient_id}` : '—');
@@ -3760,7 +3821,7 @@ const DischargeClearancesPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
-                      {finalBills.map((bill, idx) => {
+                      {paginatedFinalBills.map((bill, idx) => {
                         const patientLabel =
                           cleanDisplayValue(bill.patient_name) ||
                           (isValidNumericId(bill.patient_id) ? `Patient #${bill.patient_id}` : '—');
@@ -3774,7 +3835,7 @@ const DischargeClearancesPage: React.FC = () => {
                             className="hover:bg-blue-50 dark:hover:bg-neutral-800 transition-colors even:bg-neutral-50 dark:even:bg-neutral-800/40"
                           >
                             <td className={`${FINAL_BILL_SR_CELL} text-xs font-bold text-neutral-400 dark:text-neutral-500 tabular-nums`}>
-                              {idx + 1}
+                              {(finalBillsPage - 1) * finalBillsPageSize + idx + 1}
                             </td>
                             <td className={FINAL_BILL_TABLE_CELL}>
                               <p
@@ -3854,6 +3915,18 @@ const DischargeClearancesPage: React.FC = () => {
                     </tbody>
                   </table>
                 </div>
+                {filteredFinalBills.length > finalBillsPageSize && (
+                  <Pagination
+                    page={finalBillsPage}
+                    totalPages={Math.ceil(filteredFinalBills.length / finalBillsPageSize)}
+                    totalItems={filteredFinalBills.length}
+                    pageSize={finalBillsPageSize}
+                    onPageChange={setFinalBillsPage}
+                    onPageSizeChange={setFinalBillsPageSize}
+                    pageSizeOptions={[10, 20, 50]}
+                    alwaysShow={false}
+                  />
+                )}
               </div>
             )}
           </div>

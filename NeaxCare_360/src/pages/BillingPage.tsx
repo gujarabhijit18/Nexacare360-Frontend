@@ -90,15 +90,14 @@ import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
-import { 
-  useApiQuery, 
+import {
+  useApiQuery,
   PageLoadingState,
   TableLoadingSkeleton,
-  InlineRefreshing, 
-  QueryErrorState, 
-  EmptyDataState 
+  InlineRefreshing,
+  QueryErrorState,
+  EmptyDataState
 } from '@/shared/performance';
-
 
 // Interfaces
 interface BillItem {
@@ -2276,7 +2275,7 @@ export const BillingPage: React.FC = () => {
     if (s === 'partiallypaid' || s === 'partial') return 'bg-blue-500/10 border-blue-500/20 text-blue-400';
     if (s === 'overdue') return 'bg-rose-500/10 border-rose-500/20 text-rose-400';
     if (s === 'refunded') return 'bg-purple-500/10 border-purple-500/20 text-purple-400';
-    if (s === 'cancelled') return 'bg-neutral-500/10 border-neutral-500/20 text-neutral-400';
+    if (s === 'cancelled') return 'bg-neutral-500/10 border-neutral-500/20 text-neutral-400 dark:text-neutral-500';
     return 'bg-amber-500/10 border-amber-500/20 text-amber-400';
   };
 
@@ -2301,2136 +2300,1876 @@ export const BillingPage: React.FC = () => {
   }, [revenueSummary]);
 
   return (
-    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800 bg-[#F8FAFC]" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-neutral-800 dark:text-neutral-200 bg-[#F8FAFC]" fullWidth padding="none" noOverflow>
 
-      {/* Title & Top Navigation */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200/50 pb-6 px-4 sm:px-6 md:px-8 pt-6 bg-white/50 backdrop-blur-sm">
-        <PageHeader
-          title={t('billingPage.title')}
-          subtitle={t('billingPage.subtitle')}
-        />
-        <div className="flex flex-wrap gap-3 w-full md:w-auto items-center">
-          <RefreshButton
-            onRefresh={async () => {
-              await Promise.all([
-                fetchRevenueSummary(),
-                fetchBills(),
-                fetchReports(),
-              ]);
-              triggerToast('Data refreshed from APIs', 'success');
-            }}
-            loading={loadingBills || loadingSummary || loadingReports}
+        {/* Title & Top Navigation */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-neutral-200/50 dark:border-neutral-800/50 pb-6 px-4 sm:px-6 md:px-8 pt-6 bg-white/50 dark:bg-neutral-900/50 backdrop-blur-sm">
+          <PageHeader
+            title={t('billingPage.title')}
+            subtitle={t('billingPage.subtitle')}
           />
-          {activeTab === 'ledger' && (
-            <>
-              <input
-                ref={billingBulkUploadInputRef}
-                type="file"
-                accept=".xlsx"
-                className="hidden"
-                onChange={handleBillingBulkFileSelected}
-              />
-              <div className="relative" ref={bulkActionsRef}>
-                <button
-                  type="button"
-                  disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
-                  onClick={() => setBulkActionsOpen((prev) => !prev)}
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-neutral-200 bg-white hover:bg-neutral-50 hover:border-neutral-300 transition-all font-bold text-xs text-neutral-700 shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-75 disabled:cursor-not-allowed"
-                >
-                  {downloadingBillingTemplate || uploadingBillingBulk || exportingBillings ? (
-                    <Loader2 size={15} className="animate-spin text-indigo-600 shrink-0" />
-                  ) : (
-                    <Layers size={15} className="text-indigo-600 shrink-0" />
-                  )}
-                  <span>
-                    {exportingBillings
-                      ? 'Exporting...'
-                      : uploadingBillingBulk
-                      ? 'Uploading...'
-                      : downloadingBillingTemplate
-                      ? 'Downloading...'
-                      : 'Bulk Actions'}
-                  </span>
-                  <ChevronDown size={14} className={`text-neutral-400 transition-transform duration-200 ${bulkActionsOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {bulkActionsOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl z-50">
-                    <button
-                      type="button"
-                      disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
-                      onClick={handleDownloadBillingBulkTemplate}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {downloadingBillingTemplate ? (
-                        <Loader2 size={15} className="animate-spin text-indigo-500 shrink-0" />
-                      ) : (
-                        <Download size={15} className="text-indigo-500 shrink-0" />
-                      )}
-                      <span>{downloadingBillingTemplate ? 'Downloading Template...' : 'Download Bulk Template'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
-                      onClick={() => {
-                        setBulkActionsOpen(false);
-                        billingBulkUploadInputRef.current?.click();
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {uploadingBillingBulk ? (
-                        <Loader2 size={15} className="animate-spin text-purple-500 shrink-0" />
-                      ) : (
-                        <Upload size={15} className="text-purple-500 shrink-0" />
-                      )}
-                      <span>{uploadingBillingBulk ? 'Uploading Billings...' : 'Upload Billing Bulk'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
-                      onClick={handleExportBillings}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {exportingBillings ? (
-                        <Loader2 size={15} className="animate-spin text-emerald-500 shrink-0" />
-                      ) : (
-                        <FileSpreadsheet size={15} className="text-emerald-500 shrink-0" />
-                      )}
-                      <span>{exportingBillings ? 'Exporting Billings...' : 'Export Billings'}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-[0_2px_10px_-3px_rgba(79,70,229,0.3)] cursor-pointer"
-          >
-            <Plus size={15} />
-            {t('billingPage.generateBill')}
-          </button>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="px-4 sm:px-6 md:px-8">
-        <div className="flex flex-nowrap overflow-x-auto border border-neutral-200/60 p-1.5 rounded-xl bg-white w-full md:w-fit gap-2 hide-scrollbar shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
-          {(['dashboard', 'ledger', 'reports'] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`flex-1 md:flex-initial whitespace-nowrap px-8 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize relative ${activeTab === tab
-                ? 'text-indigo-600'
-                : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50'
-                }`}
-            >
-              {activeTab === tab && (
-                <motion.div
-                  layoutId="activeTabPillBilling"
-                  className="absolute inset-0 bg-indigo-50/80 rounded-lg"
-                  transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+          <div className="flex flex-wrap gap-3 w-full md:w-auto items-center">
+            <RefreshButton
+              onRefresh={async () => {
+                await Promise.all([
+                  fetchRevenueSummary(),
+                  fetchBills(),
+                  fetchReports(),
+                ]);
+                triggerToast('Data refreshed from APIs', 'success');
+              }}
+              loading={loadingBills || loadingSummary || loadingReports}
+            />
+            {activeTab === 'ledger' && (
+              <>
+                <input
+                  ref={billingBulkUploadInputRef}
+                  type="file"
+                  accept=".xlsx"
+                  className="hidden"
+                  onChange={handleBillingBulkFileSelected}
                 />
-              )}
-              <span className="relative z-10">
-                {tab === 'ledger'
-                  ? t('billingPage.tabs.ledger')
-                  : tab === 'reports'
-                    ? t('billingPage.tabs.reports')
-                    : t('billingPage.tabs.dashboard')}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Main Content Area */}
-      <AnimatePresence mode="wait">
-
-        {/* DASHBOARD TAB */}
-        {activeTab === 'dashboard' && (
-          <motion.div
-            key="dashboard"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-6"
-          >
-            {/* Filter Controls Bar (Daily, Monthly, Yearly) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/60 backdrop-blur-sm p-4 sm:p-5 rounded-2xl border border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
-              <div className="flex items-center gap-4">
-                <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
-                  <Calendar size={18} />
+                <div className="relative" ref={bulkActionsRef}>
+                  <button
+                    type="button"
+                    disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
+                    onClick={() => setBulkActionsOpen((prev) => !prev)}
+                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 dark:bg-neutral-800 hover:border-neutral-300 dark:hover:border-neutral-700 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-300 shadow-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-75 disabled:cursor-not-allowed"
+                  >
+                    {downloadingBillingTemplate || uploadingBillingBulk || exportingBillings ? (
+                      <Loader2 size={15} className="animate-spin text-indigo-600 shrink-0" />
+                    ) : (
+                      <Layers size={15} className="text-indigo-600 shrink-0" />
+                    )}
+                    <span>
+                      {exportingBillings
+                        ? 'Exporting...'
+                        : uploadingBillingBulk
+                          ? 'Uploading...'
+                          : downloadingBillingTemplate
+                            ? 'Downloading...'
+                            : 'Bulk Actions'}
+                    </span>
+                    <ChevronDown size={14} className={`text-neutral-400 dark:text-neutral-500 transition-transform duration-200 ${bulkActionsOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {bulkActionsOpen && (
+                    <div className="absolute right-0 mt-2 w-56 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-1.5 shadow-xl z-50">
+                      <button
+                        type="button"
+                        disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
+                        onClick={handleDownloadBillingBulkTemplate}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {downloadingBillingTemplate ? (
+                          <Loader2 size={15} className="animate-spin text-indigo-500 shrink-0" />
+                        ) : (
+                          <Download size={15} className="text-indigo-500 shrink-0" />
+                        )}
+                        <span>{downloadingBillingTemplate ? 'Downloading Template...' : 'Download Bulk Template'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
+                        onClick={() => {
+                          setBulkActionsOpen(false);
+                          billingBulkUploadInputRef.current?.click();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {uploadingBillingBulk ? (
+                          <Loader2 size={15} className="animate-spin text-purple-500 shrink-0" />
+                        ) : (
+                          <Upload size={15} className="text-purple-500 shrink-0" />
+                        )}
+                        <span>{uploadingBillingBulk ? 'Uploading Billings...' : 'Upload Billing Bulk'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingBillingTemplate || uploadingBillingBulk || exportingBillings}
+                        onClick={handleExportBillings}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-indigo-50 hover:text-indigo-600 transition-colors text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {exportingBillings ? (
+                          <Loader2 size={15} className="animate-spin text-emerald-500 shrink-0" />
+                        ) : (
+                          <FileSpreadsheet size={15} className="text-emerald-500 shrink-0" />
+                        )}
+                        <span>{exportingBillings ? 'Exporting Billings...' : 'Export Billings'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <h4 className="text-xs font-bold text-neutral-900 uppercase tracking-wider">{t('billingPage.dashboard.reportPeriod')}</h4>
-                  <p className="text-[10px] text-neutral-500 mt-0.5">
-                    {t('billingPage.dashboard.reportPeriodDesc')}
-                  </p>
+              </>
+            )}
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-[0_2px_10px_-3px_rgba(79,70,229,0.3)] cursor-pointer"
+            >
+              <Plus size={15} />
+              {t('billingPage.generateBill')}
+            </button>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="px-4 sm:px-6 md:px-8">
+          <div className="flex flex-nowrap overflow-x-auto border border-neutral-200/60 dark:border-neutral-800/60 p-1.5 rounded-xl bg-white dark:bg-neutral-900 w-full md:w-fit gap-2 hide-scrollbar shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
+            {(['dashboard', 'ledger', 'reports'] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`flex-1 md:flex-initial whitespace-nowrap px-8 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize relative ${activeTab === tab
+                  ? 'text-indigo-600'
+                  : 'text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 dark:text-neutral-100 hover:bg-neutral-50 dark:hover:bg-neutral-800 dark:bg-neutral-800'
+                  }`}
+              >
+                {activeTab === tab && (
+                  <motion.div
+                    layoutId="activeTabPillBilling"
+                    className="absolute inset-0 bg-indigo-50/80 rounded-lg"
+                    transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                  />
+                )}
+                <span className="relative z-10">
+                  {tab === 'ledger'
+                    ? t('billingPage.tabs.ledger')
+                    : tab === 'reports'
+                      ? t('billingPage.tabs.reports')
+                      : t('billingPage.tabs.dashboard')}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Main Content Area */}
+        <AnimatePresence mode="wait">
+
+          {/* DASHBOARD TAB */}
+          {activeTab === 'dashboard' && (
+            <motion.div
+              key="dashboard"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              {/* Filter Controls Bar (Daily, Monthly, Yearly) */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/60 dark:bg-neutral-900/60 backdrop-blur-sm p-4 sm:p-5 rounded-2xl border border-neutral-200/60 dark:border-neutral-800/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
+                <div className="flex items-center gap-4">
+                  <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+                    <Calendar size={18} />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-neutral-900 dark:text-neutral-100 uppercase tracking-wider">{t('billingPage.dashboard.reportPeriod')}</h4>
+                    <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">
+                      {t('billingPage.dashboard.reportPeriodDesc')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                  {dashboardTimeFilter === 'daily' && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.dashboard.date')}</span>
+                      <input
+                        type="date"
+                        value={dailyDate}
+                        onChange={(e) => setDailyDate(e.target.value)}
+                        className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium"
+                      />
+                    </div>
+                  )}
+                  {dashboardTimeFilter === 'monthly' && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.dashboard.monthAndYear')}</span>
+                      <select
+                        value={monthlyMonth}
+                        onChange={(e) => setMonthlyMonth(Number(e.target.value))}
+                        className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                      >
+                        {monthsList.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={monthlyYear}
+                        onChange={(e) => setMonthlyYear(Number(e.target.value))}
+                        className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                      >
+                        {YEARS_LIST.map((y) => (
+                          <option key={y} value={y}>
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-100 dark:bg-neutral-800/80 border border-neutral-200/80 dark:border-neutral-800/80">
+                    {(['daily', 'monthly', 'yearly'] as const).map((filter) => (
+                      <button
+                        key={filter}
+                        onClick={() => setDashboardTimeFilter(filter)}
+                        className={`px-5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${dashboardTimeFilter === filter
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 dark:text-neutral-100 hover:bg-neutral-200/50'
+                          }`}
+                      >
+                        {filter === 'daily'
+                          ? t('billingPage.periods.daily')
+                          : filter === 'monthly'
+                            ? t('billingPage.periods.monthly')
+                            : t('billingPage.periods.yearly')}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                {dashboardTimeFilter === 'daily' && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.dashboard.date')}</span>
-                    <input
-                      type="date"
-                      value={dailyDate}
-                      onChange={(e) => setDailyDate(e.target.value)}
-                      className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium"
-                    />
-                  </div>
-                )}
-                {dashboardTimeFilter === 'monthly' && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.dashboard.monthAndYear')}</span>
-                    <select
-                      value={monthlyMonth}
-                      onChange={(e) => setMonthlyMonth(Number(e.target.value))}
-                      className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
-                    >
-                      {monthsList.map((m) => (
-                        <option key={m.value} value={m.value}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={monthlyYear}
-                      onChange={(e) => setMonthlyYear(Number(e.target.value))}
-                      className="bg-neutral-50 border border-neutral-200 rounded-xl px-2.5 py-1 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
-                    >
-                      {YEARS_LIST.map((y) => (
-                        <option key={y} value={y}>
-                          {y}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-100 border border-neutral-200/80">
-                  {(['daily', 'monthly', 'yearly'] as const).map((filter) => (
-                    <button
-                      key={filter}
-                      onClick={() => setDashboardTimeFilter(filter)}
-                      className={`px-5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${dashboardTimeFilter === filter
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-200/50'
-                        }`}
-                    >
-                      {filter === 'daily'
-                        ? t('billingPage.periods.daily')
-                        : filter === 'monthly'
-                          ? t('billingPage.periods.monthly')
-                          : t('billingPage.periods.yearly')}
-                    </button>
+              {/* Dashboard Stat Cards */}
+              {loadingSummary || loadingReports ? (
+                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-5">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="h-28 rounded-2xl border bg-neutral-50 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-800 animate-pulse" />
                   ))}
                 </div>
-              </div>
-            </div>
+              ) : dashboardTimeFilter === 'daily' ? (
+                /* Daily Tab: Clean summary section matching Daily Collection presentation pattern */
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Left Column: Summary Metric Cards */}
+                  <div className="lg:col-span-7 xl:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-5 content-start">
+                    {/* Total Collected Card */}
+                    <StatCard
+                      title={t('billingPage.stats.totalCollected')}
+                      value={formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
+                      hint={t('billingPage.stats.dailyCollectionTotal')}
+                      icon={CreditCard}
+                      color="emerald"
+                    />
 
-            {/* Dashboard Stat Cards */}
-            {loadingSummary || loadingReports ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-5">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <div key={i} className="h-28 rounded-2xl border bg-neutral-50 border-neutral-200 animate-pulse" />
-                ))}
-              </div>
-            ) : dashboardTimeFilter === 'daily' ? (
-              /* Daily Tab: Clean summary section matching Daily Collection presentation pattern */
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* Left Column: Summary Metric Cards */}
-                <div className="lg:col-span-7 xl:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-5 content-start">
-                  {/* Total Collected Card */}
+                    {/* Payment Count Card */}
+                    <StatCard
+                      title={t('billingPage.stats.paymentCount')}
+                      value={dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
+                      hint={t('billingPage.stats.recordedTransactions')}
+                      icon={Receipt}
+                      color="indigo"
+                    />
+                  </div>
+
+                  {/* Right Column: Payment Method Breakdown Summary Card */}
+                  <div className="lg:col-span-5 xl:col-span-4 p-5 rounded-2xl border bg-white/80 dark:bg-neutral-900/80 backdrop-blur-sm border-neutral-200/60 dark:border-neutral-800/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 space-y-4">
+                    <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800/50 pb-3">
+                      <div>
+                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
+                          <Wallet size={16} className="text-indigo-600" />
+                          {t('billingPage.stats.paymentMethodBreakdown')}
+                        </h4>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 pt-1">
+                      {(() => {
+                        const methodsObj = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
+
+                        // Filter out pharmacy entries dynamically from backend response
+                        const entries = Object.entries(methodsObj).filter(
+                          ([key]) => !key.toLowerCase().includes('pharm')
+                        );
+
+                        const totalCollected = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0);
+
+                        if (entries.length === 0) {
+                          return (
+                            <div className="py-6 text-center text-neutral-400 dark:text-neutral-500 text-xs italic">
+                              {t('billingPage.stats.noBreakdown')}
+                            </div>
+                          );
+                        }
+
+                        return entries.map(([methodKey, val]) => {
+                          const amt = Number(val || 0);
+                          const isRefund = methodKey.toLowerCase().includes('refund');
+                          const displayAmt = isRefund ? Math.abs(amt) : amt;
+                          const pct = totalCollected > 0 ? Math.min(100, Math.round((displayAmt / totalCollected) * 100)) : 0;
+
+                          const formattedName = methodKey
+                            .replace(/_/g, ' ')
+                            .replace(/([a-z])([A-Z])/g, '$1 $2')
+                            .replace(/\b\w/g, (char) => char.toUpperCase());
+
+                          return (
+                            <div key={methodKey} className="space-y-1.5">
+                              <div className="flex justify-between items-center text-xs font-medium">
+                                <span className="text-neutral-700 dark:text-neutral-300 font-bold">{formattedName}</span>
+                                <span className="text-neutral-900 dark:text-neutral-100 font-mono">
+                                  {isRefund && amt < 0 ? '-' : ''}{formatCurrency(displayAmt)} ({pct}%)
+                                </span>
+                              </div>
+                              <div className="h-2 w-full bg-neutral-100 dark:bg-neutral-800/80 rounded-full overflow-hidden">
+                                <div
+                                  style={{ width: `${pct}%` }}
+                                  className={`h-full ${isRefund
+                                    ? 'bg-rose-500'
+                                    : 'bg-gradient-to-r from-indigo-500 to-purple-500'
+                                    } transition-all duration-500`}
+                                />
+                              </div>
+                            </div>
+                          );
+                        });
+                      })()}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5">
+                  {/* Total Revenue / Billed */}
                   <StatCard
-                    title={t('billingPage.stats.totalCollected')}
-                    value={formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
-                    hint={t('billingPage.stats.dailyCollectionTotal')}
+                    title={`${dashboardTimeFilter === 'monthly' ? t('billingPage.periods.monthly') : t('billingPage.periods.yearly')} ${t('billingPage.stats.revenue')}`}
+                    value={
+                      dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
+                        : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)
+                    }
+                    hint={t('billingPage.stats.activeLedger')}
+                    icon={Coins}
+                    color="indigo"
+                  />
+
+                  {/* Total Paid / Collected */}
+                  <StatCard
+                    title={t('billingPage.stats.totalPaid')}
+                    value={
+                      dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
+                        : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)
+                    }
+                    hint={t('billingPage.stats.clearedFunds')}
                     icon={CreditCard}
                     color="emerald"
                   />
 
-                  {/* Payment Count Card */}
+                  {/* Total Pending */}
+                  <StatCard
+                    title={t('billingPage.stats.totalPending')}
+                    value={
+                      dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                        : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                    }
+                    hint={t('billingPage.stats.inArrears')}
+                    icon={Wallet}
+                    color="amber"
+                  />
+
+                  {/* Bill Count */}
+                  <StatCard
+                    title={t('billingPage.stats.billCount')}
+                    value={
+                      dashboardTimeFilter === 'monthly'
+                        ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                        : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                    }
+                    hint={t('billingPage.stats.receiptsCountDesc')}
+                    icon={FileText}
+                    color="purple"
+                  />
+
+                  {/* Payment Count */}
                   <StatCard
                     title={t('billingPage.stats.paymentCount')}
-                    value={dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
-                    hint={t('billingPage.stats.recordedTransactions')}
+                    value={
+                      dashboardTimeFilter === 'monthly'
+                        ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
+                        : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)
+                    }
+                    hint={t('billingPage.stats.recordedPayments')}
                     icon={Receipt}
-                    color="indigo"
+                    color="cyan"
+                  />
+
+                  {/* Overdue / Refunds */}
+                  <StatCard
+                    title={t('billingPage.stats.refundsOverdue')}
+                    value={
+                      dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
+                        : formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
+                    }
+                    hint={t('billingPage.stats.processed')}
+                    icon={AlertCircle}
+                    color="rose"
                   />
                 </div>
+              )}
 
-                {/* Right Column: Payment Method Breakdown Summary Card */}
-                <div className="lg:col-span-5 xl:col-span-4 p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] hover:shadow-md transition-all duration-300 space-y-4">
-                  <div className="flex items-center justify-between border-b border-neutral-100 pb-3">
+              {/* Dashboard Recents */}
+              <div className="w-full">
+
+                {/* Recent Bills & Collections */}
+                <div className="p-6 rounded-2xl border bg-white/80 dark:bg-neutral-900/80 backdrop-blur-sm border-neutral-200/60 dark:border-neutral-800/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] flex flex-col">
+                  <div className="mb-4 flex justify-between items-center">
                     <div>
-                      <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 flex items-center gap-2">
-                        <Wallet size={16} className="text-indigo-600" />
-                        {t('billingPage.stats.paymentMethodBreakdown')}
-                      </h4>
+                      <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.recentInvoices')}</h4>
+                      <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.recentInvoicesDesc')}</p>
                     </div>
+                    <button
+                      onClick={() => setActiveTab('ledger')}
+                      className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
+                    >
+                      {t('common.viewAll', 'View All')} <ArrowRight size={10} />
+                    </button>
                   </div>
 
-                  <div className="space-y-3 pt-1">
-                    {(() => {
-                      const methodsObj = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
-
-                      // Filter out pharmacy entries dynamically from backend response
-                      const entries = Object.entries(methodsObj).filter(
-                        ([key]) => !key.toLowerCase().includes('pharm')
-                      );
-
-                      const totalCollected = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0);
-
-                      if (entries.length === 0) {
+                  <div className="space-y-3.5 flex-1 overflow-y-auto max-h-[260px] pr-1">
+                    {loadingBills ? (
+                      Array.from({ length: 4 }).map((_, i) => (
+                        <div key={i} className="h-14 rounded-xl bg-neutral-50/50 dark:bg-neutral-800/50 border border-neutral-100 dark:border-neutral-800/50 animate-pulse" />
+                      ))
+                    ) : bills.length === 0 ? (
+                      <div className="h-full flex flex-col items-center justify-center py-12 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 text-xs italic">
+                        {t('billingPage.noInvoicesOnRecord')}
+                      </div>
+                    ) : (
+                      bills.slice(0, 5).map((bill) => {
+                        const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? String(bill.id);
+                        const status = bill.status ?? bill.payment_status ?? bill.paymentStatus ?? 'Pending';
+                        const totalAmt = bill.total_amount ?? bill.totalAmount ?? 0;
                         return (
-                          <div className="py-6 text-center text-neutral-400 text-xs italic">
-                            {t('billingPage.stats.noBreakdown')}
-                          </div>
-                        );
-                      }
-
-                      return entries.map(([methodKey, val]) => {
-                        const amt = Number(val || 0);
-                        const isRefund = methodKey.toLowerCase().includes('refund');
-                        const displayAmt = isRefund ? Math.abs(amt) : amt;
-                        const pct = totalCollected > 0 ? Math.min(100, Math.round((displayAmt / totalCollected) * 100)) : 0;
-
-                        const formattedName = methodKey
-                          .replace(/_/g, ' ')
-                          .replace(/([a-z])([A-Z])/g, '$1 $2')
-                          .replace(/\b\w/g, (char) => char.toUpperCase());
-
-                        return (
-                          <div key={methodKey} className="space-y-1.5">
-                            <div className="flex justify-between items-center text-xs font-medium">
-                              <span className="text-neutral-700 font-bold">{formattedName}</span>
-                              <span className="text-neutral-900 font-mono">
-                                {isRefund && amt < 0 ? '-' : ''}{formatCurrency(displayAmt)} ({pct}%)
-                              </span>
+                          <div
+                            key={billNum}
+                            onClick={() => {
+                              setSelectedBillId(billNum);
+                            }}
+                            className="p-3.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/60 hover:border-indigo-200 hover:shadow-sm hover:shadow-indigo-500/5 transition-all flex items-center justify-between cursor-pointer group"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-xs font-bold text-indigo-600">{billNum}</span>
+                                <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider border ${getStatusBadgeStyle(status)}`}>
+                                  {getTranslatedStatus(status)}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-medium truncate max-w-[140px]">
+                                {getPatientDisplay(bill.patient_id ?? bill.patientId, bill)}
+                              </p>
                             </div>
-                            <div className="h-2 w-full bg-neutral-100 rounded-full overflow-hidden">
-                              <div
-                                style={{ width: `${pct}%` }}
-                                className={`h-full ${isRefund
-                                  ? 'bg-rose-500'
-                                  : 'bg-gradient-to-r from-indigo-500 to-purple-500'
-                                  } transition-all duration-500`}
-                              />
+                            <div className="text-right space-y-1">
+                              <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100 block">{formatCurrency(totalAmt)}</span>
+                              <span className="text-[8px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 block font-mono">{formatDate(bill.created_at ?? bill.createdAt)}</span>
                             </div>
                           </div>
                         );
-                      });
-                    })()}
+                      })
+                    )}
                   </div>
                 </div>
+
               </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5">
-                {/* Total Revenue / Billed */}
-                <StatCard
-                  title={`${dashboardTimeFilter === 'monthly' ? t('billingPage.periods.monthly') : t('billingPage.periods.yearly')} ${t('billingPage.stats.revenue')}`}
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
-                      : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)
-                  }
-                  hint={t('billingPage.stats.activeLedger')}
-                  icon={Coins}
-                  color="indigo"
-                />
 
-                {/* Total Paid / Collected */}
-                <StatCard
-                  title={t('billingPage.stats.totalPaid')}
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
-                      : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)
-                  }
-                  hint={t('billingPage.stats.clearedFunds')}
-                  icon={CreditCard}
-                  color="emerald"
-                />
+            </motion.div>
+          )}
 
-                {/* Total Pending */}
-                <StatCard
-                  title={t('billingPage.stats.totalPending')}
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
-                      : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
-                  }
-                  hint={t('billingPage.stats.inArrears')}
-                  icon={Wallet}
-                  color="amber"
-                />
+          {/* LEDGER TAB */}
+          {activeTab === 'ledger' && (
+            <motion.div
+              key="ledger"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-5"
+            >
+              {/* Filters Bar */}
+              <div className="p-4 sm:p-5 pr-6 md:pr-10 rounded-2xl border bg-white/80 dark:bg-neutral-900/80 backdrop-blur-sm border-neutral-200/60 dark:border-neutral-800/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] flex flex-wrap gap-4 items-start md:items-center">
 
-                {/* Bill Count */}
-                <StatCard
-                  title={t('billingPage.stats.billCount')}
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
-                      : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
-                  }
-                  hint={t('billingPage.stats.receiptsCountDesc')}
-                  icon={FileText}
-                  color="purple"
-                />
-
-                {/* Payment Count */}
-                <StatCard
-                  title={t('billingPage.stats.paymentCount')}
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
-                      : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)
-                  }
-                  hint={t('billingPage.stats.recordedPayments')}
-                  icon={Receipt}
-                  color="cyan"
-                />
-
-                {/* Overdue / Refunds */}
-                <StatCard
-                  title={t('billingPage.stats.refundsOverdue')}
-                  value={
-                    dashboardTimeFilter === 'monthly'
-                      ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
-                      : formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
-                  }
-                  hint={t('billingPage.stats.processed')}
-                  icon={AlertCircle}
-                  color="rose"
-                />
-              </div>
-            )}
-
-            {/* Dashboard Recents */}
-            <div className="w-full">
-
-              {/* Recent Bills & Collections */}
-              <div className="p-6 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] flex flex-col">
-                <div className="mb-4 flex justify-between items-center">
-                  <div>
-                    <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.recentInvoices')}</h4>
-                    <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.recentInvoicesDesc')}</p>
-                  </div>
-                  <button
-                    onClick={() => setActiveTab('ledger')}
-                    className="text-[10px] font-bold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5 cursor-pointer"
-                  >
-                    {t('common.viewAll', 'View All')} <ArrowRight size={10} />
-                  </button>
-                </div>
-
-                <div className="space-y-3.5 flex-1 overflow-y-auto max-h-[260px] pr-1">
-                  {loadingBills ? (
-                    Array.from({ length: 4 }).map((_, i) => (
-                      <div key={i} className="h-14 rounded-xl bg-neutral-50/50 border border-neutral-100 animate-pulse" />
-                    ))
-                  ) : bills.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center py-12 text-neutral-500 text-xs italic">
-                      {t('billingPage.noInvoicesOnRecord')}
-                    </div>
-                  ) : (
-                    bills.slice(0, 5).map((bill) => {
-                      const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? String(bill.id);
-                      const status = bill.status ?? bill.payment_status ?? bill.paymentStatus ?? 'Pending';
-                      const totalAmt = bill.total_amount ?? bill.totalAmount ?? 0;
-                      return (
-                        <div
-                          key={billNum}
-                          onClick={() => {
-                            setSelectedBillId(billNum);
-                          }}
-                          className="p-3.5 rounded-xl bg-white border border-neutral-200/60 hover:border-indigo-200 hover:shadow-sm hover:shadow-indigo-500/5 transition-all flex items-center justify-between cursor-pointer group"
-                        >
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-xs font-bold text-indigo-600">{billNum}</span>
-                              <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider border ${getStatusBadgeStyle(status)}`}>
-                                {getTranslatedStatus(status)}
-                              </span>
-                            </div>
-                            <p className="text-[10px] text-neutral-500 font-medium truncate max-w-[140px]">
-                              {getPatientDisplay(bill.patient_id ?? bill.patientId, bill)}
-                            </p>
-                          </div>
-                          <div className="text-right space-y-1">
-                            <span className="text-xs font-bold text-neutral-900 block">{formatCurrency(totalAmt)}</span>
-                            <span className="text-[8px] text-neutral-500 block font-mono">{formatDate(bill.created_at ?? bill.createdAt)}</span>
-                          </div>
-                        </div>
-                      );
-                    })
+                {/* Search */}
+                <div className="relative flex-1 min-w-[240px]">
+                  <Search size={14} className="absolute left-3.5 top-3 text-neutral-400 dark:text-neutral-500" />
+                  <input
+                    type="text"
+                    placeholder={t('billingPage.ledger.searchPlaceholder')}
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setPage(1);
+                    }}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl pl-9 pr-9 py-2.5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:text-neutral-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium"
+                  />
+                  {searchQuery.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setPage(1);
+                      }}
+                      className="absolute right-2.5 top-2.5 p-1 rounded-md text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:text-neutral-400 dark:text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-700 dark:bg-neutral-800/80 transition-all cursor-pointer"
+                      aria-label="Clear search"
+                      title="Clear search"
+                    >
+                      <X size={12} />
+                    </button>
                   )}
                 </div>
-              </div>
 
-            </div>
+                {/* Status Filter */}
+                <div className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.ledger.status')}</span>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="All">{t('billingPage.ledger.allStatus')}</option>
+                    <option value="Pending">{t('billingPage.statuses.pending')}</option>
+                    <option value="Partially Paid">{t('billingPage.statuses.partiallyPaid')}</option>
+                    <option value="Paid">{t('billingPage.statuses.paid')}</option>
+                    <option value="Overdue">{t('billingPage.statuses.overdue')}</option>
+                    <option value="Cancelled">{t('billingPage.statuses.cancelled')}</option>
+                    <option value="Refunded">{t('billingPage.statuses.refunded')}</option>
+                  </select>
+                </div>
 
-          </motion.div>
-        )}
+                {/* Bill Type Filter */}
+                <div className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.ledger.billType')}</span>
+                  <select
+                    value={billTypeFilter}
+                    onChange={(e) => {
+                      setBillTypeFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="All">{t('billingPage.billTypes.all')}</option>
+                    <option value="pharmacy">{t('billingPage.billTypes.pharmacy')}</option>
+                    <option value="consultation">{t('billingPage.billTypes.consultation')}</option>
+                  </select>
+                </div>
 
-        {/* LEDGER TAB */}
-        {activeTab === 'ledger' && (
-          <motion.div
-            key="ledger"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-5"
-          >
-            {/* Filters Bar */}
-            <div className="p-4 sm:p-5 pr-6 md:pr-10 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] flex flex-wrap gap-4 items-start md:items-center">
+                {/* Date Filters */}
+                <div className="flex flex-col gap-1.5 min-w-0 w-full lg:w-auto md:mr-6">
+                  <div className="flex items-center gap-2 whitespace-nowrap">
+                    <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.ledger.filterBy')}</span>
+                    <select
+                      value={dateFilterType}
+                      onChange={(e) => {
+                        setDateFilterType(e.target.value as 'created_at' | 'due_date');
+                        setPage(1);
+                      }}
+                      className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-semibold"
+                    >
+                      <option value="created_at">{t('billingPage.ledger.createdDate')}</option>
+                      <option value="due_date">{t('billingPage.ledger.dueDate')}</option>
+                    </select>
+                    <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest ml-2">{t('billingPage.ledger.dateRange')}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <input
+                      type={startDate ? "date" : "text"}
+                      onFocus={(e) => { e.target.type = "date"; }}
+                      onBlur={(e) => { if (!startDate) e.target.type = "text"; }}
+                      placeholder="dd/mm/yyyy"
+                      value={startDate}
+                      onChange={(e) => {
+                        setDateRangeError(null);
+                        setStartDate(e.target.value);
+                        setPage(1);
+                      }}
+                      className="flex-1 min-w-[120px] w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-mono"
+                    />
+                    <span className="text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 text-xs">{t('common.to', 'to')}</span>
+                    <input
+                      type={endDate ? "date" : "text"}
+                      onFocus={(e) => { e.target.type = "date"; }}
+                      onBlur={(e) => { if (!endDate) e.target.type = "text"; }}
+                      placeholder="dd/mm/yyyy"
+                      value={endDate}
+                      onChange={(e) => {
+                        setDateRangeError(null);
+                        setEndDate(e.target.value);
+                        setPage(1);
+                      }}
+                      className="flex-1 min-w-[120px] w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-mono"
+                    />
+                  </div>
+                  {dateRangeError && (
+                    <p className="w-full text-[11px] font-semibold text-rose-600">{dateRangeError}</p>
+                  )}
+                </div>
 
-              {/* Search */}
-              <div className="relative flex-1 min-w-[240px]">
-                <Search size={14} className="absolute left-3.5 top-3 text-neutral-400" />
-                <input
-                  type="text"
-                  placeholder={t('billingPage.ledger.searchPlaceholder')}
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setPage(1);
-                  }}
-                  className="w-full bg-white border border-neutral-200 rounded-xl pl-9 pr-9 py-2.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium"
-                />
-                {searchQuery.trim() && (
+                {/* Clear button */}
+                {(searchQuery || statusFilter !== 'All' || billTypeFilter !== 'All' || startDate || endDate || dateFilterType !== 'created_at') && (
                   <button
-                    type="button"
                     onClick={() => {
                       setSearchQuery('');
+                      setStatusFilter('All');
+                      setBillTypeFilter('All');
+                      setStartDate('');
+                      setEndDate('');
+                      setDateFilterType('created_at');
+                      setDateRangeError(null);
                       setPage(1);
                     }}
-                    className="absolute right-2.5 top-2.5 p-1 rounded-md text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100 transition-all cursor-pointer"
-                    aria-label="Clear search"
-                    title="Clear search"
+                    className="text-xs text-rose-600 hover:text-rose-700 font-bold transition-all ml-auto flex items-center gap-1 cursor-pointer"
                   >
-                    <X size={12} />
+                    <X size={12} /> {t('billingPage.ledger.clearFilters')}
                   </button>
                 )}
               </div>
 
-              {/* Status Filter */}
-              <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.ledger.status')}</span>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => {
-                    setStatusFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="All">{t('billingPage.ledger.allStatus')}</option>
-                  <option value="Pending">{t('billingPage.statuses.pending')}</option>
-                  <option value="Partially Paid">{t('billingPage.statuses.partiallyPaid')}</option>
-                  <option value="Paid">{t('billingPage.statuses.paid')}</option>
-                  <option value="Overdue">{t('billingPage.statuses.overdue')}</option>
-                  <option value="Cancelled">{t('billingPage.statuses.cancelled')}</option>
-                  <option value="Refunded">{t('billingPage.statuses.refunded')}</option>
-                </select>
-              </div>
+              {/* Invoices List Table */}
+              <div className="p-1 sm:p-5 rounded-2xl border bg-white/80 dark:bg-neutral-900/80 backdrop-blur-sm border-neutral-200/60 dark:border-neutral-800/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
 
-              {/* Bill Type Filter */}
-              <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.ledger.billType')}</span>
-                <select
-                  value={billTypeFilter}
-                  onChange={(e) => {
-                    setBillTypeFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="All">{t('billingPage.billTypes.all')}</option>
-                  <option value="pharmacy">{t('billingPage.billTypes.pharmacy')}</option>
-                  <option value="consultation">{t('billingPage.billTypes.consultation')}</option>
-                </select>
-              </div>
-
-              {/* Date Filters */}
-              <div className="flex flex-col gap-1.5 min-w-0 w-full lg:w-auto md:mr-6">
-                <div className="flex items-center gap-2 whitespace-nowrap">
-                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">{t('billingPage.ledger.filterBy')}</span>
-                  <select
-                    value={dateFilterType}
-                    onChange={(e) => {
-                      setDateFilterType(e.target.value as 'created_at' | 'due_date');
-                      setPage(1);
-                    }}
-                    className="bg-white border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                  >
-                    <option value="created_at">{t('billingPage.ledger.createdDate')}</option>
-                    <option value="due_date">{t('billingPage.ledger.dueDate')}</option>
-                  </select>
-                  <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest ml-2">{t('billingPage.ledger.dateRange')}</span>
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <input
-                    type={startDate ? "date" : "text"}
-                    onFocus={(e) => { e.target.type = "date"; }}
-                    onBlur={(e) => { if (!startDate) e.target.type = "text"; }}
-                    placeholder="dd/mm/yyyy"
-                    value={startDate}
-                    onChange={(e) => {
-                      setDateRangeError(null);
-                      setStartDate(e.target.value);
-                      setPage(1);
-                    }}
-                    className="flex-1 min-w-[120px] w-full bg-white border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                  <span className="text-neutral-500 text-xs">{t('common.to', 'to')}</span>
-                  <input
-                    type={endDate ? "date" : "text"}
-                    onFocus={(e) => { e.target.type = "date"; }}
-                    onBlur={(e) => { if (!endDate) e.target.type = "text"; }}
-                    placeholder="dd/mm/yyyy"
-                    value={endDate}
-                    onChange={(e) => {
-                      setDateRangeError(null);
-                      setEndDate(e.target.value);
-                      setPage(1);
-                    }}
-                    className="flex-1 min-w-[120px] w-full bg-white border border-neutral-200 rounded-xl px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                </div>
-                {dateRangeError && (
-                  <p className="w-full text-[11px] font-semibold text-rose-600">{dateRangeError}</p>
-                )}
-              </div>
-
-              {/* Clear button */}
-              {(searchQuery || statusFilter !== 'All' || billTypeFilter !== 'All' || startDate || endDate || dateFilterType !== 'created_at') && (
-                <button
-                  onClick={() => {
-                    setSearchQuery('');
-                    setStatusFilter('All');
-                    setBillTypeFilter('All');
-                    setStartDate('');
-                    setEndDate('');
-                    setDateFilterType('created_at');
-                    setDateRangeError(null);
-                    setPage(1);
-                  }}
-                  className="text-xs text-rose-600 hover:text-rose-700 font-bold transition-all ml-auto flex items-center gap-1 cursor-pointer"
-                >
-                  <X size={12} /> {t('billingPage.ledger.clearFilters')}
-                </button>
-              )}
-            </div>
-
-            {/* Invoices List Table */}
-            <div className="p-1 sm:p-5 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)]">
-
-              {loadingBills ? (
-                <div className="space-y-3 py-6">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="h-12 rounded-xl bg-neutral-50 border border-neutral-200 animate-pulse" />
-                  ))}
-                </div>
-              ) : errorBills ? (
-                <div className="py-12 flex flex-col items-center justify-center space-y-3 text-rose-600">
-                  <AlertCircle size={32} />
-                  <p className="text-xs font-semibold">{errorBills}</p>
-                  <button
-                    onClick={fetchBills}
-                    className="px-4 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/20 rounded-xl text-xs font-bold transition-all cursor-pointer"
-                  >
-                    Retry Fetching
-                  </button>
-                </div>
-              ) : visibleBills.length === 0 ? (
-                <div className="py-20 flex flex-col items-center justify-center space-y-3 text-neutral-500">
-                  <Wallet size={40} className="stroke-1" />
-                  <p className="text-xs italic">{t('billingPage.table.empty')}</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="overflow-x-auto min-w-0">
-                    <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
-                      <thead>
-                        <tr className="border-b border-neutral-100/80 text-[10px] uppercase text-neutral-400 font-bold bg-neutral-50/50 rounded-t-xl">
-                          <th className="py-3.5 px-3">{t('billingPage.table.srNo')}</th>
-                          <th className="py-3.5 px-3">{t('billingPage.table.invoiceNo')}</th>
-                          <th className="py-3.5 px-3">{t('billingPage.table.patient')}</th>
-                          <th className="py-3.5 px-3">{t('billingPage.table.type')}</th>
-                          <th className="py-3.5 px-3">{t('billingPage.table.totalAmount')}</th>
-                          <th className="py-3.5 px-3">{t('billingPage.table.status')}</th>
-                          <th className="py-3.5 px-3">{t('billingPage.table.dueDate')}</th>
-                          <th className="py-3.5 px-3">{t('billingPage.table.date')}</th>
-                          <th className="py-3.5 px-3 text-right">{t('billingPage.table.actions')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-100">
-                        {visibleBills.map((bill, index) => {
-                          const srNo = (page - 1) * pageSize + index + 1;
-                          const billIdStr = String(bill.id);
-                          const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr;
-                          const patId = bill.patient_id ?? bill.patientId;
-                          const itemTypeLabel = getBillItemTypeLabel(bill);
-                          const total = bill.total_amount ?? bill.totalAmount ?? 0;
-                          const paid = bill.paid_amount ?? bill.paidAmount ?? 0;
-                          const balance = bill.balance_amount ?? bill.balanceAmount ?? 0;
-                          const status = getEffectiveBillStatus(bill);
-                          const dueDate = bill.due_date ?? bill.dueDate;
-                          const createdAt = bill.created_at ?? bill.createdAt;
-
-                          const balanceNum = Number(balance || 0);
-
-                          return (
-                            <tr key={billNum} className="hover:bg-indigo-50/30 transition-all duration-200 group border-b border-neutral-100/50 last:border-0">
-                              <td className="py-4 px-3 font-mono font-semibold text-neutral-500">
-                                {srNo}
-                              </td>
-                              <td className="py-4 px-3 font-mono font-bold text-indigo-600">
-                                {billNum}
-                              </td>
-                              <td className="py-4 px-3">
-                                <div className="font-bold text-neutral-900">{getPatientDisplay(patId, bill)}</div>
-                              </td>
-                              <td className="py-4 px-3">
-                                <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
-                                  ? 'bg-purple-100 text-purple-700 border-purple-200'
-                                  : 'bg-blue-100 text-blue-700 border-blue-200'
-                                  }`}>
-                                  {itemTypeLabel === 'Pharmacy' ? t('billingPage.billTypes.pharmacy') : t('billingPage.billTypes.consultation')}
-                                </span>
-                              </td>
-                              <td className="py-4 px-3 font-mono text-xs">
-                                <div className="space-y-0.5">
-                                  <div className="text-neutral-900 font-bold">
-                                    <span className="text-neutral-500 font-medium font-sans">{t('billingPage.table.totalLabel')}</span>
-                                    {formatCurrency(total)}
-                                  </div>
-                                  <div className="text-emerald-600 font-semibold">
-                                    <span className="text-emerald-600/80 font-medium font-sans">{t('billingPage.table.paidLabel')}</span>
-                                    {formatCurrency(paid)}
-                                  </div>
-                                  <div className={`font-semibold ${balanceNum > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-                                    <span className="text-neutral-500 font-medium font-sans">{t('billingPage.table.balanceLabel')}</span>
-                                    {formatCurrency(balance)}
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="py-4 px-3">
-                                <div className="flex flex-col gap-1 items-start">
-                                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${getStatusBadgeStyle(status)}`}>
-                                    {getTranslatedStatus(status)}
-                                  </span>
-                                  {Boolean(
-                                    bill.sent_to_billing ??
-                                    bill.sentToBilling ??
-                                    String(bill.notes || '').includes('Sent to Billing Department by Reception')
-                                  ) && (
-                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 text-sky-600 border border-sky-100 text-[8px] font-bold uppercase tracking-wider">
-                                        {t('billingPage.fromReception')}
-                                      </span>
-                                    )}
-                                </div>
-                              </td>
-                              <td className="py-4 px-3 font-mono text-neutral-500">{formatDate(dueDate)}</td>
-                              <td className="py-4 px-3 font-mono text-neutral-500">{formatDate(createdAt)}</td>
-                              <td className="py-4 px-3 text-right">
-                                <div className="flex justify-end gap-1.5">
-                                  <ViewActionButton
-                                    onClick={() => setSelectedBillId(billNum)}
-                                    title={t('billingPage.actions.viewDetails')}
-                                    size={13}
-                                  />
-                                  <button
-                                    onClick={() => {
-                                      setSelectedBillId(billNum);
-                                      setShowEditModal(true);
-                                    }}
-                                    className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 border border-amber-500/10 transition-all cursor-pointer"
-                                    title={t('billingPage.actions.editBill')}
-                                  >
-                                    <Edit2 size={13} />
-                                  </button>
-                                  <button
-                                    onClick={() => handleDownloadInvoice(billNum)}
-                                    disabled={downloadingInvoiceId === billNum}
-                                    className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 border border-emerald-500/10 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                    title={t('billingPage.actions.downloadPdf')}
-                                  >
-                                    {downloadingInvoiceId === billNum ? (
-                                      <Loader2 size={13} className="animate-spin" />
-                                    ) : (
-                                      <Download size={13} />
-                                    )}
-                                  </button>
-                                  <button
-                                    onClick={() => {
-                                      setSelectedBillId(billNum);
-                                      setShowDeleteConfirm(true);
-                                    }}
-                                    className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/10 transition-all cursor-pointer"
-                                    title={t('billingPage.actions.deleteBill')}
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                {loadingBills ? (
+                  <div className="space-y-3 py-6">
+                    {Array.from({ length: 6 }).map((_, i) => (
+                      <div key={i} className="h-12 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 animate-pulse" />
+                    ))}
                   </div>
+                ) : errorBills ? (
+                  <div className="py-12 flex flex-col items-center justify-center space-y-3 text-rose-600">
+                    <AlertCircle size={32} />
+                    <p className="text-xs font-semibold">{errorBills}</p>
+                    <button
+                      onClick={fetchBills}
+                      className="px-4 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/20 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                    >
+                      Retry Fetching
+                    </button>
+                  </div>
+                ) : visibleBills.length === 0 ? (
+                  <div className="py-20 flex flex-col items-center justify-center space-y-3 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
+                    <Wallet size={40} className="stroke-1" />
+                    <p className="text-xs italic">{t('billingPage.table.empty')}</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="overflow-x-auto min-w-0">
+                      <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700 dark:text-neutral-300">
+                        <thead>
+                          <tr className="border-b border-neutral-100 dark:border-neutral-800/50/80 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold bg-neutral-50/50 dark:bg-neutral-800/50 rounded-t-xl">
+                            <th className="py-3.5 px-3">{t('billingPage.table.srNo')}</th>
+                            <th className="py-3.5 px-3">{t('billingPage.table.invoiceNo')}</th>
+                            <th className="py-3.5 px-3">{t('billingPage.table.patient')}</th>
+                            <th className="py-3.5 px-3">{t('billingPage.table.type')}</th>
+                            <th className="py-3.5 px-3">{t('billingPage.table.totalAmount')}</th>
+                            <th className="py-3.5 px-3">{t('billingPage.table.status')}</th>
+                            <th className="py-3.5 px-3">{t('billingPage.table.dueDate')}</th>
+                            <th className="py-3.5 px-3">{t('billingPage.table.date')}</th>
+                            <th className="py-3.5 px-3 text-right">{t('billingPage.table.actions')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-neutral-100">
+                          {visibleBills.map((bill, index) => {
+                            const srNo = (page - 1) * pageSize + index + 1;
+                            const billIdStr = String(bill.id);
+                            const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr;
+                            const patId = bill.patient_id ?? bill.patientId;
+                            const itemTypeLabel = getBillItemTypeLabel(bill);
+                            const total = bill.total_amount ?? bill.totalAmount ?? 0;
+                            const paid = bill.paid_amount ?? bill.paidAmount ?? 0;
+                            const balance = bill.balance_amount ?? bill.balanceAmount ?? 0;
+                            const status = getEffectiveBillStatus(bill);
+                            const dueDate = bill.due_date ?? bill.dueDate;
+                            const createdAt = bill.created_at ?? bill.createdAt;
 
-                  <Pagination
-                    page={page}
-                    totalPages={totalPages}
-                    totalItems={totalBills}
-                    pageSize={pageSize}
-                    onPageChange={setPage}
-                    className="border-neutral-100"
-                  />
-                </div>
-              )}
+                            const balanceNum = Number(balance || 0);
 
-            </div>
-          </motion.div>
-        )}
+                            return (
+                              <tr key={billNum} className="hover:bg-indigo-50/30 transition-all duration-200 group border-b border-neutral-100 dark:border-neutral-800/50/50 last:border-0">
+                                <td className="py-4 px-3 font-mono font-semibold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">
+                                  {srNo}
+                                </td>
+                                <td className="py-4 px-3 font-mono font-bold text-indigo-600">
+                                  {billNum}
+                                </td>
+                                <td className="py-4 px-3">
+                                  <div className="font-bold text-neutral-900 dark:text-neutral-100">{getPatientDisplay(patId, bill)}</div>
+                                </td>
+                                <td className="py-4 px-3">
+                                  <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
+                                    ? 'bg-purple-100 text-purple-700 border-purple-200'
+                                    : 'bg-blue-100 text-blue-700 border-blue-200'
+                                    }`}>
+                                    {itemTypeLabel === 'Pharmacy' ? t('billingPage.billTypes.pharmacy') : t('billingPage.billTypes.consultation')}
+                                  </span>
+                                </td>
+                                <td className="py-4 px-3 font-mono text-xs">
+                                  <div className="space-y-0.5">
+                                    <div className="text-neutral-900 dark:text-neutral-100 font-bold">
+                                      <span className="text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-medium font-sans">{t('billingPage.table.totalLabel')}</span>
+                                      {formatCurrency(total)}
+                                    </div>
+                                    <div className="text-emerald-600 font-semibold">
+                                      <span className="text-emerald-600/80 font-medium font-sans">{t('billingPage.table.paidLabel')}</span>
+                                      {formatCurrency(paid)}
+                                    </div>
+                                    <div className={`font-semibold ${balanceNum > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                      <span className="text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-medium font-sans">{t('billingPage.table.balanceLabel')}</span>
+                                      {formatCurrency(balance)}
+                                    </div>
+                                  </div>
+                                </td>
+                                <td className="py-4 px-3">
+                                  <div className="flex flex-col gap-1 items-start">
+                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${getStatusBadgeStyle(status)}`}>
+                                      {getTranslatedStatus(status)}
+                                    </span>
+                                    {Boolean(
+                                      bill.sent_to_billing ??
+                                      bill.sentToBilling ??
+                                      String(bill.notes || '').includes('Sent to Billing Department by Reception')
+                                    ) && (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 text-sky-600 border border-sky-100 text-[8px] font-bold uppercase tracking-wider">
+                                          {t('billingPage.fromReception')}
+                                        </span>
+                                      )}
+                                  </div>
+                                </td>
+                                <td className="py-4 px-3 font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{formatDate(dueDate)}</td>
+                                <td className="py-4 px-3 font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{formatDate(createdAt)}</td>
+                                <td className="py-4 px-3 text-right">
+                                  <div className="flex justify-end gap-1.5">
+                                    <ViewActionButton
+                                      onClick={() => setSelectedBillId(billNum)}
+                                      title={t('billingPage.actions.viewDetails')}
+                                      size={13}
+                                    />
+                                    <button
+                                      onClick={() => {
+                                        setSelectedBillId(billNum);
+                                        setShowEditModal(true);
+                                      }}
+                                      className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 border border-amber-500/10 transition-all cursor-pointer"
+                                      title={t('billingPage.actions.editBill')}
+                                    >
+                                      <Edit2 size={13} />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDownloadInvoice(billNum)}
+                                      disabled={downloadingInvoiceId === billNum}
+                                      className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 border border-emerald-500/10 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                      title={t('billingPage.actions.downloadPdf')}
+                                    >
+                                      {downloadingInvoiceId === billNum ? (
+                                        <Loader2 size={13} className="animate-spin" />
+                                      ) : (
+                                        <Download size={13} />
+                                      )}
+                                    </button>
+                                    <button
+                                      onClick={() => {
+                                        setSelectedBillId(billNum);
+                                        setShowDeleteConfirm(true);
+                                      }}
+                                      className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/10 transition-all cursor-pointer"
+                                      title={t('billingPage.actions.deleteBill')}
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
 
-        {/* REPORTS TAB */}
-        {activeTab === 'reports' && (
-          <motion.div
-            key="reports"
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -15 }}
-            transition={{ duration: 0.2 }}
-            className="space-y-6"
-          >
-            {/* Sub Tabs */}
-            <div className="flex border-b border-neutral-200/60 pb-1 gap-6 overflow-x-auto hide-scrollbar">
-              {[
-                { id: 'daily', label: t('billingPage.reports.dailyCollection') },
-                { id: 'monthly', label: t('billingPage.reports.monthlyRevenue') },
-                { id: 'yearly', label: t('billingPage.reports.yearlyAnalysis') },
-                { id: 'pending', label: t('billingPage.reports.pendingPayments') },
-                { id: 'revenue_summary', label: t('billingPage.reports.revenueSummary') },
-              ].map((subTab) => (
-                <button
-                  key={subTab.id}
-                  onClick={() => {
-                    const targetTab = subTab.id as any;
-                    setReportsTab(targetTab);
-                    if (targetTab === 'revenue_summary') {
-                      fetchRevenueSummary();
-                    }
-                  }}
-                  className={`py-2.5 text-xs font-bold transition-all relative cursor-pointer whitespace-nowrap ${reportsTab === subTab.id ? 'text-indigo-600' : 'text-neutral-500 hover:text-neutral-900'
-                    }`}
-                >
-                  {subTab.label}
-                  {reportsTab === subTab.id && (
-                    <motion.div
-                      layoutId="subTabLineBilling"
-                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-t-full"
-                      transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                    <Pagination
+                      page={page}
+                      totalPages={totalPages}
+                      totalItems={totalBills}
+                      pageSize={pageSize}
+                      onPageChange={setPage}
+                      className="border-neutral-100 dark:border-neutral-800/50"
                     />
-                  )}
-                </button>
-              ))}
-            </div>
+                  </div>
+                )}
 
-            {/* Sub Tab Content */}
-            <div className="p-6 rounded-2xl border bg-white/80 backdrop-blur-sm border-neutral-200/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] min-h-[300px] flex flex-col justify-start">
+              </div>
+            </motion.div>
+          )}
 
-              {loadingReports ? (
-                <div className="flex-1 flex flex-col items-center justify-center space-y-3 py-16">
-                  <Loader2 className="animate-spin text-indigo-500" size={32} />
-                  <p className="text-xs text-neutral-500">Generating live report from API...</p>
-                </div>
-              ) : (
-                <>
-                  {/* DAILY COLLECTION */}
-                  {reportsTab === 'daily' && (
-                    <div className="space-y-6">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.dailySummaryTitle')}</h4>
-                          <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.dailySummaryDesc')}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{t('billingPage.reports.targetDate')}</span>
-                          <input
-                            type="date"
-                            value={dailyDate}
-                            onChange={(e) => setDailyDate(e.target.value)}
-                            className="bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                          />
-                        </div>
-                      </div>
+          {/* REPORTS TAB */}
+          {activeTab === 'reports' && (
+            <motion.div
+              key="reports"
+              initial={{ opacity: 0, y: 15 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -15 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-6"
+            >
+              {/* Sub Tabs */}
+              <div className="flex border-b border-neutral-200/60 dark:border-neutral-800/60 pb-1 gap-6 overflow-x-auto hide-scrollbar">
+                {[
+                  { id: 'daily', label: t('billingPage.reports.dailyCollection') },
+                  { id: 'monthly', label: t('billingPage.reports.monthlyRevenue') },
+                  { id: 'yearly', label: t('billingPage.reports.yearlyAnalysis') },
+                  { id: 'pending', label: t('billingPage.reports.pendingPayments') },
+                  { id: 'revenue_summary', label: t('billingPage.reports.revenueSummary') },
+                ].map((subTab) => (
+                  <button
+                    key={subTab.id}
+                    onClick={() => {
+                      const targetTab = subTab.id as any;
+                      setReportsTab(targetTab);
+                      if (targetTab === 'revenue_summary') {
+                        fetchRevenueSummary();
+                      }
+                    }}
+                    className={`py-2.5 text-xs font-bold transition-all relative cursor-pointer whitespace-nowrap ${reportsTab === subTab.id ? 'text-indigo-600' : 'text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 dark:text-neutral-100'
+                      }`}
+                  >
+                    {subTab.label}
+                    {reportsTab === subTab.id && (
+                      <motion.div
+                        layoutId="subTabLineBilling"
+                        className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-t-full"
+                        transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
+                      />
+                    )}
+                  </button>
+                ))}
+              </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-                        {/* Summary Metrics */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <StatCard
-                            title={t('billingPage.stats.totalCollected')}
-                            value={formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
-                            icon={Coins}
-                            color="emerald"
-                          />
-                          <StatCard
-                            title={t('billingPage.stats.paymentCount')}
-                            value={dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
-                            icon={Receipt}
-                            color="indigo"
-                          />
-                          <div className="col-span-1 sm:col-span-2">
-                            <StatCard
-                              title={t('billingPage.stats.refundsIssued')}
-                              value={formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
-                              icon={RotateCcw}
-                              color="rose"
+              {/* Sub Tab Content */}
+              <div className="p-6 rounded-2xl border bg-white/80 dark:bg-neutral-900/80 backdrop-blur-sm border-neutral-200/60 dark:border-neutral-800/60 shadow-[0_2px_10px_-3px_rgba(6,81,237,0.05)] min-h-[300px] flex flex-col justify-start">
+
+                {loadingReports ? (
+                  <div className="flex-1 flex flex-col items-center justify-center space-y-3 py-16">
+                    <Loader2 className="animate-spin text-indigo-500" size={32} />
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">Generating live report from API...</p>
+                  </div>
+                ) : (
+                  <>
+                    {/* DAILY COLLECTION */}
+                    {reportsTab === 'daily' && (
+                      <div className="space-y-6">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div>
+                            <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.reports.dailySummaryTitle')}</h4>
+                            <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.reports.dailySummaryDesc')}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.reports.targetDate')}</span>
+                            <input
+                              type="date"
+                              value={dailyDate}
+                              onChange={(e) => setDailyDate(e.target.value)}
+                              className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
                             />
                           </div>
                         </div>
 
-                        {/* Breakdown */}
-                        <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-3">
-                          <h5 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">{t('billingPage.reports.methodShare')}</h5>
-                          <div className="space-y-2">
-                            {(() => {
-                              const methods = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
-                              const merged = {
-                                Cash: methods.Cash ?? methods.cash ?? 0,
-                                Card: methods.Card ?? methods.card ?? 0,
-                                UPI: methods.UPI ?? methods.upi ?? 0,
-                                'Bank Transfer': methods['Bank Transfer'] ?? methods.bankTransfer ?? methods.bank_transfer ?? 0,
-                                Refund: methods.refund ?? methods.Refund ?? 0
-                              };
-                              return Object.entries(merged);
-                            })().map(([method, val]: [string, any]) => {
-                              const amt = Number(val || 0);
-                              const isRefund = method === 'Refund';
-                              const displayAmt = isRefund ? Math.abs(amt) : amt;
-                              const total = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 1);
-                              const pct = total > 0 ? Math.min(100, Math.round((displayAmt / total) * 100)) : 0;
-                              return (
-                                <div key={method} className="space-y-1">
-                                  <div className="flex justify-between text-[11px] font-medium">
-                                    <span className="text-neutral-600 font-bold">{method}</span>
-                                    <span className="text-neutral-900 font-mono">
-                                      {isRefund && amt < 0 ? '-' : ''}{formatCurrency(displayAmt)} ({pct}%)
-                                    </span>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+                          {/* Summary Metrics */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <StatCard
+                              title={t('billingPage.stats.totalCollected')}
+                              value={formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
+                              icon={Coins}
+                              color="emerald"
+                            />
+                            <StatCard
+                              title={t('billingPage.stats.paymentCount')}
+                              value={dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
+                              icon={Receipt}
+                              color="indigo"
+                            />
+                            <div className="col-span-1 sm:col-span-2">
+                              <StatCard
+                                title={t('billingPage.stats.refundsIssued')}
+                                value={formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
+                                icon={RotateCcw}
+                                color="rose"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Breakdown */}
+                          <div className="p-5 rounded-xl bg-white dark:bg-neutral-900 shadow-sm border border-neutral-200/60 dark:border-neutral-800/60 space-y-3">
+                            <h5 className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">{t('billingPage.reports.methodShare')}</h5>
+                            <div className="space-y-2">
+                              {(() => {
+                                const methods = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
+                                const merged = {
+                                  Cash: methods.Cash ?? methods.cash ?? 0,
+                                  Card: methods.Card ?? methods.card ?? 0,
+                                  UPI: methods.UPI ?? methods.upi ?? 0,
+                                  'Bank Transfer': methods['Bank Transfer'] ?? methods.bankTransfer ?? methods.bank_transfer ?? 0,
+                                  Refund: methods.refund ?? methods.Refund ?? 0
+                                };
+                                return Object.entries(merged);
+                              })().map(([method, val]: [string, any]) => {
+                                const amt = Number(val || 0);
+                                const isRefund = method === 'Refund';
+                                const displayAmt = isRefund ? Math.abs(amt) : amt;
+                                const total = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 1);
+                                const pct = total > 0 ? Math.min(100, Math.round((displayAmt / total) * 100)) : 0;
+                                return (
+                                  <div key={method} className="space-y-1">
+                                    <div className="flex justify-between text-[11px] font-medium">
+                                      <span className="text-neutral-600 dark:text-neutral-400 dark:text-neutral-500 font-bold">{method}</span>
+                                      <span className="text-neutral-900 dark:text-neutral-100 font-mono">
+                                        {isRefund && amt < 0 ? '-' : ''}{formatCurrency(displayAmt)} ({pct}%)
+                                      </span>
+                                    </div>
+                                    <div className="h-1.5 w-full bg-neutral-100 dark:bg-neutral-800/80 rounded-full overflow-hidden">
+                                      <div
+                                        style={{ width: `${pct}%` }}
+                                        className={`h-full bg-gradient-to-r ${isRefund ? 'from-rose-500 to-rose-400' : 'from-indigo-500 to-purple-500'} transition-all duration-500`}
+                                      />
+                                    </div>
                                   </div>
-                                  <div className="h-1.5 w-full bg-neutral-100 rounded-full overflow-hidden">
-                                    <div
-                                      style={{ width: `${pct}%` }}
-                                      className={`h-full bg-gradient-to-r ${isRefund ? 'from-rose-500 to-rose-400' : 'from-indigo-500 to-purple-500'} transition-all duration-500`}
-                                    />
-                                  </div>
-                                </div>
-                              );
-                            })}
+                                );
+                              })}
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {/* MONTHLY REVENUE */}
-                  {reportsTab === 'monthly' && (
-                    <div className="space-y-6">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.monthlyTitle')}</h4>
-                          <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.monthlyDesc')}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-widest">{t('billingPage.dashboard.monthAndYear')}</span>
-                          <select
-                            value={monthlyMonth}
-                            onChange={(e) => setMonthlyMonth(Number(e.target.value))}
-                            className="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
-                          >
-                            {monthsList.map((m) => (
-                              <option key={m.value} value={m.value}>
-                                {m.label}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={monthlyYear}
-                            onChange={(e) => setMonthlyYear(Number(e.target.value))}
-                            className="bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-1.5 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
-                          >
-                            {YEARS_LIST.map((y) => (
-                              <option key={y} value={y}>
-                                {y}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-                        <StatCard
-                          title={t('billingPage.stats.totalBilled')}
-                          value={formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
-                          icon={FileText}
-                          color="blue"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.totalCollected')}
-                          value={formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
-                          icon={Coins}
-                          color="emerald"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.totalPending')}
-                          value={formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
-                          icon={Clock}
-                          color="amber"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.refundsIssued')}
-                          value={formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
-                          icon={RotateCcw}
-                          color="rose"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.totalInvoices')}
-                          value={monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0}
-                          icon={FileText}
-                          color="indigo"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.paymentCount')}
-                          value={monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0}
-                          icon={Receipt}
-                          color="purple"
-                        />
-                      </div>
-
-                      {/* Collection Performance Meter */}
-                      <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-2.5">
-                        {(() => {
-                          const billed = Number(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0);
-                          const collected = Number(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0);
-                          const rate = billed > 0 ? Math.min(100, Math.round((collected / billed) * 100)) : 0;
-                          return (
-                            <>
-                              <div className="flex justify-between items-center text-xs font-bold">
-                                <span className="text-neutral-500 uppercase tracking-widest text-[9px]">{t('billingPage.reports.efficiencyRate')}</span>
-                                <span className="text-indigo-600 font-mono text-sm">{rate}%</span>
-                              </div>
-                              <div className="h-2 w-full bg-neutral-100 rounded-full overflow-hidden">
-                                <div
-                                  style={{ width: `${rate}%` }}
-                                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
-                                />
-                              </div>
-                            </>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* YEARLY REVENUE */}
-                  {reportsTab === 'yearly' && (
-                    <div className="space-y-6">
-                      <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.yearlyTitle')}</h4>
-                        <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.yearlyDesc')}</p>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-                        <StatCard
-                          title={t('billingPage.stats.totalBilled')}
-                          value={formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
-                          icon={FileText}
-                          color="blue"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.totalCollected')}
-                          value={formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
-                          icon={Coins}
-                          color="emerald"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.totalPending')}
-                          value={formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
-                          icon={Clock}
-                          color="amber"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.refundsIssued')}
-                          value={formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
-                          icon={RotateCcw}
-                          color="rose"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.totalInvoices')}
-                          value={yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0}
-                          icon={FileText}
-                          color="indigo"
-                        />
-                        <StatCard
-                          title={t('billingPage.stats.paymentCount')}
-                          value={yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0}
-                          icon={Receipt}
-                          color="purple"
-                        />
-                      </div>
-
-                      {/* Collection Performance Meter */}
-                      <div className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-2.5">
-                        {(() => {
-                          const billed = Number(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0);
-                          const collected = Number(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0);
-                          const rate = billed > 0 ? Math.min(100, Math.round((collected / billed) * 100)) : 0;
-                          return (
-                            <>
-                              <div className="flex justify-between items-center text-xs font-bold">
-                                <span className="text-neutral-500 uppercase tracking-widest text-[9px]">{t('billingPage.reports.efficiencyRate')}</span>
-                                <span className="text-indigo-600 font-mono text-sm">{rate}%</span>
-                              </div>
-                              <div className="h-2 w-full bg-neutral-100 rounded-full overflow-hidden">
-                                <div
-                                  style={{ width: `${rate}%` }}
-                                  className="h-full bg-gradient-to-r from-emerald-500 to-indigo-400 transition-all duration-500"
-                                />
-                              </div>
-                            </>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* PENDING PAYMENTS TABLE */}
-                  {reportsTab === 'pending' && (
-                    <div className="space-y-4">
-                      <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.pendingLedgerTitle')}</h4>
-                        <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.pendingLedgerDesc')}</p>
-                      </div>
-
-                      {(!Array.isArray(pendingPayments) || pendingPayments.length === 0) ? (
-                        <div className="py-12 flex flex-col items-center justify-center text-neutral-500 text-xs italic">
-                          {t('billingPage.reports.noPendingCollections')}
-                        </div>
-                      ) : (
-                        <div className="p-5 rounded-2xl border bg-white dark:bg-neutral-800 border-neutral-200 dark:border-white/10 shadow-sm space-y-4">
-                          <div className="overflow-x-auto min-w-0">
-                            <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
-                              <thead>
-                                <tr className="border-b border-neutral-100/80 text-[10px] uppercase text-neutral-400 font-bold bg-neutral-50/50">
-                                  <th className="py-3 px-3 rounded-tl-lg">{t('billingPage.table.invoiceNo')}</th>
-                                  <th className="py-3 px-3">{t('billingPage.table.patient')}</th>
-                                  <th className="py-3 px-3">{t('billingPage.table.dueDate')}</th>
-                                  <th className="py-3 px-3">{t('billingPage.details.balanceAmount')}</th>
-                                  <th className="py-3 px-3">{t('billingPage.table.status')}</th>
-                                  <th className="py-3 px-3 text-right rounded-tr-lg">{t('billingPage.table.actions')}</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-neutral-100">
-                                {Array.isArray(pendingPayments) && pendingPayments.map((item, idx) => {
-                                  const billNum = item.bill_number ?? item.billNumber ?? item.bill_id ?? item.billId ?? '—';
-                                  const balance = item.balance_amount ?? item.balanceAmount ?? 0;
-                                  const status = getEffectiveBillStatus(item);
-
-                                  return (
-                                    <tr key={idx} className="hover:bg-indigo-50/30 transition-all duration-200 border-b border-neutral-100/50 last:border-0">
-                                      <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
-                                      <td className="py-3 px-3 font-semibold text-neutral-900">{getPatientDisplay(item.patient_id ?? item.patientId, item)}</td>
-                                      <td className="py-3 px-3 font-mono text-neutral-500">{formatDate(item.due_date ?? item.dueDate)}</td>
-                                      <td className="py-3 px-3 font-mono text-amber-600 font-semibold">{formatCurrency(balance)}</td>
-                                      <td className="py-3 px-3">
-                                        <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border ${getStatusBadgeStyle(status)}`}>
-                                          {getTranslatedStatus(status)}
-                                        </span>
-                                      </td>
-                                      <td className="py-3 px-3 text-right">
-                                        <button
-                                          onClick={async () => {
-                                            setLoadingDetail(true);
-                                            try {
-                                              const res = await getBillByIdApi(item.id ?? item.billing_id ?? item.bill_id ?? item.billNumber);
-                                              setSelectedBillDetail(res?.data ?? res);
-                                              setSelectedBillId(String(res?.data?.id ?? (res as any)?.id ?? item.id));
-                                              setShowPaymentModal(true);
-                                            } catch (e) {
-                                              triggerToast('Failed to fetch details for payment collection', 'error');
-                                            } finally {
-                                              setLoadingDetail(false);
-                                            }
-                                          }}
-                                          className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 transition-all text-[10px] font-bold cursor-pointer"
-                                        >
-                                          {t('billingPage.actions.collectPayment')}
-                                        </button>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
+                    {/* MONTHLY REVENUE */}
+                    {reportsTab === 'monthly' && (
+                      <div className="space-y-6">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div>
+                            <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.reports.monthlyTitle')}</h4>
+                            <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.reports.monthlyDesc')}</p>
                           </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-widest">{t('billingPage.dashboard.monthAndYear')}</span>
+                            <select
+                              value={monthlyMonth}
+                              onChange={(e) => setMonthlyMonth(Number(e.target.value))}
+                              className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                            >
+                              {monthsList.map((m) => (
+                                <option key={m.value} value={m.value}>
+                                  {m.label}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={monthlyYear}
+                              onChange={(e) => setMonthlyYear(Number(e.target.value))}
+                              className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                            >
+                              {YEARS_LIST.map((y) => (
+                                <option key={y} value={y}>
+                                  {y}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
 
-                          <Pagination
-                            page={pendingPage}
-                            totalPages={pendingTotalPages}
-                            totalItems={pendingTotalItems}
-                            pageSize={pendingPageSize}
-                            onPageChange={(newPage) => setPendingPage(newPage)}
-                            onPageSizeChange={(newSize) => {
-                              setPendingPageSize(newSize);
-                              setPendingPage(1);
-                            }}
-                            alwaysShow={true}
-                            className="border-neutral-100 rounded-xl"
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+                          <StatCard
+                            title={t('billingPage.stats.totalBilled')}
+                            value={formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
+                            icon={FileText}
+                            color="blue"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.totalCollected')}
+                            value={formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
+                            icon={Coins}
+                            color="emerald"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.totalPending')}
+                            value={formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
+                            icon={Clock}
+                            color="amber"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.refundsIssued')}
+                            value={formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
+                            icon={RotateCcw}
+                            color="rose"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.totalInvoices')}
+                            value={monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0}
+                            icon={FileText}
+                            color="indigo"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.paymentCount')}
+                            value={monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0}
+                            icon={Receipt}
+                            color="purple"
                           />
                         </div>
-                      )}
-                    </div>
-                  )}
 
-                  {/* REVENUE SUMMARY */}
-                  {reportsTab === 'revenue_summary' && (
-                    <div className="space-y-6">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                        <div>
-                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900">{t('billingPage.reports.revenueSummary')}</h4>
-                          <p className="text-[10px] text-neutral-500 mt-0.5">{t('billingPage.reports.revenueSummaryDesc')}</p>
+                        {/* Collection Performance Meter */}
+                        <div className="p-5 rounded-xl bg-white dark:bg-neutral-900 shadow-sm border border-neutral-200/60 dark:border-neutral-800/60 space-y-2.5">
+                          {(() => {
+                            const billed = Number(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0);
+                            const collected = Number(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0);
+                            const rate = billed > 0 ? Math.min(100, Math.round((collected / billed) * 100)) : 0;
+                            return (
+                              <>
+                                <div className="flex justify-between items-center text-xs font-bold">
+                                  <span className="text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-widest text-[9px]">{t('billingPage.reports.efficiencyRate')}</span>
+                                  <span className="text-indigo-600 font-mono text-sm">{rate}%</span>
+                                </div>
+                                <div className="h-2 w-full bg-neutral-100 dark:bg-neutral-800/80 rounded-full overflow-hidden">
+                                  <div
+                                    style={{ width: `${rate}%` }}
+                                    className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500"
+                                  />
+                                </div>
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
+                    )}
 
-                      {loadingSummary ? (
-                        <div className="flex flex-col items-center justify-center space-y-3 py-16">
-                          <Loader2 className="animate-spin text-indigo-600" size={32} />
-                          <p className="text-xs text-neutral-500 font-medium">Fetching live revenue summary data...</p>
+                    {/* YEARLY REVENUE */}
+                    {reportsTab === 'yearly' && (
+                      <div className="space-y-6">
+                        <div>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.reports.yearlyTitle')}</h4>
+                          <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.reports.yearlyDesc')}</p>
                         </div>
-                      ) : !revenueSummary || Object.keys(revenueSummary).length === 0 ? (
-                        <div className="py-16 flex flex-col items-center justify-center text-neutral-500 text-xs italic">
-                          No revenue summary data available on record.
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+                          <StatCard
+                            title={t('billingPage.stats.totalBilled')}
+                            value={formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
+                            icon={FileText}
+                            color="blue"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.totalCollected')}
+                            value={formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
+                            icon={Coins}
+                            color="emerald"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.totalPending')}
+                            value={formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
+                            icon={Clock}
+                            color="amber"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.refundsIssued')}
+                            value={formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
+                            icon={RotateCcw}
+                            color="rose"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.totalInvoices')}
+                            value={yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0}
+                            icon={FileText}
+                            color="indigo"
+                          />
+                          <StatCard
+                            title={t('billingPage.stats.paymentCount')}
+                            value={yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0}
+                            icon={Receipt}
+                            color="purple"
+                          />
                         </div>
-                      ) : (
-                        <div className="space-y-6">
-                          {/* Top Level Metrics */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+
+                        {/* Collection Performance Meter */}
+                        <div className="p-5 rounded-xl bg-white dark:bg-neutral-900 shadow-sm border border-neutral-200/60 dark:border-neutral-800/60 space-y-2.5">
+                          {(() => {
+                            const billed = Number(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0);
+                            const collected = Number(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0);
+                            const rate = billed > 0 ? Math.min(100, Math.round((collected / billed) * 100)) : 0;
+                            return (
+                              <>
+                                <div className="flex justify-between items-center text-xs font-bold">
+                                  <span className="text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-widest text-[9px]">{t('billingPage.reports.efficiencyRate')}</span>
+                                  <span className="text-indigo-600 font-mono text-sm">{rate}%</span>
+                                </div>
+                                <div className="h-2 w-full bg-neutral-100 dark:bg-neutral-800/80 rounded-full overflow-hidden">
+                                  <div
+                                    style={{ width: `${rate}%` }}
+                                    className="h-full bg-gradient-to-r from-emerald-500 to-indigo-400 transition-all duration-500"
+                                  />
+                                </div>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* PENDING PAYMENTS TABLE */}
+                    {reportsTab === 'pending' && (
+                      <div className="space-y-4">
+                        <div>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.reports.pendingLedgerTitle')}</h4>
+                          <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.reports.pendingLedgerDesc')}</p>
+                        </div>
+
+                        {(!Array.isArray(pendingPayments) || pendingPayments.length === 0) ? (
+                          <div className="py-12 flex flex-col items-center justify-center text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 text-xs italic">
+                            {t('billingPage.reports.noPendingCollections')}
+                          </div>
+                        ) : (
+                          <div className="p-5 rounded-2xl border bg-white dark:bg-neutral-800 border-neutral-200 dark:border-white/10 shadow-sm space-y-4">
+                            <div className="overflow-x-auto min-w-0">
+                              <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700 dark:text-neutral-300">
+                                <thead>
+                                  <tr className="border-b border-neutral-100 dark:border-neutral-800/50/80 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold bg-neutral-50/50 dark:bg-neutral-800/50">
+                                    <th className="py-3 px-3 rounded-tl-lg">{t('billingPage.table.invoiceNo')}</th>
+                                    <th className="py-3 px-3">{t('billingPage.table.patient')}</th>
+                                    <th className="py-3 px-3">{t('billingPage.table.dueDate')}</th>
+                                    <th className="py-3 px-3">{t('billingPage.details.balanceAmount')}</th>
+                                    <th className="py-3 px-3">{t('billingPage.table.status')}</th>
+                                    <th className="py-3 px-3 text-right rounded-tr-lg">{t('billingPage.table.actions')}</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-neutral-100">
+                                  {Array.isArray(pendingPayments) && pendingPayments.map((item, idx) => {
+                                    const billNum = item.bill_number ?? item.billNumber ?? item.bill_id ?? item.billId ?? '—';
+                                    const balance = item.balance_amount ?? item.balanceAmount ?? 0;
+                                    const status = getEffectiveBillStatus(item);
+
+                                    return (
+                                      <tr key={idx} className="hover:bg-indigo-50/30 transition-all duration-200 border-b border-neutral-100 dark:border-neutral-800/50/50 last:border-0">
+                                        <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
+                                        <td className="py-3 px-3 font-semibold text-neutral-900 dark:text-neutral-100">{getPatientDisplay(item.patient_id ?? item.patientId, item)}</td>
+                                        <td className="py-3 px-3 font-mono text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{formatDate(item.due_date ?? item.dueDate)}</td>
+                                        <td className="py-3 px-3 font-mono text-amber-600 font-semibold">{formatCurrency(balance)}</td>
+                                        <td className="py-3 px-3">
+                                          <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border ${getStatusBadgeStyle(status)}`}>
+                                            {getTranslatedStatus(status)}
+                                          </span>
+                                        </td>
+                                        <td className="py-3 px-3 text-right">
+                                          <button
+                                            onClick={async () => {
+                                              setLoadingDetail(true);
+                                              try {
+                                                const res = await getBillByIdApi(item.id ?? item.billing_id ?? item.bill_id ?? item.billNumber);
+                                                setSelectedBillDetail(res?.data ?? res);
+                                                setSelectedBillId(String(res?.data?.id ?? (res as any)?.id ?? item.id));
+                                                setShowPaymentModal(true);
+                                              } catch (e) {
+                                                triggerToast('Failed to fetch details for payment collection', 'error');
+                                              } finally {
+                                                setLoadingDetail(false);
+                                              }
+                                            }}
+                                            className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 transition-all text-[10px] font-bold cursor-pointer"
+                                          >
+                                            {t('billingPage.actions.collectPayment')}
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            <Pagination
+                              page={pendingPage}
+                              totalPages={pendingTotalPages}
+                              totalItems={pendingTotalItems}
+                              pageSize={pendingPageSize}
+                              onPageChange={(newPage) => setPendingPage(newPage)}
+                              onPageSizeChange={(newSize) => {
+                                setPendingPageSize(newSize);
+                                setPendingPage(1);
+                              }}
+                              alwaysShow={true}
+                              className="border-neutral-100 dark:border-neutral-800/50 rounded-xl"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* REVENUE SUMMARY */}
+                    {reportsTab === 'revenue_summary' && (
+                      <div className="space-y-6">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div>
+                            <h4 className="font-bold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{t('billingPage.reports.revenueSummary')}</h4>
+                            <p className="text-[10px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">{t('billingPage.reports.revenueSummaryDesc')}</p>
+                          </div>
+                        </div>
+
+                        {loadingSummary ? (
+                          <div className="flex flex-col items-center justify-center space-y-3 py-16">
+                            <Loader2 className="animate-spin text-indigo-600" size={32} />
+                            <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-medium">Fetching live revenue summary data...</p>
+                          </div>
+                        ) : !revenueSummary || Object.keys(revenueSummary).length === 0 ? (
+                          <div className="py-16 flex flex-col items-center justify-center text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 text-xs italic">
+                            No revenue summary data available on record.
+                          </div>
+                        ) : (
+                          <div className="space-y-6">
+                            {/* Top Level Metrics */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                              {Object.entries(revenueSummary)
+                                .filter(([key, val]) => typeof val !== 'object' && key !== 'success' && key !== 'message')
+                                .map(([key, val]) => {
+                                  const formattedLabel = key
+                                    .replace(/_/g, ' ')
+                                    .replace(/([A-Z])/g, ' $1')
+                                    .replace(/\b\w/g, (char) => char.toUpperCase())
+                                    .trim();
+
+                                  const lowerKey = key.toLowerCase();
+                                  const isCurr =
+                                    typeof val === 'number' &&
+                                    (lowerKey.includes('revenue') ||
+                                      lowerKey.includes('amount') ||
+                                      lowerKey.includes('billed') ||
+                                      lowerKey.includes('collected') ||
+                                      lowerKey.includes('collection') ||
+                                      lowerKey.includes('refund') ||
+                                      lowerKey.includes('paid') ||
+                                      lowerKey.includes('pending') ||
+                                      lowerKey.includes('total'));
+
+                                  const displayVal =
+                                    typeof val === 'number'
+                                      ? isCurr
+                                        ? formatCurrency(val)
+                                        : val.toLocaleString('en-IN')
+                                      : String(val ?? '—');
+
+                                  const isAmber = lowerKey.includes('pending') || lowerKey.includes('overdue');
+                                  const isRose = lowerKey.includes('refund') || lowerKey.includes('due');
+                                  const isEmerald = lowerKey.includes('collect') || lowerKey.includes('paid') || lowerKey.includes('revenue');
+
+                                  const cardColor: StatColor = isRose
+                                    ? 'rose'
+                                    : isAmber
+                                      ? 'amber'
+                                      : isEmerald
+                                        ? 'emerald'
+                                        : 'indigo';
+
+                                  const CardIcon = isRose
+                                    ? RotateCcw
+                                    : isAmber
+                                      ? Clock
+                                      : isEmerald
+                                        ? CreditCard
+                                        : FileText;
+
+                                  return (
+                                    <StatCard
+                                      key={key}
+                                      title={formattedLabel}
+                                      value={displayVal}
+                                      icon={CardIcon}
+                                      color={cardColor}
+                                    />
+                                  );
+                                })}
+                            </div>
+
+                            {/* Nested Data (Objects/Arrays) if present */}
                             {Object.entries(revenueSummary)
-                              .filter(([key, val]) => typeof val !== 'object' && key !== 'success' && key !== 'message')
-                              .map(([key, val]) => {
+                              .filter(([key, val]) => typeof val === 'object' && val !== null && key !== 'success' && key !== 'message')
+                              .map(([key, val]: [string, any]) => {
                                 const formattedLabel = key
                                   .replace(/_/g, ' ')
                                   .replace(/([A-Z])/g, ' $1')
                                   .replace(/\b\w/g, (char) => char.toUpperCase())
                                   .trim();
 
-                                const lowerKey = key.toLowerCase();
-                                const isCurr =
-                                  typeof val === 'number' &&
-                                  (lowerKey.includes('revenue') ||
-                                    lowerKey.includes('amount') ||
-                                    lowerKey.includes('billed') ||
-                                    lowerKey.includes('collected') ||
-                                    lowerKey.includes('collection') ||
-                                    lowerKey.includes('refund') ||
-                                    lowerKey.includes('paid') ||
-                                    lowerKey.includes('pending') ||
-                                    lowerKey.includes('total'));
-
-                                const displayVal =
-                                  typeof val === 'number'
-                                    ? isCurr
-                                      ? formatCurrency(val)
-                                      : val.toLocaleString('en-IN')
-                                    : String(val ?? '—');
-
-                                const isAmber = lowerKey.includes('pending') || lowerKey.includes('overdue');
-                                const isRose = lowerKey.includes('refund') || lowerKey.includes('due');
-                                const isEmerald = lowerKey.includes('collect') || lowerKey.includes('paid') || lowerKey.includes('revenue');
-
-                                const cardColor: StatColor = isRose
-                                  ? 'rose'
-                                  : isAmber
-                                    ? 'amber'
-                                    : isEmerald
-                                      ? 'emerald'
-                                      : 'indigo';
-
-                                const CardIcon = isRose
-                                  ? RotateCcw
-                                  : isAmber
-                                    ? Clock
-                                    : isEmerald
-                                      ? CreditCard
-                                      : FileText;
-
-                                return (
-                                  <StatCard
-                                    key={key}
-                                    title={formattedLabel}
-                                    value={displayVal}
-                                    icon={CardIcon}
-                                    color={cardColor}
-                                  />
-                                );
-                              })}
-                          </div>
-
-                          {/* Nested Data (Objects/Arrays) if present */}
-                          {Object.entries(revenueSummary)
-                            .filter(([key, val]) => typeof val === 'object' && val !== null && key !== 'success' && key !== 'message')
-                            .map(([key, val]: [string, any]) => {
-                              const formattedLabel = key
-                                .replace(/_/g, ' ')
-                                .replace(/([A-Z])/g, ' $1')
-                                .replace(/\b\w/g, (char) => char.toUpperCase())
-                                .trim();
-
-                              if (Array.isArray(val)) {
-                                if (val.length === 0) return null;
-                                return (
-                                  <div key={key} className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-3">
-                                    <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-900">{formattedLabel}</h5>
-                                    <div className="overflow-x-auto min-w-0">
-                                      <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700">
-                                        <thead>
-                                          <tr className="border-b border-neutral-200 text-[10px] uppercase text-neutral-400 font-bold">
-                                            {Object.keys(val[0]).map((col) => (
-                                              <th key={col} className="py-2 px-3">
-                                                {col.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
-                                              </th>
-                                            ))}
-                                          </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-neutral-100">
-                                          {val.map((item, idx) => (
-                                            <tr key={idx} className="hover:bg-white transition-colors">
-                                              {Object.entries(item).map(([k, v]: [string, any]) => (
-                                                <td key={k} className="py-2.5 px-3 font-mono">
-                                                  {typeof v === 'number' && (k.includes('amount') || k.includes('revenue') || k.includes('billed') || k.includes('collected'))
-                                                    ? formatCurrency(v)
-                                                    : String(v ?? '—')}
-                                                </td>
+                                if (Array.isArray(val)) {
+                                  if (val.length === 0) return null;
+                                  return (
+                                    <div key={key} className="p-5 rounded-xl bg-white dark:bg-neutral-900 shadow-sm border border-neutral-200/60 dark:border-neutral-800/60 space-y-3">
+                                      <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{formattedLabel}</h5>
+                                      <div className="overflow-x-auto min-w-0">
+                                        <table className="w-full min-w-[720px] table-auto text-left text-xs text-neutral-700 dark:text-neutral-300">
+                                          <thead>
+                                            <tr className="border-b border-neutral-200 dark:border-neutral-800 text-[10px] uppercase text-neutral-400 dark:text-neutral-500 font-bold">
+                                              {Object.keys(val[0]).map((col) => (
+                                                <th key={col} className="py-2 px-3">
+                                                  {col.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                                                </th>
                                               ))}
                                             </tr>
-                                          ))}
-                                        </tbody>
-                                      </table>
+                                          </thead>
+                                          <tbody className="divide-y divide-neutral-100">
+                                            {val.map((item, idx) => (
+                                              <tr key={idx} className="hover:bg-white dark:bg-neutral-900 transition-colors">
+                                                {Object.entries(item).map(([k, v]: [string, any]) => (
+                                                  <td key={k} className="py-2.5 px-3 font-mono">
+                                                    {typeof v === 'number' && (k.includes('amount') || k.includes('revenue') || k.includes('billed') || k.includes('collected'))
+                                                      ? formatCurrency(v)
+                                                      : String(v ?? '—')}
+                                                  </td>
+                                                ))}
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div key={key} className="p-5 rounded-xl bg-white dark:bg-neutral-900 shadow-sm border border-neutral-200/60 dark:border-neutral-800/60 space-y-3">
+                                    <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-900 dark:text-neutral-100">{formattedLabel}</h5>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                                      {Object.entries(val).map(([k, v]: [string, any]) => (
+                                        <div key={k} className="p-3 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800/60 flex justify-between items-center">
+                                          <span className="text-xs text-neutral-600 dark:text-neutral-400 dark:text-neutral-500 font-medium capitalize">{k.replace(/_/g, ' ')}</span>
+                                          <span className="text-xs font-bold font-mono text-neutral-900 dark:text-neutral-100">
+                                            {typeof v === 'number' ? formatCurrency(v) : String(v ?? '—')}
+                                          </span>
+                                        </div>
+                                      ))}
                                     </div>
                                   </div>
                                 );
-                              }
+                              })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
 
-                              return (
-                                <div key={key} className="p-5 rounded-xl bg-white shadow-sm border border-neutral-200/60 space-y-3">
-                                  <h5 className="font-bold text-xs uppercase tracking-wider text-neutral-900">{formattedLabel}</h5>
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                                    {Object.entries(val).map(([k, v]: [string, any]) => (
-                                      <div key={k} className="p-3 rounded-lg bg-white border border-neutral-200/60 flex justify-between items-center">
-                                        <span className="text-xs text-neutral-600 font-medium capitalize">{k.replace(/_/g, ' ')}</span>
-                                        <span className="text-xs font-bold font-mono text-neutral-900">
-                                          {typeof v === 'number' ? formatCurrency(v) : String(v ?? '—')}
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
+              </div>
+            </motion.div>
+          )}
+
+        </AnimatePresence>
+
+        {/* BILL DETAILS SHEET */}
+        <Sheet open={!!selectedBillId && !showEditModal && !showPaymentModal && !showRefundModal && !showDeleteConfirm} onOpenChange={(open) => { if (!open) setSelectedBillId(null); }}>
+          <SheetContent className="bg-white/95 dark:bg-neutral-900/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
+            <SheetHeader>
+              <SheetTitle>
+                {(() => {
+                  const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
+                  const billNumDisplay = selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? t('common.loading', 'Loading...');
+                  return (
+                    <div>
+                      <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-widest font-mono">
+                        {isPharmacy ? t('billingPage.details.pharmacyInvoiceLedger', 'Pharmacy Invoice Ledger') : t('billingPage.details.invoiceLedger', 'Invoice Ledger')}
+                      </span>
+                      <div className="flex items-center gap-2 mt-1">
+                        <h3 className="font-extrabold text-lg text-neutral-900 dark:text-neutral-100 font-mono">
+                          {billNumDisplay}
+                        </h3>
+                        {selectedBillDetail && (
+                          <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${isPharmacy ? 'bg-purple-100 text-purple-700 border border-purple-200' : 'bg-blue-100 text-blue-700 border border-blue-200'
+                            }`}>
+                            {isPharmacy ? t('billingPage.details.pharmacyBill', 'Pharmacy Bill') : t('billingPage.details.consultationService', 'Consultation / Service')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </SheetTitle>
+              <SheetCloseButton />
+            </SheetHeader>
+
+            <SheetBody>
+              {loadingDetail ? (
+                <div className="space-y-6 py-12 flex flex-col items-center justify-center">
+                  <Loader2 className="animate-spin text-indigo-500" size={32} />
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500">{t('common.loading', 'Retrieving invoice ledger...')}</p>
+                </div>
+              ) : selectedBillDetail ? (
+                (() => {
+                  const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
+                  const detailItems = selectedBillDetail.items ??
+                    selectedBillDetail.bill_items ??
+                    selectedBillDetail.invoice_items ??
+                    selectedBillDetail.line_items ??
+                    selectedBillDetail.details ?? [];
+
+                  return (
+                    <DetailViewBody showClose={false}>
+                      <DetailViewGrid>
+                        <DetailViewField
+                          label={t('billingPage.details.billStatus', 'Bill Status')}
+                          value={getTranslatedStatus(getEffectiveBillStatus(selectedBillDetail))}
+                          variant="badge"
+                          badgeActive={getEffectiveBillStatus(selectedBillDetail) === 'Paid'}
+                        />
+                        <DetailViewField
+                          label={t('billingPage.details.patient', 'Patient')}
+                          value={getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId, selectedBillDetail)}
+                        />
+                        <DetailViewField
+                          label={t('billingPage.details.patientId', 'Patient ID')}
+                          value={selectedBillDetail.patient_id ?? selectedBillDetail.patientId}
+                          variant="highlight"
+                        />
+                        <DetailViewField
+                          label={t('billingPage.details.dueDate', 'Due Date')}
+                          value={formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}
+                          variant="mono"
+                        />
+                        <DetailViewField
+                          label={t('billingPage.details.created', 'Created')}
+                          value={formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt ?? selectedBillDetail.date)}
+                          variant="mono"
+                        />
+
+                        {/* Pharmacy Specific Top Fields */}
+                        {isPharmacy ? (
+                          <>
+                            {(selectedBillDetail.prescription_id || selectedBillDetail.prescriptionId || selectedBillDetail.prescription_no || selectedBillDetail.prescriptionNumber) && (
+                              <DetailViewField
+                                label={t('billingPage.details.prescriptionId', 'Prescription ID')}
+                                value={`#${selectedBillDetail.prescription_id ?? selectedBillDetail.prescriptionId ?? selectedBillDetail.prescription_no ?? selectedBillDetail.prescriptionNumber}`}
+                                variant="highlight"
+                              />
+                            )}
+                            {(selectedBillDetail.doctor_name || selectedBillDetail.doctorName || selectedBillDetail.prescribed_by || selectedBillDetail.prescribedBy || selectedBillDetail.doctor) && (
+                              <DetailViewField
+                                label={t('billingPage.details.prescribedBy', 'Prescribed By')}
+                                value={selectedBillDetail.doctor_name ?? selectedBillDetail.doctorName ?? selectedBillDetail.prescribed_by ?? selectedBillDetail.prescribedBy ?? selectedBillDetail.doctor}
+                              />
+                            )}
+                          </>
+                        ) : (
+                          /* Consultation / Service Specific Top Fields */
+                          <>
+                            {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
+                              <DetailViewField
+                                label={t('billingPage.details.appointment', 'Appointment')}
+                                value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
+                                variant="highlight"
+                              />
+                            )}
+                            {(selectedBillDetail.doctor_name || selectedBillDetail.doctorName || selectedBillDetail.doctor) && (
+                              <DetailViewField
+                                label={t('billingPage.details.consultingDoctor', 'Consulting Doctor')}
+                                value={selectedBillDetail.doctor_name ?? selectedBillDetail.doctorName ?? selectedBillDetail.doctor}
+                              />
+                            )}
+                          </>
+                        )}
+                      </DetailViewGrid>
+
+                      {/* Items table */}
+                      <div className="space-y-2">
+                        <h4 className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider">
+                          {isPharmacy ? t('billingPage.details.itemsTitlePharmacy', 'Pharmacy Items & Medicines') : t('billingPage.details.itemsTitleService', 'Consultation & Service Items')}
+                        </h4>
+                        <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800">
+                          <div className="overflow-x-auto min-w-0 table-scroll-safe">
+                            <table className="w-full min-w-[720px] table-auto text-left text-xs">
+                              <thead className="bg-neutral-100 dark:bg-neutral-800/80/50 border-b border-neutral-200 dark:border-neutral-800 text-[9px] uppercase text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-bold">
+                                <tr>
+                                  <th className="py-2.5 px-3">
+                                    {isPharmacy ? t('billingPage.details.itemDescription', 'Medicine / Item Description') : t('billingPage.details.serviceDescription', 'Service Description')}
+                                  </th>
+                                  <th className="py-2.5 px-2 text-center">{t('billingPage.details.qty', 'Qty')}</th>
+                                  <th className="py-2.5 px-2 text-right">{t('billingPage.details.price', 'Price')}</th>
+                                  <th className="py-2.5 px-2 text-right">{t('billingPage.details.tax', 'GST')}</th>
+                                  <th className="py-2.5 px-3 text-right">{t('billingPage.details.total', 'Total')}</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-neutral-200 font-medium text-neutral-700 dark:text-neutral-300">
+                                {detailItems.length > 0 ? (
+                                  detailItems.map((item: any, idx: number) => {
+                                    const qty = Number(item.quantity ?? item.qty ?? 1);
+                                    const price = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
+                                    const gst = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? 0);
+                                    const sub = qty * price;
+                                    const tax = sub * (gst / 100);
+                                    const tot = sub + tax;
+
+                                    const desc = item.description ?? item.medicine_name ?? item.medicineName ?? item.service_name ?? item.serviceName ?? item.item_name ?? item.itemName ?? item.name ?? (isPharmacy ? 'Medicine' : 'Service Item');
+                                    const itemTypeRaw = item.item_type ?? item.itemType ?? item.type ?? item.category ?? (isPharmacy ? 'pharmacy_item' : 'service');
+
+                                    return (
+                                      <tr key={idx}>
+                                        <td className="py-2.5 px-3 text-neutral-900 dark:text-neutral-100">
+                                          <p className="font-semibold max-w-[180px] truncate">{desc}</p>
+                                          <div className="flex items-center gap-1.5 mt-0.5">
+                                            <span className={`text-[8px] px-1.5 py-0.2 rounded font-bold uppercase border ${isPharmacy
+                                              ? 'bg-purple-50 text-purple-700 border-purple-100'
+                                              : 'bg-blue-50 text-blue-700 border-blue-100'
+                                              }`}>
+                                              {getTranslatedBillType(itemTypeRaw)}
+                                            </span>
+                                            {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
+                                              <span className="text-[8px] text-neutral-400 dark:text-neutral-500 font-mono">
+                                                Batch: {item.batch_number ?? item.batchNumber ?? item.batch_no}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </td>
+                                        <td className="py-2.5 px-2 text-center text-neutral-700 dark:text-neutral-300 font-mono font-bold">{qty}</td>
+                                        <td className="py-2.5 px-2 text-right text-neutral-600 dark:text-neutral-400 dark:text-neutral-500 font-mono">{formatCurrency(price)}</td>
+                                        <td className="py-2.5 px-2 text-right text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-mono">{gst}%</td>
+                                        <td className="py-2.5 px-3 text-right text-neutral-900 dark:text-neutral-100 font-mono font-bold">{formatCurrency(tot)}</td>
+                                      </tr>
+                                    );
+                                  })
+                                ) : (
+                                  <tr>
+                                    <td colSpan={5} className="py-8 text-center text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 italic">
+                                      {t('common.noData', 'No data')}
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Financial Summary */}
+                      <div className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 space-y-2.5 font-semibold text-xs text-neutral-600 dark:text-neutral-400 dark:text-neutral-500">
+                        <h4 className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-1.5">{t('billingPage.details.financialSummary', 'Financial Summary')}</h4>
+
+                        {(() => {
+                          const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
+                          const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? selectedBillDetail.discount ?? 0;
+                          const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
+                          const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? (total > 0 ? total - paid : 0);
+
+                          const items = detailItems;
+                          const gstRate = selectedBillDetail.gst_rate ?? selectedBillDetail.gstRate ?? (items.length > 0 ? (items[0].gst_rate ?? items[0].gstRate ?? 18) : 18);
+
+                          const estSubtotal = items.reduce((sum: number, item: any) => {
+                            const q = Number(item.quantity ?? item.qty ?? 1);
+                            const p = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
+                            return sum + (q * p);
+                          }, 0);
+                          const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
+                          const estGST = items.reduce((sum: number, item: any) => {
+                            const q = Number(item.quantity ?? item.qty ?? 1);
+                            const p = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
+                            const itemSub = q * p;
+                            const g = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? gstRate);
+                            return sum + (itemSub * (g / 100));
+                          }, 0);
+
+                          return (
+                            <>
+                              <div className="flex justify-between text-neutral-600 dark:text-neutral-400 dark:text-neutral-500">
+                                <span>{t('billingPage.details.subtotal', 'Subtotal')}</span>
+                                <span className="text-neutral-900 dark:text-neutral-100 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
+                              </div>
+                              {(Number(discountRate) > 0 || estDiscount > 0) && (
+                                <div className="flex justify-between text-emerald-600 font-semibold">
+                                  <span>{t('billingPage.details.discount', 'Discount')} ({discountRate}%)</span>
+                                  <span className="font-mono font-bold">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
                                 </div>
-                              );
-                            })}
+                              )}
+                              <div className="flex justify-between text-neutral-600 dark:text-neutral-400 dark:text-neutral-500">
+                                <span>{t('billingPage.details.gst', 'GST')} ({gstRate}%)</span>
+                                <span className="text-neutral-900 dark:text-neutral-100 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / (1 + gstRate / 100)))}</span>
+                              </div>
+                              <div className="border-t border-neutral-200 dark:border-neutral-800 pt-2.5 flex justify-between text-neutral-900 dark:text-neutral-100 font-bold text-sm">
+                                <span>{t('billingPage.details.grandTotal', 'Grand Total')}</span>
+                                <span className="font-mono text-neutral-900 dark:text-neutral-100 font-bold">{formatCurrency(total)}</span>
+                              </div>
+                              <div className="border-t border-neutral-200 dark:border-neutral-800 pt-2.5 flex justify-between text-emerald-600 font-bold">
+                                <span>{t('billingPage.details.paidAmount', 'Paid Amount')}</span>
+                                <span className="font-mono">{formatCurrency(paid)}</span>
+                              </div>
+                              <div className="flex justify-between text-rose-600 font-bold">
+                                <span>{t('billingPage.details.balanceAmount', 'Balance Amount')}</span>
+                                <span className="font-mono">{formatCurrency(balance)}</span>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+
+                      {/* Notes & Remarks */}
+                      {(() => {
+                        const remarksText = isPharmacy
+                          ? (selectedBillDetail.prescription_notes ?? selectedBillDetail.prescriptionNotes ?? selectedBillDetail.pharmacy_notes ?? selectedBillDetail.instructions ?? selectedBillDetail.notes ?? selectedBillDetail.remarks)
+                          : (selectedBillDetail.notes ?? selectedBillDetail.remarks ?? selectedBillDetail.comments);
+
+                        if (!remarksText) return null;
+
+                        return (
+                          <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 space-y-1">
+                            <span className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">
+                              {isPharmacy ? t('billingPage.details.pharmacyRemarks', 'Prescription / Pharmacy Remarks') : t('billingPage.details.remarks', 'Ledger Remarks')}
+                            </span>
+                            <p className="text-xs text-neutral-600 dark:text-neutral-400 dark:text-neutral-500 italic">
+                              "<ExpandableText text={String(remarksText)} maxLength={100} />"
+                            </p>
+                          </div>
+                        );
+                      })()}
+
+                      {selectedBillDetail.insurance && (
+                        <div className="p-3.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex justify-between items-center text-xs">
+                          <span className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.details.insuranceLink', 'Insurance Link')}</span>
+                          <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
                         </div>
                       )}
-                    </div>
-                  )}
-                </>
+
+                    </DetailViewBody>
+                  );
+                })()
+              ) : (
+                <div className="py-12 text-center text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 text-xs italic">{t('common.noData', 'Failed to retrieve ledger data.')}</div>
               )}
 
-            </div>
-          </motion.div>
-        )}
+              {/* Actions Footer */}
+              {selectedBillDetail && (() => {
+                const statusRaw = String(
+                  selectedBillDetail.status ??
+                  selectedBillDetail.payment_status ??
+                  selectedBillDetail.paymentStatus ??
+                  selectedBillDetail.billing_status ??
+                  selectedBillDetail.billingStatus ??
+                  ''
+                ).trim().toLowerCase();
 
-      </AnimatePresence>
+                const isRefunded =
+                  statusRaw === 'refunded' ||
+                  statusRaw === 'fully refunded' ||
+                  Boolean(
+                    selectedBillDetail.is_refunded ??
+                    selectedBillDetail.isRefunded ??
+                    (selectedBillDetail.refund_status ?? selectedBillDetail.refundStatus) === 'Refunded'
+                  );
 
-      {/* BILL DETAILS SHEET */}
-      <Sheet open={!!selectedBillId && !showEditModal && !showPaymentModal && !showRefundModal && !showDeleteConfirm} onOpenChange={(open) => { if (!open) setSelectedBillId(null); }}>
-        <SheetContent className="bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle>
-              {(() => {
-                const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
-                const billNumDisplay = selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? t('common.loading', 'Loading...');
+                const isVoidedOrCancelled = statusRaw === 'void' || statusRaw === 'voided' || statusRaw === 'cancelled';
+                const isFullyPaid = statusRaw === 'paid' || statusRaw === 'fully paid';
+
+                const balanceAmount = Number(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0);
+                const paidAmount = Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0);
+                const refundAmount = Number(selectedBillDetail.refund_amount ?? selectedBillDetail.refundAmount ?? 0);
+
+                const isCollectPaymentDisabled = balanceAmount <= 0 || isFullyPaid || isRefunded || isVoidedOrCancelled;
+                const isProcessRefundDisabled =
+                  paidAmount <= 0 ||
+                  isRefunded ||
+                  isVoidedOrCancelled ||
+                  (refundAmount > 0 && refundAmount >= paidAmount);
+
                 return (
-                  <div>
-                    <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest font-mono">
-                      {isPharmacy ? t('billingPage.details.pharmacyInvoiceLedger', 'Pharmacy Invoice Ledger') : t('billingPage.details.invoiceLedger', 'Invoice Ledger')}
-                    </span>
-                    <div className="flex items-center gap-2 mt-1">
-                      <h3 className="font-extrabold text-lg text-neutral-900 font-mono">
-                        {billNumDisplay}
-                      </h3>
-                      {selectedBillDetail && (
-                        <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${isPharmacy ? 'bg-purple-100 text-purple-700 border border-purple-200' : 'bg-blue-100 text-blue-700 border border-blue-200'
-                          }`}>
-                          {isPharmacy ? t('billingPage.details.pharmacyBill', 'Pharmacy Bill') : t('billingPage.details.consultationService', 'Consultation / Service')}
-                        </span>
+                  <div className="pt-5 mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <button
+                      onClick={() => setShowPaymentModal(true)}
+                      disabled={isCollectPaymentDisabled}
+                      title={
+                        isCollectPaymentDisabled
+                          ? (isRefunded
+                            ? 'Refund has already been processed for this invoice'
+                            : isVoidedOrCancelled
+                              ? 'Invoice is voided or cancelled'
+                              : isFullyPaid || balanceAmount <= 0
+                                ? 'Payment has already been collected in full'
+                                : 'Payment collection unavailable')
+                          : 'Collect payment for this invoice'
+                      }
+                      className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <CreditCard size={14} /> {t('billingPage.actions.collectPayment', 'Collect Payment')}
+                    </button>
+
+                    <button
+                      onClick={() => setShowRefundModal(true)}
+                      disabled={isProcessRefundDisabled}
+                      title={
+                        isProcessRefundDisabled
+                          ? (isRefunded
+                            ? 'Applicable refund has already been processed'
+                            : isVoidedOrCancelled
+                              ? 'Invoice is voided or cancelled'
+                              : paidAmount <= 0
+                                ? 'No paid amount available to refund'
+                                : refundAmount > 0 && refundAmount >= paidAmount
+                                  ? 'Full refund amount has already been processed'
+                                  : 'Refund processing unavailable')
+                          : 'Process refund for this invoice'
+                      }
+                      className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                    >
+                      <Clock size={14} /> {t('billingPage.actions.processRefund', 'Process Refund')}
+                    </button>
+                    <button
+                      onClick={() => setShowEditModal(true)}
+                      className="py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 dark:bg-neutral-800/80 text-neutral-700 dark:text-neutral-300 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Edit2 size={14} /> {t('billingPage.actions.modifyInvoice', 'Modify Invoice')}
+                    </button>
+                    <button
+                      onClick={() => handleDownloadInvoice(selectedBillId!)}
+                      disabled={downloadingInvoiceId === selectedBillId}
+                      className="py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 dark:bg-neutral-800/80 text-neutral-700 dark:text-neutral-300 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {downloadingInvoiceId === selectedBillId ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <Download size={14} />
                       )}
-                    </div>
+                      {t('billingPage.actions.getPdfCopy', 'Get PDF Copy')}
+                    </button>
+                    <button
+                      onClick={() => setShowDeleteConfirm(true)}
+                      className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Trash2 size={14} /> {t('billingPage.actions.voidInvoice', 'Void Invoice (Delete)')}
+                    </button>
                   </div>
                 );
               })()}
-            </SheetTitle>
-            <SheetCloseButton />
-          </SheetHeader>
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
 
-          <SheetBody>
-            {loadingDetail ? (
-              <div className="space-y-6 py-12 flex flex-col items-center justify-center">
-                <Loader2 className="animate-spin text-indigo-500" size={32} />
-                <p className="text-xs text-neutral-500">{t('common.loading', 'Retrieving invoice ledger...')}</p>
-              </div>
-            ) : selectedBillDetail ? (
-              (() => {
-                const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
-                const detailItems = selectedBillDetail.items ??
-                  selectedBillDetail.bill_items ??
-                  selectedBillDetail.invoice_items ??
-                  selectedBillDetail.line_items ??
-                  selectedBillDetail.details ?? [];
+        {/* CREATE BILL SHEET */}
+        <Sheet open={showCreateModal} onOpenChange={(open) => { if (!open) { setShowCreateModal(false); setNewBillDueDateError(null); } }}>
+          <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 dark:bg-neutral-900/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
+            <SheetHeader>
+              <SheetTitle>{t('billingPage.modals.generateBillTitle', 'Generate Patient Bill')}</SheetTitle>
+              <SheetCloseButton />
+            </SheetHeader>
+            <SheetBody>
 
-                return (
-                  <DetailViewBody showClose={false}>
-                    <DetailViewGrid>
-                      <DetailViewField
-                        label={t('billingPage.details.billStatus', 'Bill Status')}
-                        value={getTranslatedStatus(getEffectiveBillStatus(selectedBillDetail))}
-                        variant="badge"
-                        badgeActive={getEffectiveBillStatus(selectedBillDetail) === 'Paid'}
-                      />
-                      <DetailViewField
-                        label={t('billingPage.details.patient', 'Patient')}
-                        value={getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId, selectedBillDetail)}
-                      />
-                      <DetailViewField
-                        label={t('billingPage.details.patientId', 'Patient ID')}
-                        value={selectedBillDetail.patient_id ?? selectedBillDetail.patientId}
-                        variant="highlight"
-                      />
-                      <DetailViewField
-                        label={t('billingPage.details.dueDate', 'Due Date')}
-                        value={formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}
-                        variant="mono"
-                      />
-                      <DetailViewField
-                        label={t('billingPage.details.created', 'Created')}
-                        value={formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt ?? selectedBillDetail.date)}
-                        variant="mono"
-                      />
+              <form onSubmit={handleCreateBill} className="space-y-4">
 
-                      {/* Pharmacy Specific Top Fields */}
-                      {isPharmacy ? (
-                        <>
-                          {(selectedBillDetail.prescription_id || selectedBillDetail.prescriptionId || selectedBillDetail.prescription_no || selectedBillDetail.prescriptionNumber) && (
-                            <DetailViewField
-                              label={t('billingPage.details.prescriptionId', 'Prescription ID')}
-                              value={`#${selectedBillDetail.prescription_id ?? selectedBillDetail.prescriptionId ?? selectedBillDetail.prescription_no ?? selectedBillDetail.prescriptionNumber}`}
-                              variant="highlight"
-                            />
-                          )}
-                          {(selectedBillDetail.doctor_name || selectedBillDetail.doctorName || selectedBillDetail.prescribed_by || selectedBillDetail.prescribedBy || selectedBillDetail.doctor) && (
-                            <DetailViewField
-                              label={t('billingPage.details.prescribedBy', 'Prescribed By')}
-                              value={selectedBillDetail.doctor_name ?? selectedBillDetail.doctorName ?? selectedBillDetail.prescribed_by ?? selectedBillDetail.prescribedBy ?? selectedBillDetail.doctor}
-                            />
-                          )}
-                        </>
-                      ) : (
-                        /* Consultation / Service Specific Top Fields */
-                        <>
-                          {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
-                            <DetailViewField
-                              label={t('billingPage.details.appointment', 'Appointment')}
-                              value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
-                              variant="highlight"
-                            />
-                          )}
-                          {(selectedBillDetail.doctor_name || selectedBillDetail.doctorName || selectedBillDetail.doctor) && (
-                            <DetailViewField
-                              label={t('billingPage.details.consultingDoctor', 'Consulting Doctor')}
-                              value={selectedBillDetail.doctor_name ?? selectedBillDetail.doctorName ?? selectedBillDetail.doctor}
-                            />
-                          )}
-                        </>
-                      )}
-                    </DetailViewGrid>
-
-                    {/* Items table */}
-                    <div className="space-y-2">
-                      <h4 className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider">
-                        {isPharmacy ? t('billingPage.details.itemsTitlePharmacy', 'Pharmacy Items & Medicines') : t('billingPage.details.itemsTitleService', 'Consultation & Service Items')}
-                      </h4>
-                      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50">
-                        <div className="overflow-x-auto min-w-0 table-scroll-safe">
-                          <table className="w-full min-w-[720px] table-auto text-left text-xs">
-                            <thead className="bg-neutral-100/50 border-b border-neutral-200 text-[9px] uppercase text-neutral-500 font-bold">
-                              <tr>
-                                <th className="py-2.5 px-3">
-                                  {isPharmacy ? t('billingPage.details.itemDescription', 'Medicine / Item Description') : t('billingPage.details.serviceDescription', 'Service Description')}
-                                </th>
-                                <th className="py-2.5 px-2 text-center">{t('billingPage.details.qty', 'Qty')}</th>
-                                <th className="py-2.5 px-2 text-right">{t('billingPage.details.price', 'Price')}</th>
-                                <th className="py-2.5 px-2 text-right">{t('billingPage.details.tax', 'GST')}</th>
-                                <th className="py-2.5 px-3 text-right">{t('billingPage.details.total', 'Total')}</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-neutral-200 font-medium text-neutral-700">
-                              {detailItems.length > 0 ? (
-                                detailItems.map((item: any, idx: number) => {
-                                  const qty = Number(item.quantity ?? item.qty ?? 1);
-                                  const price = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
-                                  const gst = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? 0);
-                                  const sub = qty * price;
-                                  const tax = sub * (gst / 100);
-                                  const tot = sub + tax;
-
-                                  const desc = item.description ?? item.medicine_name ?? item.medicineName ?? item.service_name ?? item.serviceName ?? item.item_name ?? item.itemName ?? item.name ?? (isPharmacy ? 'Medicine' : 'Service Item');
-                                  const itemTypeRaw = item.item_type ?? item.itemType ?? item.type ?? item.category ?? (isPharmacy ? 'pharmacy_item' : 'service');
-
-                                  return (
-                                    <tr key={idx}>
-                                      <td className="py-2.5 px-3 text-neutral-900">
-                                        <p className="font-semibold max-w-[180px] truncate">{desc}</p>
-                                        <div className="flex items-center gap-1.5 mt-0.5">
-                                          <span className={`text-[8px] px-1.5 py-0.2 rounded font-bold uppercase border ${isPharmacy
-                                            ? 'bg-purple-50 text-purple-700 border-purple-100'
-                                            : 'bg-blue-50 text-blue-700 border-blue-100'
-                                            }`}>
-                                            {getTranslatedBillType(itemTypeRaw)}
-                                          </span>
-                                          {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
-                                            <span className="text-[8px] text-neutral-400 font-mono">
-                                              Batch: {item.batch_number ?? item.batchNumber ?? item.batch_no}
-                                            </span>
-                                          )}
-                                        </div>
-                                      </td>
-                                      <td className="py-2.5 px-2 text-center text-neutral-700 font-mono font-bold">{qty}</td>
-                                      <td className="py-2.5 px-2 text-right text-neutral-600 font-mono">{formatCurrency(price)}</td>
-                                      <td className="py-2.5 px-2 text-right text-neutral-500 font-mono">{gst}%</td>
-                                      <td className="py-2.5 px-3 text-right text-neutral-900 font-mono font-bold">{formatCurrency(tot)}</td>
-                                    </tr>
-                                  );
-                                })
-                              ) : (
-                                <tr>
-                                  <td colSpan={5} className="py-8 text-center text-neutral-500 italic">
-                                    {t('common.noData', 'No data')}
-                                  </td>
-                                </tr>
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Financial Summary */}
-                    <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2.5 font-semibold text-xs text-neutral-600">
-                      <h4 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-1.5">{t('billingPage.details.financialSummary', 'Financial Summary')}</h4>
-
-                      {(() => {
-                        const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
-                        const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? selectedBillDetail.discount ?? 0;
-                        const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
-                        const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? (total > 0 ? total - paid : 0);
-
-                        const items = detailItems;
-                        const gstRate = selectedBillDetail.gst_rate ?? selectedBillDetail.gstRate ?? (items.length > 0 ? (items[0].gst_rate ?? items[0].gstRate ?? 18) : 18);
-
-                        const estSubtotal = items.reduce((sum: number, item: any) => {
-                          const q = Number(item.quantity ?? item.qty ?? 1);
-                          const p = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
-                          return sum + (q * p);
-                        }, 0);
-                        const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
-                        const estGST = items.reduce((sum: number, item: any) => {
-                          const q = Number(item.quantity ?? item.qty ?? 1);
-                          const p = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
-                          const itemSub = q * p;
-                          const g = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? gstRate);
-                          return sum + (itemSub * (g / 100));
-                        }, 0);
-
-                        return (
-                          <>
-                            <div className="flex justify-between text-neutral-600">
-                              <span>{t('billingPage.details.subtotal', 'Subtotal')}</span>
-                              <span className="text-neutral-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
-                            </div>
-                            {(Number(discountRate) > 0 || estDiscount > 0) && (
-                              <div className="flex justify-between text-emerald-600 font-semibold">
-                                <span>{t('billingPage.details.discount', 'Discount')} ({discountRate}%)</span>
-                                <span className="font-mono font-bold">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
-                              </div>
-                            )}
-                            <div className="flex justify-between text-neutral-600">
-                              <span>{t('billingPage.details.gst', 'GST')} ({gstRate}%)</span>
-                              <span className="text-neutral-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / (1 + gstRate / 100)))}</span>
-                            </div>
-                            <div className="border-t border-neutral-200 pt-2.5 flex justify-between text-neutral-900 font-bold text-sm">
-                              <span>{t('billingPage.details.grandTotal', 'Grand Total')}</span>
-                              <span className="font-mono text-neutral-900 font-bold">{formatCurrency(total)}</span>
-                            </div>
-                            <div className="border-t border-neutral-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
-                              <span>{t('billingPage.details.paidAmount', 'Paid Amount')}</span>
-                              <span className="font-mono">{formatCurrency(paid)}</span>
-                            </div>
-                            <div className="flex justify-between text-rose-600 font-bold">
-                              <span>{t('billingPage.details.balanceAmount', 'Balance Amount')}</span>
-                              <span className="font-mono">{formatCurrency(balance)}</span>
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </div>
-
-                    {/* Notes & Remarks */}
-                    {(() => {
-                      const remarksText = isPharmacy
-                        ? (selectedBillDetail.prescription_notes ?? selectedBillDetail.prescriptionNotes ?? selectedBillDetail.pharmacy_notes ?? selectedBillDetail.instructions ?? selectedBillDetail.notes ?? selectedBillDetail.remarks)
-                        : (selectedBillDetail.notes ?? selectedBillDetail.remarks ?? selectedBillDetail.comments);
-
-                      if (!remarksText) return null;
-
-                      return (
-                        <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 space-y-1">
-                          <span className="text-[9px] uppercase font-bold text-neutral-400">
-                            {isPharmacy ? t('billingPage.details.pharmacyRemarks', 'Prescription / Pharmacy Remarks') : t('billingPage.details.remarks', 'Ledger Remarks')}
-                          </span>
-                          <p className="text-xs text-neutral-600 italic">
-                            "<ExpandableText text={String(remarksText)} maxLength={100} />"
-                          </p>
-                        </div>
-                      );
-                    })()}
-
-                    {selectedBillDetail.insurance && (
-                      <div className="p-3.5 rounded-xl bg-neutral-50 border border-neutral-200 flex justify-between items-center text-xs">
-                        <span className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.details.insuranceLink', 'Insurance Link')}</span>
-                        <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
-                      </div>
-                    )}
-
-                  </DetailViewBody>
-                );
-              })()
-            ) : (
-              <div className="py-12 text-center text-neutral-500 text-xs italic">{t('common.noData', 'Failed to retrieve ledger data.')}</div>
-            )}
-
-            {/* Actions Footer */}
-            {selectedBillDetail && (() => {
-              const statusRaw = String(
-                selectedBillDetail.status ??
-                selectedBillDetail.payment_status ??
-                selectedBillDetail.paymentStatus ??
-                selectedBillDetail.billing_status ??
-                selectedBillDetail.billingStatus ??
-                ''
-              ).trim().toLowerCase();
-
-              const isRefunded =
-                statusRaw === 'refunded' ||
-                statusRaw === 'fully refunded' ||
-                Boolean(
-                  selectedBillDetail.is_refunded ??
-                  selectedBillDetail.isRefunded ??
-                  (selectedBillDetail.refund_status ?? selectedBillDetail.refundStatus) === 'Refunded'
-                );
-
-              const isVoidedOrCancelled = statusRaw === 'void' || statusRaw === 'voided' || statusRaw === 'cancelled';
-              const isFullyPaid = statusRaw === 'paid' || statusRaw === 'fully paid';
-
-              const balanceAmount = Number(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0);
-              const paidAmount = Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0);
-              const refundAmount = Number(selectedBillDetail.refund_amount ?? selectedBillDetail.refundAmount ?? 0);
-
-              const isCollectPaymentDisabled = balanceAmount <= 0 || isFullyPaid || isRefunded || isVoidedOrCancelled;
-              const isProcessRefundDisabled =
-                paidAmount <= 0 ||
-                isRefunded ||
-                isVoidedOrCancelled ||
-                (refundAmount > 0 && refundAmount >= paidAmount);
-
-              return (
-                <div className="pt-5 mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <button
-                    onClick={() => setShowPaymentModal(true)}
-                    disabled={isCollectPaymentDisabled}
-                    title={
-                      isCollectPaymentDisabled
-                        ? (isRefunded
-                          ? 'Refund has already been processed for this invoice'
-                          : isVoidedOrCancelled
-                            ? 'Invoice is voided or cancelled'
-                            : isFullyPaid || balanceAmount <= 0
-                              ? 'Payment has already been collected in full'
-                              : 'Payment collection unavailable')
-                        : 'Collect payment for this invoice'
-                    }
-                    className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    <CreditCard size={14} /> {t('billingPage.actions.collectPayment', 'Collect Payment')}
-                  </button>
-
-                  <button
-                    onClick={() => setShowRefundModal(true)}
-                    disabled={isProcessRefundDisabled}
-                    title={
-                      isProcessRefundDisabled
-                        ? (isRefunded
-                          ? 'Applicable refund has already been processed'
-                          : isVoidedOrCancelled
-                            ? 'Invoice is voided or cancelled'
-                            : paidAmount <= 0
-                              ? 'No paid amount available to refund'
-                              : refundAmount > 0 && refundAmount >= paidAmount
-                                ? 'Full refund amount has already been processed'
-                                : 'Refund processing unavailable')
-                        : 'Process refund for this invoice'
-                    }
-                    className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    <Clock size={14} /> {t('billingPage.actions.processRefund', 'Process Refund')}
-                  </button>
-                  <button
-                    onClick={() => setShowEditModal(true)}
-                    className="py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Edit2 size={14} /> {t('billingPage.actions.modifyInvoice', 'Modify Invoice')}
-                  </button>
-                  <button
-                    onClick={() => handleDownloadInvoice(selectedBillId!)}
-                    disabled={downloadingInvoiceId === selectedBillId}
-                    className="py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    {downloadingInvoiceId === selectedBillId ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Download size={14} />
-                    )}
-                    {t('billingPage.actions.getPdfCopy', 'Get PDF Copy')}
-                  </button>
-                  <button
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Trash2 size={14} /> {t('billingPage.actions.voidInvoice', 'Void Invoice (Delete)')}
-                  </button>
-                </div>
-              );
-            })()}
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
-
-      {/* CREATE BILL SHEET */}
-      <Sheet open={showCreateModal} onOpenChange={(open) => { if (!open) { setShowCreateModal(false); setNewBillDueDateError(null); } }}>
-        <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle>{t('billingPage.modals.generateBillTitle', 'Generate Patient Bill')}</SheetTitle>
-            <SheetCloseButton />
-          </SheetHeader>
-          <SheetBody>
-
-            <form onSubmit={handleCreateBill} className="space-y-4">
-
-              {/* Select Patient & Meta */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.patientSelection', 'Patient Selection *')}</label>
-                  <SearchableSelect
-                    options={accountantPatientOptions}
-                    value={newBillPatientId}
-                    onChange={(val) => setNewBillPatientId(val)}
-                    placeholder={loadingPatients ? t('common.loading', 'Loading patients...') : t('billingPage.modals.selectPatient', 'Choose patient...')}
-                    searchPlaceholder={t('common.search', 'Search patient by name, ID or phone...')}
-                    emptyText={t('common.noData', 'No matching patients found')}
-                    disabled={loadingPatients}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.appointment', 'Appointment *')}</label>
-                  <select
-                    disabled={!newBillPatientId || loadingAppointments}
-                    value={newBillAppointmentId}
-                    onChange={(e) => setNewBillAppointmentId(e.target.value)}
-                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-neutral-50"
-                  >
-                    {loadingAppointments ? (
-                      <option value="">{t('common.loading', 'Loading appointments...')}</option>
-                    ) : !newBillPatientId ? (
-                      <option value="">{t('billingPage.modals.selectPatient', 'Choose patient first')}</option>
-                    ) : appointmentsList.length === 0 ? (
-                      <option value="">{t('common.noData', 'No completed appointments found for this patient')}</option>
-                    ) : (
-                      <>
-                        <option value="">-- {t('billingPage.modals.appointment', 'Select Completed Appointment *')} --</option>
-                        {appointmentsList.map((app) => {
-                          const billed = isAppointmentBilled(app, bills);
-                          return (
-                            <option key={app.id} value={app.id}>
-                              Appt #{app.id} - {app.appointment_date || app.date || 'N/A'}{app.appointment_time || app.time ? ` - ${app.appointment_time || app.time}` : ''} {billed ? '(Already Billed)' : ''}
-                            </option>
-                          );
-                        })}
-                      </>
-                    )}
-                  </select>
-                  {apptBilledWarning && (
-                    <p className="text-[10px] font-semibold text-amber-600 bg-amber-50 p-2 rounded-lg border border-amber-200 mt-1">
-                      ⚠️ {apptBilledWarning}
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.dueDate', 'Due Date')}</label>
-                  <input
-                    type="date"
-                    required
-                    value={newBillDueDate}
-                    onChange={(e) => {
-                      setNewBillDueDate(e.target.value);
-                      setNewBillDueDateError(null);
-                    }}
-                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                  />
-                  {newBillDueDate && newBillDueDate < todayDateString && (
-                    <p className="text-[10px] font-semibold text-rose-600">
-                      ⚠️ Due date is in the past — this bill will be marked as Overdue.
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.discount', 'Discount')}</label>
-                  <div className="flex gap-2">
-                    <select
-                      value={newBillDiscountType}
-                      onChange={(e) => setNewBillDiscountType(e.target.value as any)}
-                      className="w-1/3 bg-white border border-neutral-200 rounded-xl px-2 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="percentage">%</option>
-                      <option value="amount">₹</option>
-                    </select>
-                    <input
-                      type="number"
-                      min="0"
-                      value={newBillDiscount}
-                      onChange={(e) => setNewBillDiscount(Math.max(0, Number(e.target.value)))}
-                      className="w-2/3 bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
+                {/* Select Patient & Meta */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.patientSelection', 'Patient Selection *')}</label>
+                    <SearchableSelect
+                      options={accountantPatientOptions}
+                      value={newBillPatientId}
+                      onChange={(val) => setNewBillPatientId(val)}
+                      placeholder={loadingPatients ? t('common.loading', 'Loading patients...') : t('billingPage.modals.selectPatient', 'Choose patient...')}
+                      searchPlaceholder={t('common.search', 'Search patient by name, ID or phone...')}
+                      emptyText={t('common.noData', 'No matching patients found')}
+                      disabled={loadingPatients}
                     />
                   </div>
-                </div>
-              </div>
 
-              {/* Remarks */}
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.notes', 'Notes / Remarks')}</label>
-                <textarea
-                  placeholder="Enter billing instructions..."
-                  rows={2}
-                  value={newBillNotes}
-                  onChange={(e) => setNewBillNotes(e.target.value)}
-                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              {/* Items List */}
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <label className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider">{t('billingPage.modals.billingItems', 'Billing Items')}</label>
-                    {loadingApptItems && (
-                      <span className="flex items-center gap-1 text-[10px] text-indigo-600 font-medium animate-pulse">
-                        <Loader2 size={10} className="animate-spin" /> Fetching items...
-                      </span>
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.appointment', 'Appointment *')}</label>
+                    <select
+                      disabled={!newBillPatientId || loadingAppointments}
+                      value={newBillAppointmentId}
+                      onChange={(e) => setNewBillAppointmentId(e.target.value)}
+                      className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-neutral-50 dark:bg-neutral-800"
+                    >
+                      {loadingAppointments ? (
+                        <option value="">{t('common.loading', 'Loading appointments...')}</option>
+                      ) : !newBillPatientId ? (
+                        <option value="">{t('billingPage.modals.selectPatient', 'Choose patient first')}</option>
+                      ) : appointmentsList.length === 0 ? (
+                        <option value="">{t('common.noData', 'No completed appointments found for this patient')}</option>
+                      ) : (
+                        <>
+                          <option value="">-- {t('billingPage.modals.appointment', 'Select Completed Appointment *')} --</option>
+                          {appointmentsList.map((app) => {
+                            const billed = isAppointmentBilled(app, bills);
+                            return (
+                              <option key={app.id} value={app.id}>
+                                Appt #{app.id} - {app.appointment_date || app.date || 'N/A'}{app.appointment_time || app.time ? ` - ${app.appointment_time || app.time}` : ''} {billed ? '(Already Billed)' : ''}
+                              </option>
+                            );
+                          })}
+                        </>
+                      )}
+                    </select>
+                    {apptBilledWarning && (
+                      <p className="text-[10px] font-semibold text-amber-600 bg-amber-50 p-2 rounded-lg border border-amber-200 mt-1">
+                        ⚠️ {apptBilledWarning}
+                      </p>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleAddItem();
-                    }}
-                    className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                  >
-                    <Plus size={12} /> {t('billingPage.modals.addItem', 'Add Item')}
-                  </button>
-                </div>
 
-                <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
-                  {newBillItems.length > 0 && (
-                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 tracking-wider hidden sm:flex items-center">
-                      <div className="w-7 shrink-0"></div>
-                      <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
-                      <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
-                      <div className="w-14 shrink-0">{t('billingPage.modals.quantity', 'Quantity')}</div>
-                      <div className="w-20 shrink-0">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
-                      <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.dueDate', 'Due Date')}</label>
+                    <input
+                      type="date"
+                      required
+                      value={newBillDueDate}
+                      onChange={(e) => {
+                        setNewBillDueDate(e.target.value);
+                        setNewBillDueDateError(null);
+                      }}
+                      className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                    />
+                    {newBillDueDate && newBillDueDate < todayDateString && (
+                      <p className="text-[10px] font-semibold text-rose-600">
+                        ⚠️ Due date is in the past — this bill will be marked as Overdue.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.discount', 'Discount')}</label>
+                    <div className="flex gap-2">
+                      <select
+                        value={newBillDiscountType}
+                        onChange={(e) => setNewBillDiscountType(e.target.value as any)}
+                        className="w-1/3 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-2 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                      >
+                        <option value="percentage">%</option>
+                        <option value="amount">₹</option>
+                      </select>
+                      <input
+                        type="number"
+                        min="0"
+                        value={newBillDiscount}
+                        onChange={(e) => setNewBillDiscount(Math.max(0, Number(e.target.value)))}
+                        className="w-2/3 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                      />
                     </div>
-                  )}
-                  {newBillItems.map((item, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
-
-                      {/* Remove */}
-                      <div className="w-7 shrink-0 flex justify-center">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleRemoveItem(idx);
-                          }}
-                          disabled={newBillItems.length === 1}
-                          className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
-
-                      {/* Description */}
-                      <div className="flex-1 min-w-[100px]">
-                        <input
-                          type="text"
-                          required
-                          placeholder="Description..."
-                          value={item.description}
-                          onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                          className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Item Type */}
-                      <div className="w-24 shrink-0 flex flex-col gap-1">
-                        <select
-                          value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === 'Other') {
-                              handleItemChange(idx, 'item_type', 'Other');
-                            } else {
-                              handleItemChange(idx, 'item_type', val);
-                            }
-                          }}
-                          className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none"
-                        >
-                          <option value="Consultation">{getTranslatedBillType('Consultation')}</option>
-                          <option value="Laboratory">{getTranslatedBillType('Laboratory')}</option>
-                          <option value="Pharmacy">{getTranslatedBillType('Pharmacy')}</option>
-                          <option value="Room Rent">{getTranslatedBillType('Room Rent')}</option>
-                          <option value="Surgery">{getTranslatedBillType('Surgery')}</option>
-                          <option value="Other">{getTranslatedBillType('Other')}</option>
-                        </select>
-                        {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
-                          <input
-                            type="text"
-                            required
-                            placeholder="Specify type..."
-                            value={item.item_type === 'Other' ? '' : item.item_type}
-                            onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
-                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none mt-1"
-                          />
-                        )}
-                      </div>
-
-                      {/* Qty */}
-                      <div className="w-14 shrink-0">
-                        <input
-                          type="number"
-                          required
-                          min="1"
-                          placeholder="Qty"
-                          value={item.quantity}
-                          onChange={(e) => handleItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
-                          className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
-                        />
-                      </div>
-
-                      {/* Price */}
-                      <div className="w-20 shrink-0">
-                        <input
-                          type="number"
-                          required
-                          min="0"
-                          step="0.01"
-                          placeholder="Price"
-                          value={item.unit_price}
-                          onChange={(e) => handleItemChange(idx, 'unit_price', e.target.value)}
-                          className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
-                        />
-                      </div>
-
-                      {/* GST (%) */}
-                      <div className="w-16 shrink-0">
-                        <input
-                          type="number"
-                          required
-                          min="0"
-                          max="100"
-                          placeholder="Tax %"
-                          value={item.gst_rate}
-                          onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
-                          className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
-                        />
-                      </div>
-                    </div>
-                  ))}
+                  </div>
                 </div>
-                {newBillRateError && (
-                  <p className="text-[10px] text-rose-600 font-semibold mt-1">{newBillRateError}</p>
-                )}
-              </div>
 
-              {/* Calculations Preview */}
-              <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2 text-xs font-semibold text-neutral-600">
-                <div className="flex justify-between">
-                  <span>{t('billingPage.modals.serviceTotal', 'Service Total')}</span>
-                  <span className="text-neutral-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
-                </div>
-                <div className="flex justify-between text-rose-600">
-                  <span>{t('billingPage.modals.discountAmount', 'Discount Amount')}</span>
-                  <span className="font-mono">-{formatCurrency(newBillCalculations.discountAmount)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>{t('billingPage.modals.taxAmount', 'Tax Amount')}</span>
-                  <span className="text-neutral-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
-                </div>
-                <div className="border-t border-neutral-200 pt-2 flex justify-between text-neutral-900 font-bold text-sm">
-                  <span>{t('billingPage.modals.finalPayableAmount', 'Final Payable Amount')}</span>
-                  <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
-                </div>
-              </div>
-
-              {/* Action buttons */}
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-5 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
-                >
-                  {t('billingPage.modals.cancel', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingBill}
-                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white disabled:opacity-50 cursor-pointer"
-                >
-                  {submittingBill ? (
-                    <span className="flex items-center gap-1.5">
-                      <Loader2 size={12} className="animate-spin" /> {t('common.loading', 'Saving...')}
-                    </span>
-                  ) : (
-                    t('billingPage.modals.saveBill', 'Generate Bill')
-                  )}
-                </button>
-              </div>
-
-            </form>
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
-
-      {/* EDIT BILL SHEET */}
-      <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
-        <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle>{t('billingPage.modals.modifyInvoice', 'Modify Invoice')}</SheetTitle>
-            <SheetCloseButton />
-          </SheetHeader>
-          <SheetBody>
-            {loadingDetail && !selectedBillDetail ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-3 text-neutral-400">
-                <Loader2 size={24} className="animate-spin text-indigo-600" />
-                <span className="text-xs font-medium">{t('common.loading', 'Fetching invoice details...')}</span>
-              </div>
-            ) : (
-              <form onSubmit={handleEditBill} className="space-y-4">
+                {/* Remarks */}
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.discount', 'Discount Rate (%)')}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={editDiscount}
-                    onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
-                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.invoiceStatus', 'Invoice Status')}</label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value)}
-                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="Pending">{getTranslatedStatus('Pending')}</option>
-                    <option value="Partially Paid">{getTranslatedStatus('Partially Paid')}</option>
-                    <option value="Paid">{getTranslatedStatus('Paid')}</option>
-                    <option value="Overdue">{getTranslatedStatus('Overdue')}</option>
-                    <option value="Cancelled">{getTranslatedStatus('Cancelled')}</option>
-                    <option value="Refunded">{getTranslatedStatus('Refunded')}</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.dueDate', 'Due Date')}</label>
-                  <input
-                    type="date"
-                    value={editDueDate}
-                    onChange={(e) => setEditDueDate(e.target.value)}
-                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.gstRate', 'GST / Tax Rate (%)')}</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={editGstRate}
-                    onChange={(e) => setEditGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
-                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.notes', 'Invoice Remarks')}</label>
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.notes', 'Notes / Remarks')}</label>
                   <textarea
+                    placeholder="Enter billing instructions..."
                     rows={2}
-                    value={editNotes}
-                    onChange={(e) => setEditNotes(e.target.value)}
-                    className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
+                    value={newBillNotes}
+                    onChange={(e) => setNewBillNotes(e.target.value)}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
-                {/* Edit Items Section */}
-                <div className="pt-2 border-t border-neutral-100">
-                  <div className="flex items-center justify-between mb-3">
-                    <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.billingItems', 'Billing Items')}</label>
+                {/* Items List */}
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center">
+                    <div className="flex items-center gap-2">
+                      <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500 tracking-wider">{t('billingPage.modals.billingItems', 'Billing Items')}</label>
+                      {loadingApptItems && (
+                        <span className="flex items-center gap-1 text-[10px] text-indigo-600 font-medium animate-pulse">
+                          <Loader2 size={10} className="animate-spin" /> Fetching items...
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
-                      onClick={handleEditAddItem}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleAddItem();
+                      }}
                       className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
                     >
                       <Plus size={12} /> {t('billingPage.modals.addItem', 'Add Item')}
@@ -4438,8 +4177,8 @@ export const BillingPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
-                    {editItems.length > 0 && (
-                      <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 tracking-wider hidden sm:flex items-center">
+                    {newBillItems.length > 0 && (
+                      <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider hidden sm:flex items-center">
                         <div className="w-7 shrink-0"></div>
                         <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
                         <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
@@ -4448,44 +4187,50 @@ export const BillingPage: React.FC = () => {
                         <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
                       </div>
                     )}
-                    {editItems.map((item, idx) => (
-                      <div key={idx} className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                    {newBillItems.map((item, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+
+                        {/* Remove */}
                         <div className="w-7 shrink-0 flex justify-center">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
-                              handleEditRemoveItem(idx);
+                              handleRemoveItem(idx);
                             }}
-                            disabled={editItems.length === 1}
+                            disabled={newBillItems.length === 1}
                             className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
                           >
                             <X size={14} />
                           </button>
                         </div>
+
+                        {/* Description */}
                         <div className="flex-1 min-w-[100px]">
                           <input
                             type="text"
                             required
                             placeholder="Description..."
                             value={item.description}
-                            onChange={(e) => handleEditItemChange(idx, 'description', e.target.value)}
-                            className="w-full bg-white border border-neutral-200 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 focus:outline-none"
+                            onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none"
                           />
                         </div>
+
+                        {/* Item Type */}
                         <div className="w-24 shrink-0 flex flex-col gap-1">
                           <select
                             value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
                             onChange={(e) => {
                               const val = e.target.value;
                               if (val === 'Other') {
-                                handleEditItemChange(idx, 'item_type', 'Other');
+                                handleItemChange(idx, 'item_type', 'Other');
                               } else {
-                                handleEditItemChange(idx, 'item_type', val);
+                                handleItemChange(idx, 'item_type', val);
                               }
                             }}
-                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none"
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none"
                           >
                             <option value="Consultation">{getTranslatedBillType('Consultation')}</option>
                             <option value="Laboratory">{getTranslatedBillType('Laboratory')}</option>
@@ -4500,11 +4245,13 @@ export const BillingPage: React.FC = () => {
                               required
                               placeholder="Specify type..."
                               value={item.item_type === 'Other' ? '' : item.item_type}
-                              onChange={(e) => handleEditItemChange(idx, 'item_type', e.target.value || 'Other')}
-                              className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1 text-xs text-neutral-800 focus:outline-none mt-1"
+                              onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none mt-1"
                             />
                           )}
                         </div>
+
+                        {/* Qty */}
                         <div className="w-14 shrink-0">
                           <input
                             type="number"
@@ -4512,10 +4259,12 @@ export const BillingPage: React.FC = () => {
                             min="1"
                             placeholder="Qty"
                             value={item.quantity}
-                            onChange={(e) => handleEditItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
-                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
+                            onChange={(e) => handleItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
                           />
                         </div>
+
+                        {/* Price */}
                         <div className="w-20 shrink-0">
                           <input
                             type="number"
@@ -4524,10 +4273,12 @@ export const BillingPage: React.FC = () => {
                             step="0.01"
                             placeholder="Price"
                             value={item.unit_price}
-                            onChange={(e) => handleEditItemChange(idx, 'unit_price', e.target.value)}
-                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
+                            onChange={(e) => handleItemChange(idx, 'unit_price', e.target.value)}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
                           />
                         </div>
+
+                        {/* GST (%) */}
                         <div className="w-16 shrink-0">
                           <input
                             type="number"
@@ -4536,245 +4287,493 @@ export const BillingPage: React.FC = () => {
                             max="100"
                             placeholder="Tax %"
                             value={item.gst_rate}
-                            onChange={(e) => handleEditItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
-                            className="w-full bg-white border border-neutral-200 rounded-lg px-2 py-1.5 text-xs text-neutral-800 focus:outline-none font-mono"
+                            onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
+                            className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
                           />
                         </div>
                       </div>
                     ))}
                   </div>
+                  {newBillRateError && (
+                    <p className="text-[10px] text-rose-600 font-semibold mt-1">{newBillRateError}</p>
+                  )}
                 </div>
 
-                {/* Financial Summary Preview */}
-                {editBillCalculations && (
-                  <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2 text-xs font-semibold text-neutral-600">
-                    <h4 className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-2">{t('billingPage.details.financialSummary', 'Financial Summary')}</h4>
-                    <div className="flex justify-between">
-                      <span>{t('billingPage.details.subtotal', 'Subtotal')}</span>
-                      <span className="text-neutral-900 font-mono">{formatCurrency(editBillCalculations.subtotal)}</span>
-                    </div>
-                    <div className="flex justify-between text-rose-600">
-                      <span>{t('billingPage.modals.discountAmount', 'Discount Amount')}</span>
-                      <span className="font-mono">-{formatCurrency(editBillCalculations.discountAmount)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>{t('billingPage.modals.taxAmount', 'GST / Tax Amount')}</span>
-                      <span className="text-neutral-900 font-mono">+{formatCurrency(editBillCalculations.gstAmount)}</span>
-                    </div>
-                    <div className="border-t border-neutral-200 pt-2 flex justify-between text-neutral-900 font-bold text-sm">
-                      <span>{t('billingPage.details.grandTotal', 'Total Amount')}</span>
-                      <span className="font-mono text-indigo-600">{formatCurrency(editBillCalculations.grandTotal)}</span>
-                    </div>
-                    <div className="flex justify-between text-emerald-600 font-bold">
-                      <span>{t('billingPage.details.paidAmount', 'Paid Amount')}</span>
-                      <span className="font-mono">{formatCurrency(editBillCalculations.paidAmount)}</span>
-                    </div>
-                    <div className="flex justify-between text-amber-600 font-bold">
-                      <span>{t('billingPage.details.balanceAmount', 'Balance Amount')}</span>
-                      <span className="font-mono">{formatCurrency(editBillCalculations.balanceAmount)}</span>
-                    </div>
+                {/* Calculations Preview */}
+                <div className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs font-semibold text-neutral-600 dark:text-neutral-400 dark:text-neutral-500">
+                  <div className="flex justify-between">
+                    <span>{t('billingPage.modals.serviceTotal', 'Service Total')}</span>
+                    <span className="text-neutral-900 dark:text-neutral-100 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
                   </div>
-                )}
+                  <div className="flex justify-between text-rose-600">
+                    <span>{t('billingPage.modals.discountAmount', 'Discount Amount')}</span>
+                    <span className="font-mono">-{formatCurrency(newBillCalculations.discountAmount)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>{t('billingPage.modals.taxAmount', 'Tax Amount')}</span>
+                    <span className="text-neutral-900 dark:text-neutral-100 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
+                  </div>
+                  <div className="border-t border-neutral-200 dark:border-neutral-800 pt-2 flex justify-between text-neutral-900 dark:text-neutral-100 font-bold text-sm">
+                    <span>{t('billingPage.modals.finalPayableAmount', 'Final Payable Amount')}</span>
+                    <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
+                  </div>
+                </div>
 
-                <div className="flex gap-3">
+                {/* Action buttons */}
+                <div className="flex justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setShowEditModal(false)}
-                    className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
+                    onClick={() => setShowCreateModal(false)}
+                    className="px-5 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 dark:bg-neutral-800/80 text-neutral-700 dark:text-neutral-300 font-bold text-xs transition-all cursor-pointer"
                   >
                     {t('billingPage.modals.cancel', 'Cancel')}
                   </button>
                   <button
                     type="submit"
-                    disabled={submittingEdit}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
+                    disabled={submittingBill}
+                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white disabled:opacity-50 cursor-pointer"
                   >
-                    {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.saveModifications', 'Save Modifications')}
+                    {submittingBill ? (
+                      <span className="flex items-center gap-1.5">
+                        <Loader2 size={12} className="animate-spin" /> {t('common.loading', 'Saving...')}
+                      </span>
+                    ) : (
+                      t('billingPage.modals.saveBill', 'Generate Bill')
+                    )}
+                  </button>
+                </div>
+
+              </form>
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+
+        {/* EDIT BILL SHEET */}
+        <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
+          <SheetContent className="sm:max-w-xl md:max-w-2xl bg-white/95 dark:bg-neutral-900/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
+            <SheetHeader>
+              <SheetTitle>{t('billingPage.modals.modifyInvoice', 'Modify Invoice')}</SheetTitle>
+              <SheetCloseButton />
+            </SheetHeader>
+            <SheetBody>
+              {loadingDetail && !selectedBillDetail ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-3 text-neutral-400 dark:text-neutral-500">
+                  <Loader2 size={24} className="animate-spin text-indigo-600" />
+                  <span className="text-xs font-medium">{t('common.loading', 'Fetching invoice details...')}</span>
+                </div>
+              ) : (
+                <form onSubmit={handleEditBill} className="space-y-4">
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.discount', 'Discount Rate (%)')}</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={editDiscount}
+                      onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
+                      className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.invoiceStatus', 'Invoice Status')}</label>
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value)}
+                      className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="Pending">{getTranslatedStatus('Pending')}</option>
+                      <option value="Partially Paid">{getTranslatedStatus('Partially Paid')}</option>
+                      <option value="Paid">{getTranslatedStatus('Paid')}</option>
+                      <option value="Overdue">{getTranslatedStatus('Overdue')}</option>
+                      <option value="Cancelled">{getTranslatedStatus('Cancelled')}</option>
+                      <option value="Refunded">{getTranslatedStatus('Refunded')}</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.dueDate', 'Due Date')}</label>
+                    <input
+                      type="date"
+                      value={editDueDate}
+                      onChange={(e) => setEditDueDate(e.target.value)}
+                      className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.gstRate', 'GST / Tax Rate (%)')}</label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={editGstRate}
+                      onChange={(e) => setEditGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
+                      className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.notes', 'Invoice Remarks')}</label>
+                    <textarea
+                      rows={2}
+                      value={editNotes}
+                      onChange={(e) => setEditNotes(e.target.value)}
+                      className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  {/* Edit Items Section */}
+                  <div className="pt-2 border-t border-neutral-100 dark:border-neutral-800/50">
+                    <div className="flex items-center justify-between mb-3">
+                      <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.billingItems', 'Billing Items')}</label>
+                      <button
+                        type="button"
+                        onClick={handleEditAddItem}
+                        className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                      >
+                        <Plus size={12} /> {t('billingPage.modals.addItem', 'Add Item')}
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
+                      {editItems.length > 0 && (
+                        <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-neutral-400 dark:text-neutral-500 tracking-wider hidden sm:flex items-center">
+                          <div className="w-7 shrink-0"></div>
+                          <div className="flex-1 min-w-[100px]">{t('billingPage.modals.itemDescription', 'Description')}</div>
+                          <div className="w-24 shrink-0">{t('billingPage.modals.itemType', 'Item Type')}</div>
+                          <div className="w-14 shrink-0">{t('billingPage.modals.quantity', 'Quantity')}</div>
+                          <div className="w-20 shrink-0">{t('billingPage.modals.unitPrice', 'Rate (₹)')}</div>
+                          <div className="w-16 shrink-0">{t('billingPage.modals.tax', 'Tax (%)')}</div>
+                        </div>
+                      )}
+                      {editItems.map((item, idx) => (
+                        <div key={idx} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                          <div className="w-7 shrink-0 flex justify-center">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleEditRemoveItem(idx);
+                              }}
+                              disabled={editItems.length === 1}
+                              className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                          <div className="flex-1 min-w-[100px]">
+                            <input
+                              type="text"
+                              required
+                              placeholder="Description..."
+                              value={item.description}
+                              onChange={(e) => handleEditItemChange(idx, 'description', e.target.value)}
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none"
+                            />
+                          </div>
+                          <div className="w-24 shrink-0 flex flex-col gap-1">
+                            <select
+                              value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === 'Other') {
+                                  handleEditItemChange(idx, 'item_type', 'Other');
+                                } else {
+                                  handleEditItemChange(idx, 'item_type', val);
+                                }
+                              }}
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none"
+                            >
+                              <option value="Consultation">{getTranslatedBillType('Consultation')}</option>
+                              <option value="Laboratory">{getTranslatedBillType('Laboratory')}</option>
+                              <option value="Pharmacy">{getTranslatedBillType('Pharmacy')}</option>
+                              <option value="Room Rent">{getTranslatedBillType('Room Rent')}</option>
+                              <option value="Surgery">{getTranslatedBillType('Surgery')}</option>
+                              <option value="Other">{getTranslatedBillType('Other')}</option>
+                            </select>
+                            {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                              <input
+                                type="text"
+                                required
+                                placeholder="Specify type..."
+                                value={item.item_type === 'Other' ? '' : item.item_type}
+                                onChange={(e) => handleEditItemChange(idx, 'item_type', e.target.value || 'Other')}
+                                className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none mt-1"
+                              />
+                            )}
+                          </div>
+                          <div className="w-14 shrink-0">
+                            <input
+                              type="number"
+                              required
+                              min="1"
+                              placeholder="Qty"
+                              value={item.quantity}
+                              onChange={(e) => handleEditItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
+                            />
+                          </div>
+                          <div className="w-20 shrink-0">
+                            <input
+                              type="number"
+                              required
+                              min="0"
+                              step="0.01"
+                              placeholder="Price"
+                              value={item.unit_price}
+                              onChange={(e) => handleEditItemChange(idx, 'unit_price', e.target.value)}
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
+                            />
+                          </div>
+                          <div className="w-16 shrink-0">
+                            <input
+                              type="number"
+                              required
+                              min="0"
+                              max="100"
+                              placeholder="Tax %"
+                              value={item.gst_rate}
+                              onChange={(e) => handleEditItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
+                              className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 py-1.5 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none font-mono"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Financial Summary Preview */}
+                  {editBillCalculations && (
+                    <div className="p-4 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs font-semibold text-neutral-600 dark:text-neutral-400 dark:text-neutral-500">
+                      <h4 className="text-[10px] font-bold text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-2">{t('billingPage.details.financialSummary', 'Financial Summary')}</h4>
+                      <div className="flex justify-between">
+                        <span>{t('billingPage.details.subtotal', 'Subtotal')}</span>
+                        <span className="text-neutral-900 dark:text-neutral-100 font-mono">{formatCurrency(editBillCalculations.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between text-rose-600">
+                        <span>{t('billingPage.modals.discountAmount', 'Discount Amount')}</span>
+                        <span className="font-mono">-{formatCurrency(editBillCalculations.discountAmount)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>{t('billingPage.modals.taxAmount', 'GST / Tax Amount')}</span>
+                        <span className="text-neutral-900 dark:text-neutral-100 font-mono">+{formatCurrency(editBillCalculations.gstAmount)}</span>
+                      </div>
+                      <div className="border-t border-neutral-200 dark:border-neutral-800 pt-2 flex justify-between text-neutral-900 dark:text-neutral-100 font-bold text-sm">
+                        <span>{t('billingPage.details.grandTotal', 'Total Amount')}</span>
+                        <span className="font-mono text-indigo-600">{formatCurrency(editBillCalculations.grandTotal)}</span>
+                      </div>
+                      <div className="flex justify-between text-emerald-600 font-bold">
+                        <span>{t('billingPage.details.paidAmount', 'Paid Amount')}</span>
+                        <span className="font-mono">{formatCurrency(editBillCalculations.paidAmount)}</span>
+                      </div>
+                      <div className="flex justify-between text-amber-600 font-bold">
+                        <span>{t('billingPage.details.balanceAmount', 'Balance Amount')}</span>
+                        <span className="font-mono">{formatCurrency(editBillCalculations.balanceAmount)}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowEditModal(false)}
+                      className="flex-1 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 dark:bg-neutral-800/80 text-neutral-700 dark:text-neutral-300 font-bold text-xs transition-all cursor-pointer"
+                    >
+                      {t('billingPage.modals.cancel', 'Cancel')}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submittingEdit}
+                      className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
+                    >
+                      {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.saveModifications', 'Save Modifications')}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+
+        {/* COLLECT PAYMENT SHEET */}
+        <Sheet open={showPaymentModal} onOpenChange={(open) => { if (!open) setShowPaymentModal(false); }}>
+          <SheetContent className="bg-white/95 dark:bg-neutral-900/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
+            <SheetHeader>
+              <SheetTitle>{t('billingPage.modals.collectPaymentTitle', 'Collect Payment')}</SheetTitle>
+              <SheetCloseButton />
+            </SheetHeader>
+            <SheetBody>
+              <form onSubmit={handleCollectPayment} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.paymentAmount', 'Collect Amount (₹)')}</label>
+                  <input
+                    type="number"
+                    required
+                    step="0.01"
+                    min="0.01"
+                    value={collectAmount}
+                    onChange={(e) => setCollectAmount(e.target.value)}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                  {selectedBillDetail && (
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-medium font-mono">
+                      Max Balance: {formatCurrency(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.paymentMethod', 'Payment Mode')}</label>
+                  <select
+                    value={collectMethod}
+                    onChange={(e) => setCollectMethod(e.target.value as any)}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="Cash">{t('billingPage.dashboard.cash', 'Cash')}</option>
+                    <option value="Card">{t('billingPage.dashboard.card', 'Card')}</option>
+                    <option value="UPI">{t('billingPage.dashboard.upi', 'UPI')}</option>
+                    <option value="Bank Transfer">{t('billingPage.dashboard.bankTransfer', 'Bank Transfer')}</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.referenceNo', 'Transaction Reference')}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. TXN182937482"
+                    value={collectReference}
+                    onChange={(e) => setCollectReference(e.target.value)}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowPaymentModal(false)}
+                    className="flex-1 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 dark:bg-neutral-800/80 text-neutral-700 dark:text-neutral-300 font-bold text-xs transition-all cursor-pointer"
+                  >
+                    {t('billingPage.modals.cancel', 'Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingPayment}
+                    className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+                  >
+                    {submittingPayment ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.confirmPayment', 'Confirm Payment')}
                   </button>
                 </div>
               </form>
-            )}
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
 
-      {/* COLLECT PAYMENT SHEET */}
-      <Sheet open={showPaymentModal} onOpenChange={(open) => { if (!open) setShowPaymentModal(false); }}>
-        <SheetContent className="bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle>{t('billingPage.modals.collectPaymentTitle', 'Collect Payment')}</SheetTitle>
-            <SheetCloseButton />
-          </SheetHeader>
-          <SheetBody>
-            <form onSubmit={handleCollectPayment} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.paymentAmount', 'Collect Amount (₹)')}</label>
-                <input
-                  type="number"
-                  required
-                  step="0.01"
-                  min="0.01"
-                  value={collectAmount}
-                  onChange={(e) => setCollectAmount(e.target.value)}
-                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
-                />
-                {selectedBillDetail && (
-                  <span className="text-[9px] text-neutral-500 font-medium font-mono">
-                    Max Balance: {formatCurrency(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount)}
-                  </span>
-                )}
+        {/* PROCESS REFUND SHEET */}
+        <Sheet open={showRefundModal} onOpenChange={(open) => { if (!open) setShowRefundModal(false); }}>
+          <SheetContent className="bg-white/95 dark:bg-neutral-900/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
+            <SheetHeader>
+              <SheetTitle>{t('billingPage.modals.processRefundTitle', 'Process Refund')}</SheetTitle>
+              <SheetCloseButton />
+            </SheetHeader>
+            <SheetBody>
+              <form onSubmit={handleProcessRefund} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.refundAmount', 'Refund Amount (₹)')}</label>
+                  <input
+                    type="number"
+                    required
+                    step="0.01"
+                    min="0.01"
+                    value={refundAmount}
+                    onChange={(e) => setRefundAmount(e.target.value)}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                  {selectedBillDetail && (
+                    <span className="text-[9px] text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-medium font-mono">
+                      Max Refundable: {formatCurrency(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-neutral-400 dark:text-neutral-500">{t('billingPage.modals.refundReason', 'Refund Reason')}</label>
+                  <textarea
+                    required
+                    rows={2}
+                    placeholder="Enter reason for reimbursement..."
+                    value={refundReason}
+                    onChange={(e) => setRefundReason(e.target.value)}
+                    className="w-full bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowRefundModal(false)}
+                    className="flex-1 py-2.5 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-700 dark:bg-neutral-800/80 text-neutral-700 dark:text-neutral-300 font-bold text-xs transition-all cursor-pointer"
+                  >
+                    {t('billingPage.modals.cancel', 'Cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingRefund}
+                    className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+                  >
+                    {submittingRefund ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.confirmRefund', 'Process Refund')}
+                  </button>
+                </div>
+              </form>
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+
+        {/* CONFIRM DELETE MODAL */}
+        <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+          <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white/95 dark:bg-neutral-900/95 backdrop-blur-xl border border-white/40 text-neutral-800 dark:text-neutral-200 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] !translate-y-[-50%] !translate-x-[-50%]">
+            <DialogTitle className="sr-only">{t('billingPage.modals.deleteInvoiceTitle', 'Void Invoice')}</DialogTitle>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
+                <AlertTriangle className="text-rose-600 h-5 w-5" />
               </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.paymentMethod', 'Payment Mode')}</label>
-                <select
-                  value={collectMethod}
-                  onChange={(e) => setCollectMethod(e.target.value as any)}
-                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="Cash">{t('billingPage.dashboard.cash', 'Cash')}</option>
-                  <option value="Card">{t('billingPage.dashboard.card', 'Card')}</option>
-                  <option value="UPI">{t('billingPage.dashboard.upi', 'UPI')}</option>
-                  <option value="Bank Transfer">{t('billingPage.dashboard.bankTransfer', 'Bank Transfer')}</option>
-                </select>
+              <div>
+                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900 dark:text-neutral-100">
+                  {t('billingPage.modals.deleteInvoiceTitle', 'Void Invoice')}
+                </h3>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 mt-0.5">
+                  {t('billingPage.modals.permanentAction', 'This action is permanent and cannot be undone.')}
+                </p>
               </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.referenceNo', 'Transaction Reference')}</label>
-                <input
-                  type="text"
-                  placeholder="e.g. TXN182937482"
-                  value={collectReference}
-                  onChange={(e) => setCollectReference(e.target.value)}
-                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowPaymentModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
-                >
-                  {t('billingPage.modals.cancel', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingPayment}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
-                >
-                  {submittingPayment ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.confirmPayment', 'Confirm Payment')}
-                </button>
-              </div>
-            </form>
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
-
-      {/* PROCESS REFUND SHEET */}
-      <Sheet open={showRefundModal} onOpenChange={(open) => { if (!open) setShowRefundModal(false); }}>
-        <SheetContent className="bg-white/95 backdrop-blur-2xl border-l border-white/40 shadow-2xl">
-          <SheetHeader>
-            <SheetTitle>{t('billingPage.modals.processRefundTitle', 'Process Refund')}</SheetTitle>
-            <SheetCloseButton />
-          </SheetHeader>
-          <SheetBody>
-            <form onSubmit={handleProcessRefund} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.refundAmount', 'Refund Amount (₹)')}</label>
-                <input
-                  type="number"
-                  required
-                  step="0.01"
-                  min="0.01"
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500 font-mono"
-                />
-                {selectedBillDetail && (
-                  <span className="text-[9px] text-neutral-500 font-medium font-mono">
-                    Max Refundable: {formatCurrency(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount)}
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-neutral-400">{t('billingPage.modals.refundReason', 'Refund Reason')}</label>
-                <textarea
-                  required
-                  rows={2}
-                  placeholder="Enter reason for reimbursement..."
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  className="w-full bg-white border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowRefundModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-neutral-50 border border-neutral-200 hover:bg-neutral-100 text-neutral-700 font-bold text-xs transition-all cursor-pointer"
-                >
-                  {t('billingPage.modals.cancel', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingRefund}
-                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
-                >
-                  {submittingRefund ? <Loader2 size={12} className="animate-spin m-auto" /> : t('billingPage.modals.confirmRefund', 'Process Refund')}
-                </button>
-              </div>
-            </form>
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
-
-      {/* CONFIRM DELETE MODAL */}
-      <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white/95 backdrop-blur-xl border border-white/40 text-neutral-800 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] !translate-y-[-50%] !translate-x-[-50%]">
-          <DialogTitle className="sr-only">{t('billingPage.modals.deleteInvoiceTitle', 'Void Invoice')}</DialogTitle>
-          <div className="flex items-center gap-3 mb-4">
-            <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
-              <AlertTriangle className="text-rose-600 h-5 w-5" />
             </div>
-            <div>
-              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-neutral-900">
-                {t('billingPage.modals.deleteInvoiceTitle', 'Void Invoice')}
-              </h3>
-              <p className="text-xs text-neutral-500 mt-0.5">
-                {t('billingPage.modals.permanentAction', 'This action is permanent and cannot be undone.')}
+
+            <div className="space-y-4">
+              <p className="text-xs text-neutral-700 dark:text-neutral-300 font-medium font-sans text-left">
+                {t('billingPage.modals.confirmDelete', 'Are you sure you want to delete this invoice?')}
               </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleDeleteBill}
+                  disabled={submittingDelete}
+                  className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
+                >
+                  {t('billingPage.modals.delete', 'Yes, Delete')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(false)}
+                  className="px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-800 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 dark:text-neutral-500 font-bold text-xs cursor-pointer"
+                >
+                  {t('billingPage.modals.cancel', 'Cancel')}
+                </button>
+              </div>
             </div>
-          </div>
+          </DialogContent>
+        </Dialog>
 
-          <div className="space-y-4">
-            <p className="text-xs text-neutral-700 font-medium font-sans text-left">
-              {t('billingPage.modals.confirmDelete', 'Are you sure you want to delete this invoice?')}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleDeleteBill}
-                disabled={submittingDelete}
-                className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
-              >
-                {t('billingPage.modals.delete', 'Yes, Delete')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirm(false)}
-                className="px-4 py-2 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-500 font-bold text-xs cursor-pointer"
-              >
-                {t('billingPage.modals.cancel', 'Cancel')}
-              </button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-    </ResponsiveLayout>
+      </ResponsiveLayout>
   );
 };
 export default BillingPage;
