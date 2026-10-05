@@ -194,13 +194,13 @@ export function HospitalAdminDashboard() {
           <div className="flex items-center gap-2 flex-shrink-0">
             {lastUpdated && (
               <div className="hidden sm:flex flex-col text-right min-w-max">
-                <span className="text-[10px] text-neutral-400 font-medium">{t('hospitalAdminDashboard.lastUpdated')}</span>
-                <span className="text-xs text-neutral-300 font-semibold font-mono whitespace-nowrap">
+                <span className="text-[10px] text-slate-500 dark:text-neutral-400 font-medium">{t('hospitalAdminDashboard.lastUpdated')}</span>
+                <span className="text-xs text-slate-900 dark:text-white font-semibold font-mono whitespace-nowrap">
                   {lastUpdated.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </span>
               </div>
             )}
-            <div className="flex-shrink-0">
+            <div className="flex-shrink-0 flex items-center gap-2">
               <RefreshButton
                 onRefresh={handleRefresh}
                 loading={loading}
@@ -218,11 +218,11 @@ export function HospitalAdminDashboard() {
         <BentoGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, index) => (
             <BentoCell key={index}>
-              <div className="bg-white border border-neutral-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 animate-pulse">
-                <div className="h-11 w-11 rounded-xl bg-neutral-100" />
+              <div className="bg-white dark:bg-[#0b0f19]/70 border border-neutral-200 dark:border-white/5 rounded-2xl p-5 shadow-xs flex items-center gap-4 animate-pulse">
+                <div className="h-11 w-11 rounded-xl bg-neutral-100 dark:bg-white/10" />
                 <div className="flex-1">
-                  <div className="h-3 w-24 bg-neutral-100 rounded mb-2" />
-                  <div className="h-6 w-12 bg-neutral-100 rounded" />
+                  <div className="h-3 w-24 bg-neutral-100 dark:bg-white/10 rounded mb-2" />
+                  <div className="h-6 w-12 bg-neutral-100 dark:bg-white/10 rounded" />
                 </div>
               </div>
             </BentoCell>
@@ -277,11 +277,11 @@ export function HospitalAdminDashboard() {
           <div className="w-full">
             <GlassCard hover={false} className="w-full transition-colors overflow-hidden p-0 sm:p-0">
               {/* Card Header */}
-              <div className="flex items-center gap-2 px-3 sm:px-4 py-3 sm:py-4 pb-3 sm:pb-4 border-b border-white/10 min-h-12">
-                <div className="flex-shrink-0 p-1.5 xs:p-2 rounded-lg border border-blue-300 text-blue-600 bg-blue-50">
+              <div className="flex items-center gap-2 px-3 sm:px-4 py-3 sm:py-4 pb-3 sm:pb-4 border-b border-neutral-200 dark:border-white/10 min-h-12">
+                <div className="flex-shrink-0 p-1.5 xs:p-2 rounded-lg border border-blue-300 text-blue-600 bg-blue-50 dark:bg-blue-500/10 dark:border-blue-500/30 dark:text-blue-400">
                   <Building2 size={16} className="xs:w-5 xs:h-5" />
                 </div>
-                <h4 className="font-bold text-xs xs:text-sm sm:text-base text-neutral-900 dark:text-white truncate flex-1">{t('hospitalAdminDashboard.departmentStats.title')}</h4>
+                <h4 className="font-bold text-xs xs:text-sm sm:text-base text-slate-900 dark:text-white truncate flex-1">{t('hospitalAdminDashboard.departmentStats.title')}</h4>
               </div>
 
               {/* Table Content */}
@@ -292,7 +292,7 @@ export function HospitalAdminDashboard() {
                   </div>
                 ) : (
                   <div
-                    className="w-full mt-4 p-2 sm:p-4 pb-0 text-slate-800 dark:text-slate-200"
+                    className="w-full mt-4 p-2 sm:p-4 pb-0 text-slate-800 dark:text-white"
                     style={{ height: `${Math.max(350, chartData.length * 42)}px` }}
                   >
                     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -314,6 +314,7 @@ export function HospitalAdminDashboard() {
                             position="insideBottom"
                             offset={-20}
                             style={{ textAnchor: 'middle', fill: 'currentColor', fontSize: 13, fontWeight: 600 }}
+                            className="fill-slate-600 dark:fill-white"
                           />
                         </XAxis>
                         <YAxis
@@ -327,13 +328,13 @@ export function HospitalAdminDashboard() {
                         <Tooltip
                           cursor={{ fill: 'transparent' }}
                           contentStyle={{
-                            backgroundColor: 'white',
+                            backgroundColor: 'hsl(var(--card))',
                             borderRadius: '12px',
-                            border: '1px solid #e2e8f0',
+                            border: '1px solid hsl(var(--border))',
                             boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                            color: '#0f172a'
+                            color: 'hsl(var(--card-foreground))'
                           }}
-                          itemStyle={{ color: '#0f172a', fontWeight: 'bold' }}
+                          itemStyle={{ color: 'hsl(var(--card-foreground))', fontWeight: 'bold' }}
                         />
                         <Bar
                           dataKey="value"
@@ -344,7 +345,7 @@ export function HospitalAdminDashboard() {
                           <LabelList
                             dataKey="value"
                             position="right"
-                            fill="#0f172a"
+                            fill="currentColor"
                             fontSize={12}
                             fontWeight="bold"
                           />

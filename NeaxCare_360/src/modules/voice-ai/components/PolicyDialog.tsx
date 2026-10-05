@@ -6,6 +6,15 @@ import { Input } from '@/components/ui/input';
 import type { VoicePolicy } from '../types';
 import { POLICY_CATEGORIES, VOICE_LANGUAGES } from '../data';
 import { lightInputClassName, lightSelectClassName, lightTextareaClassName } from './lightFormStyles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PolicyDialogProps {
   open: boolean;

@@ -21,6 +21,15 @@ import {
   Plus,
 } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 function FamilyIllustration() {
   return (

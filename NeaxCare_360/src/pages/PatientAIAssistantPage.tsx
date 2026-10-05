@@ -58,6 +58,17 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const PORTAL_LANG_KEY = 'nexacare_patient_portal_lang';
 const PORTAL_FONT_FAMILY = "'Inter', 'Noto Sans Devanagari', system-ui, sans-serif";

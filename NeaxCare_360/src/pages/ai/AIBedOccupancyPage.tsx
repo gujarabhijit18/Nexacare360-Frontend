@@ -14,6 +14,15 @@ import {
   bedsRecommendations,
   bedsActivity,
 } from '@/data/aiBeds';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const levelColors: Record<string, string> = {
   low: 'bg-emerald-200',

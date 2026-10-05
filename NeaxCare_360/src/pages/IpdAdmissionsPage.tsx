@@ -3,10 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { StatCard } from '@/components/cards/StatCard';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { AppTheme } from '@/theme/AppTheme';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { AISmartTable } from '@/components/ai/AISmartTable';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import {
   listAppointmentsApi,
   listFloorsApi,
@@ -53,6 +55,15 @@ import {
   Loader2,
   Info
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export type TriageLevel = 1 | 2 | 3 | 4 | 5;
 export type TriageLabel = 'Critical' | 'Severe' | 'Moderate' | 'Mild' | 'Stable';
@@ -1442,7 +1453,7 @@ export function IpdAdmissionsPage() {
 
 
   return (
-    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="w-full min-w-0 space-y-4 sm:space-y-5 lg:space-y-6 text-neutral-800 dark:text-neutral-200 px-3 sm:px-4 lg:px-6" fullWidth padding="none" noOverflow>
       <div className="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:flex-wrap sm:justify-between sm:items-start md:items-center border-b border-white/15 pb-3 sm:pb-4 min-w-0">
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
           <PageHeader
@@ -1479,7 +1490,7 @@ export function IpdAdmissionsPage() {
           <button
             type="button"
             onClick={() => setMessage(null)}
-            className="text-neutral-400 hover:text-neutral-600 p-1 self-end sm:self-auto shrink-0"
+            className="text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:text-neutral-500 p-1 self-end sm:self-auto shrink-0"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1538,16 +1549,16 @@ export function IpdAdmissionsPage() {
       </BentoGrid>
       <div className="space-y-4">
           {/* Light Mode Filters Bar */}
-          <div className="bg-white p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-neutral-200 shadow-sm grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 min-w-0">
+          <div className="bg-white dark:bg-neutral-900 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-sm grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 min-w-0">
             <div className="relative md:col-span-2 xl:col-span-6 min-w-0">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 pointer-events-none" aria-hidden />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 dark:text-neutral-500 pointer-events-none" aria-hidden />
               <input
                 type="text"
                 placeholder={t('ipdAdmissionsPage.filters.searchPlaceholder', 'Search by patient name...')}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 aria-label="Search admissions by patient name"
-                className="w-full min-w-0 pl-10 pr-4 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs sm:text-sm text-neutral-900 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 font-medium"
+                className="w-full min-w-0 pl-10 pr-4 py-2.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs sm:text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 focus:border-cyan-500 font-medium"
               />
             </div>
 
@@ -1555,7 +1566,7 @@ export function IpdAdmissionsPage() {
               <select
                 value={departmentFilter}
                 onChange={(e) => setDepartmentFilter(e.target.value)}
-                className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
+                className="w-full min-w-0 p-2.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs font-semibold text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
               >
                 <option value="All">{t('ipdAdmissionsPage.filters.allDepartments', 'All Departments')}</option>
                 {[...new Set(admissions.map((a) => a.department).filter((d) => d && d !== '—'))].map((dept) => (
@@ -1568,7 +1579,7 @@ export function IpdAdmissionsPage() {
               <select
                 value={conditionFilter}
                 onChange={(e) => setConditionFilter(e.target.value)}
-                className="w-full min-w-0 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
+                className="w-full min-w-0 p-2.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs font-semibold text-neutral-800 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/20 cursor-pointer"
               >
                 <option value="All">{t('ipdAdmissionsPage.filters.allTriageLevels', 'All Triage Levels')}</option>
                 <option value="1">{t('ipdAdmissionsPage.filters.level1', 'Level 1 - Stable')}</option>
@@ -1580,7 +1591,7 @@ export function IpdAdmissionsPage() {
             </div>
           </div>
 
-          <div className="bg-white border border-neutral-200 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-hidden shadow-xs min-w-0 w-full">
             <div className="min-w-0 w-full overflow-x-auto">
               <AISmartTable
                 title=""
@@ -1591,9 +1602,9 @@ export function IpdAdmissionsPage() {
                     label: t('ipdAdmissionsPage.table.patientName', 'Patient Name'),
                     render: (r: any) => (
                       <div className="min-w-0">
-                        <div className="font-bold text-neutral-900 break-normal">{r.adm.patientName}</div>
+                        <div className="font-bold text-neutral-900 dark:text-neutral-100 break-normal">{r.adm.patientName}</div>
                         {(r.adm.age > 0 || (r.adm.gender && r.adm.gender !== '—')) && (
-                          <div className="text-[10px] text-neutral-500 mt-0.5">
+                          <div className="text-[10px] text-neutral-500 dark:text-neutral-500 mt-0.5">
                             {[r.adm.age > 0 ? `${r.adm.age}y` : null, r.adm.gender !== '—' ? r.adm.gender : null]
                               .filter(Boolean)
                               .join(' · ')}
@@ -1610,14 +1621,14 @@ export function IpdAdmissionsPage() {
                         <div
                           className={
                             r.adm.doctorName === '—'
-                              ? 'font-medium text-neutral-400'
-                              : 'font-semibold text-neutral-800 break-normal'
+                              ? 'font-medium text-neutral-400 dark:text-neutral-500'
+                              : 'font-semibold text-neutral-800 dark:text-neutral-200 break-normal'
                           }
                         >
                           {r.adm.doctorName}
                         </div>
                         {r.adm.doctorName !== '—' && r.adm.department && r.adm.department !== '—' && (
-                          <div className="text-[10px] text-neutral-500 mt-0.5">{r.adm.department}</div>
+                          <div className="text-[10px] text-neutral-500 dark:text-neutral-500 mt-0.5">{r.adm.department}</div>
                         )}
                       </div>
                     )
@@ -1629,8 +1640,8 @@ export function IpdAdmissionsPage() {
                       <div
                         className={
                           r.adm.diagnosis === '—'
-                            ? 'font-medium text-neutral-400'
-                            : 'font-medium text-neutral-800 line-clamp-2 break-words'
+                            ? 'font-medium text-neutral-400 dark:text-neutral-500'
+                            : 'font-medium text-neutral-800 dark:text-neutral-200 line-clamp-2 break-words'
                         }
                         title={r.adm.diagnosis !== '—' ? r.adm.diagnosis : undefined}
                       >
@@ -1643,11 +1654,11 @@ export function IpdAdmissionsPage() {
                     label: t('ipdAdmissionsPage.table.bedInfo', 'Bed Info'),
                     render: (r: any) => (
                       <div className="min-w-0">
-                        <div className="inline-flex flex-wrap items-center gap-1.5 font-bold text-neutral-800 break-normal max-w-full">
+                        <div className="inline-flex flex-wrap items-center gap-1.5 font-bold text-neutral-800 dark:text-neutral-200 break-normal max-w-full">
                           <Bed className="h-3.5 w-3.5 text-cyan-600 shrink-0" />
                           <span>{r.adm.ward !== '—' ? r.adm.ward : t('ipdAdmissionsPage.table.allocatedBed', 'Allocated bed')}</span>
                         </div>
-                        <div className="text-[10px] text-neutral-500 mt-0.5">
+                        <div className="text-[10px] text-neutral-500 dark:text-neutral-500 mt-0.5">
                           {[r.adm.room !== '—' ? `${t('ipdAdmissionsPage.table.room', 'Room')} ${r.adm.room}` : null, r.adm.bed !== '—' ? r.adm.bed : null]
                             .filter(Boolean)
                             .join(' · ') || t('ipdAdmissionsPage.table.bedAllocated', 'Bed allocated')}
@@ -1658,13 +1669,13 @@ export function IpdAdmissionsPage() {
                   { 
                     key: 'admitDate', 
                     label: t('ipdAdmissionsPage.table.admitDate', 'Admit Date'),
-                    render: (r: any) => <span className="text-neutral-600 text-[10px] sm:text-[11px] whitespace-nowrap">{r.adm.admissionDate}</span>
+                    render: (r: any) => <span className="text-neutral-600 dark:text-neutral-500 text-[10px] sm:text-[11px] whitespace-nowrap">{r.adm.admissionDate}</span>
                   },
                   { 
                     key: 'los', 
                     label: t('ipdAdmissionsPage.table.los', 'LOS'),
                     render: (r: any) => (
-                      <span className="text-neutral-700 font-semibold whitespace-nowrap tabular-nums">
+                      <span className="text-neutral-700 dark:text-neutral-300 font-semibold whitespace-nowrap tabular-nums">
                         {r.adm.expectedLos > 0
                           ? `${r.adm.expectedLos} ${r.adm.expectedLos === 1 ? t('ipdAdmissionsPage.table.day', 'day') : t('ipdAdmissionsPage.table.days', 'days')}`
                           : '—'}
@@ -1685,18 +1696,18 @@ export function IpdAdmissionsPage() {
       {/* Visual Bed Selector Modal */}
       {showBedPickerModal && (
         <div className="fixed inset-0 z-50 bg-neutral-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-2 sm:p-3 md:p-5 overflow-hidden overscroll-contain">
-          <div className="w-full max-w-[min(64rem,calc(100vw-0.5rem))] max-h-[min(92dvh,56rem)] rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5 md:p-6 space-y-3 sm:space-y-4 shadow-2xl flex flex-col overflow-hidden min-w-0 my-auto" data-overlay-scrollable>
+          <div className="w-full max-w-[min(64rem,calc(100vw-0.5rem))] max-h-[min(92dvh,56rem)] rounded-xl sm:rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 sm:p-5 md:p-6 space-y-3 sm:space-y-4 shadow-2xl flex flex-col overflow-hidden min-w-0 my-auto" data-overlay-scrollable>
             {/* Modal Header */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-neutral-100 pb-3 flex-shrink-0 min-w-0">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between border-b border-neutral-100 dark:border-neutral-800 pb-3 flex-shrink-0 min-w-0">
               <div className="flex items-start gap-3 min-w-0 flex-1">
                 <div className="p-2 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-700 shrink-0">
                   <Bed className="h-5 w-5" aria-hidden />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-neutral-900 break-words leading-snug">
+                  <h3 className="text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100 break-words leading-snug">
                     {t('ipdAdmissionsPage.bedPicker.title', 'Visual Bed Allocation & Floor Map')}
                   </h3>
-                  <p className="text-[11px] sm:text-xs text-neutral-500 break-words mt-0.5">
+                  <p className="text-[11px] sm:text-xs text-neutral-500 dark:text-neutral-500 break-words mt-0.5">
                     {t('ipdAdmissionsPage.bedPicker.subtitle', 'Live bed occupancy fetched from bed allocation registry. Click any available bed to allocate.')}
                   </p>
                 </div>
@@ -1714,7 +1725,7 @@ export function IpdAdmissionsPage() {
                 <button
                   type="button"
                   onClick={() => setShowBedPickerModal(false)}
-                  className="p-1.5 text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 rounded-xl transition cursor-pointer"
+                  className="p-1.5 text-neutral-400 dark:text-neutral-500 hover:text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 rounded-xl transition cursor-pointer"
                 >
                   <X className="h-5 w-5" />
                 </button>
@@ -1723,9 +1734,9 @@ export function IpdAdmissionsPage() {
 
             {/* Top Metric Summary Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 flex-shrink-0">
-              <div className="p-2.5 rounded-xl border border-neutral-200 bg-neutral-50 flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">{t('ipdAdmissionsPage.bedPicker.stats.totalBeds', 'Total Beds')}</span>
-                <span className="text-base font-extrabold text-neutral-900 mt-0.5">{bedStats.total}</span>
+              <div className="p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800 flex flex-col">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-500">{t('ipdAdmissionsPage.bedPicker.stats.totalBeds', 'Total Beds')}</span>
+                <span className="text-base font-extrabold text-neutral-900 dark:text-neutral-100 mt-0.5">{bedStats.total}</span>
               </div>
               <div className="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 flex flex-col">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
@@ -1755,12 +1766,12 @@ export function IpdAdmissionsPage() {
                 </span>
                 <span className="text-base font-extrabold text-sky-800 mt-0.5">{bedStats.cleaning}</span>
               </div>
-              <div className="p-2.5 rounded-xl border border-neutral-200 bg-neutral-100 flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 flex items-center gap-1">
+              <div className="p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100 flex flex-col">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-500 flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-neutral-500" />
                   {t('ipdAdmissionsPage.bedPicker.stats.maintenance', 'Maintenance')}
                 </span>
-                <span className="text-base font-extrabold text-neutral-800 mt-0.5">{bedStats.maintenance}</span>
+                <span className="text-base font-extrabold text-neutral-800 dark:text-neutral-200 mt-0.5">{bedStats.maintenance}</span>
               </div>
             </div>
 
@@ -1769,7 +1780,7 @@ export function IpdAdmissionsPage() {
               {loadingFloors && (
                 <div className="p-8 rounded-2xl border border-cyan-100 bg-cyan-50/30 flex flex-col items-center justify-center gap-2 text-center">
                   <Loader2 className="h-6 w-6 text-cyan-600 animate-spin" />
-                  <span className="text-xs font-bold text-neutral-700">{t('ipdAdmissionsPage.bedPicker.loading', 'Fetching live floor & bed allocation from API...')}</span>
+                  <span className="text-xs font-bold text-neutral-700 dark:text-neutral-300">{t('ipdAdmissionsPage.bedPicker.loading', 'Fetching live floor & bed allocation from API...')}</span>
                 </div>
               )}
 
@@ -1790,13 +1801,13 @@ export function IpdAdmissionsPage() {
               )}
 
               {filteredWardStructure.length === 0 && !loadingFloors ? (
-                <div className="p-10 rounded-2xl border border-dashed border-neutral-200 text-center space-y-3 bg-neutral-50/50">
-                  <div className="h-10 w-10 mx-auto rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400">
+                <div className="p-10 rounded-2xl border border-dashed border-neutral-200 dark:border-neutral-800 text-center space-y-3 bg-neutral-50 dark:bg-neutral-800/50">
+                  <div className="h-10 w-10 mx-auto rounded-full bg-neutral-100 flex items-center justify-center text-neutral-400 dark:text-neutral-500">
                     <Filter className="h-5 w-5" />
                   </div>
                   <div className="space-y-1">
-                    <h4 className="text-xs font-bold text-neutral-800">{t('ipdAdmissionsPage.bedPicker.noBedsTitle', 'No beds match your filter criteria')}</h4>
-                    <p className="text-[11px] text-neutral-500">
+                    <h4 className="text-xs font-bold text-neutral-800 dark:text-neutral-200">{t('ipdAdmissionsPage.bedPicker.noBedsTitle', 'No beds match your filter criteria')}</h4>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-500">
                       {t('ipdAdmissionsPage.bedPicker.noBedsHint', 'Try adjusting the Status, Room Type, or Floor Number filters.')}
                     </p>
                   </div>
@@ -1817,23 +1828,23 @@ export function IpdAdmissionsPage() {
                   );
 
                   return (
-                    <div key={wIdx} className="rounded-2xl border border-neutral-200 bg-neutral-50/50 p-4 space-y-3 shadow-xs">
+                    <div key={wIdx} className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/50 p-4 space-y-3 shadow-xs">
                       {/* Floor Header */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200/80 pb-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 dark:border-neutral-800/80 pb-2.5">
                         <div className="flex items-center gap-2">
                           <div className="p-1.5 rounded-lg bg-cyan-100/70 text-cyan-800">
                             <Building className="h-4 w-4" />
                           </div>
                           <div>
-                            <h4 className="text-xs font-extrabold text-neutral-900">{w.wardName}</h4>
+                            <h4 className="text-xs font-extrabold text-neutral-900 dark:text-neutral-100">{w.wardName}</h4>
                             <div className="flex items-center gap-2 mt-0.5">
                               {w.floorNumber !== undefined && (
-                                <span className="text-[10px] font-bold text-neutral-500">
+                                <span className="text-[10px] font-bold text-neutral-500 dark:text-neutral-500">
                                   {t('ipdAdmissionsPage.bedPicker.floorLabel', 'Floor')} {w.floorNumber}
                                 </span>
                               )}
                               {w.floorType && (
-                                <span className="px-1.5 py-0.2 bg-neutral-200/70 text-neutral-700 rounded text-[9px] font-bold uppercase tracking-wider">
+                                <span className="px-1.5 py-0.2 bg-neutral-200/70 text-neutral-700 dark:text-neutral-300 rounded text-[9px] font-bold uppercase tracking-wider">
                                   {w.floorType}
                                 </span>
                               )}
@@ -1842,7 +1853,7 @@ export function IpdAdmissionsPage() {
                         </div>
 
                         <div className="flex items-center gap-1.5 text-[11px]">
-                          <span className="px-2 py-0.5 rounded-lg bg-white border border-neutral-200 text-neutral-700 font-bold">
+                          <span className="px-2 py-0.5 rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold">
                             {w.rooms.length} {w.rooms.length === 1 ? t('ipdAdmissionsPage.bedPicker.room', 'Room') : t('ipdAdmissionsPage.bedPicker.rooms', 'Rooms')}
                           </span>
                           <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
@@ -1854,11 +1865,11 @@ export function IpdAdmissionsPage() {
                       {/* Rooms Grid */}
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                         {w.rooms.map((r, rIdx) => (
-                          <div key={rIdx} className="p-3 rounded-xl border border-neutral-200 bg-white shadow-xs space-y-2.5">
+                          <div key={rIdx} className="p-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-xs space-y-2.5">
                             {/* Room Top info */}
-                            <div className="flex items-center justify-between border-b border-neutral-100 pb-1.5">
+                            <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-1.5">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-extrabold text-neutral-900">{t('ipdAdmissionsPage.bedPicker.roomLabel', 'Room')} {r.roomNo}</span>
+                                <span className="text-xs font-extrabold text-neutral-900 dark:text-neutral-100">{t('ipdAdmissionsPage.bedPicker.roomLabel', 'Room')} {r.roomNo}</span>
                                 {r.roomType && (
                                   <span className={`px-1.5 py-0.2 border rounded text-[9px] font-bold uppercase tracking-wider ${r.roomType.toLowerCase().includes('icu')
                                     ? 'bg-purple-50 text-purple-700 border-purple-200'
@@ -1872,7 +1883,7 @@ export function IpdAdmissionsPage() {
                                   </span>
                                 )}
                               </div>
-                              <span className="text-[10px] font-bold text-neutral-400">
+                              <span className="text-[10px] font-bold text-neutral-400 dark:text-neutral-500">
                                 {r.beds.length} {r.beds.length === 1 ? t('ipdAdmissionsPage.bedPicker.bed', 'Bed') : t('ipdAdmissionsPage.bedPicker.beds', 'Beds')}
                               </span>
                             </div>
@@ -1905,7 +1916,7 @@ export function IpdAdmissionsPage() {
                                           ? 'bg-amber-50/40 border-amber-200 opacity-90 cursor-not-allowed'
                                           : isCleaning
                                             ? 'bg-sky-50/40 border-sky-200 opacity-90 cursor-not-allowed'
-                                            : 'bg-neutral-100/70 border-neutral-200 opacity-80 cursor-not-allowed'
+                                            : 'bg-neutral-100/70 border-neutral-200 dark:border-neutral-800 opacity-80 cursor-not-allowed'
                                       }`}
                                   >
                                     <div className="flex items-start justify-between gap-1 w-full">
@@ -1918,14 +1929,14 @@ export function IpdAdmissionsPage() {
                                               ? 'text-amber-600'
                                               : isCleaning
                                                 ? 'text-sky-600'
-                                                : 'text-neutral-600'
+                                                : 'text-neutral-600 dark:text-neutral-500'
                                           }`} />
-                                        <span className="text-xs font-bold text-neutral-900 truncate">
+                                        <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100 truncate">
                                           {b.name || b.id}
                                         </span>
                                       </div>
                                       {b.type && (
-                                        <span className="px-1 py-0.2 bg-neutral-100 text-neutral-600 rounded text-[9px] font-semibold flex-shrink-0">
+                                        <span className="px-1 py-0.2 bg-neutral-100 text-neutral-600 dark:text-neutral-500 rounded text-[9px] font-semibold flex-shrink-0">
                                           {b.type}
                                         </span>
                                       )}
@@ -1940,7 +1951,7 @@ export function IpdAdmissionsPage() {
                                             ? 'bg-amber-100 text-amber-800'
                                             : isCleaning
                                               ? 'bg-sky-100 text-sky-800'
-                                              : 'bg-neutral-200 text-neutral-700'
+                                              : 'bg-neutral-200 text-neutral-700 dark:text-neutral-300'
                                         }`}>
                                         <span className={`h-1.5 w-1.5 rounded-full ${isAvailable
                                           ? 'bg-emerald-500'
@@ -1963,8 +1974,8 @@ export function IpdAdmissionsPage() {
                                     </div>
 
                                     {isOccupied && b.patientName && (
-                                      <div className="text-[10px] text-neutral-500 truncate pt-1 border-t border-rose-100">
-                                        {t('ipdAdmissionsPage.bedPicker.patient', 'Patient:')} <strong className="text-neutral-700">{b.patientName}</strong>
+                                      <div className="text-[10px] text-neutral-500 dark:text-neutral-500 truncate pt-1 border-t border-rose-100">
+                                        {t('ipdAdmissionsPage.bedPicker.patient', 'Patient:')} <strong className="text-neutral-700 dark:text-neutral-300">{b.patientName}</strong>
                                       </div>
                                     )}
                                   </button>
@@ -1981,15 +1992,15 @@ export function IpdAdmissionsPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-neutral-100 pt-3 flex-shrink-0 text-xs min-w-0">
-              <div className="text-[11px] text-neutral-500 flex items-start sm:items-center gap-1.5 min-w-0">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-neutral-100 dark:border-neutral-800 pt-3 flex-shrink-0 text-xs min-w-0">
+              <div className="text-[11px] text-neutral-500 dark:text-neutral-500 flex items-start sm:items-center gap-1.5 min-w-0">
                 <Info className="h-3.5 w-3.5 text-cyan-600 shrink-0 mt-0.5 sm:mt-0" aria-hidden />
                 <span className="break-words">{t('ipdAdmissionsPage.bedPicker.footerHint', 'Green beds are ready for instant patient admission allocation.')}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowBedPickerModal(false)}
-                className="w-full sm:w-auto px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 rounded-xl text-xs font-bold transition cursor-pointer shrink-0"
+                className="w-full sm:w-auto px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-700 dark:text-neutral-300 rounded-xl text-xs font-bold transition cursor-pointer shrink-0"
               >
                 {t('ipdAdmissionsPage.bedPicker.close', 'Close')}
               </button>
@@ -2003,13 +2014,13 @@ export function IpdAdmissionsPage() {
       {
         transferModalAdmission && (
           <div className="fixed inset-0 z-50 bg-neutral-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-hidden overscroll-contain">
-            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,40rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 bg-white p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto" data-overlay-scrollable>
-              <div className="flex items-start justify-between gap-2 border-b border-neutral-100 pb-3 min-w-0">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 flex items-start gap-2 break-words min-w-0 pr-2">
+            <div className="w-full max-w-[min(28rem,calc(100vw-1rem))] max-h-[min(92dvh,40rem)] overflow-y-auto rounded-xl sm:rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4 sm:p-6 space-y-4 shadow-2xl min-w-0 my-auto" data-overlay-scrollable>
+              <div className="flex items-start justify-between gap-2 border-b border-neutral-100 dark:border-neutral-800 pb-3 min-w-0">
+                <h3 className="text-sm font-bold uppercase tracking-wider text-neutral-900 dark:text-neutral-100 flex items-start gap-2 break-words min-w-0 pr-2">
                   <ArrowLeftRight className="h-5 w-5 text-cyan-600 shrink-0" aria-hidden />
                   {t('ipdAdmissionsPage.transferModal.title', 'Transfer Patient Ward Bed')}
                 </h3>
-                <button type="button" onClick={() => setTransferModalAdmission(null)} className="text-neutral-400 hover:text-neutral-700 cursor-pointer">
+                <button type="button" onClick={() => setTransferModalAdmission(null)} className="text-neutral-400 dark:text-neutral-500 hover:text-neutral-700 dark:text-neutral-300 cursor-pointer">
                   <X className="h-5 w-5" />
                 </button>
               </div>
@@ -2021,11 +2032,11 @@ export function IpdAdmissionsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.transferModal.destinationWard', 'Destination Ward')}</label>
+                  <label className="font-semibold text-neutral-600 dark:text-neutral-500 block mb-1.5">{t('ipdAdmissionsPage.transferModal.destinationWard', 'Destination Ward')}</label>
                   <select
                     value={transferNewWard}
                     onChange={(e) => setTransferNewWard(e.target.value)}
-                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-bold text-neutral-900 cursor-pointer"
+                    className="w-full p-2.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl font-bold text-neutral-900 dark:text-neutral-100 cursor-pointer"
                   >
                     <option value="General Ward 1">General Ward 1</option>
                     <option value="Cardiology Ward 3">Cardiology Ward 3</option>
@@ -2035,13 +2046,13 @@ export function IpdAdmissionsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.transferModal.destinationBed', 'Destination Bed #')}</label>
+                  <label className="font-semibold text-neutral-600 dark:text-neutral-500 block mb-1.5">{t('ipdAdmissionsPage.transferModal.destinationBed', 'Destination Bed #')}</label>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       value={transferNewBed}
                       onChange={(e) => setTransferNewBed(e.target.value)}
-                      className="flex-1 p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl font-mono font-bold text-cyan-600"
+                      className="flex-1 p-2.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl font-mono font-bold text-cyan-600"
                     />
                     <button
                       type="button"
@@ -2055,12 +2066,12 @@ export function IpdAdmissionsPage() {
                 </div>
 
                 <div>
-                  <label className="font-semibold text-neutral-600 block mb-1.5">{t('ipdAdmissionsPage.transferModal.reasonForTransfer', 'Reason for Transfer')}</label>
+                  <label className="font-semibold text-neutral-600 dark:text-neutral-500 block mb-1.5">{t('ipdAdmissionsPage.transferModal.reasonForTransfer', 'Reason for Transfer')}</label>
                   <input
                     type="text"
                     value={transferReason}
                     onChange={(e) => setTransferReason(e.target.value)}
-                    className="w-full p-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900"
+                    className="w-full p-2.5 bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 rounded-xl text-neutral-900 dark:text-neutral-100"
                   />
                 </div>
 
@@ -2068,7 +2079,7 @@ export function IpdAdmissionsPage() {
                   <button
                     type="button"
                     onClick={() => setTransferModalAdmission(null)}
-                    className="w-full sm:w-auto px-4 py-2 border border-neutral-200 rounded-xl text-xs font-bold text-neutral-700 hover:bg-neutral-100 transition cursor-pointer"
+                    className="w-full sm:w-auto px-4 py-2 border border-neutral-200 dark:border-neutral-800 rounded-xl text-xs font-bold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 transition cursor-pointer"
                   >
                     {t('ipdAdmissionsPage.transferModal.cancel', 'Cancel')}
                   </button>

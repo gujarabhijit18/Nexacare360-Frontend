@@ -19,9 +19,9 @@ function formatDisplayValue(value: React.ReactNode): React.ReactNode {
 }
 
 const valueVariantClasses: Record<Exclude<DetailViewFieldVariant, 'badge'>, string> = {
-  default: 'text-sm font-semibold text-neutral-900 break-words block',
-  highlight: 'text-sm font-mono font-semibold text-indigo-600 break-words block',
-  mono: 'text-sm font-mono text-neutral-800 break-words block',
+  default: 'text-sm font-semibold text-neutral-900 dark:text-white break-words block',
+  highlight: 'text-sm font-mono font-semibold text-indigo-600 dark:text-indigo-400 break-words block',
+  mono: 'text-sm font-mono text-neutral-800 dark:text-neutral-200 break-words block',
 }
 
 export function DetailViewField({
@@ -44,8 +44,8 @@ export function DetailViewField({
           className={cn(
             'inline-flex mt-0.5 items-center px-2 py-0.5 rounded-full text-[9px] font-bold border',
             badgeActive
-              ? 'bg-emerald-50 border-emerald-100 text-emerald-600'
-              : 'bg-rose-50 border-rose-100 text-rose-600'
+              ? 'bg-emerald-50 dark:bg-emerald-500/10 border-emerald-100 dark:border-emerald-500/20 text-emerald-600'
+              : 'bg-rose-50 dark:bg-rose-500/10 border-rose-100 dark:border-rose-500/20 text-rose-600'
           )}
         >
           {displayValue}
@@ -66,7 +66,7 @@ export function DetailViewGrid({ children, className }: DetailViewGridProps) {
   return (
     <div
       className={cn(
-        'grid grid-cols-2 gap-4 bg-neutral-50 p-4 rounded-xl border border-neutral-150',
+        'grid grid-cols-2 gap-4 bg-neutral-50 dark:bg-[#0b0f19]/50 p-4 rounded-xl border border-neutral-150 dark:border-white/10',
         className
       )}
     >
@@ -87,7 +87,7 @@ export function DetailViewCloseButton({ onClick, className }: DetailViewCloseBut
         type="button"
         onClick={onClick}
         className={cn(
-          'px-4 py-2 rounded-xl border border-neutral-200 text-neutral-600 font-bold hover:bg-neutral-50 transition-all cursor-pointer',
+          'px-4 py-2 rounded-xl border border-neutral-200 text-neutral-600 dark:text-neutral-400 font-bold hover:bg-neutral-50 dark:bg-[#0b0f19]/50 transition-all cursor-pointer',
           className
         )}
       >
@@ -111,7 +111,7 @@ export function DetailViewBody({
   className,
 }: DetailViewBodyProps) {
   return (
-    <div className={cn('space-y-4 text-xs text-neutral-700', className)}>
+    <div className={cn('space-y-4 text-xs text-neutral-700 dark:text-neutral-300', className)}>
       {children}
       {showClose && onClose && <DetailViewCloseButton onClick={onClose} />}
     </div>

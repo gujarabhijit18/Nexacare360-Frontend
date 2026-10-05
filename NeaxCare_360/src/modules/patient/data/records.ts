@@ -1,4 +1,13 @@
 import type { MedicalRecord } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const initialRecords: MedicalRecord[] = [
   // Rahul Sharma (PAT-NC-001) at Hosp 1 (HOSP-001)

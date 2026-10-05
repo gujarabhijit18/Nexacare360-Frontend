@@ -12,6 +12,15 @@ import {
   claimsRecommendations,
   claimsActivity,
 } from '@/data/aiClaims';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIClaimVerificationPage() {
   return (

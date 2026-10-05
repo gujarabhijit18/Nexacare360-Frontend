@@ -8,6 +8,15 @@ import type { CallbackTicket, CallbackTicketStatus } from '../types';
 import { CallbackTicketDetails } from './CallbackTicketDetails';
 import { TicketSkeleton } from './VoiceAISkeletons';
 import { lightInputClassName } from './lightFormStyles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface CallbackTicketsProps {
   tickets: CallbackTicket[];

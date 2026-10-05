@@ -27,6 +27,15 @@ import {
 } from '../data';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function PharmacyDashboardPage() {
   const {

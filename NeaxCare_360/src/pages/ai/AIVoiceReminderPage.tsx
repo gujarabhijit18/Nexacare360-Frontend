@@ -32,6 +32,15 @@ import {
 } from '@/services/voiceReminderService';
 
 import { listPatientsApi, listAppointmentsApi } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIVoiceReminderPage() {
   // State for APIs

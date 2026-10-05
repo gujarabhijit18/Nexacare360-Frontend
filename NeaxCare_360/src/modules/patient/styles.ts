@@ -1,3 +1,11 @@
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
 /** Shared light-theme class tokens for the patient portal */
 export const patientShell = 'min-h-screen bg-neutral-100 text-neutral-900';
 export const patientCard = 'rounded-2xl border border-neutral-200 bg-white shadow-sm min-w-0';

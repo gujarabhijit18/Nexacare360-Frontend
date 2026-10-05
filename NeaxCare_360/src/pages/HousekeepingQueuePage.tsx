@@ -3,6 +3,8 @@ import { useApp } from '@/context/AppContext';
 import { useOverlayScrollLockAny } from '@/hooks/useOverlayScrollLock';
 import { updateBedApi, listFloorsApi } from '@/api/api';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import {
   Sparkles,
   Clock,
@@ -22,6 +24,15 @@ import {
   ShieldAlert,
   FileText
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export interface HousekeepingTask {
   id: string;
@@ -347,9 +358,7 @@ export function HousekeepingQueuePage() {
               <Sparkles className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900">
-                Housekeeping & Bed Sanitization Queue
-              </h1>
+              <PageHeader title="Housekeeping & Bed Sanitization Queue" />
               <p className="text-xs text-neutral-500 font-medium">
                 Track bed sanitization after discharge. Automatically transition bed status from Cleaning to Available.
               </p>

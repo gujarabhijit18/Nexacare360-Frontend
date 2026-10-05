@@ -39,6 +39,17 @@ import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface MedicalRecord {
   id: string;
@@ -761,9 +772,7 @@ export function MedicalRecordsPage() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900 tracking-tight">
-            Medical Records
-          </h1>
+          <PageHeader title="Medical Records" />
           <p className="text-neutral-500 text-sm mt-0.5">
             Maintain and review comprehensive patient medical files
           </p>

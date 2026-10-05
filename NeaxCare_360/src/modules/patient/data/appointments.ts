@@ -1,4 +1,13 @@
 import type { Appointment } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const today = new Date();
 const formatDate = (d: Date) => d.toISOString().split('T')[0];

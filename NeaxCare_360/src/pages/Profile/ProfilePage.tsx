@@ -5,6 +5,7 @@ import { ProfileHeader } from './components/ProfileHeader';
 import { ProfileInformation } from './components/ProfileInformation';
 import { ProfileForm } from './components/ProfileForm';
 import { ProfileSkeleton } from './components/ProfileSkeleton';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { motion } from 'framer-motion';
@@ -12,6 +13,15 @@ import { Edit3, AlertCircle, RefreshCw } from 'lucide-react';
 import { AxiosError } from 'axios';
 import { useApp } from '@/context/AppContext';
 import { writeProfileOverrideCache } from '@/utils/userProfileSync';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const ProfilePage: React.FC = () => {
   const { toast } = useToast();
@@ -123,6 +133,9 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <ResponsiveLayout fullWidth padding="none" className="space-y-8 text-left">
+      <div className="pt-2">
+        <PageHeader title="User Profile" subtitle="Manage your personal information and preferences" />
+      </div>
       <div className="relative">
         <ProfileHeader profile={profile} previewImage={previewImage} />
         {!isEditing && (

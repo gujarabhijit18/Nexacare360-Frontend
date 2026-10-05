@@ -54,6 +54,7 @@ import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { StatCard } from '@/components/cards/StatCard';
 import { Pagination } from '@/components/ui/Pagination';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import api, {
   listInventoryItemsApi,
   getInventoryItemByIdApi,
@@ -85,6 +86,15 @@ import api, {
   getInventoryDashboardApi,
   getApiErrorMessage
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 // Interfaces matching Swagger schema structures
 interface Warehouse {

@@ -9,6 +9,15 @@ import { LoginSupportLinks } from './patient-login/LoginSupportLinks';
 import { PatientLoginFormCard } from './patient-login/PatientLoginFormCard';
 import type { LoginMethod } from './patient-login/PatientLoginFormCard';
 import { EMAIL_REGEX, OTP_LENGTH, OTP_RESEND_SECONDS } from './patient-login/assets';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 function getLoginErrorMessage(err: unknown): string {
   if (err && typeof err === 'object' && 'message' in err) {

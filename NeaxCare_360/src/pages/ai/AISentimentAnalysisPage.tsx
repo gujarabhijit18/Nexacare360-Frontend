@@ -12,6 +12,15 @@ import {
   sentimentRecommendations,
   sentimentActivity,
 } from '@/data/aiSentiment';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AISentimentAnalysisPage() {
   return (

@@ -64,7 +64,7 @@ export function DashboardLayout() {
 
       <AIVoiceAssistant open={voiceOpen} onOpenChange={setVoiceOpen} />
 
-      <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 sm:right-6 z-50 flex flex-col items-end gap-3 max-w-[calc(100vw-1.5rem)]">
+      {/* <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 sm:right-6 z-50 flex flex-col items-end gap-3 max-w-[calc(100vw-1.5rem)]">
         {chatOpen && (
           <div className="w-[min(360px,calc(100vw-3rem))] h-[min(400px,calc(100dvh-8rem))] rounded-xl border border-neutral-200 bg-white shadow-lg dark:border-white/10 dark:bg-[#0b0f19] dark:shadow-xl p-4 flex flex-col">
             <div className="flex justify-between items-center mb-3 border-b border-neutral-100 dark:border-white/5 pb-2">
@@ -88,7 +88,7 @@ export function DashboardLayout() {
         >
           <Sparkles size={26} strokeWidth={2.25} aria-hidden />
         </button>
-      </div>
+      </div> */}
     </div>
   );
 }

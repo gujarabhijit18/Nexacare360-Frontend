@@ -12,6 +12,15 @@ import {
   reportsActivity,
   reportsRecommendations,
 } from '@/data/aiReports';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AISmartReportsPage() {
   const exportReport = (id: string) => {

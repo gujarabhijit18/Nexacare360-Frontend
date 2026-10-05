@@ -2,6 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { UserProfile } from '../../../types/profile';
 import { User, Mail, Phone, Calendar, MapPin, Camera } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface ProfileFormProps {
   profile: UserProfile;

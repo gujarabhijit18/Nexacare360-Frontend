@@ -42,7 +42,7 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = DialogPrimitive.Overlay.displayName
 
 const sheetVariants = cva(
-  'fixed z-50 bg-white shadow-2xl flex flex-col transition-transform duration-300 ease-in-out data-[state=closed]:duration-200',
+  'fixed z-50 bg-white dark:bg-[#0b0f19] dark:text-white shadow-2xl flex flex-col transition-transform duration-300 ease-in-out data-[state=closed]:duration-200',
   {
     variants: {
       side: {
@@ -87,7 +87,7 @@ const SheetHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      'flex items-center justify-between border-b border-neutral-200 px-6 py-4 shrink-0',
+      'flex items-center justify-between border-b border-neutral-200 dark:border-white/10 px-6 py-4 shrink-0',
       className
     )}
     {...props}
@@ -101,7 +101,7 @@ const SheetTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-lg font-bold text-neutral-900', className)}
+    className={cn('text-lg font-bold text-neutral-900 dark:text-white', className)}
     {...props}
   />
 ))
@@ -113,7 +113,7 @@ const SheetDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn('text-sm text-neutral-500', className)}
+    className={cn('text-sm text-neutral-500 dark:text-neutral-400', className)}
     {...props}
   />
 ))
@@ -138,7 +138,7 @@ const SheetFooter = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      'flex items-center justify-end gap-3 border-t border-neutral-200 px-6 py-4 shrink-0',
+      'flex items-center justify-end gap-3 border-t border-neutral-200 dark:border-white/10 px-6 py-4 shrink-0',
       className
     )}
     {...props}
@@ -153,7 +153,7 @@ const SheetCloseButton = React.forwardRef<
   <DialogPrimitive.Close
     ref={ref}
     className={cn(
-      'rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 transition-colors',
+      'rounded-lg p-1.5 text-neutral-400 dark:text-neutral-500 hover:bg-neutral-100 dark:hover:bg-white/5 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors',
       className
     )}
     {...props}

@@ -1,3 +1,11 @@
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
 interface FilterTabsProps {
   tabs: string[];
   active: string;

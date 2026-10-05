@@ -12,6 +12,15 @@ import { sendMessageApi, listMessagesApi, WhatsappMessage } from '@/api/whatsapp
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function AIMessageReminderPage() {
   const { toast } = useToast();

@@ -3487,5 +3487,30 @@ export declare const markAllNotificationsReadApi: () => Promise<ApiResponse<Reco
 
 export declare const resolveUploadFileUrl: (filePath: string | null | undefined) => string;
 
+export interface PatientVitalUpdatePayload {
+  temperature?: number;
+  blood_pressure?: string;
+  pulse_rate?: number;
+  oxygen_saturation?: number;
+  recorded_at?: string;
+  notes?: string;
+}
+
+export declare const updatePatientVitalApi: (
+  vitalId: number | string,
+  payload: PatientVitalUpdatePayload
+) => Promise<ApiResponse<any>>;
+
+export declare const recordPatientVitalsApi: (
+  nurseId: number | string,
+  patientId: number | string,
+  payload: PatientVitalUpdatePayload
+) => Promise<ApiResponse<any>>;
+
+export declare const listPatientVitalsApi: (
+  patientId: number | string,
+  params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
 declare const api: import('axios').AxiosInstance;
 export default api;

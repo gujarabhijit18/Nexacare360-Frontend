@@ -2,6 +2,15 @@ import type { VisitAppointment } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { isAppointmentBeforeScheduledTime } from '../services/checkInService';
 import { AlertCircle } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface CheckOutConfirmModalProps {
   open: boolean;
@@ -28,7 +37,7 @@ export function CheckOutConfirmModal({ open, visit, onConfirm, onClose, submitti
             Appointment Number: <span className="font-bold text-white">{visit?.appointmentNumber || visit?.appointmentId}</span>
           </p>
           <p className="text-neutral-400">
-            This will mark the visit as complete and release the patient from the consultation flow.
+            This will record check-out for the patient. The visit can then be finalized via the Complete button.
           </p>
 
           {isBeforeTime && (

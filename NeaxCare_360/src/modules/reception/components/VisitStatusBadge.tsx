@@ -1,4 +1,13 @@
 import type { VisitStatus } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const STATUS_CLASSES: Record<VisitStatus, string> = {
   Scheduled: 'bg-neutral-500/10 border-neutral-500/20 text-neutral-300',

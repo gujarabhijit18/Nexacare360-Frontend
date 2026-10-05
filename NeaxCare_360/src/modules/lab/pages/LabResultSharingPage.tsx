@@ -10,6 +10,15 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButt
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function LabResultSharingPage() {
   const { reports, resultShares, shareReport, refreshOrders } = useLab();

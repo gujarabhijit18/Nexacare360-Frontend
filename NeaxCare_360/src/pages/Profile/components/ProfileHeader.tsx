@@ -4,6 +4,15 @@ import { User, Shield, Award } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { resolveUserAvatarUrl } from '@/utils/userProfileSync';
 import { toTitleCase } from '@/utils/formatDisplayText';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface ProfileHeaderProps {
   profile: UserProfile;

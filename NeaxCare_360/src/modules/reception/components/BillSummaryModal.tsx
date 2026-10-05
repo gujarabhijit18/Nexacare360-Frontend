@@ -4,6 +4,15 @@ import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface BillSummaryModalProps {
   open: boolean;

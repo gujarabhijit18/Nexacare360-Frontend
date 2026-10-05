@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -38,7 +39,18 @@ import {
   getAppointmentByIdApi,
 } from '../api/api';
 
+import { AppTheme } from '@/theme/AppTheme';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export interface ConfirmedVisitItem {
   appointment_id: number;
@@ -149,11 +161,11 @@ const getStatusBadgeStyle = (statusStr?: string) => {
   if (s === 'no_show' || s === 'pending') {
     return 'bg-amber-50 border-amber-200 text-amber-700 font-bold';
   }
-  return 'bg-neutral-100 border-neutral-200 text-neutral-700 font-bold';
+  return 'bg-neutral-100 border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 font-bold';
 };
 
 const getQueueStatusStyle = (qStatus?: string | null) => {
-  if (!qStatus) return 'bg-neutral-100 text-neutral-600';
+  if (!qStatus) return 'bg-neutral-100 text-neutral-600 dark:text-neutral-500';
   const q = qStatus.toLowerCase();
   if (q.includes('waiting') || q.includes('queue')) {
     return 'bg-amber-50 border border-amber-200 text-amber-700 font-semibold';
@@ -164,10 +176,10 @@ const getQueueStatusStyle = (qStatus?: string | null) => {
   if (q.includes('completed')) {
     return 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold';
   }
-  return 'bg-neutral-100 border border-neutral-200 text-neutral-700 font-semibold';
+  return 'bg-neutral-100 border border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold';
 };
 
-const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string => {
+const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any, t?: any): string => {
   const apptNo = item.appointment_number || `#${item.appointment_id}`;
   const patName = item.patient_name || 'N/A';
   const patId = item.patient_id ? `#${item.patient_id}` : 'N/A';
@@ -175,7 +187,7 @@ const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string
   const deptName = item.department_name || 'N/A';
   const dateVal = formatDateDisplay(item.appointment_date);
   const timeVal = formatTimeDisplay(item.appointment_time);
-  const statusVal = item.status || 'Confirmed';
+  const statusVal = item.status ? (t ? t('status.' + item.status.toLowerCase().replace(/_([a-z])/g, g => g[1].toUpperCase()), { defaultValue: item.status }) : item.status) : (t ? t('confirmVisitList.status.confirmed') : 'Confirmed');
   const checkInVal = formatDateTimeDisplay(item.check_in_time);
   const queueVal = item.queue_status || 'N/A';
   const symptomsVal = detail?.symptoms || item.symptoms || 'No symptoms specified.';
@@ -322,26 +334,26 @@ const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string
   <div class="report-card">
     <div class="header">
       <h1>NEXACARE <span>360</span></h1>
-      <p>Confirmed Clinical Visit Record</p>
-      <div class="ref-id">Appt No: ${apptNo}</div>
+      <p>${t ? t('confirmVisitList.details.headerSubtitle') : 'Confirmed Clinical Visit Record'}</p>
+      <div class="ref-id">${t ? t('confirmVisitList.details.apptNo') : 'Appt No'}: ${apptNo}</div>
     </div>
     
     <div class="section-title">Patient & Doctor Information</div>
     <div class="info-grid">
       <div class="info-item">
-        <div class="info-label">Patient Name</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.patientName') : 'Patient Name'}</div>
         <div class="info-value">${patName}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Patient ID</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.patientId') : 'Patient ID'}</div>
         <div class="info-value">${patId}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Attending Doctor</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.doctorName') : 'Attending Doctor'}</div>
         <div class="info-value">${docName}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Department</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.departmentName') : 'Department'}</div>
         <div class="info-value">${deptName}</div>
       </div>
     </div>
@@ -349,37 +361,37 @@ const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string
     <div class="section-title">Visit Schedule & Status</div>
     <div class="info-grid">
       <div class="info-item">
-        <div class="info-label">Appointment Date & Time</div>
+        <div class="info-label">${t ? t('confirmVisitList.details.appointmentDate') : 'Appointment Date'} & Time</div>
         <div class="info-value">${dateVal} @ ${timeVal}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Status</div>
+        <div class="info-label">${t ? t('confirmVisitList.table.status') : 'Status'}</div>
         <div class="info-value"><span class="badge">${statusVal}</span></div>
       </div>
       <div class="info-item">
-        <div class="info-label">Check-in Time</div>
+        <div class="info-label">${t ? t('confirmVisitList.table.checkInTime') : 'Check-in Time'}</div>
         <div class="info-value">${checkInVal}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Queue Status</div>
+        <div class="info-label">${t ? t('confirmVisitList.table.queueStatus') : 'Queue Status'}</div>
         <div class="info-value">${queueVal}</div>
       </div>
     </div>
 
-    <div class="section-title">Symptoms Presentation</div>
+    <div class="section-title">${t ? t('confirmVisitList.details.symptomsTitle') : 'Symptoms Presentation'}</div>
     <div class="notes-box">${symptomsVal}</div>
 
-    <div class="section-title">Clinical Notes</div>
+    <div class="section-title">${t ? t('confirmVisitList.details.notesTitle') : 'Clinical Notes'}</div>
     <div class="notes-box">${notesVal}</div>
 
     <div class="footer">
       <div>
-        <span class="badge">Verified Backend Record</span>
+        <span class="badge">${t ? t('confirmVisitList.details.verifiedRecord') : 'Verified Backend Record'}</span>
         <div style="font-size: 9px; color: #94a3b8; margin-top: 6px;">Generated: ${new Date().toLocaleString()}</div>
       </div>
       <div class="signature-box">
         <div class="signature-line"></div>
-        <div class="signature-label">Authorized Signature</div>
+        <div class="signature-label">${t ? t('confirmVisitList.details.authorizedSignature') : 'Authorized Signature'}</div>
       </div>
     </div>
   </div>
@@ -388,6 +400,7 @@ const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string
 };
 
 export const ConfirmVisitListPage: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { activeRole } = useApp();
 
@@ -535,11 +548,11 @@ export const ConfirmVisitListPage: React.FC = () => {
           setTotalItems(res.data.total ?? items.length);
           setTotalPages(res.data.pages ?? 1);
         } else {
-          setError(res?.message || 'Unable to load confirmed visits.');
+          setError(res?.message || t('confirmVisitList.errors.loadFailed'));
           setVisitsList([]);
         }
       } catch (err: any) {
-        setError(err?.message || 'Unable to load confirmed visits.');
+        setError(err?.message || t('confirmVisitList.errors.loadFailed'));
         setVisitsList([]);
       } finally {
         setLoading(false);
@@ -608,7 +621,7 @@ export const ConfirmVisitListPage: React.FC = () => {
   const handlePrintReport = (visitItem: ConfirmedVisitItem) => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
-    const reportHtml = generateVisitReportHtml(visitItem, visitDetail);
+    const reportHtml = generateVisitReportHtml(visitItem, visitDetail, t);
     printWindow.document.write(reportHtml);
     printWindow.document.close();
     printWindow.focus();
@@ -634,15 +647,15 @@ export const ConfirmVisitListPage: React.FC = () => {
       <div className="flex items-start gap-2 sm:gap-3 min-w-0 w-full">
         <button
           onClick={() => navigate(`/${activeRole}/appointments`)}
-          className="p-2 sm:p-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all text-neutral-600 shadow-xs cursor-pointer shrink-0"
+          className="p-2 sm:p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all text-neutral-600 dark:text-neutral-500 shadow-xs cursor-pointer shrink-0"
           title="Back to Appointments"
         >
           <ChevronLeft size={18} />
         </button>
         <div className="min-w-0 flex-1 [&>div]:!mb-0">
           <PageHeader
-            title="Confirmed Visits"
-            subtitle="View and manage patients with confirmed appointments."
+            title={t("confirmVisitList.title")}
+            subtitle={t("confirmVisitList.subtitle")}
             action={
               <RefreshButton
                 onRefresh={handleRefresh}
@@ -665,24 +678,24 @@ export const ConfirmVisitListPage: React.FC = () => {
               onClick={() => fetchConfirmedVisits()}
               className="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-bold text-[10px] hover:bg-rose-700 cursor-pointer whitespace-nowrap"
             >
-              Try Again
+              {t("common.refresh") || "Try Again"}
             </button>
             <button
               onClick={() => setError(null)}
               className="text-rose-500 hover:text-rose-700 font-bold text-[10px] whitespace-nowrap"
             >
-              Dismiss
+              {t("common.close") || "Dismiss"}
             </button>
           </div>
         </div>
       )}
 
       {/* Filter Toolbar Card */}
-      <div className="p-3 sm:p-4 rounded-2xl border border-neutral-200 bg-white shadow-sm space-y-3 min-w-0 max-w-full w-full">
+      <div className="p-3 sm:p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm space-y-3 min-w-0 max-w-full w-full">
         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-700 dark:text-neutral-300 min-w-0">
             <Filter size={14} className="text-indigo-600 shrink-0" />
-            <span>Filter Visits</span>
+            <span>{t("confirmVisitList.filters.title")}</span>
           </div>
           {hasActiveFilters && (
             <button
@@ -699,17 +712,17 @@ export const ConfirmVisitListPage: React.FC = () => {
           <div className="relative group min-w-0 sm:col-span-2 lg:col-span-1 w-full">
             <Search
               size={14}
-              className="absolute left-3 top-3 text-neutral-400 group-focus-within:text-indigo-500 transition-colors"
+              className="absolute left-3 top-3 text-neutral-400 dark:text-neutral-500 group-focus-within:text-indigo-500 transition-colors"
             />
             <input
               type="text"
-              placeholder="Search patient, appointment number..."
+              placeholder={t("confirmVisitList.filters.searchPlaceholder")}
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 handleFilterChange();
               }}
-              className="w-full min-w-0 pl-9 pr-8 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all placeholder-neutral-400"
+              className="w-full min-w-0 pl-9 pr-8 py-2 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:bg-white dark:bg-neutral-900 transition-all placeholder-neutral-400"
             />
             {search && (
               <button
@@ -718,7 +731,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                   setSearch('');
                   handleFilterChange();
                 }}
-                className="absolute right-2.5 top-2.5 text-neutral-400 hover:text-neutral-600"
+                className="absolute right-2.5 top-2.5 text-neutral-400 dark:text-neutral-500 hover:text-neutral-600 dark:text-neutral-500"
               >
                 <X size={12} />
               </button>
@@ -733,9 +746,9 @@ export const ConfirmVisitListPage: React.FC = () => {
                 setDoctorId(e.target.value);
                 handleFilterChange();
               }}
-              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer truncate"
+              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:bg-white dark:bg-neutral-900 transition-all appearance-none font-medium cursor-pointer truncate"
             >
-              <option value="">All Doctors</option>
+              <option value="">{t("confirmVisitList.filters.allDoctors")}</option>
               {mergedDoctorsList.map((doc) => (
                 <option key={doc.id} value={String(doc.id)}>
                   Dr. {doc.first_name || ''} {doc.last_name || doc.name || ''}
@@ -744,7 +757,7 @@ export const ConfirmVisitListPage: React.FC = () => {
             </select>
             <Stethoscope
               size={12}
-              className="absolute right-3 top-3 text-neutral-400 pointer-events-none"
+              className="absolute right-3 top-3 text-neutral-400 dark:text-neutral-500 pointer-events-none"
             />
           </div>
 
@@ -756,9 +769,9 @@ export const ConfirmVisitListPage: React.FC = () => {
                 setDepartmentId(e.target.value);
                 handleFilterChange();
               }}
-              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer truncate"
+              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:bg-white dark:bg-neutral-900 transition-all appearance-none font-medium cursor-pointer truncate"
             >
-              <option value="">All Departments</option>
+              <option value="">{t("confirmVisitList.filters.allDepartments")}</option>
               {mergedDepartmentsList.map((dept) => (
                 <option key={dept.department_id || dept.id} value={String(dept.department_id || dept.id)}>
                   {dept.department_name || dept.name}
@@ -767,7 +780,7 @@ export const ConfirmVisitListPage: React.FC = () => {
             </select>
             <Building2
               size={12}
-              className="absolute right-3 top-3 text-neutral-400 pointer-events-none"
+              className="absolute right-3 top-3 text-neutral-400 dark:text-neutral-500 pointer-events-none"
             />
           </div>
 
@@ -780,34 +793,34 @@ export const ConfirmVisitListPage: React.FC = () => {
                 setAppointmentDate(e.target.value);
                 handleFilterChange();
               }}
-              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 border border-neutral-200 text-neutral-900 outline-none focus:border-indigo-500 focus:bg-white transition-all font-medium cursor-pointer"
+              className="w-full min-w-0 pr-9 px-3 py-2 rounded-xl text-xs bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 outline-none focus:border-indigo-500 focus:bg-white dark:bg-neutral-900 transition-all font-medium cursor-pointer"
             />
             <Calendar
               size={12}
-              className="absolute right-3 top-3 text-neutral-400 pointer-events-none"
+              className="absolute right-3 top-3 text-neutral-400 dark:text-neutral-500 pointer-events-none"
             />
           </div>
         </div>
       </div>
 
       {/* Confirmed Visits Data Table */}
-      <div className="rounded-2xl border border-neutral-200 bg-white overflow-hidden shadow-sm min-w-0 max-w-full w-full">
+      <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 overflow-hidden shadow-sm min-w-0 max-w-full w-full">
         <div className="w-full overflow-x-auto min-w-0 table-scroll-safe">
           <table className="w-full min-w-[56rem] border-collapse text-left">
             <thead>
-              <tr className="border-b border-neutral-100 bg-neutral-50/80 text-[10px] font-bold text-neutral-400 uppercase tracking-wider sticky top-0 z-10">
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 w-10 sm:w-12 whitespace-nowrap">Sr No</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">Appointment</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">Patient</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">Doctor & Dept</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[9rem]">Date & Time</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[5.5rem]">Status</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[6rem]">Queue Status</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">Check-in Time</th>
-                <th className="py-3 px-2 sm:py-3.5 sm:px-4 text-right min-w-[4.5rem] whitespace-nowrap">Actions</th>
+              <tr className="border-b border-neutral-100 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/80 text-[10px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wider sticky top-0 z-10">
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 w-10 sm:w-12 whitespace-nowrap">{t("confirmVisitList.table.srNo")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">{t("confirmVisitList.table.appointment")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">{t("confirmVisitList.table.patient")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[8rem]">{t("confirmVisitList.table.doctorDept")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[9rem]">{t("confirmVisitList.table.dateTime")}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[5.5rem]">${t ? t('confirmVisitList.table.status') : 'Status'}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[6rem]">${t ? t('confirmVisitList.table.queueStatus') : 'Queue Status'}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 min-w-[7rem]">${t ? t('confirmVisitList.table.checkInTime') : 'Check-in Time'}</th>
+                <th className="py-3 px-2 sm:py-3.5 sm:px-4 text-right min-w-[4.5rem] whitespace-nowrap">{t("confirmVisitList.table.actions")}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100 text-[11px] sm:text-xs text-neutral-700">
+            <tbody className="divide-y divide-neutral-100 text-[11px] sm:text-xs text-neutral-700 dark:text-neutral-300">
               {loading ? (
                 // Loading Skeleton Rows
                 Array.from({ length: 5 }).map((_, idx) => (
@@ -853,11 +866,11 @@ export const ConfirmVisitListPage: React.FC = () => {
                       <div className="h-12 w-12 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-500 mb-1">
                         <User size={24} />
                       </div>
-                      <h3 className="font-extrabold text-neutral-800 text-sm">
-                        No confirmed visits found
+                      <h3 className="font-extrabold text-neutral-800 dark:text-neutral-200 text-sm">
+                        {t("confirmVisitList.table.emptyTitle")}
                       </h3>
-                      <p className="text-xs text-neutral-400 max-w-[250px] mx-auto">
-                        There are no confirmed appointments matching the selected filters.
+                      <p className="text-xs text-neutral-400 dark:text-neutral-500 max-w-[250px] mx-auto">
+                        {t("confirmVisitList.table.emptySubtitle")}
                       </p>
                       {hasActiveFilters && (
                         <button
@@ -879,16 +892,16 @@ export const ConfirmVisitListPage: React.FC = () => {
                   return (
                     <tr
                       key={item.appointment_id}
-                      className="hover:bg-neutral-50/80 transition-colors"
+                      className="hover:bg-neutral-50 dark:hover:bg-neutral-800/80 transition-colors"
                     >
                       {/* Sr No */}
                       <td className="py-4 px-4 text-center">
-                        <span className="text-xs font-bold text-neutral-500">{srNo}</span>
+                        <span className="text-xs font-bold text-neutral-500 dark:text-neutral-500">{srNo}</span>
                       </td>
 
                       {/* Appointment Column */}
                       <td className="py-4 px-4">
-                        <p className="font-extrabold text-neutral-900">
+                        <p className="font-extrabold text-neutral-900 dark:text-neutral-100">
                           {item.appointment_number || `#${item.appointment_id}`}
                         </p>
                       </td>
@@ -900,7 +913,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                             {(item.patient_name || '?').charAt(0)}
                           </div>
                           <div>
-                            <p className="font-bold text-neutral-800">
+                            <p className="font-bold text-neutral-800 dark:text-neutral-200">
                               <ExpandableText text={item.patient_name || 'N/A'} maxLength={22} />
                             </p>
                           </div>
@@ -910,7 +923,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                       {/* Doctor & Department */}
                       <td className="py-4 px-4">
                         <div>
-                          <p className="font-semibold text-neutral-800">
+                          <p className="font-semibold text-neutral-800 dark:text-neutral-200">
                             <ExpandableText text={item.doctor_name || 'N/A'} maxLength={22} />
                           </p>
                           <p className="text-[10px] text-indigo-600 font-medium">
@@ -920,9 +933,9 @@ export const ConfirmVisitListPage: React.FC = () => {
                       </td>
 
                       {/* Appointment Date & Time */}
-                      <td className="py-4 px-4 font-semibold text-neutral-600">
+                      <td className="py-4 px-4 font-semibold text-neutral-600 dark:text-neutral-500">
                         <div className="flex items-center gap-1">
-                          <Clock size={11} className="text-neutral-400" />
+                          <Clock size={11} className="text-neutral-400 dark:text-neutral-500" />
                           <span>
                             {formatDateDisplay(item.appointment_date)} · {formatTimeDisplay(item.appointment_time)}
                           </span>
@@ -934,7 +947,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                         <span
                           className={`text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusBadgeClass}`}
                         >
-                          {item.status || 'Confirmed'}
+                          {item.status ? t(`status.${item.status.toLowerCase().replace(/_([a-z])/g, g => g[1].toUpperCase())}`, item.status) : t("confirmVisitList.status.confirmed")}
                         </span>
                       </td>
 
@@ -943,12 +956,12 @@ export const ConfirmVisitListPage: React.FC = () => {
                         <span
                           className={`text-[10px] px-2 py-0.5 rounded-lg ${queueBadgeClass}`}
                         >
-                          {item.queue_status || 'Not Started'}
+                          {item.queue_status || t("confirmVisitList.status.notStarted")}
                         </span>
                       </td>
 
                       {/* Check-in Time */}
-                      <td className="py-4 px-4 font-mono text-[11px] text-neutral-600">
+                      <td className="py-4 px-4 font-mono text-[11px] text-neutral-600 dark:text-neutral-500">
                         {formatDateTimeDisplay(item.check_in_time)}
                       </td>
 
@@ -957,7 +970,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                         <div className="flex items-center justify-end gap-2">
                           <ViewActionButton
                             onClick={() => handleViewVisit(item)}
-                            title="View Visit Details"
+                            title={t("common.view")}
                             size={12}
                           />
                         </div>
@@ -997,7 +1010,7 @@ export const ConfirmVisitListPage: React.FC = () => {
             <SheetTitle>
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                <span className="font-extrabold text-xs text-neutral-800 tracking-tight uppercase truncate">
+                <span className="font-extrabold text-xs text-neutral-800 dark:text-neutral-200 tracking-tight uppercase truncate">
                   Confirmed Visit Details & API Data
                 </span>
               </div>
@@ -1006,10 +1019,10 @@ export const ConfirmVisitListPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
             {viewLoading ? (
-              <div className="flex flex-col items-center justify-center py-16 text-neutral-400">
+              <div className="flex flex-col items-center justify-center py-16 text-neutral-400 dark:text-neutral-500">
                 <RefreshCw size={24} className="animate-spin text-indigo-500 mb-3" />
                 <p className="text-xs font-semibold">
-                  Fetching visit details from API...
+                  {t("confirmVisitList.details.fetching")}
                 </p>
               </div>
             ) : (
@@ -1020,74 +1033,74 @@ export const ConfirmVisitListPage: React.FC = () => {
 
                 return (
                   <DetailViewBody showClose={false}>
-                    <div className="space-y-6 text-neutral-800 text-xs w-full min-w-0 overflow-x-hidden">
+                    <div className="space-y-6 text-neutral-800 dark:text-neutral-200 text-xs w-full min-w-0 overflow-x-hidden">
                       {/* Header Info */}
-                      <div className="text-center pb-4 border-b border-neutral-100 space-y-1 w-full min-w-0">
-                        <h2 className="text-base sm:text-lg font-extrabold text-neutral-900 tracking-wider truncate px-2">
+                      <div className="text-center pb-4 border-b border-neutral-100 dark:border-neutral-800 space-y-1 w-full min-w-0">
+                        <h2 className="text-base sm:text-lg font-extrabold text-neutral-900 dark:text-neutral-100 tracking-wider truncate px-2">
                           NEXACARE 360 HEALTHCARE
                         </h2>
-                        <p className="text-[10px] text-neutral-400 font-semibold uppercase tracking-widest">
+                        <p className="text-[10px] text-neutral-400 dark:text-neutral-500 font-semibold uppercase tracking-widest">
                           Confirmed Visit Details
                         </p>
                         <div className="flex items-center justify-center gap-2 mt-1 flex-wrap px-2">
                           <span className="text-[10px] text-indigo-600 font-mono bg-indigo-50 px-2 py-0.5 rounded font-bold break-all text-center">
-                            Appt No: {item.appointment_number || `#${item.appointment_id}`}
+                            ${t ? t('confirmVisitList.details.apptNo') : 'Appt No'}: {item.appointment_number || `#${item.appointment_id}`}
                           </span>
                         </div>
                       </div>
 
                       <DetailViewGrid>
                         <DetailViewField
-                          label="Appointment ID"
+                          label={t("confirmVisitList.details.appointmentId")}
                           value={`#${item.appointment_id}`}
                           variant="mono"
                         />
                         <DetailViewField
-                          label="Appointment Number"
+                          label={t("confirmVisitList.details.appointmentNumber")}
                           value={item.appointment_number || 'N/A'}
                           variant="mono"
                         />
                         <DetailViewField
-                          label="Patient Name"
+                          label={t("confirmVisitList.details.patientName")}
                           value={item.patient_name}
                           fullWidth
                         />
                         <DetailViewField
-                          label="Patient ID"
+                          label={t("confirmVisitList.details.patientId")}
                           value={`#${item.patient_id}`}
                           variant="highlight"
                         />
                         <DetailViewField
-                          label="Doctor Name"
+                          label={t("confirmVisitList.details.doctorName")}
                           value={item.doctor_name}
                         />
                         <DetailViewField
-                          label="Department Name"
+                          label={t("confirmVisitList.details.departmentName")}
                           value={item.department_name}
                         />
                         <DetailViewField
-                          label="Appointment Date"
+                          label={t("confirmVisitList.details.appointmentDate")}
                           value={formatDateDisplay(item.appointment_date)}
                           variant="mono"
                         />
                         <DetailViewField
-                          label="Appointment Time"
+                          label={t("confirmVisitList.details.appointmentTime")}
                           value={formatTimeDisplay(item.appointment_time)}
                           variant="mono"
                         />
                         <DetailViewField
-                          label="Status"
-                          value={item.status || 'Confirmed'}
+                          label={t("confirmVisitList.table.status")}
+                          value={item.status ? t(`status.${item.status.toLowerCase().replace(/_([a-z])/g, g => g[1].toUpperCase())}`, item.status) : t("confirmVisitList.status.confirmed")}
                           variant="badge"
                           badgeActive={item.status?.toLowerCase() === 'confirmed' || item.status?.toLowerCase() === 'completed'}
                         />
                         <DetailViewField
-                          label="Queue Status"
-                          value={item.queue_status || 'Not Started'}
+                          label={t("confirmVisitList.table.queueStatus")}
+                          value={item.queue_status || t("confirmVisitList.status.notStarted")}
                           variant="highlight"
                         />
                         <DetailViewField
-                          label="Check-in Time"
+                          label={t("confirmVisitList.table.checkInTime")}
                           value={formatDateTimeDisplay(item.check_in_time)}
                           variant="mono"
                           fullWidth
@@ -1097,21 +1110,21 @@ export const ConfirmVisitListPage: React.FC = () => {
                       {/* Clinical Notes & Symptoms */}
                       <div className="space-y-4">
                         <div>
-                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-neutral-100 pb-1">
+                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-neutral-100 dark:border-neutral-800 pb-1">
                             Symptoms Presentation
                           </h4>
-                          <p className="text-xs text-neutral-600 bg-neutral-50 p-2.5 rounded-lg border border-neutral-100 leading-relaxed">
-                            {detail.symptoms || item.symptoms || 'No symptoms specified.'}
+                          <p className="text-xs text-neutral-600 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800 p-2.5 rounded-lg border border-neutral-100 dark:border-neutral-800 leading-relaxed">
+                            {detail.symptoms || item.symptoms || t("confirmVisitList.details.noSymptoms")}
                           </p>
                         </div>
 
                         <div>
-                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-neutral-100 pb-1">
+                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-neutral-100 dark:border-neutral-800 pb-1">
                             Clinical Notes
                           </h4>
-                          <div className="text-xs text-neutral-700 bg-neutral-50 p-3 rounded-lg border border-neutral-100 leading-relaxed whitespace-pre-wrap">
+                          <div className="text-xs text-neutral-700 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-800 p-3 rounded-lg border border-neutral-100 dark:border-neutral-800 leading-relaxed whitespace-pre-wrap">
                             <ExpandableText
-                              text={detail.notes || item.notes || 'No notes available.'}
+                              text={detail.notes || item.notes || t('confirmVisitList.details.noNotes')}
                               maxLength={100}
                             />
                           </div>
@@ -1119,7 +1132,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                       </div>
 
                       {/* Verification Badge */}
-                      <div className="pt-6 flex justify-between items-end border-t border-neutral-100">
+                      <div className="pt-6 flex justify-between items-end border-t border-neutral-100 dark:border-neutral-800">
                         <div className="space-y-1">
                           <span className="inline-flex px-2.5 py-1 bg-emerald-50 border border-emerald-100 rounded-lg text-emerald-600 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
                             <CheckCircle2 size={12} />
@@ -1127,10 +1140,10 @@ export const ConfirmVisitListPage: React.FC = () => {
                           </span>
                         </div>
                         <div className="text-center space-y-1">
-                          <div className="w-32 border-b border-neutral-300 mx-auto h-8 flex items-center justify-center text-[10px] text-neutral-400 italic">
+                          <div className="w-32 border-b border-neutral-300 mx-auto h-8 flex items-center justify-center text-[10px] text-neutral-400 dark:text-neutral-500 italic">
                             NexaCare 360
                           </div>
-                          <span className="block text-[9px] text-neutral-400 font-bold uppercase tracking-wider">
+                          <span className="block text-[9px] text-neutral-400 dark:text-neutral-500 font-bold uppercase tracking-wider">
                             Authorized Signature
                           </span>
                         </div>
@@ -1145,10 +1158,10 @@ export const ConfirmVisitListPage: React.FC = () => {
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-4 mt-2">
             <button
               onClick={() => selectedVisit && handlePrintReport(selectedVisit)}
-              className="w-full sm:w-auto px-4 py-2 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 transition-all font-bold text-xs text-neutral-700 shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full sm:w-auto px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all font-bold text-xs text-neutral-700 dark:text-neutral-300 shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Printer size={12} className="shrink-0" />
-              <span>Print / Save PDF</span>
+              <span>{t("confirmVisitList.details.printBtn")}</span>
             </button>
             <button
               onClick={() => {

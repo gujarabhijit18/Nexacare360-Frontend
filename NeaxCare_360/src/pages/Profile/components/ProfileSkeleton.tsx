@@ -1,5 +1,14 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const ProfileSkeleton: React.FC = () => {
   return (

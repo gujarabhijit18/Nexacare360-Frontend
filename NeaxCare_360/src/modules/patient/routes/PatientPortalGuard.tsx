@@ -1,5 +1,14 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function PatientPortalGuard({ children }: { children: React.ReactNode }) {
   const { isLoggedIn, isGuest, isLoading, selectedPatientId } = usePatientPortal();

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { useApp } from '@/context/AppContext';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import {
   Radio,
   Clock,
@@ -16,6 +18,15 @@ import {
   Download,
   Check
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface RadiologyOrder {
   id: string;
@@ -141,7 +152,7 @@ export function RadiologyModulePage() {
         <div>
           <div className="flex items-center gap-2">
             <Radio className="h-6 w-6 text-cyan-500" />
-            <h1 className="text-2xl font-bold tracking-tight">Radiology & Imaging Sub-System</h1>
+            <PageHeader title="Radiology & Imaging Sub-System" />
           </div>
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
             Workflow: ORDERED → SCHEDULED → PATIENT_READY → SCAN_COMPLETED → RESULT_ENTERED → VERIFIED → REPORT_READY.

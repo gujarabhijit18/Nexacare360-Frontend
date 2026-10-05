@@ -55,6 +55,8 @@ import {
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { getUpdateSuccessMessage, SuccessPopup } from '@/utils/updateSuccess';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { PageHeader } from '@/components/layout/PageHeader';
 import type {
   Doctor,
   AvailabilityStatus,
@@ -64,6 +66,15 @@ import type {
   Department,
   PaginatedDepartments,
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const DAY_TO_API: Record<string, number> = {

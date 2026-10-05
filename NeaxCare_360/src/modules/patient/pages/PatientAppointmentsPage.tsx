@@ -39,6 +39,15 @@ import {
 } from '@/components/ui/sheet';
 import { patientCard, patientInput, patientSelect, patientTableWrap, patientDialogContent } from '../styles';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const CONSULTATION_TYPES: ConsultationType[] = ['In-Person', 'Video', 'Follow-up'];
 

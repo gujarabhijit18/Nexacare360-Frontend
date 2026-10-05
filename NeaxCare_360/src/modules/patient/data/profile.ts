@@ -1,4 +1,13 @@
 import type { PatientProfile, PatientLocation, LinkedPatient } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const MOCK_VALID_PHONE = '9876543210';
 export const MOCK_VALID_OTP = '123456';

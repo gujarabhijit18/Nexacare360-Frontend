@@ -4,6 +4,15 @@ import { initialLabReports } from './labReports';
 import { initialPrescriptions } from './prescriptions';
 import { initialRecords } from './records';
 import { initialNotifications } from './notifications';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function computeDashboardStats(): DashboardStats {
   const upcoming = initialAppointments.filter(

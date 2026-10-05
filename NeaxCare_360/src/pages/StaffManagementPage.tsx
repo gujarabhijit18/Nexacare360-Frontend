@@ -53,6 +53,17 @@ import type {
 } from '@/api/api';
 
 import { StaffScheduleManagement } from '@/components/staff/StaffScheduleManagement';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const STAFF_ROLES = ['Nurse', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician'] as const;
 
@@ -522,9 +533,7 @@ export function StaffManagementPage() {
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-neutral-900">
-              {pageTitle}
-            </h1>
+            <PageHeader title={pageTitle} />
             {!isAdmin && (
               <Badge variant="secondary" className="flex items-center gap-1 bg-neutral-200 text-neutral-600 border-none px-2 py-0.5">
                 <Shield size={12} /> Viewer Mode

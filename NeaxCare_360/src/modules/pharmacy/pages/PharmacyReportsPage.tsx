@@ -50,6 +50,15 @@ import {
   yearlySalesReport,
 } from '../data';
 import type { SalesReportData } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function PharmacyReportsPage() {
   const { medicines, invoices, salesReport, fetchSalesReport, lowStockAlerts, fetchLowStockAlerts, loading: contextLoading, loadAllData } = usePharmacy() as any;

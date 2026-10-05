@@ -6,6 +6,15 @@ import { Input } from '@/components/ui/input';
 import type { VoiceDocument } from '../types';
 import { DOCUMENT_SOURCES, VOICE_LANGUAGES } from '../data';
 import { lightInputClassName, lightSelectClassName, lightTextareaClassName } from './lightFormStyles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface DocumentDialogProps {
   open: boolean;

@@ -7,6 +7,15 @@ import { cn } from '@/lib/utils';
 import type { AnalyticsDateRange, VoiceAnalyticsSummaryApiResponse } from '../types';
 import { API_LANGUAGE_CODES } from '../types';
 import { AnalyticsSkeleton } from './VoiceAISkeletons';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface AnalyticsSectionProps {
   data: VoiceAnalyticsSummaryApiResponse | null;

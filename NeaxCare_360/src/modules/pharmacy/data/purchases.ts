@@ -1,4 +1,13 @@
 import type { PurchaseOrder } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export const pharmacyPurchases: PurchaseOrder[] = [
   { id: 'PO-2201', supplier: 'MedPlus Distributors', medicineCount: 6, totalAmount: 25800, orderDate: '2026-05-20', deliveryStatus: 'Delivered', medicines: 'Dolo 650 Tablet (120), AZ500 (30)' },

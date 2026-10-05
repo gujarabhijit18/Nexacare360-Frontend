@@ -45,6 +45,17 @@ import { useToast } from '@/hooks/useToast';
 import { useOverlayScrollLock } from '@/hooks/useOverlayScrollLock';
 import { showApiError } from '@/utils/showApiError';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PrescriptionItemSummary {
   name: string;
@@ -1259,9 +1270,7 @@ export function PrescriptionManagementPage() {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-neutral-200 pb-4">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900 tracking-tight">
-            Prescription Management
-          </h1>
+          <PageHeader title="Prescription Management" />
           <p className="text-neutral-500 text-sm mt-0.5">
             Create, update, and manage patient clinical prescriptions
           </p>

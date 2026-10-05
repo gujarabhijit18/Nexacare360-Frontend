@@ -20,6 +20,15 @@ import { DOCUMENT_SOURCES, VOICE_LANGUAGES } from '../data';
 import { DocumentDialog } from './DocumentDialog';
 import { DocumentSkeleton } from './VoiceAISkeletons';
 import { lightInputClassName, lightSelectClassName } from './lightFormStyles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface DocumentSectionProps {
   documents: VoiceDocument[];

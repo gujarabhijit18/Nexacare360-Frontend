@@ -6,6 +6,15 @@ import { PatientVitalsPanel } from '@/components/clinical-monitoring/PatientVita
 import { useIcuDevices } from '@/hooks/useIcuDevices';
 import { useLiveVitals, useMonitoredBeds } from '@/hooks/useLiveVitals';
 import { buildLiveMonitoringKpis, formatVitalsTimestamp } from '@/services/icuVitalsService';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function CmsLiveMonitoringPage() {
   const {

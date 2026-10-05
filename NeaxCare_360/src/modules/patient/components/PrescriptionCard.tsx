@@ -4,6 +4,15 @@ import type { Prescription } from '../types';
 import { Button } from '@/components/ui/button';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { patientCard, patientTableWrap } from '../styles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export function PrescriptionCard({ prescription }: { prescription: Prescription }) {
   const { showToast } = usePatientPortal();

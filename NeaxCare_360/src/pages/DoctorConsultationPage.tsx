@@ -10,6 +10,8 @@ import {
   completeQueueTokenApi,
 } from '@/api/api';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import {
   Stethoscope,
   User,
@@ -39,6 +41,15 @@ import {
   Layers,
   Heart
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PrescriptionItem {
   medicineName: string;
@@ -527,9 +538,7 @@ export function DoctorConsultationPage() {
               <Stethoscope className="h-6 w-6" />
             </div>
             <div>
-              <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900">
-                Doctor Consultation Workspace
-              </h1>
+              <PageHeader title="Doctor Consultation Workspace" />
               <p className="text-xs text-neutral-500 font-medium">
                 Live patient queue, EMR consultation, digital prescriptions & diagnostic lab orders.
               </p>

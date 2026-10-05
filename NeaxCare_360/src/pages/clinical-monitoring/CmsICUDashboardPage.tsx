@@ -5,6 +5,15 @@ import { CriticalAlertsPanel } from '@/components/clinical-monitoring/CriticalAl
 import { useApp } from '@/context/AppContext';
 import { cmsPatients, icuDashboardKpis, cmsRecentActivity, statusStyles } from '@/data/cms';
 import { CmsStatusBadge } from './CmsStatusBadge';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const icuPatients = cmsPatients.filter((p) => p.ward.startsWith('ICU'));
 

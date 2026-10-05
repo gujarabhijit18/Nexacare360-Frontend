@@ -3,6 +3,8 @@ import { useApp } from '@/context/AppContext';
 import { usePharmacy } from '@/modules/pharmacy/context/PharmacyContext';
 import { updatePrescriptionApi, dispensePrescriptionApi } from '@/api/api';
 import { StatCard } from '@/components/cards/StatCard';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import {
   Pill,
   Package,
@@ -24,6 +26,15 @@ import {
   TrendingUp,
   AlertCircle
 } from 'lucide-react';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface PrescriptionQueueItem {
   id: string;
@@ -323,9 +334,7 @@ export function PharmacyDispensePage() {
             <Package className="h-7 w-7" />
           </div>
           <div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900">
-              Pharmacy Dispensing & Medicine Returns
-            </h1>
+            <PageHeader title="Pharmacy Dispensing & Medicine Returns" />
             <p className="text-xs text-neutral-500 mt-1 font-medium">
               Real-time prescription dispensing queue, stock reservation, and patient returns
             </p>

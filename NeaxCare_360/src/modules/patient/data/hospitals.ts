@@ -1,4 +1,13 @@
 import type { Hospital, HospitalProfile } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const hospitalBaseLogo = (name: string, bg: string = '2563eb') => {
   const encoded = encodeURIComponent(name);

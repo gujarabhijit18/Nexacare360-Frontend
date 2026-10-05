@@ -21,11 +21,14 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { type NurseTask, type TaskStatus, type TaskType } from '../data';
+import { nurseTasks, type NurseTask, type TaskStatus, type TaskType } from '../data';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
+import { cn } from '@/lib/utils';
+import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { StatCard } from '@/components/cards/StatCard';
 import {
   parseNurseId,
   listNurseTasksApi,
@@ -37,6 +40,15 @@ import {
   listPatientsApi,
   type NurseTaskResponse,
 } from '@/api/api';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const TASK_TYPES: TaskType[] = [
   'Dressing',
@@ -348,8 +360,14 @@ export function NurseTasksPage() {
             toast.success(`Loaded ${mapped.length} tasks from server.`);
           }
         } else {
-          // Strictly show zero tasks if server returns empty list (no hardcoded fallbacks)
+          // Empty list returned from server
           setTasks([]);
+          setServerCounts({
+            total: 0,
+            pending: 0,
+            completed: 0,
+            delayed: 0,
+          });
           setIsLiveApi(true);
           if (isManual) {
             toast.info('0 daily tasks currently scheduled on server.');
@@ -358,8 +376,15 @@ export function NurseTasksPage() {
       } catch (err: any) {
         console.warn('Nurse daily tasks API error:', err?.message || err);
         setIsLiveApi(false);
-        setTasks([]);
-        setApiError(err?.message || 'Failed to fetch tasks from server');
+        // Fallback to offline standard nurse tasks so cards and dashboard don't collapse
+        setTasks(nurseTasks);
+        setServerCounts({
+          total: nurseTasks.length,
+          pending: nurseTasks.filter(t => t.status === 'Pending').length,
+          completed: nurseTasks.filter(t => t.status === 'Completed').length,
+          delayed: nurseTasks.filter(t => t.status === 'Delayed').length,
+        });
+        setApiError(err?.response?.data?.detail || err?.message || 'Failed to fetch tasks from server');
         if (isManual) {
           toast.error('Failed to connect to backend server for nurse tasks.');
         }
@@ -484,7 +509,7 @@ export function NurseTasksPage() {
 
   return (
     <ResponsiveLayout
-      className="min-h-full space-y-6 text-neutral-900 p-4 md:p-6"
+      className="min-h-full space-y-4 sm:space-y-6 text-neutral-900 dark:text-neutral-100 p-4 md:p-6"
       fullWidth
       padding="none"
     >
@@ -513,14 +538,14 @@ export function NurseTasksPage() {
       />
 
       {/* Nurse Station Indicator Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-neutral-200/80 bg-white shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-[#0b0f19]/70 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-primary-50 border border-primary-200 flex items-center justify-center text-primary-600">
+          <div className="h-10 w-10 rounded-xl bg-primary-50 dark:bg-primary-950/30 border border-primary-200 dark:border-primary-800/40 flex items-center justify-center text-primary-600 dark:text-primary-400">
             <UserCheck size={20} />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-neutral-900">
+              <span className="text-sm font-bold text-neutral-900 dark:text-white">
                 {activeNurseDisplayName}
               </span>
 
@@ -528,7 +553,7 @@ export function NurseTasksPage() {
               {availableNurses.length > 1 ? (
                 <div className="relative inline-block">
                   <select
-                    className="text-[11px] font-semibold bg-neutral-50 text-primary-700 border border-neutral-200 rounded px-2 py-0.5 focus:outline-none cursor-pointer"
+                    className="text-[11px] font-semibold bg-neutral-50 dark:bg-neutral-800 text-primary-700 dark:text-primary-300 border border-neutral-200 dark:border-neutral-700 rounded px-2 py-0.5 focus:outline-none cursor-pointer"
                     value={activeNurseId}
                     onChange={e => setActiveNurseId(Number(e.target.value))}
                   >
@@ -540,12 +565,12 @@ export function NurseTasksPage() {
                   </select>
                 </div>
               ) : (
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary-50 text-primary-700 border border-primary-200 font-mono">
+                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-primary-50 dark:bg-primary-950/30 text-primary-700 dark:text-primary-300 border border-primary-200 dark:border-primary-800/40 font-mono">
                   Nurse ID: {activeNurseId}
                 </span>
               )}
             </div>
-            <p className="text-xs text-neutral-500 font-medium">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium">
               {activeNurseInfo?.shift ? `Shift: ${activeNurseInfo.shift} • Active Duty Schedule` : 'Active Duty Schedule'}
             </p>
           </div>
@@ -553,73 +578,152 @@ export function NurseTasksPage() {
 
         <div className="flex items-center gap-2">
           {isLiveApi ? (
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 px-3 py-1 rounded-full">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               Live Server Connected
             </span>
           ) : (
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-neutral-700 bg-neutral-100 border border-neutral-200 px-3 py-1 rounded-full">
-              <WifiOff size={13} className="text-neutral-500" />
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 px-3 py-1 rounded-full">
+              <WifiOff size={13} className="text-neutral-500 dark:text-neutral-400" />
               Backend Offline
             </span>
           )}
         </div>
       </div>
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {/* Total */}
-        <div className="p-4 rounded-xl border border-neutral-200/80 bg-white shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 border border-blue-200">
-              <ClipboardList size={22} />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-neutral-900 tracking-tight">{total}</p>
-              <p className="text-xs text-neutral-500 font-medium">Total Tasks</p>
-            </div>
-          </div>
-        </div>
+      {/* Loading Skeleton matching Hospital Admin Dashboard */}
+      {loading && (
+        <BentoGrid className="!grid !grid-cols-2 lg:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <BentoCell key={index}>
+              <div className="bg-white dark:bg-[#0b0f19]/70 border border-neutral-100 dark:border-white/5 rounded-xl p-4 shadow-xs flex items-center gap-4 animate-pulse">
+                <div className="h-10 w-10 rounded-lg bg-neutral-100 dark:bg-neutral-800" />
+                <div className="flex-1">
+                  <div className="h-3 w-20 bg-neutral-100 dark:bg-neutral-800 rounded mb-2" />
+                  <div className="h-6 w-10 bg-neutral-100 dark:bg-neutral-800 rounded" />
+                </div>
+              </div>
+            </BentoCell>
+          ))}
+        </BentoGrid>
+      )}
 
-        {/* Pending */}
-        <div className="p-4 rounded-xl border border-neutral-200/80 bg-white shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
-              <Clock size={22} />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-amber-600 tracking-tight">{pending}</p>
-              <p className="text-xs text-neutral-500 font-medium">Pending Tasks</p>
-            </div>
+      {/* API Error Alert State */}
+      {!loading && apiError && (
+        <div className="w-full py-3 sm:py-3.5 px-4 rounded-xl border border-rose-500/30 bg-rose-50 dark:bg-rose-950/20 text-rose-700 dark:text-rose-400 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle size={16} className="shrink-0 text-rose-500" />
+            <span className="truncate">{apiError}</span>
           </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/40 shrink-0 cursor-pointer"
+            onClick={() => fetchTasks(true)}
+          >
+            Retry
+          </Button>
         </div>
+      )}
 
-        {/* Completed */}
-        <div className="p-4 rounded-xl border border-neutral-200/80 bg-white shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200">
-              <CheckCircle2 size={22} />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-emerald-600 tracking-tight">{completed}</p>
-              <p className="text-xs text-neutral-500 font-medium">Completed</p>
-            </div>
-          </div>
-        </div>
+      {/* Main KPI Cards Grid following Hospital Admin Dashboard pattern */}
+      {!loading && (
+        <BentoGrid className="!grid !grid-cols-2 lg:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
+          <BentoCell>
+            <StatCard
+              title="Total Tasks"
+              value={total}
+              hint="All daily scheduled tasks"
+              icon={ClipboardList}
+              color="blue"
+              className={cn(
+                "cursor-pointer hover:scale-[1.02] transition-all duration-200 h-full select-none",
+                filter === 'All' && "ring-2 ring-blue-500/40 dark:ring-blue-400/40 shadow-sm"
+              )}
+              role="button"
+              tabIndex={0}
+              onClick={() => setFilter('All')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setFilter('All');
+                }
+              }}
+            />
+          </BentoCell>
 
-        {/* Delayed */}
-        <div className="p-4 rounded-xl border border-neutral-200/80 bg-white shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-200">
-              <AlertTriangle size={22} />
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-rose-600 tracking-tight">{delayed}</p>
-              <p className="text-xs text-neutral-500 font-medium">Delayed</p>
-            </div>
-          </div>
-        </div>
-      </div>
+          <BentoCell>
+            <StatCard
+              title="Pending Tasks"
+              value={pending}
+              hint="Awaiting completion"
+              icon={Clock}
+              color="amber"
+              showAlertDot={pending > 0}
+              className={cn(
+                "cursor-pointer hover:scale-[1.02] transition-all duration-200 h-full select-none",
+                filter === 'Pending' && "ring-2 ring-amber-500/40 dark:ring-amber-400/40 shadow-sm"
+              )}
+              role="button"
+              tabIndex={0}
+              onClick={() => setFilter('Pending')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setFilter('Pending');
+                }
+              }}
+            />
+          </BentoCell>
+
+          <BentoCell>
+            <StatCard
+              title="Completed"
+              value={completed}
+              hint="Finished on schedule"
+              icon={CheckCircle2}
+              color="emerald"
+              className={cn(
+                "cursor-pointer hover:scale-[1.02] transition-all duration-200 h-full select-none",
+                filter === 'Completed' && "ring-2 ring-emerald-500/40 dark:ring-emerald-400/40 shadow-sm"
+              )}
+              role="button"
+              tabIndex={0}
+              onClick={() => setFilter('Completed')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setFilter('Completed');
+                }
+              }}
+            />
+          </BentoCell>
+
+          <BentoCell>
+            <StatCard
+              title="Delayed"
+              value={delayed}
+              hint="Requires priority triage"
+              icon={AlertTriangle}
+              color="rose"
+              showAlertDot={delayed > 0}
+              className={cn(
+                "cursor-pointer hover:scale-[1.02] transition-all duration-200 h-full select-none",
+                filter === 'Delayed' && "ring-2 ring-rose-500/40 dark:ring-rose-400/40 shadow-sm"
+              )}
+              role="button"
+              tabIndex={0}
+              onClick={() => setFilter('Delayed')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setFilter('Delayed');
+                }
+              }}
+            />
+          </BentoCell>
+        </BentoGrid>
+      )}
 
       {/* Search and Filters */}
       <div className="space-y-3">
@@ -644,7 +748,7 @@ export function NurseTasksPage() {
               className={`px-3 py-1 rounded-full transition-all border shrink-0 text-xs ${
                 typeFilter === type
                   ? 'bg-primary-600 text-white border-primary-600 shadow-xs font-semibold'
-                  : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50 hover:text-neutral-900 font-medium'
+                  : 'bg-white dark:bg-[#0b0f19]/70 text-neutral-700 dark:text-neutral-300 border-neutral-200 dark:border-white/10 hover:bg-neutral-50 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white font-medium'
               }`}
             >
               {type}
@@ -655,24 +759,24 @@ export function NurseTasksPage() {
 
       {/* Tasks Table */}
       {loading ? (
-        <div className="p-12 text-center rounded-2xl border border-neutral-200 bg-white shadow-xs">
-          <div className="inline-flex items-center justify-center p-4 rounded-full bg-primary-50 text-primary-600 mb-4 animate-spin">
+        <div className="p-12 text-center rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19]/70 shadow-xs">
+          <div className="inline-flex items-center justify-center p-4 rounded-full bg-primary-50 dark:bg-primary-950/40 text-primary-600 dark:text-primary-400 mb-4 animate-spin">
             <RefreshCw size={28} />
           </div>
-          <h3 className="text-base font-bold text-neutral-900 mb-1">
+          <h3 className="text-base font-bold text-neutral-900 dark:text-white mb-1">
             Loading Daily Tasks...
           </h3>
-          <p className="text-xs text-neutral-500">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">
             Fetching nurse duty schedule
           </p>
         </div>
       ) : filteredRows.length === 0 ? (
-        <div className="p-12 text-center rounded-2xl border border-neutral-200 bg-white shadow-xs">
-          <div className="inline-flex items-center justify-center p-4 rounded-full bg-neutral-100 text-neutral-500 mb-4">
+        <div className="p-12 text-center rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#0b0f19]/70 shadow-xs">
+          <div className="inline-flex items-center justify-center p-4 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-500 dark:text-neutral-400 mb-4">
             <ClipboardList size={32} />
           </div>
-          <h3 className="text-base font-bold text-neutral-900 mb-1">No Daily Tasks Found</h3>
-          <p className="text-xs text-neutral-500 max-w-sm mx-auto mb-4">
+          <h3 className="text-base font-bold text-neutral-900 dark:text-white mb-1">No Daily Tasks Found</h3>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto mb-4">
             {search || filter !== 'All' || typeFilter !== 'All'
               ? 'No tasks match your active filter criteria. Try resetting search filters.'
               : 'There are currently no daily tasks scheduled. Click "Add Daily Task" to create one.'}
@@ -710,10 +814,24 @@ export function NurseTasksPage() {
               header: 'Patient Name',
               render: r => (
                 <div>
-                  <span className="font-bold text-neutral-900 block text-xs">{r.patientName}</span>
-                  <span className="text-[11px] text-neutral-500 flex items-center gap-1 font-medium mt-0.5">
-                    <Building2 size={12} className="text-neutral-400" />
+                  <span className="font-bold text-neutral-900 dark:text-white block text-xs">{r.patientName}</span>
+                  <span className="text-[11px] text-neutral-500 dark:text-neutral-400 flex items-center gap-1 font-medium mt-0.5">
+                    <Building2 size={12} className="text-neutral-400 dark:text-neutral-500" />
                     Room: {r.room}
+                  </span>
+                </div>
+              ),
+            },
+            {
+              key: 'nurse',
+              header: 'Nurse Name',
+              render: () => (
+                <div>
+                  <span className="font-semibold text-neutral-900 dark:text-white block text-xs">
+                    {activeNurseDisplayName}
+                  </span>
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono">
+                    ID #{activeNurseId}
                   </span>
                 </div>
               ),
@@ -725,17 +843,17 @@ export function NurseTasksPage() {
                 const getBadgeColor = (type: string) => {
                   switch (type) {
                     case 'Dressing':
-                      return 'bg-purple-50 text-purple-700 border-purple-200';
+                      return 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/40';
                     case 'Injection':
-                      return 'bg-rose-50 text-rose-700 border-rose-200';
+                      return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40';
                     case 'Lab Sample Collection':
-                      return 'bg-cyan-50 text-cyan-700 border-cyan-200';
+                      return 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300 dark:border-cyan-800/40';
                     case 'Vitals Check':
-                      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                      return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40';
                     case 'Medication':
-                      return 'bg-blue-50 text-blue-700 border-blue-200';
+                      return 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/40';
                     default:
-                      return 'bg-neutral-100 text-neutral-700 border-neutral-200';
+                      return 'bg-neutral-100 text-neutral-700 border-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:border-neutral-700';
                   }
                 };
                 return (
@@ -753,8 +871,8 @@ export function NurseTasksPage() {
               key: 'time',
               header: 'Scheduled / Due',
               render: r => (
-                <div className="flex items-center gap-1.5 text-neutral-700 font-mono text-xs">
-                  <Clock size={13} className="text-neutral-400" />
+                <div className="flex items-center gap-1.5 text-neutral-700 dark:text-neutral-300 font-mono text-xs">
+                  <Clock size={13} className="text-neutral-400 dark:text-neutral-500" />
                   {r.scheduledTime}
                 </div>
               ),
@@ -768,7 +886,7 @@ export function NurseTasksPage() {
               key: 'notes',
               header: 'Description / Notes',
               render: r => (
-                <span className="text-xs text-neutral-600 max-w-xs truncate block" title={r.notes}>
+                <span className="text-xs text-neutral-600 dark:text-neutral-400 max-w-xs truncate block" title={r.notes}>
                   {r.notes || '—'}
                 </span>
               ),

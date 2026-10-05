@@ -14,6 +14,15 @@ import {
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
 import { setMockVisitStatus, getVisitStatusOverride } from '../data/mockVisits';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 export async function fetchTokenCancelReason(appointmentId: string): Promise<string | null> {
   if (!appointmentId) return null;
@@ -1081,6 +1090,45 @@ export function markTokenCompleted(appointmentId?: string | number): void {
   } catch { }
 }
 
+export function markAppointmentCompleted(appointmentId?: string | number): void {
+  if (!appointmentId) return;
+  try {
+    const raw = localStorage.getItem('reception_completed_appts_v1');
+    const set: string[] = raw ? JSON.parse(raw) : [];
+    const idStr = String(appointmentId);
+    const cleanId = idStr.replace(/\D/g, '');
+    if (!set.includes(idStr)) set.push(idStr);
+    if (cleanId && !set.includes(cleanId)) set.push(cleanId);
+    localStorage.setItem('reception_completed_appts_v1', JSON.stringify(set));
+  } catch { }
+}
+
+export function isAppointmentCompleted(appointmentId?: string | number): boolean {
+  if (!appointmentId) return false;
+  const apptIdStr = String(appointmentId);
+  const cleanId = apptIdStr.replace(/\D/g, '');
+
+  try {
+    const raw = localStorage.getItem('reception_completed_appts_v1');
+    if (raw) {
+      const set: string[] = JSON.parse(raw);
+      if (Array.isArray(set) && (set.includes(apptIdStr) || (cleanId && set.includes(cleanId)))) {
+        return true;
+      }
+    }
+  } catch { }
+
+  const override = getVisitStatusOverride(apptIdStr) || (cleanId ? getVisitStatusOverride(cleanId) : null);
+  if (override) {
+    const s = String(override).toLowerCase();
+    if (s === 'completed') {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function isAppointmentCheckedOut(appointmentId?: string | number): boolean {
   if (!appointmentId) return false;
   const apptIdStr = String(appointmentId);
@@ -1099,7 +1147,7 @@ export function isAppointmentCheckedOut(appointmentId?: string | number): boolea
   const override = getVisitStatusOverride(apptIdStr) || (cleanId ? getVisitStatusOverride(cleanId) : null);
   if (override) {
     const s = String(override).toLowerCase();
-    if (s === 'checked out' || s === 'checked-out' || s === 'completed') {
+    if (s === 'checked out' || s === 'checked-out') {
       return true;
     }
   }

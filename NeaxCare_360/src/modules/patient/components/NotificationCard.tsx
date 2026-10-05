@@ -3,6 +3,15 @@ import { ExpandableText } from '@/components/ui/expandable-text';
 import type { NotificationItem } from '../types';
 import { Button } from '@/components/ui/button';
 import { usePatientPortal } from '../context/PatientPortalContext';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const iconMap: Record<string, typeof Bell> = {
   calendar: Calendar,

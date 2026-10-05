@@ -20,6 +20,17 @@ import {
 } from '../api/api';
 
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Typography, PageTitleBlock } from '@/components/ui/typography';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const LOGIN = {
   primary: '#5B2D6E',
@@ -994,7 +1005,7 @@ export function LoginPage() {
           <div className="bg-white border border-neutral-100 rounded-3xl p-6 sm:p-8 shadow-xl shadow-purple-950/5 w-full">
             {authView === 'signin' && (
               <>
-                <h1 className="text-2xl sm:text-3xl font-black text-neutral-900 text-center">Sign In</h1>
+                <PageHeader title="Sign In" />
                 <p className="mt-2 text-xs sm:text-sm text-neutral-500 text-center font-medium leading-relaxed">
                   Welcome to <strong className="text-[#5B2D6E] font-bold">NexaCare AI 360</strong>.
                   <br />
@@ -1241,7 +1252,7 @@ export function LoginPage() {
 
             {authView === 'forgot' && (
               <>
-                <h1 className="text-2xl sm:text-3xl font-black text-neutral-900 text-center">Reset Password</h1>
+                <PageHeader title="Reset Password" />
                 <p className="mt-2 text-xs sm:text-sm text-neutral-500 text-center font-medium leading-relaxed">
                   {forgotStep === 1
                     ? 'Enter your email and we will send you an OTP to reset your password.'

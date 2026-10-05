@@ -6,6 +6,15 @@ import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { cmsPatients, vitalHistoryDaily, vitalHistoryWeekly, vitalHistoryKpis } from '@/data/cms';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 type TrendRange = 'daily' | 'weekly' | 'monthly';
 

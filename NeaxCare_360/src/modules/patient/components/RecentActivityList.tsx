@@ -2,6 +2,15 @@ import { Calendar, FlaskConical, Pill, FileText, Bell } from 'lucide-react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import type { ActivityItem } from '../types';
 import { patientCard } from '../styles';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 const iconMap = {
   appointment: Calendar,

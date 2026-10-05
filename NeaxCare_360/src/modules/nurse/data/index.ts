@@ -1,3 +1,11 @@
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
 export type PatientStatus = 'Critical' | 'Stable' | 'Discharged';
 export type TaskStatus = 'Pending' | 'Completed' | 'Delayed';
 export type TaskType = 'Dressing' | 'Injection' | 'Lab Sample Collection' | 'Vitals Check' | 'Medication';
@@ -48,6 +56,7 @@ export interface ShiftEntry {
   shift: string;
   ward: string;
   status: 'Scheduled' | 'Completed' | 'Absent';
+  notes?: string | null;
 }
 
 export interface AttendanceRecord {
@@ -56,6 +65,9 @@ export interface AttendanceRecord {
   checkIn: string;
   checkOut?: string;
   status: 'Present' | 'Late' | 'Absent';
+  notes?: string | null;
+  nurseId?: number | string;
+  source?: string;
 }
 
 export interface HandoverNote {

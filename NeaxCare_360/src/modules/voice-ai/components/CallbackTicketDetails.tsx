@@ -11,6 +11,15 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import type { CallbackTicket, CallbackTicketStatus } from '../types';
+import { 
+  useApiQuery, 
+  PageLoadingState,
+  TableLoadingSkeleton,
+  InlineRefreshing, 
+  QueryErrorState, 
+  EmptyDataState 
+} from '@/shared/performance';
+
 
 interface CallbackTicketDetailsProps {
   ticket: CallbackTicket | null;
