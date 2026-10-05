@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
 import {
@@ -12,7 +13,7 @@ import { useRoleNav } from '@/hooks/useRoleNav';
 import { StatCard } from '@/components/cards/StatCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { listDoctorsApi, searchDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
+import { listDoctorsApi, searchDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi, clearApiCache } from '@/api/api';
 import type { Doctor, DoctorScheduleSlot } from '@/api/api';
 import { demoDoctors } from '@/data/doctors';
 import { mapApiAppointmentToFrontend, buildAppointmentNameLookups, type Appointment } from '@/data/appointments';
@@ -422,13 +423,78 @@ export function ReceptionDashboard() {
   const schedulesFetchedRef = useRef<boolean>(false);
   const fetchedDoctorIdsRef = useRef<Set<string>>(new Set());
 
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+
   // Date selection state (default to today: YYYY-MM-DD)
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
-  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
-  const [dateFilterPreset, setDateFilterPreset] = useState<DatePreset>('today');
-  const [customStartDate, setCustomStartDate] = useState<string>(todayStr);
-  const [customEndDate, setCustomEndDate] = useState<string>(todayStr);
+
+  // Read initial date filter from navigation state or URL parameters if present
+  const initialFilterFromNav = useMemo<DatePreset>(() => {
+    const raw =
+      location.state?.dateFilter ||
+      location.state?.date_filter ||
+      location.state?.filter ||
+      searchParams.get('dateFilter') ||
+      searchParams.get('date_filter') ||
+      searchParams.get('filter') ||
+      '';
+    const norm = String(raw).toLowerCase().trim();
+    if (norm === 'today' || norm === 'yesterday' || norm === 'quarterly' || norm === 'yearly' || norm === 'custom') {
+      return norm as DatePreset;
+    }
+    if (norm === 'last_1_month' || norm === 'last 1 month' || norm === 'last_30_days' || norm === '30 days') {
+      return 'last_1_month';
+    }
+    if (norm === 'last_3_months' || norm === 'last 3 months' || norm === 'last_90_days' || norm === '90 days') {
+      return 'last_3_months';
+    }
+    if (norm === 'custom range') return 'custom';
+    return 'today';
+  }, [location.state, searchParams]);
+
+  const initialDateFromNav = useMemo(() => {
+    return (
+      location.state?.selectedDate ||
+      location.state?.date ||
+      searchParams.get('selectedDate') ||
+      searchParams.get('date') ||
+      todayStr
+    );
+  }, [location.state, searchParams, todayStr]);
+
+  const initialStartFromNav = useMemo(() => {
+    return (
+      location.state?.startDate ||
+      location.state?.start_date ||
+      searchParams.get('startDate') ||
+      searchParams.get('start_date') ||
+      todayStr
+    );
+  }, [location.state, searchParams, todayStr]);
+
+  const initialEndFromNav = useMemo(() => {
+    return (
+      location.state?.endDate ||
+      location.state?.end_date ||
+      searchParams.get('endDate') ||
+      searchParams.get('end_date') ||
+      todayStr
+    );
+  }, [location.state, searchParams, todayStr]);
+
+  const [selectedDate, setSelectedDate] = useState<string>(initialDateFromNav);
+  const [dateFilterPreset, setDateFilterPreset] = useState<DatePreset>(initialFilterFromNav);
+  const [customStartDate, setCustomStartDate] = useState<string>(initialStartFromNav);
+  const [customEndDate, setCustomEndDate] = useState<string>(initialEndFromNav);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
+
+  // Sync if nav params change dynamically
+  useEffect(() => {
+    if (initialFilterFromNav && initialFilterFromNav !== dateFilterPreset) {
+      setDateFilterPreset(initialFilterFromNav);
+    }
+  }, [initialFilterFromNav]);
 
   // Computed Date Range for active preset
   const activeDateRange = useMemo(() => {
@@ -591,6 +657,9 @@ export function ReceptionDashboard() {
     try {
       if (forceRefresh) {
         fetchedDoctorIdsRef.current.clear();
+        clearApiCache("/appointments");
+        clearApiCache("/dashboard");
+        clearApiCache("/reception");
       }
 
       let activeDocsList: Doctor[] = doctors;
@@ -663,14 +732,27 @@ export function ReceptionDashboard() {
 
       const lookups = buildAppointmentNameLookups(safePatients, activeDocsList);
 
+      const apiFilterKey = dateFilterPreset === 'last_1_month'
+        ? 'last_30_days'
+        : dateFilterPreset === 'last_3_months'
+        ? 'last_90_days'
+        : dateFilterPreset;
+
+      const filterParams: Record<string, any> = {
+        date_filter: apiFilterKey,
+        start_date: activeDateRange.startDate,
+        end_date: activeDateRange.endDate,
+        date: activeDateRange.startDate,
+        period: dateFilterPreset,
+      };
+      if (activeDateRange.startDate === activeDateRange.endDate) {
+        filterParams.appointment_date = activeDateRange.startDate;
+      }
+
       const promises: Promise<any>[] = [
         (async () => {
           try {
-            const res = (await getReceptionDashboardStatsApi({
-              date: activeDateRange.startDate,
-              start_date: activeDateRange.startDate,
-              end_date: activeDateRange.endDate,
-            })) as any;
+            const res = (await getReceptionDashboardStatsApi(filterParams)) as any;
             if (res) {
               let statsObj: any = res;
               if (statsObj && typeof statsObj === 'object') {
@@ -692,21 +774,33 @@ export function ReceptionDashboard() {
             const res = await getCalendarAppointmentsApi({
               start_date: activeDateRange.startDate,
               end_date: activeDateRange.endDate,
-            });
+              date: activeDateRange.startDate,
+              date_filter: apiFilterKey,
+            } as any);
             const raw = res?.data ?? res;
             const rawObj = raw as any;
-            const items = Array.isArray(raw) ? raw : (Array.isArray(rawObj?.items) ? rawObj.items : []);
+            const items = Array.isArray(raw) ? raw : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
             if (items.length > 0) {
               const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
               setDateApiAppointments(mapped);
+            } else {
+              setDateApiAppointments([]);
             }
           } catch (err: any) {
             console.warn("Failed to fetch calendar appointments for date range:", err);
+            setDateApiAppointments([]);
           }
         })(),
         (async () => {
           try {
-            const res = await listAppointmentsApi({ page: 1, size: 1000 });
+            const res = await listAppointmentsApi({
+              page: 1,
+              size: 1000,
+              start_date: activeDateRange.startDate,
+              end_date: activeDateRange.endDate,
+              date_filter: apiFilterKey,
+              ...(activeDateRange.startDate === activeDateRange.endDate ? { appointment_date: activeDateRange.startDate } : {}),
+            } as any);
             const raw = res?.data ?? res;
             const rawObj = raw as any;
             const totalCount = Number(
@@ -725,7 +819,14 @@ export function ReceptionDashboard() {
             if (totalPages > 1) {
               const pagePromises = [];
               for (let p = 2; p <= Math.min(totalPages, 10); p++) {
-                pagePromises.push(listAppointmentsApi({ page: p, size: 1000 }));
+                pagePromises.push(listAppointmentsApi({
+                  page: p,
+                  size: 1000,
+                  start_date: activeDateRange.startDate,
+                  end_date: activeDateRange.endDate,
+                  date_filter: apiFilterKey,
+                  ...(activeDateRange.startDate === activeDateRange.endDate ? { appointment_date: activeDateRange.startDate } : {}),
+                } as any));
               }
               const pageResults = await Promise.allSettled(pagePromises);
               pageResults.forEach((r) => {
@@ -746,7 +847,7 @@ export function ReceptionDashboard() {
               setTotalAppointmentsCount(totalCount);
             }
           } catch (err: any) {
-            console.warn("Failed to fetch all appointments list from API:", err);
+            console.warn("Failed to fetch appointments list from API:", err);
           }
         })(),
       ];
@@ -763,7 +864,7 @@ export function ReceptionDashboard() {
       setFetchingDateAppts(false);
       setLoadingDoctors(false);
     }
-  }, [activeDateRange, doctors, safePatients]);
+  }, [activeDateRange.startDate, activeDateRange.endDate, dateFilterPreset, doctors.length, safePatients.length]);
 
   // Fetch Reception Dashboard Stats and page data from API (triggered once per activeDateRange change)
   useEffect(() => {
@@ -937,11 +1038,11 @@ export function ReceptionDashboard() {
 
   useEffect(() => {
     setApptPage(1);
-  }, [selectedDate, apptSearch, showAllDates]);
+  }, [selectedDate, dateFilterPreset, customStartDate, customEndDate, apptSearch, showAllDates]);
 
   useEffect(() => {
     setDocPage(1);
-  }, [selectedDate, docSearch, docFilter]);
+  }, [selectedDate, dateFilterPreset, docSearch, docFilter]);
 
   // Trigger Doctor Search API when input is given in doctor search field
   useEffect(() => {
@@ -1144,19 +1245,23 @@ export function ReceptionDashboard() {
     ? Number(((apiStats as any).total_all_appointments ?? (apiStats as any).all_time_appointments))
     : Math.max(totalAppointmentsCount, allApiAppointments.length, combinedAppointments.length, safeAppointments.length);
 
-  const dateScheduledAppts = (apiStats && apiStats.today_scheduled_appointments !== undefined)
+  const isTodayFiltered = dateFilterPreset === 'today' && selectedDate === todayStr;
+
+  const dateScheduledAppts = (apiStats && apiStats.today_scheduled_appointments !== undefined && isTodayFiltered)
     ? apiStats.today_scheduled_appointments
-    : (apiStats && apiStats.total_appointments !== undefined && dateFilterPreset === 'today')
+    : (apiStats && apiStats.total_appointments !== undefined)
       ? apiStats.total_appointments
-      : dateAppointments.length;
+      : (apiStats && (apiStats as any).scheduled_appointments !== undefined)
+        ? (apiStats as any).scheduled_appointments
+        : dateAppointments.length;
 
   const checkedInCount = (apiStats && apiStats.checked_in_patients !== undefined)
     ? apiStats.checked_in_patients
-    : (isTodaySelected ? safeQueue.length : dateAppointments.filter(a => a.status === 'In-Progress' || (a.status as string) === 'Checked In' || a.status === 'Completed').length);
+    : (isTodayFiltered ? safeQueue.length : dateAppointments.filter(a => a.status === 'In-Progress' || (a.status as string) === 'Checked In' || a.status === 'Completed').length);
 
   const waitingCount = (apiStats && apiStats.waiting_patients !== undefined)
     ? apiStats.waiting_patients
-    : (isTodaySelected ? safeQueue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length);
+    : (isTodayFiltered ? safeQueue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length);
 
   const completedCount = (apiStats && apiStats.completed_visits !== undefined)
     ? apiStats.completed_visits
@@ -1168,7 +1273,7 @@ export function ReceptionDashboard() {
 
   const availableDocs = (apiStats && apiStats.available_doctors !== undefined)
     ? apiStats.available_doctors
-    : safeDoctors.filter((d: any) => !isDoctorOnLeave(d, selectedDate)).length;
+    : safeDoctors.filter((d: any) => !isDoctorOnLeave(d, activeDateRange.startDate)).length;
 
   const walkinCount = (apiStats && apiStats.walk_in_patients !== undefined)
     ? apiStats.walk_in_patients
@@ -1242,7 +1347,13 @@ export function ReceptionDashboard() {
           <div className="relative inline-block">
             <select
               value={dateFilterPreset}
-              onChange={(e) => setDateFilterPreset(e.target.value as DatePreset)}
+              onChange={(e) => {
+                const newPreset = e.target.value as DatePreset;
+                setDateFilterPreset(newPreset);
+                if (newPreset === 'today') {
+                  setSelectedDate(todayStr);
+                }
+              }}
               className="px-3 py-1.5 rounded-xl border border-indigo-500/30 bg-indigo-950/70 hover:bg-indigo-900/80 text-xs font-bold text-indigo-100 focus:outline-none focus:border-indigo-400 cursor-pointer shadow-sm transition-all pr-8 appearance-none"
             >
               {DATE_PRESET_OPTIONS.map((preset) => (
@@ -1469,7 +1580,7 @@ export function ReceptionDashboard() {
                       className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${!showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-neutral-600 hover:text-neutral-900'
                         }`}
                     >
-                      {t('receptionDashboard.dateFilter.presets.today')} ({dateAppointments.length})
+                      {activeDateRange.label} ({dateAppointments.length})
                     </button>
                     <button
                       type="button"
@@ -1556,7 +1667,7 @@ export function ReceptionDashboard() {
                 {showAllDates ? (
                   <span>{t('appointmentManagement.views.allTimeData')}</span>
                 ) : (
-                  <span>{t('receptionDashboard.appointmentsOverview.title')}: <strong className="text-neutral-700">{formattedDateLabel}</strong>.</span>
+                  <span>{t('receptionDashboard.appointmentsOverview.title')}: <strong className="text-neutral-700">{dateFilterPreset === 'today' ? formattedDateLabel : activeDateRange.label}</strong>.</span>
                 )}
               </p>
             </div>
@@ -1715,7 +1826,7 @@ export function ReceptionDashboard() {
                   {t('receptionDashboard.doctorSchedule.title')}
                 </h4>
                 <p className="text-[10px] text-neutral-500 mt-0.5">
-                  {t('receptionDashboard.doctorSchedule.subtitle')} <strong className="text-neutral-700">{formattedDateLabel}</strong>.
+                  {t('receptionDashboard.doctorSchedule.subtitle')} <strong className="text-neutral-700">{dateFilterPreset === 'today' ? formattedDateLabel : activeDateRange.label}</strong>.
                 </p>
               </div>
 

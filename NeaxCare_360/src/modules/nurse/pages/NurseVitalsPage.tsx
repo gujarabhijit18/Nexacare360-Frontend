@@ -49,6 +49,7 @@ import {
   listPatientsApi,
   listNursePatientsApi,
   listPatientVitalsApi,
+  getPatientVitalApi,
   recordPatientVitalsApi,
   updatePatientVitalApi,
   parseNurseId,
@@ -548,8 +549,10 @@ export function NurseVitalsPage() {
     }
   };
 
-  // Open Edit Modal for a particular vital record
-  const handleOpenEditModal = (vital: VitalRecord) => {
+  // Open Edit Modal for a particular vital record, fetching latest live record from Swagger API
+  const [fetchingEditVital, setFetchingEditVital] = useState<boolean>(false);
+
+  const handleOpenEditModal = async (vital: VitalRecord) => {
     setEditingVital(vital);
     setEditTempUnit('C');
     setEditForm({
@@ -559,6 +562,35 @@ export function NurseVitalsPage() {
       oxygenLevel: vital.oxygenLevel > 0 ? String(vital.oxygenLevel) : '98',
       notes: vital.notes || '',
     });
+
+    const cleanVitalId = typeof vital.id === 'number' ? vital.id : parseInt(String(vital.id).replace(/\D/g, ''), 10);
+    if (cleanVitalId) {
+      setFetchingEditVital(true);
+      try {
+        const res = await getPatientVitalApi(cleanVitalId);
+        const data = res?.data?.data || res?.data || res;
+        if (data && typeof data === 'object') {
+          const rawTemp = Number(data.temperature);
+          const bpVal = data.blood_pressure || (data.systolic_bp && data.diastolic_bp ? `${data.systolic_bp}/${data.diastolic_bp}` : '');
+          const pulseVal = data.pulse_rate;
+          const spo2Val = data.oxygen_saturation ?? data.oxygen_level;
+          const notesVal = data.notes;
+
+          setEditForm(prev => ({
+            ...prev,
+            temperature: !isNaN(rawTemp) && rawTemp > 0 ? rawTemp.toFixed(1) : prev.temperature,
+            bloodPressure: bpVal ? String(bpVal) : prev.bloodPressure,
+            heartRate: pulseVal !== undefined && pulseVal !== null && !isNaN(Number(pulseVal)) ? String(pulseVal) : prev.heartRate,
+            oxygenLevel: spo2Val !== undefined && spo2Val !== null && !isNaN(Number(spo2Val)) ? String(spo2Val) : prev.oxygenLevel,
+            notes: notesVal !== undefined && notesVal !== null ? String(notesVal) : prev.notes,
+          }));
+        }
+      } catch (fetchErr) {
+        console.warn('Backend get vital API note:', fetchErr);
+      } finally {
+        setFetchingEditVital(false);
+      }
+    }
   };
 
   // Handle Vital Update via PUT /api/v1/nurses/patient-vitals/{vital_id}
@@ -605,10 +637,17 @@ export function NurseVitalsPage() {
       ? rawTemp
       : parseFloat(((rawTemp * 9 / 5) + 32).toFixed(1));
 
+    const parts = bpTrimmed.split('/').map(p => parseInt(p.trim(), 10));
+    const sys = !isNaN(parts[0]) && parts[0] > 0 ? parts[0] : 120;
+    const dia = !isNaN(parts[1]) && parts[1] > 0 ? parts[1] : 80;
+
     const payload = {
       temperature: tempCelsius,
-      blood_pressure: bpTrimmed,
+      systolic_bp: sys,
+      diastolic_bp: dia,
+      blood_pressure: `${sys}/${dia}`,
       pulse_rate: pulseNum,
+      oxygen_level: spo2Num,
       oxygen_saturation: spo2Num,
       recorded_at: editingVital.recordedAt || new Date().toISOString(),
       notes: editForm.notes.trim(),
@@ -624,7 +663,7 @@ export function NurseVitalsPage() {
         setViewingVital({
           ...viewingVital,
           heartRate: pulseNum,
-          bloodPressure: bpTrimmed,
+          bloodPressure: `${sys}/${dia}`,
           oxygenLevel: spo2Num,
           temperatureC: tempCelsius,
           temperatureF: tempFahrenheit,
@@ -635,7 +674,7 @@ export function NurseVitalsPage() {
 
       setEditingVital(null);
 
-      // Refresh vitals list
+      // Refresh vitals list strictly from backend API
       if (selectedId) {
         await fetchVitals(selectedId);
       }
@@ -1235,9 +1274,9 @@ export function NurseVitalsPage() {
             {
               key: 'actions',
               header: 'Actions',
-              className: 'text-right',
+              className: 'text-right sticky right-0 bg-white/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 whitespace-nowrap',
               render: r => (
-                <div className="flex items-center justify-end gap-1">
+                <div className="flex items-center justify-end gap-1.5">
                   <ViewActionButton
                     onClick={() => setViewingVital(r)}
                     title="View Vital Record Details"
@@ -1245,13 +1284,14 @@ export function NurseVitalsPage() {
                   />
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     onClick={() => handleOpenEditModal(r)}
-                    className="h-7 w-7 p-0 rounded-lg text-neutral-500 hover:text-amber-600 hover:bg-amber-50 cursor-pointer"
-                    title="Edit / Update Patient Vital Record"
+                    className="h-7 px-2.5 text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                    title="Update recorded vital information"
                   >
-                    <Edit size={14} />
+                    <Edit size={12} className="text-amber-600" />
+                    <span>Update</span>
                   </Button>
                 </div>
               ),
@@ -1553,9 +1593,16 @@ export function NurseVitalsPage() {
                   <Activity size={18} />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-neutral-900">
-                    Update Patient Vitals
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-bold text-neutral-900">
+                      Update Patient Vitals
+                    </h3>
+                    {fetchingEditVital && (
+                      <span className="flex items-center text-[10px] text-amber-600 gap-1 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 font-semibold">
+                        <Loader2 size={10} className="animate-spin" /> Fetching live record...
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-neutral-500 font-medium">
                     {patient?.name || `Patient #${selectedId}`} • Record #{editingVital.id}
                   </p>

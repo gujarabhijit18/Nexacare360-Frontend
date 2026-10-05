@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Users,
   Bell,
@@ -22,6 +22,9 @@ import {
   TrendingUp,
   Minus,
   LayoutGrid,
+  Search,
+  Filter,
+  Eye,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
@@ -234,6 +237,56 @@ export function NurseDashboard() {
     { id: 4, action: 'shift_handoff', resource: 'nurse_station', details: 'Mid-day shift patient status verified', created_at: new Date(Date.now() - 150 * 60000).toISOString() },
   ];
   const recentActivities = rawActivities.length > 0 ? rawActivities : defaultActivities;
+
+  // Table search & filter states
+  const [patientSearch, setPatientSearch] = useState('');
+  const [patientTriageFilter, setPatientTriageFilter] = useState<'all' | 'critical' | 'stable' | 'observation'>('all');
+  const [medSearch, setMedSearch] = useState('');
+  const [medStatusFilter, setMedStatusFilter] = useState<'all' | 'due_soon' | 'scheduled'>('all');
+  const [activitySearch, setActivitySearch] = useState('');
+
+  const filteredDisplayPatients = useMemo(() => {
+    return displayPatients.filter((p) => {
+      const q = patientSearch.trim().toLowerCase();
+      const matchesQ = !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.code.toLowerCase().includes(q) ||
+        p.room.toLowerCase().includes(q) ||
+        p.doctor.toLowerCase().includes(q);
+      const matchesTriage =
+        patientTriageFilter === 'all' ||
+        p.status.toLowerCase().includes(patientTriageFilter);
+      return matchesQ && matchesTriage;
+    });
+  }, [displayPatients, patientSearch, patientTriageFilter]);
+
+  const filteredUpcomingMeds = useMemo(() => {
+    return upcomingMeds.filter((m) => {
+      const q = medSearch.trim().toLowerCase();
+      const matchesQ = !q ||
+        m.medicine_name.toLowerCase().includes(q) ||
+        m.patient_name.toLowerCase().includes(q) ||
+        m.room.toLowerCase().includes(q) ||
+        m.dosage.toLowerCase().includes(q);
+      const matchesStatus =
+        medStatusFilter === 'all' ||
+        (medStatusFilter === 'due_soon' && m.status.toLowerCase().includes('due')) ||
+        (medStatusFilter === 'scheduled' && !m.status.toLowerCase().includes('due'));
+      return matchesQ && matchesStatus;
+    });
+  }, [upcomingMeds, medSearch, medStatusFilter]);
+
+  const filteredRecentActivities = useMemo(() => {
+    return recentActivities.filter((act) => {
+      const q = activitySearch.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        (act.action || '').toLowerCase().includes(q) ||
+        (act.resource || '').toLowerCase().includes(q) ||
+        (act.details || '').toLowerCase().includes(q)
+      );
+    });
+  }, [recentActivities, activitySearch]);
 
   // 4. Shift & Station Details Data
   const activeShiftItem = dashboardData?.shift_details?.[0];
@@ -453,7 +506,9 @@ export function NurseDashboard() {
                   4 Live Tables Inline
                 </span>
               </div>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Assigned inpatients, scheduled medications, real-time audit log, and station bed census</p>
+              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                Assigned inpatients, scheduled medications, real-time audit log, and station bed census
+              </p>
             </div>
           </div>
 
@@ -470,7 +525,7 @@ export function NurseDashboard() {
               )}
             >
               <LayoutGrid size={13} className="shrink-0" />
-              <span>All Tables</span>
+              <span>All (2x2 Grid)</span>
             </button>
             <button
               type="button"
@@ -485,15 +540,14 @@ export function NurseDashboard() {
               <Users size={13} className="shrink-0" />
               <span>Patients</span>
               <span
-                data-badge={tableView === 'patients' ? 'active' : 'inactive'}
                 className={cn(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
                   tableView === 'patients'
-                    ? 'tab-badge-active bg-white text-blue-700 shadow-2xs'
+                    ? 'bg-white text-blue-700 shadow-2xs'
                     : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
                 )}
               >
-                {displayPatients.length}
+                {filteredDisplayPatients.length}
               </span>
             </button>
             <button
@@ -509,15 +563,14 @@ export function NurseDashboard() {
               <Pill size={13} className="shrink-0" />
               <span>Meds</span>
               <span
-                data-badge={tableView === 'medications' ? 'active' : 'inactive'}
                 className={cn(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
                   tableView === 'medications'
-                    ? 'tab-badge-active bg-white text-blue-700 shadow-2xs'
+                    ? 'bg-white text-blue-700 shadow-2xs'
                     : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
                 )}
               >
-                {upcomingMeds.length}
+                {filteredUpcomingMeds.length}
               </span>
             </button>
             <button
@@ -533,15 +586,14 @@ export function NurseDashboard() {
               <History size={13} className="shrink-0" />
               <span>Activity</span>
               <span
-                data-badge={tableView === 'activities' ? 'active' : 'inactive'}
                 className={cn(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
                   tableView === 'activities'
-                    ? 'tab-badge-active bg-white text-blue-700 shadow-2xs'
+                    ? 'bg-white text-blue-700 shadow-2xs'
                     : 'bg-neutral-200/90 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200'
                 )}
               >
-                {recentActivities.length}
+                {filteredRecentActivities.length}
               </span>
             </button>
             <button
@@ -563,36 +615,60 @@ export function NurseDashboard() {
         {/* INLINE ROW 1: Assigned Patients Status & Upcoming Medications */}
         {(tableView === 'all' || tableView === 'patients' || tableView === 'medications') && (
           <div className={cn(
-            'grid gap-5 items-stretch',
-            tableView === 'all' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
+            'grid gap-4 items-stretch',
+            tableView === 'all' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
           )}>
             {/* Table 1: Assigned Patients Status */}
             {(tableView === 'all' || tableView === 'patients') && (
-              <GlassCard className="flex flex-col justify-between h-full">
+              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
                 <div>
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                        <Users size={16} />
+                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-500 dark:text-blue-400 border border-blue-500/20 shrink-0">
+                        <Users size={15} />
                       </div>
-                      <div>
-                        <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                          Assigned Patients Status
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                            {displayPatients.length} Under Care
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
+                            Assigned Patients Status
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
+                            {filteredDisplayPatients.length} Active
                           </span>
-                        </h3>
-                        <p className="text-[11px] text-neutral-400">Current inpatients assigned to your station</p>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Current inpatients under your care</p>
                       </div>
                     </div>
-                    <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('patients')}>
-                      View All Patients
-                    </Button>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="relative">
+                        <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={patientSearch}
+                          onChange={(e) => setPatientSearch(e.target.value)}
+                          placeholder="Search patient..."
+                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
+                        />
+                        {patientSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setPatientSearch('')}
+                            className="absolute right-1.5 top-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 text-xs px-1"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('patients')}>
+                        Patients
+                      </Button>
+                    </div>
                   </div>
 
-                  <div className="overflow-x-auto min-h-[280px] max-h-[320px] overflow-y-auto">
-                    <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
-                      <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
+                  <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
+                    <table className="w-full min-w-[520px] table-auto text-left text-xs">
+                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a]/95 backdrop-blur-sm text-[10px] text-neutral-600 dark:text-neutral-400 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
                           <th className="px-3 py-2.5">Patient & Code</th>
                           <th className="px-3 py-2.5">Room / Bed</th>
@@ -601,41 +677,51 @@ export function NurseDashboard() {
                           <th className="px-3 py-2.5 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {displayPatients.length === 0 ? (
+                      <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
+                        {filteredDisplayPatients.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="py-8 text-center text-neutral-500 italic">No assigned patients recorded.</td>
+                            <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
+                              {patientSearch ? 'No matching patients found.' : 'No assigned patients recorded.'}
+                            </td>
                           </tr>
                         ) : (
-                          displayPatients.map((p) => {
+                          filteredDisplayPatients.map((p) => {
                             const isSelected = p.id === selectedId;
                             return (
                               <tr
                                 key={p.id}
                                 onClick={() => setSelectedId(p.id)}
-                                className={`hover:bg-white/[0.04] transition-colors cursor-pointer ${isSelected ? 'bg-cyan-500/[0.06] border-l-2 border-cyan-400' : ''}`}
+                                className={cn(
+                                  'hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors cursor-pointer',
+                                  isSelected && 'bg-blue-50/80 dark:bg-cyan-500/[0.08] border-l-2 border-blue-500 dark:border-cyan-400'
+                                )}
                               >
-                                <td className="px-3 py-2.5 font-medium text-white">
-                                  <div className="font-semibold text-white">{p.name}</div>
-                                  <div className="text-[10px] text-neutral-400 font-mono">{p.code}</div>
+                                <td className="px-3 py-2">
+                                  <div className="font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+                                    <span className="w-6 h-6 rounded-full bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                      {p.name.substring(0, 2).toUpperCase()}
+                                    </span>
+                                    <span className="truncate max-w-[130px]">{p.name}</span>
+                                  </div>
+                                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono ml-8">{p.code}</div>
                                 </td>
-                                <td className="px-3 py-2.5 text-neutral-300">
-                                  <div className="font-medium text-white">{p.room}</div>
-                                  <div className="text-[10px] text-neutral-500">{p.assignmentStatus}</div>
+                                <td className="px-3 py-2">
+                                  <div className="font-medium text-neutral-800 dark:text-neutral-200">{p.room}</div>
+                                  <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{p.assignmentStatus}</div>
                                 </td>
-                                <td className="px-3 py-2.5 text-neutral-400">
-                                  <span className="truncate block max-w-[130px]">{p.doctor}</span>
+                                <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">
+                                  <span className="truncate block max-w-[130px] font-medium">{p.doctor}</span>
                                 </td>
-                                <td className="px-3 py-2.5 text-center">
-                                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] border ${STATUS_BADGES[p.status] || STATUS_BADGES.Stable}`}>
+                                <td className="px-3 py-2 text-center">
+                                  <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border', STATUS_BADGES[p.status] || STATUS_BADGES.Stable)}>
                                     {p.status}
                                   </span>
                                 </td>
-                                <td className="px-3 py-2.5 text-right">
+                                <td className="px-3 py-2 text-right">
                                   <ViewActionButton
                                     onClick={() => {
                                       setSelectedId(p.id);
-                                      toast.info(`Viewing live vitals for ${p.name}`);
+                                      toast.info(`Viewing live telemetry for ${p.name}`);
                                     }}
                                     title="Monitor Vitals Telemetry"
                                     variant="dark"
@@ -649,40 +735,64 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-                  <span>Click any patient to focus live telemetry</span>
-                  <span className="font-semibold text-neutral-300">Selected: {patient?.name || 'None'}</span>
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-white/[0.02] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
+                  <span>Click patient to focus vitals</span>
+                  <span className="font-semibold text-neutral-700 dark:text-neutral-300">Selected: {patient?.name || 'None'}</span>
                 </div>
-              </GlassCard>
+              </div>
             )}
 
             {/* Table 2: Upcoming Medications Schedule */}
             {(tableView === 'all' || tableView === 'medications') && (
-              <GlassCard className="flex flex-col justify-between h-full">
+              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
                 <div>
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                        <Pill size={16} />
+                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-500 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                        <Pill size={15} />
                       </div>
-                      <div>
-                        <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                          Upcoming Medications
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                            {upcomingMeds.length} Doses Due
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
+                            Upcoming Medications
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
+                            {filteredUpcomingMeds.length} Due
                           </span>
-                        </h3>
-                        <p className="text-[11px] text-neutral-400">Scheduled inpatient doses for this shift</p>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Scheduled inpatient doses for this shift</p>
                       </div>
                     </div>
-                    <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-medications')}>
-                      Manage Schedule
-                    </Button>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="relative">
+                        <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={medSearch}
+                          onChange={(e) => setMedSearch(e.target.value)}
+                          placeholder="Search meds..."
+                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-none focus:border-amber-500 transition-all"
+                        />
+                        {medSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setMedSearch('')}
+                            className="absolute right-1.5 top-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 text-xs px-1"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('nurse-medications')}>
+                        Schedule
+                      </Button>
+                    </div>
                   </div>
 
-                  <div className="overflow-x-auto min-h-[280px] max-h-[320px] overflow-y-auto">
-                    <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
-                      <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
+                  <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
+                    <table className="w-full min-w-[520px] table-auto text-left text-xs">
+                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a]/95 backdrop-blur-sm text-[10px] text-neutral-600 dark:text-neutral-400 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
                           <th className="px-3 py-2.5">Medication & Dose</th>
                           <th className="px-3 py-2.5">Patient & Bed</th>
@@ -691,40 +801,47 @@ export function NurseDashboard() {
                           <th className="px-3 py-2.5 text-right">Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {upcomingMeds.length === 0 ? (
+                      <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
+                        {filteredUpcomingMeds.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="py-8 text-center text-neutral-500 italic">No upcoming medication doses due.</td>
+                            <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
+                              {medSearch ? 'No matching medications found.' : 'No upcoming medication doses due.'}
+                            </td>
                           </tr>
                         ) : (
-                          upcomingMeds.map((med, idx) => (
-                            <tr key={`med-row-${idx}`} className="hover:bg-white/[0.04] transition-colors">
-                              <td className="px-3 py-2.5">
-                                <div className="font-semibold text-white flex items-center gap-1.5">
-                                  <Pill size={12} className="text-amber-400 shrink-0" />
+                          filteredUpcomingMeds.map((med, idx) => (
+                            <tr key={`med-row-${idx}`} className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
+                              <td className="px-3 py-2">
+                                <div className="font-semibold text-neutral-900 dark:text-white flex items-center gap-1.5">
+                                  <Pill size={12} className="text-amber-500 dark:text-amber-400 shrink-0" />
                                   <span className="truncate max-w-[140px]">{med.medicine_name}</span>
                                 </div>
-                                <div className="text-[10px] text-neutral-400 font-mono">{med.dosage} · {med.route}</div>
+                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400 font-mono ml-4">{med.dosage} · {med.route}</div>
                               </td>
-                              <td className="px-3 py-2.5">
-                                <div className="font-medium text-white truncate max-w-[130px]">{med.patient_name}</div>
-                                <div className="text-[10px] text-neutral-400">{med.room}</div>
+                              <td className="px-3 py-2">
+                                <div className="font-medium text-neutral-900 dark:text-white truncate max-w-[130px]">{med.patient_name}</div>
+                                <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{med.room}</div>
                               </td>
-                              <td className="px-3 py-2.5 text-center">
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-400 font-mono text-[10px] font-semibold border border-amber-500/20">
+                              <td className="px-3 py-2 text-center">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 font-mono text-[10px] font-bold border border-amber-500/20">
                                   <Clock size={10} /> {med.scheduled_time}
                                 </span>
                               </td>
-                              <td className="px-3 py-2.5 text-center">
-                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border ${med.status === 'Due Soon' ? 'bg-rose-500/10 text-rose-400 border-rose-500/20 font-bold' : 'bg-blue-500/10 text-blue-400 border-blue-500/20'}`}>
+                              <td className="px-3 py-2 text-center">
+                                <span className={cn(
+                                  'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border',
+                                  med.status === 'Due Soon'
+                                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 font-bold'
+                                    : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                                )}>
                                   {med.status}
                                 </span>
                               </td>
-                              <td className="px-3 py-2.5 text-right">
+                              <td className="px-3 py-2 text-right">
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  className="h-6 px-2 text-[10px] text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/10 border border-cyan-500/20 cursor-pointer"
+                                  className="h-6 px-2.5 text-[10px] font-bold text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/10 border border-cyan-500/30 cursor-pointer"
                                   onClick={() => {
                                     toast.success(`Administered ${med.medicine_name} for ${med.patient_name}`);
                                     goTo('nurse-medications');
@@ -740,11 +857,11 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-                  <span>Verify dose & patient wristband before dispensing</span>
-                  <span className="font-semibold text-amber-400">Next Due: {upcomingMeds[0]?.scheduled_time || 'None'}</span>
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-white/[0.02] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
+                  <span>Verify dose & wristband before dispensing</span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">Next Due: {upcomingMeds[0]?.scheduled_time || 'None'}</span>
                 </div>
-              </GlassCard>
+              </div>
             )}
           </div>
         )}
@@ -752,36 +869,60 @@ export function NurseDashboard() {
         {/* INLINE ROW 2: Recent Station Activity & Shift / Bed Census */}
         {(tableView === 'all' || tableView === 'activities' || tableView === 'census') && (
           <div className={cn(
-            'grid gap-5 items-stretch',
-            tableView === 'all' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'
+            'grid gap-4 items-stretch',
+            tableView === 'all' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
           )}>
             {/* Table 3: Recent Station Activity */}
             {(tableView === 'all' || tableView === 'activities') && (
-              <GlassCard className="flex flex-col justify-between h-full">
+              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
                 <div>
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                        <History size={16} />
+                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="p-1.5 rounded-lg bg-purple-500/10 text-purple-500 dark:text-purple-400 border border-purple-500/20 shrink-0">
+                        <History size={15} />
                       </div>
-                      <div>
-                        <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                          Recent Station Activity
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                            <span className="h-1.5 w-1.5 rounded-full bg-purple-400 animate-pulse" /> Live Stream
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
+                            Recent Station Activity
+                          </h3>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 shrink-0">
+                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" /> Live Audit
                           </span>
-                        </h3>
-                        <p className="text-[11px] text-neutral-400">Real-time audit log of station clinical actions</p>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Real-time clinical actions audit log</p>
                       </div>
                     </div>
-                    <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-tasks')}>
-                      View Activity Stream
-                    </Button>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="relative">
+                        <Search size={12} className="absolute left-2.5 top-2 text-neutral-400 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={activitySearch}
+                          onChange={(e) => setActivitySearch(e.target.value)}
+                          placeholder="Search logs..."
+                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-none focus:border-purple-500 transition-all"
+                        />
+                        {activitySearch && (
+                          <button
+                            type="button"
+                            onClick={() => setActivitySearch('')}
+                            className="absolute right-1.5 top-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200 text-xs px-1"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                      <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('nurse-tasks')}>
+                        Audit Stream
+                      </Button>
+                    </div>
                   </div>
 
-                  <div className="overflow-x-auto min-h-[280px] max-h-[320px] overflow-y-auto">
-                    <table className="w-full min-w-[500px] table-auto text-left text-xs text-neutral-300">
-                      <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
+                  <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
+                    <table className="w-full min-w-[500px] table-auto text-left text-xs">
+                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a]/95 backdrop-blur-sm text-[10px] text-neutral-600 dark:text-neutral-400 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
                           <th className="px-3 py-2.5">Event / Action</th>
                           <th className="px-3 py-2.5">Resource</th>
@@ -789,64 +930,75 @@ export function NurseDashboard() {
                           <th className="px-3 py-2.5 text-right">Time</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/5">
-                        {recentActivities.map((act, idx) => (
-                          <tr key={`act-${idx}`} className="hover:bg-white/[0.04] transition-colors">
-                            <td className="px-3 py-2.5">
-                              <span className={`inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border uppercase tracking-wider ${getActionBadgeClass(act.action)}`}>
-                                {act.action}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2.5 font-medium text-white">
-                              <span className="text-neutral-200 capitalize">{act.resource ? act.resource.replace(/_/g, ' ') : 'Station'}</span>
-                            </td>
-                            <td className="px-3 py-2.5 text-neutral-400">
-                              <span className="truncate block max-w-[180px]">{act.details || 'Station task recorded'}</span>
-                            </td>
-                            <td className="px-3 py-2.5 text-right font-mono text-neutral-400 text-[10px]">
-                              {act.created_at ? new Date(act.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                      <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
+                        {filteredRecentActivities.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
+                              {activitySearch ? 'No matching logs found.' : 'No station activity recorded.'}
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          filteredRecentActivities.map((act, idx) => (
+                            <tr key={`act-${idx}`} className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
+                              <td className="px-3 py-2.5">
+                                <span className={cn('inline-flex items-center px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border uppercase tracking-wider', getActionBadgeClass(act.action))}>
+                                  {act.action}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 font-medium text-neutral-900 dark:text-white">
+                                <span className="capitalize text-neutral-800 dark:text-neutral-200">{act.resource ? act.resource.replace(/_/g, ' ') : 'Station'}</span>
+                              </td>
+                              <td className="px-3 py-2.5 text-neutral-600 dark:text-neutral-400">
+                                <span className="truncate block max-w-[200px]">{act.details || 'Station task recorded'}</span>
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono text-neutral-500 dark:text-neutral-400 text-[10px]">
+                                {act.created_at ? new Date(act.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
-                <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-white/[0.02] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
                   <span>Continuous background synchronization</span>
-                  <span className="text-emerald-400 font-medium flex items-center gap-1">
+                  <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
                     <CheckCircle2 size={12} /> Log synced
                   </span>
                 </div>
-              </GlassCard>
+              </div>
             )}
 
             {/* Table 4: Shift Handoff & Bed Census */}
             {(tableView === 'all' || tableView === 'census') && (
-              <GlassCard className="flex flex-col justify-between h-full">
+              <div className="flex flex-col justify-between h-full bg-white dark:bg-[#0b0f19]/80 border border-neutral-200/90 dark:border-white/10 rounded-2xl overflow-hidden shadow-xs backdrop-blur-[20px] transition-all">
                 <div>
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                        <Clock size={16} />
+                  <div className="px-4 py-3 bg-neutral-50/80 dark:bg-white/[0.02] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-500 dark:text-cyan-400 border border-cyan-500/20 shrink-0">
+                        <Clock size={15} />
                       </div>
-                      <div>
-                        <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                          Shift Handoff & Bed Census
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
+                            Shift Handoff & Bed Census
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
                             {activeShiftItem?.status || 'Active On Duty'}
                           </span>
-                        </h3>
-                        <p className="text-[11px] text-neutral-400">Duty roster details and current inpatient bed allocation</p>
+                        </div>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Roster details and bed census</p>
                       </div>
                     </div>
-                    <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-shifts')}>
+
+                    <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer shrink-0" onClick={() => goTo('nurse-shifts')}>
                       Shift Schedule
                     </Button>
                   </div>
 
                   {/* Shift Roster Inline Info Strip */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3 bg-neutral-50 dark:bg-white/[0.02] px-3 py-1.5 rounded-xl border border-neutral-200/80 dark:border-white/5 text-xs">
+                  <div className="px-4 py-2 bg-neutral-100/60 dark:bg-white/[0.015] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-bold">Duty Nurse:</span>
                       <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[120px]">{currentUser?.name || 'Krishna (RN)'}</span>
@@ -861,10 +1013,9 @@ export function NurseDashboard() {
                     </div>
                   </div>
 
-                  {/* Inpatient Bed Status Inline Table */}
-                  <div className="overflow-x-auto min-h-[225px] max-h-[320px] overflow-y-auto">
-                    <table className="w-full min-w-[500px] text-left text-xs text-neutral-300 table-auto">
-                      <thead className="sticky top-0 bg-neutral-900/95 dark:bg-[#0b0f19]/95 backdrop-blur-sm text-[10px] text-neutral-400 uppercase tracking-wider font-bold border-b border-white/10 z-10">
+                  <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[258px]" : "h-[378px]")}>
+                    <table className="w-full min-w-[500px] text-left text-xs table-auto">
+                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a]/95 backdrop-blur-sm text-[10px] text-neutral-600 dark:text-neutral-400 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
                           <th className="px-3 py-2.5">Bed Category & Ward</th>
                           <th className="px-3 py-2.5 text-center">Census</th>
@@ -872,72 +1023,100 @@ export function NurseDashboard() {
                           <th className="px-3 py-2.5 text-right">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/5">
-                        <tr className="hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2.5 font-medium text-white flex items-center gap-2">
-                            <Bed size={14} className="text-amber-400 shrink-0" />
+                      <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
+                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
+                            <Bed size={14} className="text-amber-500 dark:text-amber-400 shrink-0" />
                             <div>
-                              <div className="font-semibold text-white">Occupied Inpatient Beds</div>
-                              <div className="text-[10px] text-neutral-400">General ward and private care</div>
+                              <div className="font-semibold text-neutral-900 dark:text-white">Occupied Inpatient Beds</div>
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">General ward and private care</div>
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-amber-400">{occupiedBedsCount}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</td>
-                          <td className="px-3 py-2.5 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 font-semibold">Active Care</span>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-amber-600 dark:text-amber-400">{occupiedBedsCount}</td>
+                          <td className="px-3 py-2 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
+                                <div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.round((occupiedBedsCount / totalBedsCount) * 100)}%` }} />
+                              </div>
+                              <span className="font-mono text-[10px] font-semibold">{Math.round((occupiedBedsCount / totalBedsCount) * 100)}%</span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">Active Care</span>
                           </td>
                         </tr>
-                        <tr className="hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2.5 font-medium text-white flex items-center gap-2">
-                            <Heart size={14} className="text-emerald-400 shrink-0" />
+                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
+                            <Heart size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0" />
                             <div>
-                              <div className="font-semibold text-white">Available Beds (Sanitized)</div>
-                              <div className="text-[10px] text-neutral-400">Ready for incoming patient admission</div>
+                              <div className="font-semibold text-neutral-900 dark:text-white">Available Beds (Sanitized)</div>
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">Ready for incoming patient admission</div>
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-400">{availableBedsCount}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{Math.round((availableBedsCount / totalBedsCount) * 100)}%</td>
-                          <td className="px-3 py-2.5 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-semibold">Ready</span>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">{availableBedsCount}</td>
+                          <td className="px-3 py-2 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
+                                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.round((availableBedsCount / totalBedsCount) * 100)}%` }} />
+                              </div>
+                              <span className="font-mono text-[10px] font-semibold">{Math.round((availableBedsCount / totalBedsCount) * 100)}%</span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">Ready</span>
                           </td>
                         </tr>
-                        <tr className="hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2.5 font-medium text-white flex items-center gap-2">
-                            <AlertTriangle size={14} className="text-rose-400 shrink-0" />
+                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
+                            <AlertTriangle size={14} className="text-rose-500 dark:text-rose-400 shrink-0" />
                             <div>
-                              <div className="font-semibold text-white">Critical / ICU Ward Beds</div>
-                              <div className="text-[10px] text-neutral-400">High-dependency intensive telemetry</div>
+                              <div className="font-semibold text-neutral-900 dark:text-white">Critical / ICU Ward Beds</div>
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">High-dependency intensive telemetry</div>
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-400">{criticalCount}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{Math.round((criticalCount / totalBedsCount) * 100)}%</td>
-                          <td className="px-3 py-2.5 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold">Priority Triage</span>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-rose-600 dark:text-rose-400">{criticalCount}</td>
+                          <td className="px-3 py-2 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
+                                <div className="h-full rounded-full bg-rose-500" style={{ width: `${Math.round((criticalCount / totalBedsCount) * 100)}%` }} />
+                              </div>
+                              <span className="font-mono text-[10px] font-semibold">{Math.round((criticalCount / totalBedsCount) * 100)}%</span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-bold">Priority Triage</span>
                           </td>
                         </tr>
-                        <tr className="hover:bg-white/[0.04] transition-colors">
-                          <td className="px-3 py-2.5 font-medium text-white flex items-center gap-2">
-                            <Clock size={14} className="text-cyan-400 shrink-0" />
+                        <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
+                          <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
+                            <Clock size={14} className="text-cyan-500 dark:text-cyan-400 shrink-0" />
                             <div>
-                              <div className="font-semibold text-white">Observation & Post-Op Recovery</div>
-                              <div className="text-[10px] text-neutral-400">Post-surgical recovery monitoring</div>
+                              <div className="font-semibold text-neutral-900 dark:text-white">Observation & Post-Op Recovery</div>
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">Post-surgical recovery monitoring</div>
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-cyan-400">{Math.max(1, Math.round(totalBedsCount * 0.15))}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{Math.round((Math.max(1, Math.round(totalBedsCount * 0.15)) / totalBedsCount) * 100)}%</td>
-                          <td className="px-3 py-2.5 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 font-semibold">Monitored</span>
+                          <td className="px-3 py-2 text-center font-mono font-bold text-cyan-600 dark:text-cyan-400">{Math.max(1, Math.round(totalBedsCount * 0.15))}</td>
+                          <td className="px-3 py-2 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <div className="w-14 h-1.5 rounded-full bg-neutral-200 dark:bg-white/10 overflow-hidden">
+                                <div className="h-full rounded-full bg-cyan-500" style={{ width: `${Math.round((Math.max(1, Math.round(totalBedsCount * 0.15)) / totalBedsCount) * 100)}%` }} />
+                              </div>
+                              <span className="font-mono text-[10px] font-semibold">{Math.round((Math.max(1, Math.round(totalBedsCount * 0.15)) / totalBedsCount) * 100)}%</span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 font-semibold">Monitored</span>
                           </td>
                         </tr>
                       </tbody>
                     </table>
                   </div>
                 </div>
-                <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-                  <span>Total Station Capacity: <strong className="text-white">{totalBedsCount} Beds</strong></span>
-                  <span className="font-semibold text-emerald-400">{availableBedsCount} Available For Admission</span>
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-white/[0.02] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
+                  <span>Capacity: <strong className="text-neutral-900 dark:text-white">{totalBedsCount} Beds</strong></span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{availableBedsCount} Available For Admission</span>
                 </div>
-              </GlassCard>
+              </div>
             )}
           </div>
         )}

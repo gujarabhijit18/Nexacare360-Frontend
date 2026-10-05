@@ -39,9 +39,7 @@ import {
   listPatientsApi,
   listDoctorsApi,
   listNursePatientsApi,
-  listPrescriptionsApi,
   listMedicinesApi,
-  getNurseDashboardApi,
   parseNurseId,
 } from '@/api/api';
 import { 
@@ -349,37 +347,75 @@ export function NurseMedicationsPage() {
   const fetchPrescriptionsAndSchedules = useCallback(async () => {
     setLoading(true);
     try {
-      const [nursePrescRes, hospPrescRes, schedRes, nurseDashRes] = await Promise.allSettled([
+      const [nursePrescRes, schedRes] = await Promise.allSettled([
         listNursePrescriptionsApi(),
-        listPrescriptionsApi({ page: 1, size: 200 }),
         listNurseMedicationSchedulesApi(),
-        getNurseDashboardApi(),
       ]);
 
       let parsedPrescriptions: any[] = [];
       const seenIds = new Set<string>();
-      const seenPatientMeds = new Set<string>();
 
-      // 1. Process Nurse Prescriptions (/api/v1/nurses/prescriptions)
+      // Process genuine Nurse Prescriptions from backend (/api/v1/nurses/prescriptions)
       if (nursePrescRes.status === 'fulfilled') {
         const rawNursePrescs = unwrapList(nursePrescRes.value);
         rawNursePrescs.forEach((p: any, idx: number) => {
-          const id = p.id || p.medication_id || idx + 1;
+          const id = p.id ?? p.medication_id ?? idx + 1;
           const key = String(id);
           if (!seenIds.has(key)) {
             seenIds.add(key);
-            const patId = Number(p.patient_id || 1);
-            const matchedPat = patientOptions.find(opt => opt.id === patId);
-            const medName = p.medicine_name || (p.medicine_id ? medicinesMap[String(p.medicine_id)] : '') || 'Prescribed Medicine';
-            seenPatientMeds.add(`${patId}-${medName.toLowerCase().trim()}`);
+
+            // Cleanly resolve patient ID & name to avoid "ID: NaN"
+            const rawPatId = p.patient_id ?? p.patientId ?? p.patient?.id;
+            let patId: number | string =
+              rawPatId !== undefined && rawPatId !== null && String(rawPatId).trim() !== '' && !isNaN(Number(rawPatId))
+                ? Number(rawPatId)
+                : '';
+
+            const patNameRaw = p.patient_name || p.patient?.name || '';
+            const matchedPat =
+              (patId ? patientOptions.find(opt => opt.id === Number(patId)) : null) ||
+              (patNameRaw
+                ? patientOptions.find(opt => opt.name.toLowerCase().trim() === String(patNameRaw).toLowerCase().trim())
+                : null);
+
+            if (matchedPat) {
+              patId = matchedPat.id;
+            }
+
+            const patName = patNameRaw || matchedPat?.name || (patId ? `Patient #${patId}` : 'Patient');
+            const roomName = matchedPat?.room || p.room || 'Inpatient Ward';
+
+            // Cleanly resolve doctor ID & name
+            const rawDocId = p.doctor_id ?? p.doctorId ?? p.doctor?.id;
+            let docId: number | string =
+              rawDocId !== undefined && rawDocId !== null && String(rawDocId).trim() !== '' && !isNaN(Number(rawDocId))
+                ? Number(rawDocId)
+                : '';
+            const docNameRaw = p.doctor_name || p.doctor?.name || '';
+            const matchedDoc =
+              (docId ? doctorOptions.find(d => d.id === Number(docId)) : null) ||
+              (docNameRaw
+                ? doctorOptions.find(d => d.name.toLowerCase().trim() === String(docNameRaw).toLowerCase().trim())
+                : null);
+
+            if (matchedDoc) {
+              docId = matchedDoc.id;
+            }
+            const docName = docNameRaw || matchedDoc?.name || (docId ? `Dr. #${docId}` : 'Physician');
+
+            const medName =
+              p.medicine_name ||
+              (p.medicine_id ? medicinesMap[String(p.medicine_id)] : '') ||
+              'Prescribed Medicine';
+
             parsedPrescriptions.push({
               id,
               medication_id: p.medication_id || `MED-${String(id).padStart(3, '0')}`,
               patient_id: patId,
-              patient_name: p.patient_name || matchedPat?.name || `Patient #${patId}`,
-              room: matchedPat?.room || p.room || 'Inpatient Ward',
-              doctor_id: Number(p.doctor_id || 1),
-              doctor_name: p.doctor_name || doctorOptions.find(d => d.id === Number(p.doctor_id))?.name || 'Physician',
+              patient_name: patName,
+              room: roomName,
+              doctor_id: docId || 1,
+              doctor_name: docName,
               medicine_name: medName,
               dosage: p.dosage || 'Standard dose',
               frequency: p.frequency || 'Once Daily',
@@ -397,92 +433,7 @@ export function NurseMedicationsPage() {
         });
       }
 
-      // 2. Process Hospital / Pharmacy Prescriptions (/api/v1/pharmacy/prescriptions)
-      if (hospPrescRes.status === 'fulfilled') {
-        const rawHospPrescs = unwrapList(hospPrescRes.value);
-        rawHospPrescs.forEach((hp: any, hpIdx: number) => {
-          const patId = Number(hp.patient_id || 1);
-          const matchedPat = patientOptions.find(opt => opt.id === patId);
-          const docId = Number(hp.doctor_id || 1);
-          const matchedDoc = doctorOptions.find(d => d.id === docId);
-
-          if (Array.isArray(hp.items) && hp.items.length > 0) {
-            hp.items.forEach((item: any, itIdx: number) => {
-              const prescKey = `hosp-${hp.id || hpIdx}-${itIdx}`;
-              if (!seenIds.has(prescKey)) {
-                seenIds.add(prescKey);
-                const medName =
-                  item.medicine_name ||
-                  medicinesMap[String(item.medicine_id)] ||
-                  item.name ||
-                  `Medicine #${item.medicine_id || itIdx + 1}`;
-                seenPatientMeds.add(`${patId}-${medName.toLowerCase().trim()}`);
-                parsedPrescriptions.push({
-                  id: hp.id || hpIdx + 100,
-                  medication_id: `MED-HP-${hp.id || hpIdx}-${itIdx + 1}`,
-                  patient_id: patId,
-                  patient_name: matchedPat?.name || `Patient #${patId}`,
-                  room: matchedPat?.room || 'Inpatient Ward',
-                  doctor_id: docId,
-                  doctor_name: matchedDoc?.name || hp.doctor_name || 'Physician',
-                  medicine_name: medName,
-                  dosage: item.dosage || '1 dose',
-                  frequency: item.frequency || 'Twice Daily',
-                  start_date: hp.created_at ? hp.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
-                  end_date: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-                  meal_timing: 'after_food',
-                  time_of_day: ['Morning', 'Night'],
-                  times: { Morning: '08:00 AM', Night: '08:00 PM' },
-                  duration_value: String(item.duration_days || '7'),
-                  duration_unit: 'Days',
-                  special_instructions: item.instructions || hp.instructions || '',
-                  logs: [],
-                });
-              }
-            });
-          }
-        });
-      }
-
-      // 3. Process Nurse Dashboard Upcoming Medications (/api/v1/nurses/dashboard)
-      if (nurseDashRes.status === 'fulfilled') {
-        const dashData = nurseDashRes.value?.data || nurseDashRes.value;
-        const upcoming = Array.isArray(dashData?.upcoming_medications) ? dashData.upcoming_medications : [];
-        upcoming.forEach((um: any, uIdx: number) => {
-          const patId = Number(um.patient_id || uIdx + 1);
-          const matchedPat = patientOptions.find(opt => opt.id === patId);
-          const medName = um.medicine_name || 'Prescribed Medicine';
-          const patientMedKey = `${patId}-${medName.toLowerCase().trim()}`;
-          if (!seenPatientMeds.has(patientMedKey)) {
-            seenPatientMeds.add(patientMedKey);
-            const dashKey = `dash-med-${patId}-${uIdx}`;
-            seenIds.add(dashKey);
-            parsedPrescriptions.push({
-              id: 700 + uIdx,
-              medication_id: `MED-DASH-${String(700 + uIdx)}`,
-              patient_id: patId,
-              patient_name: um.patient_name || matchedPat?.name || `Patient #${patId}`,
-              room: matchedPat?.room || 'Inpatient Ward',
-              doctor_id: 1,
-              doctor_name: doctorOptions[0]?.name || 'Duty Physician',
-              medicine_name: medName,
-              dosage: um.dosage || 'Standard dose',
-              frequency: 'Twice Daily',
-              start_date: new Date().toISOString().split('T')[0],
-              end_date: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-              meal_timing: 'after_food',
-              time_of_day: ['Morning', 'Night'],
-              times: { Morning: um.scheduled_time || '08:00 AM', Night: '08:00 PM' },
-              duration_value: '7',
-              duration_unit: 'Days',
-              special_instructions: 'Inpatient station scheduled medication',
-              logs: [],
-            });
-          }
-        });
-      }
-
-      // Strictly set backend data
+      // Strictly set backend data - no synthetic or hardcoded entries
       setMedications(parsedPrescriptions);
 
       const rawApiSchedules = schedRes.status === 'fulfilled' ? unwrapList(schedRes.value) : [];
@@ -662,11 +613,19 @@ export function NurseMedicationsPage() {
     }
   };
 
-  const handleDeletePrescription = async (id: number) => {
+  const handleDeletePrescription = async (row: any) => {
+    const rawId = row?.id ?? row?.medication_id ?? row;
     try {
-      await deleteNursePrescriptionApi(id);
+      await deleteNursePrescriptionApi(rawId);
       toast.success('Prescription deleted successfully!');
-      setMedications(prev => prev.filter(m => Number(m.id) !== Number(id)));
+      setMedications(prev =>
+        prev.filter(
+          m =>
+            String(m.id) !== String(rawId) &&
+            String(m.medication_id) !== String(row?.medication_id || rawId) &&
+            (row?.id === undefined || String(m.id) !== String(row.id))
+        )
+      );
     } catch (err) {
       console.error('Failed to delete prescription:', err);
       showApiError(err, 'Failed to delete prescription.');
@@ -1030,7 +989,9 @@ export function NurseMedicationsPage() {
                       <td className="py-3.5 px-4 font-mono text-neutral-500">{row.medication_id}</td>
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-neutral-900">{row.patientName}</div>
-                        <div className="text-[10px] text-neutral-400">{row.room} · ID: {row.patient_id}</div>
+                        <div className="text-[10px] text-neutral-400">
+                          {row.room}{row.patient_id && !isNaN(Number(row.patient_id)) ? ` · ID: ${row.patient_id}` : ''}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-neutral-800 flex items-center gap-1.5">
@@ -1148,7 +1109,9 @@ export function NurseMedicationsPage() {
                       <td className="py-3.5 px-4 font-mono font-bold text-neutral-900">{row.medication_id}</td>
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-neutral-900">{row.patient_name}</div>
-                        <div className="text-[10px] text-neutral-400">ID: {row.patient_id}</div>
+                        {row.patient_id && !isNaN(Number(row.patient_id)) ? (
+                          <div className="text-[10px] text-neutral-400">ID: {row.patient_id}</div>
+                        ) : null}
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-neutral-800 flex items-center gap-1.5">
@@ -1170,7 +1133,7 @@ export function NurseMedicationsPage() {
                             size={16}
                           />
                           <button
-                            onClick={() => handleDeletePrescription(row.id)}
+                            onClick={() => handleDeletePrescription(row)}
                             title="Delete Prescription"
                             className="p-1 text-neutral-400 hover:text-rose-600 hover:bg-neutral-50 rounded-lg transition-colors cursor-pointer"
                           >
@@ -1601,10 +1564,18 @@ export function NurseMedicationsPage() {
               <DetailViewBody onClose={() => setSelectedMedDetail(null)}>
                 <DetailViewGrid>
                   <DetailViewField label="Medication ID" value={selectedMedDetail.medication_id} variant="highlight" />
-                  <DetailViewField label="Patient ID" value={String(selectedMedDetail.patient_id)} variant="mono" />
+                  <DetailViewField
+                    label="Patient ID"
+                    value={selectedMedDetail.patient_id && !isNaN(Number(selectedMedDetail.patient_id)) ? String(selectedMedDetail.patient_id) : '—'}
+                    variant="mono"
+                  />
                   <DetailViewField label="Patient Name" value={selectedMedDetail.patient_name} fullWidth />
                   <DetailViewField label="Prescribed By" value={selectedMedDetail.doctor_name} />
-                  <DetailViewField label="Doctor ID" value={String(selectedMedDetail.doctor_id)} variant="mono" />
+                  <DetailViewField
+                    label="Doctor ID"
+                    value={selectedMedDetail.doctor_id && !isNaN(Number(selectedMedDetail.doctor_id)) ? String(selectedMedDetail.doctor_id) : '—'}
+                    variant="mono"
+                  />
                   <DetailViewField label="Medicine Name" value={selectedMedDetail.medicine_name} />
                   <DetailViewField label="Dosage" value={selectedMedDetail.dosage} />
                   <DetailViewField label="Frequency" value={selectedMedDetail.frequency} />

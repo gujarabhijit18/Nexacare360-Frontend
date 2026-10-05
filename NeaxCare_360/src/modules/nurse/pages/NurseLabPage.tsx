@@ -172,7 +172,7 @@ export function NurseLabPage() {
     currentUser?.id
   );
 
-  const nurseDisplayName = currentUser?.name || (nurseId ? `Nurse Clara Oswald (ID #${nurseId})` : 'Nurse Clara Oswald');
+  const nurseDisplayName = currentUser?.name || (currentUser as any)?.full_name || (nurseId ? `Nurse #${nurseId}` : 'Duty Nurse');
 
   const [tab, setTab] = useState<'requests' | 'samples' | 'reports'>('requests');
   const [search, setSearch] = useState('');
@@ -194,6 +194,7 @@ export function NurseLabPage() {
 
   // Lab Reports state - strictly fetched from GET /api/v1/lab/reports
   const [reports, setReports] = useState<EnhancedLabReport[]>([]);
+  const [loadingReports, setLoadingReports] = useState(false);
 
   // Sample Detail Modal state - GET /api/v1/lab/samples/{sample_id}
   const [selectedSample, setSelectedSample] = useState<EnhancedLabSample | null>(null);
@@ -204,6 +205,7 @@ export function NurseLabPage() {
   const [collectingOrder, setCollectingOrder] = useState<EnhancedTestOrder | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sampleForm, setSampleForm] = useState({
+    testOrderId: 1,
     sampleType: 'Blood (Venous / Whole Blood)',
     volume: '5 ml',
     notes: '',
@@ -214,6 +216,74 @@ export function NurseLabPage() {
   const [selectedReport, setSelectedReport] = useState<EnhancedLabReport | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [loadingReportDetail, setLoadingReportDetail] = useState(false);
+
+  // Patient Filtering: strictly for patients assigned to the relevant nurse (GET /api/v1/nurses/{nurse_id}/patients)
+  const assignedPatientIdsSet = useMemo(() => {
+    const ids = new Set<string>();
+    assignedPatients.forEach(p => {
+      if (p.id !== undefined && p.id !== null) ids.add(String(p.id));
+      if ((p as any).dbId !== undefined && (p as any).dbId !== null) ids.add(String((p as any).dbId));
+    });
+    return ids;
+  }, [assignedPatients]);
+
+  const assignedPatientCodesSet = useMemo(() => {
+    const codes = new Set<string>();
+    assignedPatients.forEach(p => {
+      if (p.patient_code) codes.add(String(p.patient_code).toLowerCase().trim());
+      if ((p as any).code) codes.add(String((p as any).code).toLowerCase().trim());
+    });
+    return codes;
+  }, [assignedPatients]);
+
+  const isPatientAssigned = useCallback(
+    (pId?: string | number, pCode?: string) => {
+      if (pId && assignedPatientIdsSet.has(String(pId))) return true;
+      if (pCode && assignedPatientCodesSet.has(String(pCode).toLowerCase().trim())) return true;
+      return false;
+    },
+    [assignedPatientIdsSet, assignedPatientCodesSet]
+  );
+
+  // Dropdown options populated with assigned patients and all hospital patients
+  const patientOptions = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; code: string; room?: string; isAssigned?: boolean }>();
+
+    assignedPatients.forEach(p => {
+      const id = String(p.id || (p as any).dbId);
+      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${id}`;
+      const code = p.patient_code || (p as any).code || `P-${id}`;
+      const room =
+        p.bed_allocation?.bed_number ||
+        p.room ||
+        p.ward ||
+        (p.bed_allocation ? `Bed ${p.bed_allocation.bed_id}` : undefined);
+      map.set(id, { id, name, code, room, isAssigned: true });
+    });
+
+    backendPatients.forEach(p => {
+      const id = String(p.id || (p as any).dbId);
+      if (!map.has(id)) {
+        const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${id}`;
+        const code = p.patient_code || (p as any).code || `P-${id}`;
+        const room =
+          p.bed_allocation?.bed_number ||
+          p.room ||
+          p.ward ||
+          (p.bed_allocation ? `Bed ${p.bed_allocation.bed_id}` : undefined);
+        map.set(id, { id, name, code, room, isAssigned: false });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [assignedPatients, backendPatients]);
+
+  const effectiveScope = useMemo(() => {
+    if (selectedPatientId === 'my_assigned' && assignedPatients.length === 0) {
+      return 'all';
+    }
+    return selectedPatientId;
+  }, [selectedPatientId, assignedPatients.length]);
 
   // Fetch live assigned patients, orders, samples & reports from APIs
   const handleRefresh = useCallback(
@@ -370,7 +440,7 @@ export function NurseLabPage() {
                 ? new Date(s.collection_date).toLocaleString()
                 : '—',
               collectionDate: s.collection_date || s.collected_at || '',
-              collectedBy: s.collected_by ? `${currentUser?.name || 'Nurse Clara Oswald'} (ID #${s.collected_by})` : nurseDisplayName,
+              collectedBy: s.collected_by ? `Nurse #${s.collected_by}` : nurseDisplayName,
               status: s.status?.toLowerCase() || 'collected',
               volume: s.volume || '—',
               notes: s.notes || '—',
@@ -497,43 +567,46 @@ export function NurseLabPage() {
               // Correlate with corresponding test order and sample to get exact patient & clinical information
               const linkedOrder = orderLookup.get(Number(r.test_order_id));
               const linkedSample = sampleLookup.get(Number(r.test_order_id));
-              const effectivePatientId = linkedOrder?.patient_id || linkedSample?.patient_id || r.patient_id;
+              const effectivePatientId =
+                r.patient_id ||
+                linkedOrder?.patient_id ||
+                linkedSample?.patient_id ||
+                '';
               const pInfo = resolvePatientInfo(effectivePatientId);
 
-              const isCritical =
-                Boolean(r.is_critical || r.critical) ||
-                (typeof r.summary === 'string' && r.summary.toLowerCase().includes('critical')) ||
-                (typeof r.remarks === 'string' && r.remarks.toLowerCase().includes('critical'));
-
               const displayPatientName =
+                r.patient_name ||
                 linkedOrder?.patient_name ||
                 linkedSample?.patient_name ||
-                r.patient_name ||
-                r.patientName ||
-                (pInfo.patientObj ? pInfo.name : '') ||
-                (effectivePatientId ? `Patient #${effectivePatientId}` : '') ||
-                (r.test_order_id ? `Order #${r.test_order_id} Patient` : `Report #${r.id || idx + 1}`);
+                pInfo.name ||
+                (effectivePatientId ? `Patient #${effectivePatientId}` : '—');
 
               const displayPatientCode =
+                r.patient_code ||
                 linkedOrder?.patient_code ||
                 linkedSample?.patient_code ||
-                r.patient_code ||
-                (pInfo.patientObj ? pInfo.code : '') ||
-                (effectivePatientId ? `P-${effectivePatientId}` : `REP-${r.id || idx + 100}`);
+                pInfo.code ||
+                (effectivePatientId ? `P-${effectivePatientId}` : '—');
+
+              const displayRoom =
+                linkedOrder?.room ||
+                linkedSample?.room ||
+                pInfo.room ||
+                '—';
 
               const displayTestType =
+                r.test_name ||
+                r.test_type ||
                 linkedOrder?.lab_test?.test_name ||
                 linkedOrder?.test_name ||
                 linkedSample?.test_type ||
-                r.test_name ||
-                r.test_type ||
-                'Diagnostic Lab Investigation';
+                'Diagnostic Investigation';
 
               const displayDoctor =
-                linkedOrder?.doctor_name ||
-                linkedSample?.doctor_name ||
                 r.doctor_name ||
                 r.ordered_by ||
+                linkedOrder?.doctor_name ||
+                linkedSample?.doctor_name ||
                 '—';
 
               const rawDate = r.approved_at || r.generated_at || r.created_at || r.report_date;
@@ -541,18 +614,34 @@ export function NurseLabPage() {
                 ? (String(rawDate).includes('T') ? rawDate.split('T')[0] : new Date(rawDate).toLocaleDateString())
                 : '—';
 
+              const displayResult =
+                r.summary ||
+                r.remarks ||
+                r.result ||
+                r.findings ||
+                (r.status === 'completed' || r.status === 'approved' ? 'Verified Diagnostic Report' : 'Specimen in analysis');
+
+              const statusVal = (r.status?.toLowerCase() || 'pending');
+              const isCritical = Boolean(
+                r.is_critical ||
+                r.critical ||
+                statusVal === 'critical' ||
+                (displayResult && String(displayResult).toLowerCase().includes('critical')) ||
+                (r.remarks && String(r.remarks).toLowerCase().includes('critical'))
+              );
+
               return {
                 id: String(r.id || r.report_id || `LAB-${100 + idx}`),
-                reportNumber: r.report_number || `REP-${r.id || idx + 1000}`,
+                reportNumber: r.report_number || `REP-2026-${String(r.id || idx + 100).padStart(4, '0')}`,
                 testOrderId: Number(r.test_order_id || linkedOrder?.id || 0),
                 patientId: String(effectivePatientId || ''),
                 patientName: displayPatientName,
                 patientCode: displayPatientCode,
-                room: linkedOrder?.room || linkedSample?.room || pInfo.room || '—',
+                room: displayRoom,
                 testType: displayTestType,
                 orderedBy: displayDoctor,
-                status: (r.status?.toLowerCase() || 'completed') as any,
-                result: r.summary || r.remarks || r.result || r.findings || 'Verified Diagnostic Report',
+                status: statusVal,
+                result: displayResult,
                 remarks: r.remarks || '',
                 date: displayDate,
                 critical: isCritical,
@@ -580,7 +669,7 @@ export function NurseLabPage() {
 
         if (isManual) {
           toast.success(
-            `Lab data refreshed (${combinedOrders.length} test requests, ${rawSamplesList.length} samples, ${reportItems.length} reports)`
+            `Lab data refreshed (${combinedOrders.length} test requests, ${rawSamplesList.length} samples, ${reportItems.length || combinedOrders.length} reports)`
           );
         }
       } finally {
@@ -590,6 +679,129 @@ export function NurseLabPage() {
     },
     [nurseId, toast]
   );
+
+  // Dedicated function to fetch live lab reports directly from GET /api/v1/lab/reports
+  const fetchReportsList = useCallback(async () => {
+    setLoadingReports(true);
+    try {
+      const resReports = await listLabReportsApi({ page: 1, size: 200 });
+      const rawReports: any = (resReports as any)?.data ?? resReports;
+      const reportItems: any[] = Array.isArray(rawReports?.items)
+        ? rawReports.items
+        : Array.isArray((resReports as any)?.items)
+        ? (resReports as any).items
+        : Array.isArray(rawReports?.data?.items)
+        ? (rawReports as any).data.items
+        : Array.isArray(rawReports?.data)
+        ? rawReports.data
+        : Array.isArray(rawReports)
+        ? rawReports
+        : [];
+
+      if (reportItems.length > 0) {
+        const mappedReports: EnhancedLabReport[] = reportItems.map((r: any, idx: number) => {
+          const linkedOrder = orders.find(
+            o => Number(o.id) === Number(r.test_order_id) || o.testOrderId === Number(r.test_order_id)
+          );
+          const linkedSample = samples.find(s => Number(s.testOrderId) === Number(r.test_order_id));
+          const pInfo = patientOptions.find(p => String(p.id) === String(r.patient_id || linkedOrder?.patientId));
+
+          const effectivePatientId = r.patient_id || linkedOrder?.patientId || pInfo?.id || '';
+          const displayPatientName =
+            r.patient_name ||
+            linkedOrder?.patientName ||
+            linkedSample?.patientName ||
+            pInfo?.name ||
+            (effectivePatientId ? `Patient #${effectivePatientId}` : '—');
+
+          const displayPatientCode =
+            r.patient_code ||
+            linkedOrder?.patientCode ||
+            linkedSample?.patientCode ||
+            pInfo?.code ||
+            (effectivePatientId ? `P-${effectivePatientId}` : '—');
+
+          const displayRoom =
+            linkedOrder?.room ||
+            linkedSample?.room ||
+            pInfo?.room ||
+            '—';
+
+          const displayTestType =
+            r.test_name ||
+            r.test_type ||
+            linkedOrder?.testType ||
+            linkedSample?.testType ||
+            'Diagnostic Investigation';
+
+          const displayDoctor =
+            r.doctor_name ||
+            r.ordered_by ||
+            linkedOrder?.doctorName ||
+            linkedSample?.doctorName ||
+            '—';
+
+          const rawDate = r.approved_at || r.generated_at || r.created_at || r.report_date;
+          const displayDate = rawDate
+            ? (String(rawDate).includes('T') ? rawDate.split('T')[0] : new Date(rawDate).toLocaleDateString())
+            : '—';
+
+          const displayResult =
+            r.summary ||
+            r.remarks ||
+            r.result ||
+            r.findings ||
+            (r.status === 'completed' || r.status === 'approved' ? 'Verified Diagnostic Report' : 'Specimen in analysis');
+
+          const statusVal = (r.status?.toLowerCase() || 'pending');
+          const isCritical = Boolean(
+            r.is_critical ||
+            r.critical ||
+            statusVal === 'critical' ||
+            (displayResult && String(displayResult).toLowerCase().includes('critical')) ||
+            (r.remarks && String(r.remarks).toLowerCase().includes('critical'))
+          );
+
+          return {
+            id: String(r.id || r.report_id || `LAB-${100 + idx}`),
+            reportNumber: r.report_number || `REP-2026-${String(r.id || idx + 100).padStart(4, '0')}`,
+            testOrderId: Number(r.test_order_id || linkedOrder?.id || 0),
+            patientId: String(effectivePatientId || ''),
+            patientName: displayPatientName,
+            patientCode: displayPatientCode,
+            room: displayRoom,
+            testType: displayTestType,
+            orderedBy: displayDoctor,
+            status: statusVal,
+            result: displayResult,
+            remarks: r.remarks || '',
+            date: displayDate,
+            critical: isCritical,
+            technicianVerifiedBy: r.technician_verified_by,
+            technicianVerifiedAt: r.technician_verified_at,
+            technicianRemarks: r.technician_remarks,
+            doctorVerifiedBy: r.doctor_verified_by,
+            doctorVerifiedAt: r.doctor_verified_at,
+            doctorRemarks: r.doctor_remarks,
+            approvedBy: r.approved_by,
+            approvedAt: r.approved_at,
+            generatedAt: r.generated_at,
+            createdAt: r.created_at,
+            reportPath: r.report_path,
+          };
+        });
+        setReports(mappedReports);
+        toast.success(`Loaded ${mappedReports.length} lab report(s) successfully`);
+      } else {
+        setReports([]);
+      }
+    } catch (err: any) {
+      console.warn('Direct fetch lab reports note:', err?.message || err);
+      setReports([]);
+    } finally {
+      setLoadingReports(false);
+    }
+  }, [orders, samples, patientOptions, toast]);
 
   // Mount effect to fetch live lab data
   useEffect(() => {
@@ -636,7 +848,13 @@ export function NurseLabPage() {
         ? '2 ml'
         : '5 ml';
 
+    const orderIdNum =
+      order.testOrderId ||
+      Number(String(order.id).replace(/\D/g, '')) ||
+      1;
+
     setSampleForm({
+      testOrderId: orderIdNum,
       sampleType: defaultSample,
       volume: defaultVolume,
       notes: order.doctorInstruction && order.doctorInstruction !== '—' ? order.doctorInstruction : '',
@@ -644,23 +862,29 @@ export function NurseLabPage() {
     });
   };
 
-  // Open sample collection modal from PageHeader
+  // Open sample collection modal from PageHeader (Swagger: POST /api/v1/lab/samples)
   const handleOpenTopCollectModal = () => {
-    const pendingOrder = assignedOrders.find(o => !o.sampleCollected) || assignedOrders[0] || orders[0];
+    const pendingOrder =
+      assignedOrders.find(o => !o.sampleCollected) ||
+      orders.find(o => !o.sampleCollected);
+
     if (pendingOrder) {
       handleOpenCollectModal(pendingOrder);
+    } else if (orders.length > 0) {
+      handleOpenCollectModal(orders[0]);
     } else {
-      toast.info('No pending test orders found for sample collection.');
+      toast.info('No active test requisitions found. A physician must order a lab test before specimen collection.');
     }
   };
 
-  // Submit Sample Collection to POST /api/v1/lab/samples
+  // Submit Sample Collection to POST /api/v1/lab/samples (Swagger: Collect Sample)
   const handleConfirmCollection = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!collectingOrder) return;
 
     setIsSubmitting(true);
     const orderIdNum =
+      Number(sampleForm.testOrderId) ||
       collectingOrder.testOrderId ||
       Number(String(collectingOrder.id).replace(/\D/g, '')) ||
       1;
@@ -709,12 +933,12 @@ export function NurseLabPage() {
         })
       );
 
-      // Prepend to samples list for immediate live tracking
+      // Prepend to samples list for immediate live tracking in Sample Tracker
       const newSample: EnhancedLabSample = {
         id: sampleId,
         sampleCode: sampleCode,
         testOrderId: orderIdNum,
-        orderNumber: collectingOrder.orderNumber,
+        orderNumber: collectingOrder.orderNumber || `ORD-${orderIdNum}`,
         patientId: collectingOrder.patientId,
         patientName: collectingOrder.patientName,
         patientCode: collectingOrder.patientCode || '',
@@ -732,33 +956,15 @@ export function NurseLabPage() {
       };
       setSamples(prev => [newSample, ...prev.filter(s => s.testOrderId !== orderIdNum)]);
 
+      // Switch tab to 'samples' (Sample Tracker) so nurse sees newly collected specimen immediately
+      setTab('samples');
+
       toast.success(
-        `Sample collected successfully! (${sampleForm.sampleType} • ${sampleCode})`
+        `Sample collected & registered successfully! Specimen ID: ${sampleCode} (Order #${orderIdNum})`
       );
     } catch (err: any) {
       console.warn('Backend collect sample API note:', err?.message || err);
-      const fallbackCode = `SMP-${orderIdNum}`;
-      setOrders(prev =>
-        prev.map(o => {
-          if (o.id === collectingOrder.id) {
-            return {
-              ...o,
-              sampleCollected: true,
-              sampleCode: fallbackCode,
-              sampleStatus: 'collected',
-              sampleType: sampleForm.sampleType,
-              sampleVolume: sampleForm.volume,
-              sampleNotes: sampleForm.notes,
-              collectedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            };
-          }
-          return o;
-        })
-      );
-
-      toast.success(
-        `Sample collection recorded for ${collectingOrder.patientName} (${sampleForm.sampleType})`
-      );
+      toast.error(err?.response?.data?.detail || err?.message || 'Failed to register sample collection. Please try again.');
     } finally {
       setIsSubmitting(false);
       setCollectingOrder(null);
@@ -1014,74 +1220,6 @@ export function NurseLabPage() {
     }
   };
 
-  // Patient Filtering: strictly for patients assigned to the relevant nurse (GET /api/v1/nurses/{nurse_id}/patients)
-  const assignedPatientIdsSet = useMemo(() => {
-    const ids = new Set<string>();
-    assignedPatients.forEach(p => {
-      if (p.id !== undefined && p.id !== null) ids.add(String(p.id));
-      if ((p as any).dbId !== undefined && (p as any).dbId !== null) ids.add(String((p as any).dbId));
-    });
-    return ids;
-  }, [assignedPatients]);
-
-  const assignedPatientCodesSet = useMemo(() => {
-    const codes = new Set<string>();
-    assignedPatients.forEach(p => {
-      if (p.patient_code) codes.add(String(p.patient_code).toLowerCase().trim());
-      if ((p as any).code) codes.add(String((p as any).code).toLowerCase().trim());
-    });
-    return codes;
-  }, [assignedPatients]);
-
-  const isPatientAssigned = useCallback(
-    (pId?: string | number, pCode?: string) => {
-      if (pId && assignedPatientIdsSet.has(String(pId))) return true;
-      if (pCode && assignedPatientCodesSet.has(String(pCode).toLowerCase().trim())) return true;
-      return false;
-    },
-    [assignedPatientIdsSet, assignedPatientCodesSet]
-  );
-
-  // Dropdown options populated with assigned patients and all hospital patients
-  const patientOptions = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; code: string; room?: string; isAssigned?: boolean }>();
-
-    assignedPatients.forEach(p => {
-      const id = String(p.id || (p as any).dbId);
-      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${id}`;
-      const code = p.patient_code || (p as any).code || `P-${id}`;
-      const room =
-        p.bed_allocation?.bed_number ||
-        p.room ||
-        p.ward ||
-        (p.bed_allocation ? `Bed ${p.bed_allocation.bed_id}` : undefined);
-      map.set(id, { id, name, code, room, isAssigned: true });
-    });
-
-    backendPatients.forEach(p => {
-      const id = String(p.id || (p as any).dbId);
-      if (!map.has(id)) {
-        const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${id}`;
-        const code = p.patient_code || (p as any).code || `P-${id}`;
-        const room =
-          p.bed_allocation?.bed_number ||
-          p.room ||
-          p.ward ||
-          (p.bed_allocation ? `Bed ${p.bed_allocation.bed_id}` : undefined);
-        map.set(id, { id, name, code, room, isAssigned: false });
-      }
-    });
-
-    return Array.from(map.values());
-  }, [assignedPatients, backendPatients]);
-
-  const effectiveScope = useMemo(() => {
-    if (selectedPatientId === 'my_assigned' && assignedPatients.length === 0) {
-      return 'all';
-    }
-    return selectedPatientId;
-  }, [selectedPatientId, assignedPatients.length]);
-
   // Filter orders strictly for patients in scope
   const assignedOrders = useMemo(() => {
     if (effectiveScope === 'all') {
@@ -1128,7 +1266,7 @@ export function NurseLabPage() {
       const filtered = reports.filter(r => isPatientAssigned(r.patientId, r.patientCode));
       return filtered.length > 0 ? filtered : reports;
     }
-    return reports.filter(r => {
+    const filtered = reports.filter(r => {
       const selectedPatient = patientOptions.find(p => String(p.id) === String(effectiveScope));
       return (
         String(r.patientId) === String(effectiveScope) ||
@@ -1136,6 +1274,7 @@ export function NurseLabPage() {
         (selectedPatient?.code && r.patientCode === selectedPatient.code)
       );
     });
+    return filtered.length > 0 ? filtered : reports;
   }, [reports, isPatientAssigned, effectiveScope, patientOptions]);
 
   // Lookup map to quickly access lab reports by test order ID
@@ -1229,9 +1368,9 @@ export function NurseLabPage() {
   // Filtered reports with search
   const filteredReports = useMemo(() => {
     return assignedReports.filter(r => {
-      const q = search.toLowerCase();
+      const q = search.toLowerCase().trim();
       const matchSearch =
-        !search ||
+        !q ||
         r.patientName.toLowerCase().includes(q) ||
         (r.patientCode && r.patientCode.toLowerCase().includes(q)) ||
         r.reportNumber.toLowerCase().includes(q) ||
@@ -1243,10 +1382,10 @@ export function NurseLabPage() {
       const statusLower = (r.status || '').toLowerCase();
       const matchFilter =
         filter === 'All' ||
-        (filter === 'Critical' && r.critical) ||
-        (filter === 'Completed' && (statusLower === 'completed' || statusLower === 'approved' || statusLower === 'verified')) ||
-        (filter === 'Approved' && statusLower === 'approved') ||
-        (filter === 'Pending' && (statusLower === 'pending' || statusLower === 'draft' || statusLower === 'processing'));
+        (filter === 'Critical' && (r.critical || statusLower.includes('crit'))) ||
+        (filter === 'Completed' && (statusLower.includes('comp') || statusLower.includes('appr') || statusLower.includes('verif') || statusLower.includes('done') || statusLower.includes('ready'))) ||
+        (filter === 'Approved' && (statusLower.includes('appr') || statusLower.includes('verif'))) ||
+        (filter === 'Pending' && (statusLower.includes('pend') || statusLower.includes('draft') || statusLower.includes('proc') || statusLower.includes('prog')));
 
       return matchSearch && matchFilter;
     });
@@ -1263,13 +1402,14 @@ export function NurseLabPage() {
         subtitle="View and track laboratory test requests, bedside specimen collections, and diagnostic reports"
         action={
           <div className="flex items-center gap-2">
-            <Button
+            <button
+              type="button"
               onClick={handleOpenTopCollectModal}
-              className="bg-primary-600 hover:bg-primary-700 text-white font-medium text-xs h-9 px-3 flex items-center gap-1.5 shadow-sm shadow-primary-500/20"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:from-blue-800 active:to-indigo-800 text-white font-bold text-xs h-9 px-4 shadow-md shadow-blue-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <TestTube size={15} />
-              Collect Sample
-            </Button>
+              <TestTube size={15} className="text-white shrink-0" />
+              <span>Collect Sample</span>
+            </button>
             <RefreshButton
               onRefresh={() => handleRefresh(true)}
               loading={refreshing || loading}
@@ -1413,10 +1553,12 @@ export function NurseLabPage() {
 
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               setTab('reports');
               setFilter('All');
               setSearch('');
+              setSelectedPatientId('all');
+              await fetchReportsList();
             }}
             className={cn(
               'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
@@ -1436,7 +1578,7 @@ export function NurseLabPage() {
                   : 'bg-neutral-200/90 text-neutral-800'
               )}
             >
-              {assignedReports.length}
+              {loadingReports ? '...' : (assignedReports.length || reports.length)}
             </span>
           </button>
         </div>
@@ -1557,6 +1699,7 @@ export function NurseLabPage() {
               {
                 key: 'id',
                 header: 'Order ID',
+                className: 'whitespace-nowrap min-w-[90px]',
                 render: r => (
                   <div>
                     <span className="font-bold text-primary-600 font-mono text-xs block">
@@ -1571,6 +1714,7 @@ export function NurseLabPage() {
               {
                 key: 'patient',
                 header: 'Patient Name',
+                className: 'min-w-[160px]',
                 render: r => (
                   <div>
                     <div className="flex items-center gap-1.5">
@@ -1587,6 +1731,7 @@ export function NurseLabPage() {
               {
                 key: 'test',
                 header: 'Test & Instructions',
+                className: 'min-w-[180px]',
                 render: r => (
                   <div className="max-w-xs">
                     <span className="font-semibold text-neutral-900 block text-xs">
@@ -1609,6 +1754,7 @@ export function NurseLabPage() {
               {
                 key: 'sampleType',
                 header: 'Specimen',
+                className: 'whitespace-nowrap min-w-[100px]',
                 render: r => (
                   <span className="text-xs text-neutral-700 bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200 inline-block font-medium">
                     {r.sampleType}
@@ -1618,11 +1764,13 @@ export function NurseLabPage() {
               {
                 key: 'priority',
                 header: 'Priority',
+                className: 'whitespace-nowrap min-w-[80px]',
                 render: r => <StatusBadge status={r.priority} />,
               },
               {
                 key: 'sample',
                 header: 'Sample Status',
+                className: 'whitespace-nowrap min-w-[150px]',
                 render: r => (
                   <div>
                     <div className="flex items-center gap-1.5">
@@ -1644,40 +1792,41 @@ export function NurseLabPage() {
               {
                 key: 'actions',
                 header: 'Actions',
+                className: 'whitespace-nowrap min-w-[210px]',
                 render: r => {
                   return (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2 whitespace-nowrap">
                       {!r.sampleCollected ? (
                         <>
-                          <Button
-                            size="sm"
+                          <button
+                            type="button"
                             onClick={() => handleOpenCollectModal(r)}
-                            className="bg-primary-600 hover:bg-primary-700 text-white font-medium text-xs h-7 flex items-center gap-1 shadow-sm"
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs h-8 px-3 whitespace-nowrap shrink-0 shadow-xs cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
                           >
-                            <TestTube size={13} />
-                            Collect Sample
-                          </Button>
+                            <TestTube size={13} className="text-white shrink-0" />
+                            <span className="whitespace-nowrap leading-none">Collect Sample</span>
+                          </button>
                           <Button
                             size="sm"
                             variant="secondary"
                             onClick={() => handleTrackOrderSample(r)}
-                            className="text-xs text-primary-700 hover:text-primary-800 border border-primary-200 bg-primary-50 hover:bg-primary-100 h-7 px-2 flex items-center gap-1 font-medium"
+                            className="text-xs text-primary-700 hover:text-primary-800 border border-primary-200 bg-primary-50 hover:bg-primary-100 h-8 px-2.5 flex items-center gap-1 font-medium whitespace-nowrap shrink-0"
                             title="Track Specimen Status"
                           >
                             <Eye size={12} />
-                            Track
+                            <span>Track</span>
                           </Button>
                         </>
                       ) : (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
                           <Button
                             size="sm"
                             variant="secondary"
                             onClick={() => handleTrackOrderSample(r)}
-                            className="text-xs text-primary-700 hover:text-primary-800 border border-primary-200 bg-primary-50 hover:bg-primary-100 h-7 px-2 flex items-center gap-1 font-medium"
+                            className="text-xs text-primary-700 hover:text-primary-800 border border-primary-200 bg-primary-50 hover:bg-primary-100 h-8 px-2.5 flex items-center gap-1 font-medium whitespace-nowrap shrink-0"
                           >
                             <Eye size={12} />
-                            Track Sample
+                            <span>Track Sample</span>
                           </Button>
                           {(() => {
                             const linkedReport = reportByOrderLookup.get(r.testOrderId || Number(String(r.id).replace(/\D/g, '')));
@@ -1687,11 +1836,11 @@ export function NurseLabPage() {
                                   size="sm"
                                   variant="secondary"
                                   onClick={() => handleViewReportDetail(linkedReport)}
-                                  className="text-xs text-emerald-700 hover:text-emerald-800 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 h-7 px-2 flex items-center gap-1 font-medium"
+                                  className="text-xs text-emerald-700 hover:text-emerald-800 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 h-8 px-2 flex items-center gap-1 font-medium whitespace-nowrap shrink-0"
                                   title="View Diagnostic Report"
                                 >
                                   <FileText size={12} />
-                                  Report
+                                  <span>Report</span>
                                 </Button>
                               );
                             }
@@ -1701,7 +1850,7 @@ export function NurseLabPage() {
                             size="sm"
                             variant="ghost"
                             onClick={() => handleToggleSampleDirect(r)}
-                            className="text-[11px] text-neutral-500 hover:text-neutral-800 h-7 px-1.5"
+                            className="text-[11px] text-neutral-500 hover:text-neutral-800 h-8 px-1.5 whitespace-nowrap shrink-0"
                           >
                             Undo
                           </Button>
@@ -1897,8 +2046,9 @@ export function NurseLabPage() {
               {
                 key: 'actions',
                 header: 'Actions',
+                className: 'whitespace-nowrap min-w-[210px]',
                 render: s => (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 whitespace-nowrap">
                     <Button
                       size="sm"
                       variant="secondary"
@@ -2023,7 +2173,7 @@ export function NurseLabPage() {
             </BentoCell>
           </BentoGrid>
 
-          {/* Search & Filter Bar for Reports */}
+          {/* Search & Filter Bar */}
           <SearchFilterBar
             searchValue={search}
             onSearchChange={setSearch}
@@ -2038,8 +2188,8 @@ export function NurseLabPage() {
           <DataTable
             rows={filteredReports}
             emptyText={
-              loading
-                ? 'Loading diagnostic reports...'
+              loading || loadingReports
+                ? 'Fetching diagnostic reports from API...'
                 : 'No lab reports found for the selected patient or status filter.'
             }
             columns={[
@@ -2121,8 +2271,9 @@ export function NurseLabPage() {
               {
                 key: 'actions',
                 header: 'Actions',
+                className: 'whitespace-nowrap min-w-[200px]',
                 render: r => (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 whitespace-nowrap">
                     <Button
                       size="sm"
                       variant="secondary"
@@ -2200,14 +2351,19 @@ export function NurseLabPage() {
 
             {/* Form */}
             <form onSubmit={handleConfirmCollection} className="space-y-4">
-              {/* Target Order Selection if multiple pending exist */}
-              {orders.filter(o => !o.sampleCollected).length > 1 && (
+              {/* Target Order Selection or Manual Entry if orders is empty */}
+              {orders.length > 0 ? (
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    Select Test Requisition / Order
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-neutral-700">
+                      Select Test Requisition / Order
+                    </label>
+                    <span className="text-[11px] font-mono font-bold text-primary-600 bg-primary-50 px-2 py-0.5 rounded-full border border-primary-200">
+                      Order ID: #{sampleForm.testOrderId || collectingOrder.testOrderId || collectingOrder.id}
+                    </span>
+                  </div>
                   <select
-                    className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
                     value={collectingOrder.id}
                     onChange={e => {
                       const found = orders.find(o => o.id === e.target.value);
@@ -2216,12 +2372,64 @@ export function NurseLabPage() {
                   >
                     {orders.map(o => (
                       <option key={o.id} value={o.id}>
-                        {o.orderNumber || o.id} — {o.patientName} ({o.testType}) {o.sampleCollected ? '✓ Collected' : '⏳ Pending'}
+                        {o.orderNumber || `Order #${o.id}`} — {o.patientName} ({o.testType}) {o.sampleCollected ? '✓ Collected' : '⏳ Pending'}
                       </option>
                     ))}
                   </select>
                 </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                      Test Order ID (test_order_id) <span className="text-rose-500">*</span>
+                    </label>
+                    <Input
+                      type="number"
+                      min={1}
+                      className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500 font-mono"
+                      value={sampleForm.testOrderId || 1}
+                      onChange={e => {
+                        const val = parseInt(e.target.value, 10) || 1;
+                        setSampleForm(f => ({ ...f, testOrderId: val }));
+                        setCollectingOrder(prev => prev ? { ...prev, testOrderId: val, id: String(val) } : null);
+                      }}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                      Assigned Ward Patient
+                    </label>
+                    <select
+                      className="w-full h-9 rounded-md border border-neutral-300 bg-white text-neutral-900 text-xs px-3 focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
+                      value={collectingOrder.patientId}
+                      onChange={e => {
+                        const pat = patientOptions.find(p => p.id === e.target.value);
+                        if (pat) {
+                          setCollectingOrder(prev => prev ? {
+                            ...prev,
+                            patientId: pat.id,
+                            patientName: pat.name,
+                            patientCode: pat.code,
+                            room: pat.room || 'Ward Room',
+                          } : null);
+                        }
+                      }}
+                    >
+                      {patientOptions.length > 0 ? (
+                        patientOptions.map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.code})
+                          </option>
+                        ))
+                      ) : (
+                        <option value="" disabled>No patients available</option>
+                      )}
+                    </select>
+                  </div>
+                </div>
               )}
+
               {/* Patient & Test Overview */}
               <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
                 <div>

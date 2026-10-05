@@ -1678,7 +1678,14 @@
       "viewSummary": "View Summary",
       "editBilling": "Edit Billing",
       "downloadInvoice": "Download Invoice",
-      "deleteBill": "Delete Bill"
+      "deleteBill": "Delete Bill",
+      "downloadTemplate": "Download Template",
+      "downloadingTemplate": "Downloading...",
+      "bulkUpload": "Bulk Upload",
+      "uploadingBulk": "Uploading Bills...",
+      "exportBills": "Export Bills",
+      "exporting": "Exporting...",
+      "bulkActions": "Bulk Actions"
     },
     "table": {
       "srNo": "Sr. No.",

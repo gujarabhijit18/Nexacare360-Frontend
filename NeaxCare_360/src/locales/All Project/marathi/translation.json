@@ -1678,7 +1678,14 @@
       "viewSummary": "सारांश पहा",
       "editBilling": "बिलिंग संपादित करा",
       "downloadInvoice": "इन्व्हॉइस डाउनलोड करा",
-      "deleteBill": "बिल हटवा"
+      "deleteBill": "बिल हटवा",
+      "downloadTemplate": "टेम्पलेट डाउनलोड करा",
+      "downloadingTemplate": "डाउनलोड होत आहे...",
+      "bulkUpload": "बल्क अपलोड",
+      "uploadingBulk": "बिल अपलोड होत आहेत...",
+      "exportBills": "बिल एक्सपोर्ट करा",
+      "exporting": "एक्सपोर्ट होत आहे...",
+      "bulkActions": "बल्क क्रिया"
     },
     "table": {
       "srNo": "अनु. क्र.",

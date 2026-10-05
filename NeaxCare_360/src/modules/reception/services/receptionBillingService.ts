@@ -11,6 +11,7 @@ import {
   clearApiCache,
 } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionBillItem, ReceptionPaymentStatus } from '../types';
+import { parseApiDate } from '@/components/ui/detail-view';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -21,7 +22,7 @@ import {
 } from '@/shared/performance';
 
 
-function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
+export function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
   const s = String(raw ?? 'Pending').toLowerCase().trim();
   if (s === 'paid' || s === 'completed' || s === 'success' || s === 'checked out' || s === 'checked-out') return 'Paid';
   if (s === 'partial') return 'Partial';
@@ -417,6 +418,89 @@ async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
   }
 }
 
+export function buildBillingDateParams(
+  filter: string,
+  startDate?: string,
+  endDate?: string
+): Record<string, any> {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const formatLocalDate = (d: Date): string =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+  const now = new Date();
+  const normalized = (filter || '').toLowerCase().trim();
+
+  if (normalized === 'today') {
+    const todayStr = formatLocalDate(now);
+    return {
+      date_filter: 'today',
+      start_date: todayStr,
+      end_date: todayStr,
+    };
+  }
+
+  if (normalized === 'yesterday') {
+    const y = new Date(now);
+    y.setDate(y.getDate() - 1);
+    const yStr = formatLocalDate(y);
+    return {
+      date_filter: 'yesterday',
+      start_date: yStr,
+      end_date: yStr,
+    };
+  }
+
+  if (normalized === 'last 1 month' || normalized === 'last 30 days' || normalized === '30 days') {
+    const past = new Date(now);
+    past.setDate(past.getDate() - 30);
+    return {
+      date_filter: 'last_30_days',
+      start_date: formatLocalDate(past),
+      end_date: formatLocalDate(now),
+    };
+  }
+
+  if (normalized === 'last 3 months' || normalized === '90 days') {
+    const past = new Date(now);
+    past.setDate(past.getDate() - 90);
+    return {
+      date_filter: 'custom',
+      start_date: formatLocalDate(past),
+      end_date: formatLocalDate(now),
+    };
+  }
+
+  if (normalized === 'quarterly' || normalized === 'quarter') {
+    const quarterMonth = Math.floor(now.getMonth() / 3) * 3;
+    const startQuarter = new Date(now.getFullYear(), quarterMonth, 1);
+    const endQuarter = new Date(now.getFullYear(), quarterMonth + 3, 0);
+    return {
+      date_filter: 'quarterly',
+      start_date: formatLocalDate(startQuarter),
+      end_date: formatLocalDate(endQuarter),
+    };
+  }
+
+  if (normalized === 'yearly' || normalized === 'year') {
+    const startYear = new Date(now.getFullYear(), 0, 1);
+    const endYear = new Date(now.getFullYear(), 11, 31);
+    return {
+      date_filter: 'yearly',
+      start_date: formatLocalDate(startYear),
+      end_date: formatLocalDate(endYear),
+    };
+  }
+
+  if (normalized === 'custom' || normalized === 'custom range' || Boolean(startDate) || Boolean(endDate)) {
+    const params: Record<string, any> = { date_filter: 'custom' };
+    if (startDate) params.start_date = startDate;
+    if (endDate) params.end_date = endDate;
+    return params;
+  }
+
+  return {};
+}
+
 async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bills: ReceptionBill[]; totalCount: number }> {
   try {
     const queryParams = {
@@ -427,13 +511,52 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
       ...params,
     };
     const res: any = await listBillsApi(queryParams);
-    if (!res?.data && !res?.items) return { bills: [], totalCount: 0 };
+    let bills: ReceptionBill[] = [];
 
-    const rawData = res?.data?.data ?? res?.data ?? res;
-    const bills = unwrapBillList(rawData);
-    const record = (typeof rawData === 'object' && rawData !== null) ? (rawData as Record<string, unknown>) : {};
-    const totalCount = Number(record.total ?? record.total_items ?? record.count ?? record.totalCount ?? bills.length);
-    return { bills, totalCount: Math.max(totalCount, bills.length) };
+    if (res?.data || res?.items) {
+      const rawData = res?.data?.data ?? res?.data ?? res;
+      bills = unwrapBillList(rawData);
+      const record = (typeof rawData === 'object' && rawData !== null) ? (rawData as Record<string, unknown>) : {};
+      const totalCount = Number(record.total ?? record.total_items ?? record.count ?? record.totalCount ?? bills.length);
+      const size = Number(record.size ?? record.limit ?? 100);
+      const pages = Number(record.pages ?? record.total_pages ?? record.page_count ?? (size > 0 ? Math.ceil(totalCount / size) : 1));
+
+      if (pages > 1 && bills.length < totalCount) {
+        const pagePromises = [];
+        for (let p = 2; p <= Math.min(pages, 10); p++) {
+          pagePromises.push(listBillsApi({ ...queryParams, page: p }));
+        }
+        const pageResults = await Promise.all(pagePromises);
+        pageResults.forEach((pRes: any) => {
+          const pRaw = pRes?.data?.data ?? pRes?.data ?? pRes;
+          if (pRaw) {
+            bills = bills.concat(unwrapBillList(pRaw));
+          }
+        });
+      }
+    }
+
+    // If query with date filter returned 0 bills from backend, also fetch without date filter as fallback
+    // so we can display today's bills, local bills, or bills with timezone differences
+    if (bills.length === 0 && params && (params.date_filter || params.start_date)) {
+      try {
+        const fallbackRes: any = await listBillsApi({
+          page: 1,
+          size: 100,
+          sort_by: 'created_at',
+          sort_order: 'desc',
+        });
+        const fallbackRaw = fallbackRes?.data?.data ?? fallbackRes?.data ?? fallbackRes;
+        const fallbackBills = unwrapBillList(fallbackRaw);
+        if (fallbackBills.length > 0) {
+          bills = fallbackBills;
+        }
+      } catch {
+        // ignore fallback error
+      }
+    }
+
+    return { bills, totalCount: Math.max(bills.length, 0) };
   } catch (err) {
     console.warn('Failed to fetch main bills list:', err);
     return { bills: [], totalCount: 0 };
@@ -530,6 +653,28 @@ export async function fetchReceptionBills(params?: Record<string, unknown>): Pro
         sentToBilling: b.sentToBilling || existing.sentToBilling,
       });
     } else {
+      // Check date filter matching if params provided
+      const rawDate = b.createdAt || (b as any).created_at || b.billDate || (b as any).bill_date || (b as any).date;
+      const isBToday = isToday(rawDate) || isToday(b.createdAt) || isToday((b as any).created_at) || isToday(b.dueDate) || isToday((b as any).due_date) || isToday(b.billDate);
+
+      if (params?.date_filter === 'today') {
+        if (!isBToday) return;
+      } else if (params?.start_date || params?.end_date) {
+        const startDateParam = params.start_date as string | undefined;
+        const endDateParam = params.end_date as string | undefined;
+        const bDate = parseApiDate(rawDate);
+        const rawStr = typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate) ? rawDate.substring(0, 10) : '';
+        if (startDateParam) {
+          const startD = new Date(`${startDateParam}T00:00:00`);
+          const matchesStart = (bDate && !isNaN(bDate.getTime()) && bDate >= startD) || (rawStr && rawStr >= startDateParam);
+          if (!matchesStart) return;
+        }
+        if (endDateParam) {
+          const endD = new Date(`${endDateParam}T23:59:59.999`);
+          const matchesEnd = (bDate && !isNaN(bDate.getTime()) && bDate <= endD) || (rawStr && rawStr <= endDateParam);
+          if (!matchesEnd) return;
+        }
+      }
       map.set(key, b);
     }
   });

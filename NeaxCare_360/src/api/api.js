@@ -4506,7 +4506,9 @@ export const collectSampleApi = async (payload) => {
     volume: payload.volume || payload.quantity || "5 ml",
     notes: payload.notes || null,
   };
-  return handleApiRequest(() => api.post("/lab/samples", formatted));
+  const result = await handleApiRequest(() => api.post("/lab/samples", formatted));
+  clearApiCache("/lab");
+  return result;
 };
 
 export const listLabSamplesApi = async (params = {}) =>
@@ -4766,7 +4768,14 @@ export const recordPatientVitalsApi = async (nurseId, patientId, payload = {}) =
     return await api.post(`/nurses/${nId}/patients/${pId}/vitals`, cleanPayload);
   });
 
-// PUT /api/v1/nurses/patient-vitals/{vital_id} (Update Patient Vital)
+// GET /api/v1/nurses/patient-vitals/{vital_id} (Swagger: Get Patient Vital)
+export const getPatientVitalApi = async (vitalId) =>
+  handleApiRequest(async () => {
+    const vId = typeof vitalId === "number" ? vitalId : parseInt(String(vitalId).replace(/\D/g, ""), 10) || 1;
+    return await api.get(`/nurses/patient-vitals/${vId}`);
+  });
+
+// PUT /api/v1/nurses/patient-vitals/{vital_id} (Swagger: Update Patient Vital - PatientVitalUpdate)
 export const updatePatientVitalApi = async (vitalId, payload = {}) =>
   handleApiRequest(async () => {
     const vId = typeof vitalId === "number" ? vitalId : parseInt(String(vitalId).replace(/\D/g, ""), 10) || 1;
@@ -4777,19 +4786,33 @@ export const updatePatientVitalApi = async (vitalId, payload = {}) =>
       temp = parseFloat(((temp - 32) * (5 / 9)).toFixed(1));
     }
 
-    const bp = String(payload.blood_pressure || payload.bloodPressure || "120/80").trim();
+    const bpStr = String(payload.blood_pressure || payload.bloodPressure || "").trim();
+    let sys = payload.systolic_bp;
+    let dia = payload.diastolic_bp;
+    if ((sys === undefined || dia === undefined) && bpStr) {
+      const parts = bpStr.split("/").map((p) => parseInt(p.trim(), 10));
+      if (!isNaN(parts[0])) sys = parts[0];
+      if (!isNaN(parts[1])) dia = parts[1];
+    }
+    if (sys === undefined || isNaN(sys) || sys < 1) sys = 120;
+    if (dia === undefined || isNaN(dia) || dia < 1) dia = 80;
+
     const pulse = Math.round(Number(payload.pulse_rate || payload.pulseRate || payload.heart_rate || payload.heartRate || 72));
-    const spo2 = typeof payload.oxygen_saturation === "number"
+    const spo2 = typeof payload.oxygen_level === "number"
+      ? payload.oxygen_level
+      : typeof payload.oxygen_saturation === "number"
       ? payload.oxygen_saturation
-      : parseFloat(String(payload.oxygen_saturation || payload.oxygenLevel || payload.oxygen_level || 98));
-    const recAt = payload.recorded_at || payload.recordedAt || new Date().toISOString();
+      : parseFloat(String(payload.oxygen_level || payload.oxygen_saturation || payload.oxygenLevel || 98));
 
     const cleanPayload = {
       temperature: temp,
-      blood_pressure: bp,
+      systolic_bp: sys,
+      diastolic_bp: dia,
       pulse_rate: isNaN(pulse) || pulse < 1 ? 72 : pulse,
+      oxygen_level: isNaN(spo2) ? 98 : Math.min(100, Math.max(0, spo2)),
+      // Extra compatibility fields in case backend router accepts them
+      blood_pressure: `${sys}/${dia}`,
       oxygen_saturation: isNaN(spo2) ? 98 : Math.min(100, Math.max(0, spo2)),
-      recorded_at: recAt,
       ...(payload.notes !== undefined ? { notes: String(payload.notes || "").trim() } : {}),
     };
 
@@ -5279,7 +5302,40 @@ export const getDoctorDashboardApi = async () =>
   handleApiRequest(() => api.get("/dashboard/doctor"));
 
 export const getReceptionDashboardStatsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/dashboard/reception", { params }));
+  handleApiRequest(async () => {
+    const endpoints = [
+      "/dashboard/reception",
+      "/reception/dashboard",
+      "/reception/dashboard/stats",
+      "/reception/stats",
+    ];
+    let lastError = null;
+    for (const url of endpoints) {
+      try {
+        const res = await api.get(url, { params });
+        if (res && res.data !== undefined) return res;
+      } catch (err) {
+        lastError = err;
+        if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+          throw err;
+        }
+      }
+    }
+    if (lastError && lastError.response?.status === 422) {
+      for (const url of endpoints) {
+        try {
+          const res = await api.get(url);
+          if (res && res.data !== undefined) return res;
+        } catch (err) {
+          if (err.response?.status !== 404 && err.response?.status !== 405 && err.response?.status !== 422) {
+            throw err;
+          }
+        }
+      }
+    }
+    if (lastError) throw lastError;
+    return { data: null };
+  });
 
 export const createExpenseApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses", payload));
@@ -5535,7 +5591,28 @@ export const createNursePrescriptionApi = async (payload) => {
 };
 
 export const deleteNursePrescriptionApi = async (id) =>
-  handleApiRequest(() => api.delete(`/nurses/prescriptions/${id}`));
+  handleApiRequest(async () => {
+    const rawId = String(id ?? '').trim();
+    const numId = rawId.replace(/\D/g, '');
+    const idsToTry = Array.from(new Set([rawId, numId].filter(Boolean)));
+
+    let lastErr = null;
+    for (const targetId of idsToTry) {
+      try {
+        return await api.delete(`/nurses/prescriptions/${targetId}`);
+      } catch (err) {
+        lastErr = err;
+        if (err?.response?.status === 404 || err?.status === 404) {
+          try {
+            return await api.delete(`/pharmacy/prescriptions/${targetId}`);
+          } catch (pErr) {
+            lastErr = pErr;
+          }
+        }
+      }
+    }
+    if (lastErr) throw lastErr;
+  });
 
 export const logNurseMedicationApi = async (prescriptionId, payload) =>
   handleApiRequest(() => api.post(`/nurses/prescriptions/${prescriptionId}/logs`, payload));

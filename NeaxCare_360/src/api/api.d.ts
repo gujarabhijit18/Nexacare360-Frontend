@@ -999,6 +999,11 @@ export declare const getReceptionDashboardStatsApi: (params?: {
   date?: string;
   start_date?: string;
   end_date?: string;
+  date_filter?: string;
+  period?: string;
+  preset?: string;
+  appointment_date?: string;
+  [key: string]: any;
 }) => Promise<{
   success?: boolean;
   message?: string;
@@ -2229,6 +2234,15 @@ export declare const recordPatientVitalsApi: (
 export declare const listPatientVitalsApi: (
   patientId: number | string,
   params?: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
+export declare const getPatientVitalApi: (
+  vitalId: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const updatePatientVitalApi: (
+  vitalId: number | string,
+  payload: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
 export declare const listNursesApi: (

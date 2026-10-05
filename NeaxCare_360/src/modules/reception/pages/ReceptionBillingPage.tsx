@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
-import { AlertCircle, Calendar, CheckCircle2, Clock, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, User, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -11,7 +11,9 @@ import { StatCard } from '@/components/cards/StatCard';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi, listPatientsApi, listDoctorsApi, getDailyReportApi, getDoctorByIdApi, getAppointmentByIdApi, downloadBillingBulkTemplateApi, exportBillingsApi, uploadBillingBulkApi } from '@/api/api';
+import { showApiError } from '@/utils/showApiError';
+import * as XLSX from 'xlsx';
 import { demoDoctors } from '@/data/doctors';
 import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
 import { BillSummaryModal } from '../components';
@@ -19,6 +21,7 @@ import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { parseApiDate } from '@/components/ui/detail-view';
 import {
+  buildBillingDateParams,
   computeBillingStatsFromBills,
   deleteReceptionBill,
   fetchBillSummary,
@@ -27,6 +30,7 @@ import {
   generateBillSummary,
   isPharmacyBill,
   isToday,
+  normalizePaymentStatus,
   saveStoredLocalBill,
   sendBillToBillingDepartment,
   updateReceptionBill,
@@ -186,6 +190,9 @@ export function ReceptionBillingPage() {
     loadPatients();
   }, [loadPatients]);
 
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
   useEffect(() => {
     const stateStatus = location.state?.status || location.state?.statusFilter || location.state?.paymentStatus;
     const searchParams = new URLSearchParams(location.search);
@@ -198,14 +205,62 @@ export function ReceptionBillingPage() {
         setStatusFilter(matched);
       }
     }
+
+    const stateDate = location.state?.dateFilter || location.state?.date_filter || location.state?.date;
+    const paramDate = searchParams.get('dateFilter') || searchParams.get('date_filter') || searchParams.get('date');
+    const targetDate = stateDate || paramDate;
+
+    if (targetDate) {
+      const matchedDate = DATE_FILTERS.find((f) => f.toLowerCase() === targetDate.toLowerCase());
+      if (matchedDate) {
+        setDateFilter(matchedDate);
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+        setDateFilter('Custom range');
+        setStartDate(targetDate);
+        setEndDate(targetDate);
+      }
+    }
+
+    const stateStart = location.state?.startDate || location.state?.start_date || location.state?.from;
+    const paramStart = searchParams.get('startDate') || searchParams.get('start_date') || searchParams.get('from');
+    const targetStart = stateStart || paramStart;
+
+    const stateEnd = location.state?.endDate || location.state?.end_date || location.state?.to;
+    const paramEnd = searchParams.get('endDate') || searchParams.get('end_date') || searchParams.get('to');
+    const targetEnd = stateEnd || paramEnd;
+
+    if (targetStart || targetEnd) {
+      setDateFilter('Custom range');
+      if (targetStart) setStartDate(targetStart);
+      if (targetEnd) setEndDate(targetEnd);
+    }
   }, [location.state, location.search]);
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryBill, setSummaryBill] = useState<BillSummaryDetail | null>(null);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
+  const [uploadingBulk, setUploadingBulk] = useState(false);
+  const [exportingBills, setExportingBills] = useState(false);
+  const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
+  const bulkFileInputRef = useRef<HTMLInputElement>(null);
+  const exportDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
+        setExportDropdownOpen(false);
+      }
+    };
+    if (exportDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [exportDropdownOpen]);
+
   const [generateOpen, setGenerateOpen] = useState(false);
   const [selectedPatientId, setSelectedPatientId] = useState('');
   const [genPatientName, setGenPatientName] = useState('');
@@ -1155,7 +1210,16 @@ export function ReceptionBillingPage() {
 
     // 2.1 Always display today's generated bills or reception-created bills in the billing table
     const rawDate = b.createdAt || b.billDate || (b as any).created_at || (b as any).bill_date || (b as any).date;
-    const isTodayBill = isToday(rawDate);
+    const isTodayBill =
+      isToday(rawDate) ||
+      isToday(b.createdAt) ||
+      isToday((b as any).created_at) ||
+      isToday(b.dueDate) ||
+      isToday((b as any).due_date) ||
+      isToday(b.billDate) ||
+      isToday(b.updatedAt) ||
+      (b.createdAt && b.createdAt.split('T')[0] === getTodayDateStr()) ||
+      (b.dueDate && b.dueDate.split('T')[0] === getTodayDateStr());
     const isReceptionBill = (b.source ?? '').toLowerCase() === 'reception' ||
                             (b.createdBy ?? '').toLowerCase() === 'reception' ||
                             (b.department ?? '').toLowerCase() === 'reception' ||
@@ -1271,21 +1335,35 @@ export function ReceptionBillingPage() {
     }
   }, [dateFilter, startDate]);
 
-  const loadBills = useCallback(async (showSpinner = true) => {
-    if (showSpinner) setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchReceptionBills({ page: 1, size: 100, sort_by: 'created_at', sort_order: 'desc' });
-      setBills(data);
-    } catch (err) {
-      setError(getApiErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadBills = useCallback(
+    async (showSpinner = true) => {
+      if (showSpinner) setLoading(true);
+      setError(null);
+      try {
+        const dateParams = buildBillingDateParams(dateFilter, startDate, endDate);
+        const queryParams = {
+          page: 1,
+          size: 100,
+          sort_by: 'created_at',
+          sort_order: 'desc',
+          ...dateParams,
+        };
+        const data = await fetchReceptionBills(queryParams);
+        setBills(data);
+      } catch (err) {
+        setError(getApiErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [dateFilter, startDate, endDate]
+  );
 
   useEffect(() => {
-    loadBills(true);
+    const timer = setTimeout(() => {
+      loadBills(true);
+    }, 250);
+    return () => clearTimeout(timer);
   }, [loadBills]);
 
   const stats = useMemo(() => {
@@ -1428,14 +1506,31 @@ export function ReceptionBillingPage() {
           const isBillFromToday = isToday(raw);
 
           if (dateFilter === 'Today') {
+            const todayStr = getTodayDateStr();
+            const createdYmd = b.createdAt ? b.createdAt.split('T')[0] : ((b as any).created_at ? (b as any).created_at.split('T')[0] : '');
+            const updatedYmd = b.updatedAt ? b.updatedAt.split('T')[0] : ((b as any).updated_at ? (b as any).updated_at.split('T')[0] : '');
+            const billYmd = (b as any).billDate ? String((b as any).billDate).split('T')[0] : ((b as any).bill_date ? String((b as any).bill_date).split('T')[0] : '');
+            const dueYmd = b.dueDate ? b.dueDate.split('T')[0] : ((b as any).due_date ? (b as any).due_date.split('T')[0] : '');
+
             const billDate = parseApiDate(raw);
-            const now = new Date();
-            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
             const billDateStr = (billDate && !isNaN(billDate.getTime()))
               ? `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`
               : (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.substring(0, 10) : '');
 
-            matchesDate = isBillFromToday || (billDateStr !== '' && billDateStr === todayStr) || (typeof raw === 'string' && raw.startsWith(todayStr));
+            matchesDate =
+              isBillFromToday ||
+              createdYmd === todayStr ||
+              updatedYmd === todayStr ||
+              billYmd === todayStr ||
+              dueYmd === todayStr ||
+              billDateStr === todayStr ||
+              (typeof raw === 'string' && raw.startsWith(todayStr)) ||
+              isToday(b.createdAt) ||
+              isToday((b as any).created_at) ||
+              isToday(b.dueDate) ||
+              isToday((b as any).due_date) ||
+              isToday(b.billDate) ||
+              isToday(b.updatedAt);
           } else if (dateFilter === 'Yesterday') {
             const now = new Date();
             const y = new Date(now);
@@ -1445,7 +1540,7 @@ export function ReceptionBillingPage() {
             const billDateStr = (billDate && !isNaN(billDate.getTime()))
               ? `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`
               : (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.substring(0, 10) : '');
-            matchesDate = billDateStr === yStr;
+            matchesDate = billDateStr === yStr || (typeof raw === 'string' && raw.startsWith(yStr));
           } else if (dateFilter === 'Last 1 Month' || dateFilter === 'Last 30 days') {
             if (isBillFromToday) {
               matchesDate = true;
@@ -1555,17 +1650,16 @@ export function ReceptionBillingPage() {
             }
           } else if (dateFilter === 'Custom' || dateFilter === 'Custom range') {
             const billDate = parseApiDate(raw);
-            if (startDate && billDate && !isNaN(billDate.getTime())) {
+            const rawStr = typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.substring(0, 10) : '';
+            if (startDate) {
               const start = new Date(`${startDate}T00:00:00`);
-              if (!isNaN(start.getTime())) {
-                matchesDate = matchesDate && billDate >= start;
-              }
+              const afterStart = (billDate && !isNaN(billDate.getTime()) && billDate >= start) || (rawStr && rawStr >= startDate);
+              matchesDate = matchesDate && Boolean(afterStart);
             }
-            if (endDate && billDate && !isNaN(billDate.getTime())) {
-              const end = new Date(`${endDate}T23:59:59`);
-              if (!isNaN(end.getTime())) {
-                matchesDate = matchesDate && billDate <= end;
-              }
+            if (endDate) {
+              const end = new Date(`${endDate}T23:59:59.999`);
+              const beforeEnd = (billDate && !isNaN(billDate.getTime()) && billDate <= end) || (rawStr && rawStr <= endDate);
+              matchesDate = matchesDate && Boolean(beforeEnd);
             }
           }
         }
@@ -1978,6 +2072,363 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const handleDownloadTemplate = async () => {
+    if (downloadingTemplate) return;
+    setDownloadingTemplate(true);
+    try {
+      let downloaded = false;
+      try {
+        const res = await downloadBillingBulkTemplateApi();
+        if (res && res.blob) {
+          const url = window.URL.createObjectURL(res.blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = res.filename || 'reception_billing_bulk_template.xlsx';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          downloaded = true;
+        }
+      } catch (apiErr) {
+        console.warn('Backend billing template API unavailable, generating local XLSX template:', apiErr);
+      }
+
+      if (!downloaded) {
+        const templateData = [
+          [
+            'patient_id',
+            'patient_name',
+            'appointment_id',
+            'doctor_name',
+            'consultation_fee',
+            'tax_rate',
+            'discount_amount',
+            'paid_amount',
+            'payment_mode',
+            'payment_status',
+            'due_date',
+            'notes',
+          ],
+          [
+            'P-1001',
+            'Rajesh Kumar',
+            'APPT-501',
+            'Dr. Sarah Jenkins',
+            500,
+            0,
+            0,
+            500,
+            'Cash',
+            'Paid',
+            new Date().toISOString().split('T')[0],
+            'Routine general consultation',
+          ],
+          [
+            'P-1002',
+            'Sunita Verma',
+            'APPT-502',
+            'Dr. Rajesh Iyer',
+            800,
+            0,
+            50,
+            750,
+            'UPI',
+            'Paid',
+            new Date().toISOString().split('T')[0],
+            'Cardiology follow-up checkup',
+          ],
+          [
+            'P-1003',
+            'Amitabh Sen',
+            'APPT-503',
+            'Dr. Ananya Sharma',
+            600,
+            0,
+            0,
+            300,
+            'Card',
+            'Partial',
+            new Date().toISOString().split('T')[0],
+            'Orthopedic consultation - Partial payment',
+          ],
+        ];
+
+        const ws = XLSX.utils.aoa_to_sheet(templateData);
+        ws['!cols'] = [
+          { wch: 14 },
+          { wch: 20 },
+          { wch: 16 },
+          { wch: 22 },
+          { wch: 18 },
+          { wch: 12 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 16 },
+          { wch: 16 },
+          { wch: 14 },
+          { wch: 36 },
+        ];
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, ws, 'Billing_Bulk_Template');
+        XLSX.writeFile(workbook, 'reception_billing_bulk_template.xlsx');
+      }
+
+      toast.success(t('receptionBilling.toasts.templateSuccess', 'Bulk billing template downloaded successfully!'));
+    } catch (err: any) {
+      console.error('Failed to download billing template:', err);
+      showApiError(err, 'Failed to download billing template.');
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
+
+  const handleBulkFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadingBulk(true);
+    try {
+      let handledViaBackend = false;
+      try {
+        const res: any = await uploadBillingBulkApi(file);
+        if (res && res.success !== false) {
+          handledViaBackend = true;
+          const resObj = res?.data && typeof res.data === 'object' ? res.data : res;
+          const created = resObj?.created ?? resObj?.createdCount ?? resObj?.total_bills;
+          const failed = resObj?.failed ?? resObj?.failedCount ?? 0;
+          const total = resObj?.total_rows ?? resObj?.totalRows;
+          const msg = res?.message || (created !== undefined ? `Bulk upload complete: ${created} created, ${failed} failed out of ${total || created} rows.` : 'Billing bulk upload processed successfully.');
+          toast.success(msg);
+        }
+      } catch (apiErr: any) {
+        console.warn('Backend bulk upload API call failed, attempting local SheetJS parse & import:', apiErr);
+      }
+
+      if (!handledViaBackend) {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        const firstSheetName = workbook.SheetNames[0];
+        if (!firstSheetName) {
+          throw new Error('The uploaded file contains no sheets.');
+        }
+        const worksheet = workbook.Sheets[firstSheetName];
+        const rawRows: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+        if (!rawRows || rawRows.length === 0) {
+          throw new Error('No data rows found in the uploaded file.');
+        }
+
+        let successCount = 0;
+        let failCount = 0;
+        const errors: string[] = [];
+
+        for (let idx = 0; idx < rawRows.length; idx++) {
+          const row = rawRows[idx];
+          const rowNum = idx + 2;
+
+          const pName = String(row.patient_name || row['Patient Name'] || row.patient || row.name || '').trim();
+          const pId = String(row.patient_id || row['Patient ID'] || row.patientId || '').trim();
+          const fee = Number(row.consultation_fee || row['Consultation Fee'] || row.fee || row.amount || row.total_amount || 0);
+
+          if (!pName && !pId) {
+            failCount++;
+            errors.push(`Row ${rowNum}: Missing patient name or ID`);
+            continue;
+          }
+
+          try {
+            const apptId = String(row.appointment_id || row['Appointment ID'] || row.appointmentId || '').trim() || undefined;
+            const docName = String(row.doctor_name || row['Doctor Name'] || row.doctor || '').trim() || undefined;
+            const tax = Number(row.tax_rate || row['Tax Rate'] || row.tax || 0);
+            const discount = Number(row.discount_amount || row['Discount Amount'] || row.discount || 0);
+            const paid = Number(row.paid_amount || row['Paid Amount'] || row.paid || 0);
+            const mode = String(row.payment_mode || row['Payment Mode'] || row.payment_method || row['Payment Method'] || 'Cash').trim();
+            const statusRaw = String(row.payment_status || row['Payment Status'] || row.status || '').trim();
+            const dueDate = String(row.due_date || row['Due Date'] || '').trim() || new Date().toISOString().split('T')[0];
+            const notes = String(row.notes || row['Notes'] || 'Imported via Bulk Upload').trim();
+
+            const status: ReceptionPaymentStatus = normalizePaymentStatus(statusRaw || (paid >= fee ? 'Paid' : paid > 0 ? 'Partial' : 'Pending'));
+
+            await generateBillSummary({
+              patientId: pId || `P-${Date.now()}-${idx}`,
+              patientName: pName || `Patient ${pId}`,
+              appointmentId: apptId,
+              doctorName: docName,
+              consultationFee: fee,
+              tax: tax,
+              discount: discount,
+              paidAmount: paid,
+              paymentMode: mode,
+              paymentStatus: status,
+              dueDate: dueDate,
+              notes: notes,
+            });
+            successCount++;
+          } catch (rowErr: any) {
+            failCount++;
+            errors.push(`Row ${rowNum}: ${rowErr?.message || 'Failed to save bill'}`);
+          }
+        }
+
+        if (successCount > 0) {
+          toast.success(`Bulk upload complete: ${successCount} bill(s) imported successfully!${failCount > 0 ? ` (${failCount} failed)` : ''}`);
+        } else {
+          toast.error(`Bulk upload failed. Errors: ${errors.slice(0, 3).join('; ')}`);
+        }
+      }
+
+      await Promise.all([loadBills(false), loadDailyReport(dailyReportDate)]);
+    } catch (err: any) {
+      console.error('Bulk upload failed:', err);
+      showApiError(err, 'Failed to process bulk upload file.');
+    } finally {
+      setUploadingBulk(false);
+    }
+  };
+
+  const handleExportBills = async (format: 'excel' | 'csv') => {
+    setExportDropdownOpen(false);
+    if (exportingBills) return;
+    setExportingBills(true);
+    try {
+      const todayStr = new Date().toISOString().split('T')[0];
+      let exportedViaBackend = false;
+
+      if (format === 'excel') {
+        try {
+          const res = await exportBillingsApi({ format: 'excel' });
+          if (res && res.blob) {
+            const url = window.URL.createObjectURL(res.blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = res.filename || `reception_bills_export_${todayStr}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+            exportedViaBackend = true;
+          }
+        } catch (apiErr) {
+          console.warn('Backend export API unavailable, generating local export file:', apiErr);
+        }
+      }
+
+      if (!exportedViaBackend) {
+        const exportDataList = filtered && filtered.length > 0 ? filtered : bills;
+
+        if (format === 'excel') {
+          const rows = exportDataList.map((b, idx) => ({
+            'Sr. No.': idx + 1,
+            'Bill Number': b.billNumber || b.billId || '',
+            'Patient Name': b.patientName || '',
+            'APPT ID': b.appointmentId ?? '—',
+            'Doctor Name': b.doctorName ?? '—',
+            'Bill Date': b.billDate || b.createdAt || '',
+            'Due Date': b.dueDate || '—',
+            'Consultation Fee (Rs)': b.consultationFee ?? 0,
+            'Tax / GST (Rs)': b.tax ?? 0,
+            'Discount (Rs)': b.discount ?? 0,
+            'Total Amount (Rs)': b.totalAmount ?? 0,
+            'Paid Amount (Rs)': b.paidAmount ?? 0,
+            'Balance Amount (Rs)': b.balanceAmount ?? 0,
+            'Payment Status': b.paymentStatus || 'Pending',
+            'Payment Mode': b.paymentMode || 'Cash',
+            'Created By': b.department || (isPharmacyBill(b) ? 'Pharmacy' : 'Reception'),
+            'Notes': b.notes || '',
+          }));
+
+          const ws = XLSX.utils.json_to_sheet(rows);
+          ws['!cols'] = [
+            { wch: 8 },
+            { wch: 16 },
+            { wch: 22 },
+            { wch: 14 },
+            { wch: 20 },
+            { wch: 16 },
+            { wch: 14 },
+            { wch: 20 },
+            { wch: 14 },
+            { wch: 14 },
+            { wch: 18 },
+            { wch: 16 },
+            { wch: 18 },
+            { wch: 16 },
+            { wch: 14 },
+            { wch: 16 },
+            { wch: 30 },
+          ];
+
+          const workbook = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(workbook, ws, 'Reception_Bills');
+          XLSX.writeFile(workbook, `reception_bills_export_${todayStr}.xlsx`);
+        } else {
+          const headers = [
+            'Sr. No.',
+            'Bill Number',
+            'Patient Name',
+            'APPT ID',
+            'Doctor Name',
+            'Bill Date',
+            'Due Date',
+            'Consultation Fee',
+            'Tax / GST',
+            'Discount',
+            'Total Amount',
+            'Paid Amount',
+            'Balance Amount',
+            'Payment Status',
+            'Payment Mode',
+            'Created By',
+            'Notes',
+          ].join(',');
+
+          const csvRows = exportDataList.map((b, idx) => {
+            return [
+              idx + 1,
+              `"${String(b.billNumber || b.billId || '').replace(/"/g, '""')}"`,
+              `"${String(b.patientName || '').replace(/"/g, '""')}"`,
+              `"${String(b.appointmentId ?? '—').replace(/"/g, '""')}"`,
+              `"${String(b.doctorName ?? '—').replace(/"/g, '""')}"`,
+              `"${String(b.billDate || b.createdAt || '').replace(/"/g, '""')}"`,
+              `"${String(b.dueDate || '—').replace(/"/g, '""')}"`,
+              b.consultationFee ?? 0,
+              b.tax ?? 0,
+              b.discount ?? 0,
+              b.totalAmount ?? 0,
+              b.paidAmount ?? 0,
+              b.balanceAmount ?? 0,
+              `"${String(b.paymentStatus || 'Pending').replace(/"/g, '""')}"`,
+              `"${String(b.paymentMode || 'Cash').replace(/"/g, '""')}"`,
+              `"${String(b.department || (isPharmacyBill(b) ? 'Pharmacy' : 'Reception')).replace(/"/g, '""')}"`,
+              `"${String(b.notes || '').replace(/"/g, '""')}"`,
+            ].join(',');
+          }).join('\n');
+
+          const bom = "\uFEFF";
+          const blob = new Blob([bom + headers + '\n' + csvRows], { type: 'text/csv;charset=utf-8;' });
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `reception_bills_export_${todayStr}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+        }
+      }
+
+      toast.success(t('receptionBilling.toasts.exportSuccess', `Exported ${filtered?.length || bills.length} bills successfully!`));
+    } catch (err: any) {
+      console.error('Failed to export bills:', err);
+      showApiError(err, 'Failed to export bills.');
+    } finally {
+      setExportingBills(false);
+    }
+  };
+
   if (role !== 'reception' && role !== 'pharmacy' && role !== 'admin') {
     return <Navigate to={`/${role}/dashboard`} replace />;
   }
@@ -2193,7 +2644,89 @@ export function ReceptionBillingPage() {
               </button>
             )}
           </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Hidden File Input for Bulk Upload */}
+            <input
+              ref={bulkFileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleBulkFileSelected}
+              className="hidden"
+            />
+
+            {/* 1. Download Template Button */}
+            <button
+              type="button"
+              disabled={downloadingTemplate || uploadingBulk || exportingBills}
+              onClick={handleDownloadTemplate}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-white/5 dark:hover:bg-white/10 text-neutral-700 dark:text-neutral-200 border border-neutral-300/80 dark:border-white/10 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+              title={t('receptionBilling.actions.downloadTemplate', 'Download Template')}
+            >
+              {downloadingTemplate ? (
+                <Loader2 size={14} className="animate-spin text-indigo-500 shrink-0" />
+              ) : (
+                <Download size={14} className="text-indigo-500 shrink-0" />
+              )}
+              <span>{downloadingTemplate ? t('receptionBilling.actions.downloadingTemplate', 'Downloading...') : t('receptionBilling.actions.downloadTemplate', 'Download Template')}</span>
+            </button>
+
+            {/* 2. Bulk Upload Button */}
+            <button
+              type="button"
+              disabled={downloadingTemplate || uploadingBulk || exportingBills}
+              onClick={() => bulkFileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/20 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+              title={t('receptionBilling.actions.bulkUpload', 'Bulk Upload')}
+            >
+              {uploadingBulk ? (
+                <Loader2 size={14} className="animate-spin text-indigo-600 shrink-0" />
+              ) : (
+                <Upload size={14} className="text-indigo-600 shrink-0" />
+              )}
+              <span>{uploadingBulk ? t('receptionBilling.actions.uploadingBulk', 'Uploading Bills...') : t('receptionBilling.actions.bulkUpload', 'Bulk Upload')}</span>
+            </button>
+
+            {/* 3. Export Bills Dropdown */}
+            <div className="relative" ref={exportDropdownRef}>
+              <button
+                type="button"
+                disabled={downloadingTemplate || uploadingBulk || exportingBills}
+                onClick={() => setExportDropdownOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/20 font-bold text-xs cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs"
+                title={t('receptionBilling.actions.exportBills', 'Export Bills')}
+              >
+                {exportingBills ? (
+                  <Loader2 size={14} className="animate-spin text-emerald-600 shrink-0" />
+                ) : (
+                  <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
+                )}
+                <span>{exportingBills ? t('receptionBilling.actions.exporting', 'Exporting...') : t('receptionBilling.actions.exportBills', 'Export Bills')}</span>
+                <ChevronDown size={13} className={`transition-transform duration-200 ${exportDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {exportDropdownOpen && (
+                <div className="absolute right-0 mt-2 w-48 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-1.5 shadow-xl z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <button
+                    type="button"
+                    onClick={() => handleExportBills('excel')}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors text-left cursor-pointer"
+                  >
+                    <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
+                    <span>Export to Excel (.xlsx)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleExportBills('csv')}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors text-left cursor-pointer"
+                  >
+                    <FileDown size={14} className="text-teal-600 shrink-0" />
+                    <span>Export to CSV (.csv)</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 4. Generate Bill Summary Button */}
             <button
               type="button"
               onClick={handleOpenGenerateModal}
