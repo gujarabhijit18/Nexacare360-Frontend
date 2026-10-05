@@ -16,7 +16,6 @@ import {
   Info,
   Eye,
   Filter,
-  Users,
   Check,
   Building2,
   FileCheck2,
@@ -58,6 +57,7 @@ import {
   type LabReport as ApiLabReport,
   type LabSample as ApiLabSample,
 } from '@/api/api';
+import { useNurseTranslation } from '../i18n';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -156,6 +156,7 @@ interface EnhancedLabReport {
 }
 
 export function NurseLabPage() {
+  const { nt } = useNurseTranslation();
   const {
     currentUser,
     currentNurseId,
@@ -174,7 +175,7 @@ export function NurseLabPage() {
 
   const nurseDisplayName = currentUser?.name || (currentUser as any)?.full_name || (nurseId ? `Nurse #${nurseId}` : 'Duty Nurse');
 
-  const [tab, setTab] = useState<'requests' | 'samples' | 'reports'>('requests');
+  const [tab, setTab] = useState<'requests' | 'reports'>('requests');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
   const [loading, setLoading] = useState(false);
@@ -184,7 +185,6 @@ export function NurseLabPage() {
   const [assignedPatients, setAssignedPatients] = useState<any[]>([]);
   // Hospital patients fetched from GET /api/v1/patients
   const [backendPatients, setBackendPatients] = useState<any[]>([]);
-  const [selectedPatientId, setSelectedPatientId] = useState<string>('my_assigned');
 
   // Lab Orders state - strictly fetched from GET /api/v1/lab/orders
   const [orders, setOrders] = useState<EnhancedTestOrder[]>([]);
@@ -278,12 +278,7 @@ export function NurseLabPage() {
     return Array.from(map.values());
   }, [assignedPatients, backendPatients]);
 
-  const effectiveScope = useMemo(() => {
-    if (selectedPatientId === 'my_assigned' && assignedPatients.length === 0) {
-      return 'all';
-    }
-    return selectedPatientId;
-  }, [selectedPatientId, assignedPatients.length]);
+
 
   // Fetch live assigned patients, orders, samples & reports from APIs
   const handleRefresh = useCallback(
@@ -905,6 +900,7 @@ export function NurseLabPage() {
       status: 'collected',
       volume: sampleForm.volume?.trim() || '5 ml',
       notes: sampleForm.notes?.trim() || undefined,
+      collected_by: nurseId || undefined,
     };
 
     try {
@@ -933,7 +929,7 @@ export function NurseLabPage() {
         })
       );
 
-      // Prepend to samples list for immediate live tracking in Sample Tracker
+      // Prepend to samples list for immediate live tracking
       const newSample: EnhancedLabSample = {
         id: sampleId,
         sampleCode: sampleCode,
@@ -956,9 +952,6 @@ export function NurseLabPage() {
       };
       setSamples(prev => [newSample, ...prev.filter(s => s.testOrderId !== orderIdNum)]);
 
-      // Switch tab to 'samples' (Sample Tracker) so nurse sees newly collected specimen immediately
-      setTab('samples');
-
       toast.success(
         `Sample collected & registered successfully! Specimen ID: ${sampleCode} (Order #${orderIdNum})`
       );
@@ -971,57 +964,6 @@ export function NurseLabPage() {
 
       // Refresh live samples and orders immediately from backend
       await handleRefresh(false);
-    }
-  };
-
-  // View specific lab sample detail via GET /api/v1/lab/samples/{sample_id}
-  const handleViewSampleDetail = async (sample: EnhancedLabSample) => {
-    setSelectedSample(sample);
-    setIsSampleDetailModalOpen(true);
-    setLoadingSampleDetail(true);
-
-    try {
-      const sId = typeof sample.id === 'number' ? sample.id : parseInt(String(sample.id).replace(/\D/g, ''), 10);
-      if (!isNaN(sId) && sId > 0) {
-        const res = await getLabSampleByIdApi(sId);
-        const detail: any = (res as any)?.data ?? res;
-        if (detail && (detail.id || detail.sample_code)) {
-          let resolvedOrder: any = null;
-          if (detail.test_order_id) {
-            const foundOrder = orders.find(o => Number(o.id) === Number(detail.test_order_id) || o.orderNumber === sample.orderNumber);
-            if (foundOrder) {
-              resolvedOrder = foundOrder;
-            } else {
-              try {
-                const orderRes = await getLabOrderByIdApi(detail.test_order_id);
-                resolvedOrder = (orderRes as any)?.data ?? orderRes;
-              } catch {}
-            }
-          }
-
-          setSelectedSample(prev => ({
-            ...(prev || sample),
-            id: detail.id || prev?.id || sample.id,
-            sampleCode: detail.sample_code || sample.sampleCode,
-            sampleType: detail.sample_type || sample.sampleType,
-            status: (detail.status || sample.status || 'collected').toLowerCase(),
-            volume: detail.volume || sample.volume,
-            notes: detail.notes || sample.notes,
-            collectedAt: detail.collected_at ? new Date(detail.collected_at).toLocaleString() : sample.collectedAt,
-            collectionDate: detail.collection_date || sample.collectionDate,
-            collectedBy: detail.collected_by ? `Nurse #${detail.collected_by}` : (sample.collectedBy || (nurseId ? `Nurse #${nurseId}` : '—')),
-            patientName: resolvedOrder?.patient_name || resolvedOrder?.patientName || sample.patientName,
-            patientCode: resolvedOrder?.patient_code || resolvedOrder?.patientCode || sample.patientCode,
-            doctorName: resolvedOrder?.doctor_name || resolvedOrder?.doctorName || sample.doctorName,
-            testType: resolvedOrder?.test_name || resolvedOrder?.testType || resolvedOrder?.lab_test?.test_name || sample.testType,
-            orderNumber: resolvedOrder?.order_number || resolvedOrder?.orderNumber || sample.orderNumber,
-          }));
-        }
-      }
-    } catch (err: any) {
-      console.warn('Backend get lab sample by ID note:', err?.message || err);
-    } finally {
-      setLoadingSampleDetail(false);
     }
   };
 
@@ -1221,61 +1163,23 @@ export function NurseLabPage() {
   };
 
   // Filter orders strictly for patients in scope
+  // Filter orders strictly for patients in scope (defaults automatically to nurse's assigned patients if any, otherwise all hospital orders)
   const assignedOrders = useMemo(() => {
-    if (effectiveScope === 'all') {
-      return orders;
-    }
-    if (effectiveScope === 'my_assigned') {
+    if (assignedPatients.length > 0) {
       const filtered = orders.filter(o => isPatientAssigned(o.patientId, o.patientCode));
       return filtered.length > 0 ? filtered : orders;
     }
-    return orders.filter(o => {
-      const selectedPatient = patientOptions.find(p => String(p.id) === String(effectiveScope));
-      return (
-        String(o.patientId) === String(effectiveScope) ||
-        (selectedPatient?.code && o.patientCode === selectedPatient.code)
-      );
-    });
-  }, [orders, isPatientAssigned, effectiveScope, patientOptions]);
+    return orders;
+  }, [orders, isPatientAssigned, assignedPatients.length]);
 
-  // Filter samples strictly for patients in scope
-  const assignedSamples = useMemo(() => {
-    if (effectiveScope === 'all') {
-      return samples;
-    }
-    if (effectiveScope === 'my_assigned') {
-      const filtered = samples.filter(s => isPatientAssigned(s.patientId, s.patientCode));
-      return filtered.length > 0 ? filtered : samples;
-    }
-    return samples.filter(s => {
-      const selectedPatient = patientOptions.find(p => String(p.id) === String(effectiveScope));
-      return (
-        String(s.patientId) === String(effectiveScope) ||
-        String(s.testOrderId) === String(effectiveScope) ||
-        (selectedPatient?.code && s.patientCode === selectedPatient.code)
-      );
-    });
-  }, [samples, isPatientAssigned, effectiveScope, patientOptions]);
-
-  // Filter reports strictly for patients in scope
+  // Filter reports strictly for patients in scope (defaults automatically to nurse's assigned patients if any, otherwise all hospital reports)
   const assignedReports = useMemo(() => {
-    if (effectiveScope === 'all') {
-      return reports;
-    }
-    if (effectiveScope === 'my_assigned') {
+    if (assignedPatients.length > 0) {
       const filtered = reports.filter(r => isPatientAssigned(r.patientId, r.patientCode));
       return filtered.length > 0 ? filtered : reports;
     }
-    const filtered = reports.filter(r => {
-      const selectedPatient = patientOptions.find(p => String(p.id) === String(effectiveScope));
-      return (
-        String(r.patientId) === String(effectiveScope) ||
-        String(r.testOrderId) === String(effectiveScope) ||
-        (selectedPatient?.code && r.patientCode === selectedPatient.code)
-      );
-    });
-    return filtered.length > 0 ? filtered : reports;
-  }, [reports, isPatientAssigned, effectiveScope, patientOptions]);
+    return reports;
+  }, [reports, isPatientAssigned, assignedPatients.length]);
 
   // Lookup map to quickly access lab reports by test order ID
   const reportByOrderLookup = useMemo(() => {
@@ -1293,16 +1197,6 @@ export function NurseLabPage() {
   const collectedCount = assignedOrders.filter(o => o.sampleCollected).length;
   const statCount = assignedOrders.filter(o => o.priority === 'stat' || o.priority === 'urgent').length;
   const totalRequests = assignedOrders.length;
-
-  // Sample KPI metrics
-  const totalSamplesCount = assignedSamples.length;
-  const collectedSamplesCount = assignedSamples.filter(s => s.status === 'collected').length;
-  const inTransitProcessingCount = assignedSamples.filter(
-    s => s.status === 'in_transit' || s.status === 'transit' || s.status === 'processing' || s.status === 'in_progress'
-  ).length;
-  const analyzedSamplesCount = assignedSamples.filter(
-    s => s.status === 'analyzed' || s.status === 'completed'
-  ).length;
 
   // Report KPI metrics
   const totalReportsCount = assignedReports.length;
@@ -1342,29 +1236,6 @@ export function NurseLabPage() {
     });
   }, [assignedOrders, search, filter]);
 
-  // Filtered samples with search (GET /api/v1/lab/samples)
-  const filteredSamples = useMemo(() => {
-    return assignedSamples.filter(s => {
-      const matchSearch =
-        s.sampleCode.toLowerCase().includes(search.toLowerCase()) ||
-        s.patientName.toLowerCase().includes(search.toLowerCase()) ||
-        (s.patientCode && s.patientCode.toLowerCase().includes(search.toLowerCase())) ||
-        s.testType.toLowerCase().includes(search.toLowerCase()) ||
-        s.sampleType.toLowerCase().includes(search.toLowerCase()) ||
-        s.status.toLowerCase().includes(search.toLowerCase()) ||
-        s.notes.toLowerCase().includes(search.toLowerCase());
-
-      const matchFilter =
-        filter === 'All' ||
-        (filter === 'Collected' && s.status === 'collected') ||
-        (filter === 'In Transit' && (s.status === 'in_transit' || s.status === 'transit')) ||
-        (filter === 'Processing' && (s.status === 'processing' || s.status === 'in_progress')) ||
-        (filter === 'Analyzed' && (s.status === 'analyzed' || s.status === 'completed'));
-
-      return matchSearch && matchFilter;
-    });
-  }, [assignedSamples, search, filter]);
-
   // Filtered reports with search
   const filteredReports = useMemo(() => {
     return assignedReports.filter(r => {
@@ -1398,8 +1269,8 @@ export function NurseLabPage() {
       padding="none"
     >
       <PageHeader
-        title="Lab & Diagnostic Reports"
-        subtitle="View and track laboratory test requests, bedside specimen collections, and diagnostic reports"
+        title={nt.lab.pageTitle}
+        subtitle={nt.lab.pageSubtitle}
         action={
           <div className="flex items-center gap-2">
             <button
@@ -1408,87 +1279,19 @@ export function NurseLabPage() {
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 active:from-blue-800 active:to-indigo-800 text-white font-bold text-xs h-9 px-4 shadow-md shadow-blue-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               <TestTube size={15} className="text-white shrink-0" />
-              <span>Collect Sample</span>
+              <span>{nt.lab.collectSample}</span>
             </button>
             <RefreshButton
               onRefresh={() => handleRefresh(true)}
               loading={refreshing || loading}
               showText
-              text="Refresh Lab Data"
+              text={nt.lab.refreshLabData}
             />
           </div>
         }
       />
 
-      {/* Patient Filter Bar */}
-      <div className="p-4 rounded-2xl border border-neutral-200/80 bg-white shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-primary-50 text-primary-600 border border-primary-100">
-              <Users size={18} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-neutral-900">
-                  {effectiveScope === 'my_assigned'
-                    ? 'Assigned Patient Scope'
-                    : effectiveScope === 'all'
-                    ? 'All Hospital Patients'
-                    : patientOptions.find(p => String(p.id) === effectiveScope)?.name || 'Selected Patient'}
-                </span>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full font-semibold bg-primary-50 text-primary-700 border border-primary-200">
-                  Duty Nurse: {nurseDisplayName}
-                </span>
-                <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-neutral-100 text-neutral-700">
-                  {effectiveScope === 'my_assigned'
-                    ? `${assignedPatients.length} Assigned`
-                    : effectiveScope === 'all'
-                    ? `${patientOptions.length} Patients`
-                    : '1 Patient'}
-                </span>
-              </div>
-              <p className="text-xs text-neutral-500 mt-0.5 font-medium">
-                {effectiveScope === 'my_assigned'
-                  ? `Showing test requests and specimen tracking exclusively for patients assigned to ${nurseDisplayName}`
-                  : `Showing laboratory records across all hospital ward patients`}
-              </p>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <select
-              value={selectedPatientId}
-              onChange={e => setSelectedPatientId(e.target.value)}
-              className="h-9 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs px-3 font-medium focus:outline-none focus:ring-2 focus:ring-primary-500 shadow-xs cursor-pointer"
-            >
-              {assignedPatients.length > 0 && (
-                <option value="my_assigned">
-                  My Assigned Patients ({assignedPatients.length})
-                </option>
-              )}
-              <option value="all">
-                All Hospital Patients ({patientOptions.length > 0 ? patientOptions.length : 'All'})
-              </option>
-              {patientOptions.map(p => (
-                <option key={p.id} value={String(p.id)}>
-                  {p.isAssigned ? '★ ' : ''}{p.name} ({p.code}){p.room ? ` • ${p.room}` : ''}
-                </option>
-              ))}
-            </select>
-
-            {selectedPatientId !== 'my_assigned' && assignedPatients.length > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setSelectedPatientId('my_assigned')}
-                className="h-9 px-3 text-xs text-neutral-600 hover:text-neutral-900 font-medium cursor-pointer"
-              >
-                Reset to My Assigned
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
 
       {/* Tabs Bar with Clear Current Tab Indicator */}
       <div className="bg-white p-2.5 rounded-2xl border border-neutral-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -1508,7 +1311,7 @@ export function NurseLabPage() {
             )}
           >
             <FlaskConical size={15} />
-            <span>Test Requests</span>
+            <span>{nt.lab.tabRequests}</span>
             <span
               data-badge={tab === 'requests' ? 'active' : 'inactive'}
               className={cn(
@@ -1524,40 +1327,10 @@ export function NurseLabPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setTab('samples');
-              setFilter('All');
-              setSearch('');
-            }}
-            className={cn(
-              'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
-              tab === 'samples'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                : 'text-neutral-700 hover:text-neutral-950 hover:bg-white font-semibold'
-            )}
-          >
-            <TestTube size={15} />
-            <span>Sample Tracker</span>
-            <span
-              data-badge={tab === 'samples' ? 'active' : 'inactive'}
-              className={cn(
-                'ml-0.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold transition-all',
-                tab === 'samples'
-                  ? 'tab-badge-active bg-white text-blue-700 shadow-2xs'
-                  : 'bg-neutral-200/90 text-neutral-800'
-              )}
-            >
-              {assignedSamples.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
             onClick={async () => {
               setTab('reports');
               setFilter('All');
               setSearch('');
-              setSelectedPatientId('all');
               await fetchReportsList();
             }}
             className={cn(
@@ -1568,7 +1341,7 @@ export function NurseLabPage() {
             )}
           >
             <FileText size={15} />
-            <span>Lab Reports</span>
+            <span>{nt.lab.tabReports}</span>
             <span
               data-badge={tab === 'reports' ? 'active' : 'inactive'}
               className={cn(
@@ -1589,14 +1362,17 @@ export function NurseLabPage() {
             Current Tab:
           </span>
           <span className="font-bold text-blue-700 bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200 flex items-center gap-1.5 shadow-2xs">
-            {tab === 'requests' && <FlaskConical size={14} className="text-blue-600" />}
-            {tab === 'samples' && <TestTube size={14} className="text-blue-600" />}
-            {tab === 'reports' && <FileText size={14} className="text-blue-600" />}
-            {tab === 'requests'
-              ? 'Test Orders & Bedside Collection'
-              : tab === 'samples'
-              ? 'Specimen Tracking & Dispatch'
-              : 'Validated Diagnostic Lab Reports'}
+            {tab === 'requests' ? (
+              <>
+                <FlaskConical size={14} className="text-blue-600" />
+                <span>{nt.lab.tabRequests}</span>
+              </>
+            ) : (
+              <>
+                <FileText size={14} className="text-blue-600" />
+                <span>{nt.lab.tabReports}</span>
+              </>
+            )}
           </span>
         </div>
       </div>
@@ -1607,9 +1383,9 @@ export function NurseLabPage() {
           <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
             <BentoCell>
               <StatCard
-                title="Pending Collection"
+                title={nt.lab.pendingCollection}
                 value={pendingCollection}
-                hint="Awaiting bedside draw"
+                hint={nt.lab.pendingCollectionHint}
                 icon={Clock}
                 color="amber"
                 showAlertDot={pendingCollection > 0}
@@ -1625,9 +1401,9 @@ export function NurseLabPage() {
 
             <BentoCell>
               <StatCard
-                title="Samples Collected"
+                title={nt.lab.samplesCollected}
                 value={collectedCount}
-                hint="Drawn & ready for lab"
+                hint={nt.lab.samplesCollectedHint}
                 icon={CheckCircle2}
                 color="emerald"
                 className={cn(
@@ -1642,9 +1418,9 @@ export function NurseLabPage() {
 
             <BentoCell>
               <StatCard
-                title="STAT / Emergency"
+                title={nt.lab.statEmergency}
                 value={statCount}
-                hint="Urgent diagnostic priority"
+                hint={nt.lab.statEmergencyHint}
                 icon={AlertTriangle}
                 color="rose"
                 showAlertDot={statCount > 0}
@@ -1660,9 +1436,9 @@ export function NurseLabPage() {
 
             <BentoCell>
               <StatCard
-                title="Total Test Orders"
+                title={nt.lab.tabRequests}
                 value={totalRequests}
-                hint="All scheduled orders"
+                hint={nt.lab.pageSubtitle}
                 icon={FlaskConical}
                 color="blue"
                 className={cn(
@@ -1698,7 +1474,7 @@ export function NurseLabPage() {
             columns={[
               {
                 key: 'id',
-                header: 'Order ID',
+                header: nt.lab.thOrderId,
                 className: 'whitespace-nowrap min-w-[90px]',
                 render: r => (
                   <div>
@@ -1713,7 +1489,7 @@ export function NurseLabPage() {
               },
               {
                 key: 'patient',
-                header: 'Patient Name',
+                header: nt.lab.thPatient,
                 className: 'min-w-[160px]',
                 render: r => (
                   <div>
@@ -1730,7 +1506,7 @@ export function NurseLabPage() {
               },
               {
                 key: 'test',
-                header: 'Test & Instructions',
+                header: nt.lab.thTest,
                 className: 'min-w-[180px]',
                 render: r => (
                   <div className="max-w-xs">
@@ -1753,7 +1529,7 @@ export function NurseLabPage() {
               },
               {
                 key: 'sampleType',
-                header: 'Specimen',
+                header: nt.lab.thSpecimen,
                 className: 'whitespace-nowrap min-w-[100px]',
                 render: r => (
                   <span className="text-xs text-neutral-700 bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200 inline-block font-medium">
@@ -1763,13 +1539,13 @@ export function NurseLabPage() {
               },
               {
                 key: 'priority',
-                header: 'Priority',
+                header: nt.lab.thPriority,
                 className: 'whitespace-nowrap min-w-[80px]',
                 render: r => <StatusBadge status={r.priority} />,
               },
               {
                 key: 'sample',
-                header: 'Sample Status',
+                header: nt.lab.thStatus,
                 className: 'whitespace-nowrap min-w-[150px]',
                 render: r => (
                   <div>
@@ -1791,7 +1567,7 @@ export function NurseLabPage() {
               },
               {
                 key: 'actions',
-                header: 'Actions',
+                header: nt.lab.thActions,
                 className: 'whitespace-nowrap min-w-[210px]',
                 render: r => {
                   return (
@@ -1804,7 +1580,7 @@ export function NurseLabPage() {
                             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-xs h-8 px-3 whitespace-nowrap shrink-0 shadow-xs cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
                           >
                             <TestTube size={13} className="text-white shrink-0" />
-                            <span className="whitespace-nowrap leading-none">Collect Sample</span>
+                            <span className="whitespace-nowrap leading-none">{nt.lab.collectSample}</span>
                           </button>
                           <Button
                             size="sm"
@@ -1865,248 +1641,15 @@ export function NurseLabPage() {
         </>
       )}
 
-      {tab === 'samples' && (
-        <>
-          {/* KPI Cards Grid for Samples matching Patient Management BentoGrid */}
-          <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
-            <BentoCell>
-              <StatCard
-                title="Total Live Samples"
-                value={totalSamplesCount}
-                hint="All tracked specimen tubes"
-                icon={TestTube}
-                color="blue"
-                className={cn(
-                  "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                  filter === 'All' && "ring-2 ring-blue-500/50 border-blue-500 bg-blue-50/50 dark:bg-blue-900/20"
-                )}
-                role="button"
-                tabIndex={0}
-                onClick={() => setFilter('All')}
-              />
-            </BentoCell>
-
-            <BentoCell>
-              <StatCard
-                title="Bedside Collected"
-                value={collectedSamplesCount}
-                hint="Drawn from patient"
-                icon={CheckCircle2}
-                color="emerald"
-                className={cn(
-                  "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                  filter === 'Collected' && "ring-2 ring-emerald-500/50 border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20"
-                )}
-                role="button"
-                tabIndex={0}
-                onClick={() => setFilter(filter === 'Collected' ? 'All' : 'Collected')}
-              />
-            </BentoCell>
-
-            <BentoCell>
-              <StatCard
-                title="In Lab Processing"
-                value={inTransitProcessingCount}
-                hint="Active laboratory analysis"
-                icon={Clock}
-                color="amber"
-                showAlertDot={inTransitProcessingCount > 0}
-                className={cn(
-                  "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                  filter === 'Processing' && "ring-2 ring-amber-500/50 border-amber-500 bg-amber-50/50 dark:bg-amber-900/20"
-                )}
-                role="button"
-                tabIndex={0}
-                onClick={() => setFilter(filter === 'Processing' ? 'All' : 'Processing')}
-              />
-            </BentoCell>
-
-            <BentoCell>
-              <StatCard
-                title="Analyzed & Ready"
-                value={analyzedSamplesCount}
-                hint="Results reported"
-                icon={FileCheck2}
-                color="cyan"
-                className={cn(
-                  "cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]",
-                  filter === 'Analyzed' && "ring-2 ring-cyan-500/50 border-cyan-500 bg-cyan-50/50 dark:bg-cyan-900/20"
-                )}
-                role="button"
-                tabIndex={0}
-                onClick={() => setFilter(filter === 'Analyzed' ? 'All' : 'Analyzed')}
-              />
-            </BentoCell>
-          </BentoGrid>
-
-          {/* Search & Filter Bar for Samples */}
-          <SearchFilterBar
-            searchValue={search}
-            onSearchChange={setSearch}
-            placeholder="Search sample code (e.g. SMP-), patient, test, specimen, or notes..."
-            filterLabel="Sample Status"
-            filterValue={filter}
-            filterOptions={['All', 'Collected', 'In Transit', 'Processing', 'Analyzed']}
-            onFilterChange={setFilter}
-          />
-
-          {/* Samples Table - strictly from GET /api/v1/lab/samples */}
-          <DataTable
-            rows={filteredSamples}
-            emptyText={
-              loading
-                ? 'Loading laboratory samples...'
-                : 'No collected samples found for the selected patient or filter.'
-            }
-            columns={[
-              {
-                key: 'sampleCode',
-                header: 'Sample Code',
-                render: s => (
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-bold text-primary-600 font-mono text-xs">
-                        {s.sampleCode}
-                      </span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-primary-50 text-primary-700 border border-primary-200 font-semibold">
-                        ID #{s.id}
-                      </span>
-                    </div>
-                    {s.orderNumber && (
-                      <span className="text-[10px] text-neutral-500 font-mono block">
-                        Order: {s.orderNumber}
-                      </span>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                key: 'patient',
-                header: 'Patient Name',
-                render: s => (
-                  <div>
-                    <span className="font-bold text-neutral-900 block text-xs">{s.patientName}</span>
-                    <div className="flex items-center gap-1.5 text-[10px] text-neutral-500 font-mono">
-                      <span>{s.patientCode}</span>
-                      <span>•</span>
-                      <span className="text-neutral-700 font-medium">{s.room}</span>
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                key: 'test',
-                header: 'Test & Specimen',
-                render: s => (
-                  <div className="max-w-xs">
-                    <span className="font-semibold text-neutral-900 block text-xs truncate">
-                      {s.testType}
-                    </span>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="text-[11px] text-neutral-700 bg-neutral-100 px-1.5 py-0.5 rounded border border-neutral-200 font-medium">
-                        {s.sampleType}
-                      </span>
-                      <span className="text-[11px] text-primary-700 font-mono font-semibold">
-                        {s.volume}
-                      </span>
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                key: 'collection',
-                header: 'Collection Info',
-                render: s => (
-                  <div className="text-xs">
-                    <span className="text-neutral-800 block font-mono text-[11px] font-medium">
-                      {s.collectedAt}
-                    </span>
-                    <span className="text-neutral-500 text-[10px] block">
-                      {s.collectedBy}
-                    </span>
-                  </div>
-                ),
-              },
-              {
-                key: 'status',
-                header: 'Status',
-                render: s => <StatusBadge status={s.status} />,
-              },
-              {
-                key: 'notes',
-                header: 'Protocol / Notes',
-                render: s => (
-                  <div className="max-w-xs">
-                    <p className="text-[11px] text-neutral-600 truncate" title={s.notes}>
-                      {s.notes || 'Routine specimen'}
-                    </p>
-                  </div>
-                ),
-              },
-              {
-                key: 'actions',
-                header: 'Actions',
-                className: 'whitespace-nowrap min-w-[210px]',
-                render: s => (
-                  <div className="flex items-center gap-1.5 whitespace-nowrap">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleViewSampleDetail(s)}
-                      className="h-7 px-2.5 text-xs text-primary-700 hover:text-primary-800 border border-primary-200 bg-primary-50 hover:bg-primary-100 flex items-center gap-1 font-medium transition-colors"
-                    >
-                      <Eye size={12} />
-                      Details
-                    </Button>
-                    {(() => {
-                      const linkedReport = reportByOrderLookup.get(Number(s.testOrderId));
-                      if (linkedReport) {
-                        return (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => handleViewReportDetail(linkedReport)}
-                            className="h-7 px-2 text-xs text-emerald-700 hover:text-emerald-800 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1 font-medium"
-                            title="View Diagnostic Report"
-                          >
-                            <FileText size={12} />
-                            Report
-                          </Button>
-                        );
-                      }
-                      return null;
-                    })()}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setSelectedSample(s);
-                        setIsSampleDetailModalOpen(true);
-                        setTimeout(() => window.print(), 300);
-                      }}
-                      className="h-7 px-2 text-xs text-neutral-600 hover:text-neutral-900 border border-neutral-200 hover:bg-neutral-100 flex items-center gap-1"
-                      title="Print Specimen Barcode Label"
-                    >
-                      <Printer size={12} />
-                      Label
-                    </Button>
-                  </div>
-                ),
-              },
-            ]}
-          />
-        </>
-      )}
-
       {tab === 'reports' && (
         <>
           {/* KPI Cards Grid for Diagnostic Reports matching Patient Management BentoGrid */}
           <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
             <BentoCell>
               <StatCard
-                title="Total Lab Reports"
+                title={nt.lab.totalReports}
                 value={totalReportsCount}
-                hint="All generated reports"
+                hint={nt.lab.totalReportsHint}
                 icon={FileText}
                 color="blue"
                 className={cn(
@@ -2121,9 +1664,9 @@ export function NurseLabPage() {
 
             <BentoCell>
               <StatCard
-                title="Completed & Approved"
+                title={nt.lab.completedApproved}
                 value={completedReportsCount}
-                hint="Verified results"
+                hint={nt.lab.completedApprovedHint}
                 icon={CheckCircle2}
                 color="emerald"
                 className={cn(
@@ -2138,9 +1681,9 @@ export function NurseLabPage() {
 
             <BentoCell>
               <StatCard
-                title="Pending Verification"
+                title={nt.lab.pendingVerification}
                 value={pendingReportsCount}
-                hint="Awaiting pathologist signoff"
+                hint={nt.lab.pendingVerificationHint}
                 icon={Clock}
                 color="amber"
                 showAlertDot={pendingReportsCount > 0}
@@ -2156,9 +1699,9 @@ export function NurseLabPage() {
 
             <BentoCell>
               <StatCard
-                title="Critical / Abnormal"
+                title={nt.lab.criticalAbnormal}
                 value={criticalReportsCount}
-                hint="Critical clinical panic values"
+                hint={nt.lab.criticalAbnormalHint}
                 icon={AlertTriangle}
                 color="rose"
                 showAlertDot={criticalReportsCount > 0}
@@ -2178,7 +1721,7 @@ export function NurseLabPage() {
             searchValue={search}
             onSearchChange={setSearch}
             placeholder="Search report ID, patient, test, findings or doctor..."
-            filterLabel="Status"
+            filterLabel={nt.common.status}
             filterValue={filter}
             filterOptions={['All', 'Completed', 'Approved', 'Pending', 'Critical']}
             onFilterChange={setFilter}
@@ -2195,7 +1738,7 @@ export function NurseLabPage() {
             columns={[
               {
                 key: 'reportNumber',
-                header: 'Report #',
+                header: nt.lab.thReportNumber,
                 render: r => (
                   <div>
                     <span className="font-bold text-primary-600 font-mono text-xs block">
@@ -2209,7 +1752,7 @@ export function NurseLabPage() {
               },
               {
                 key: 'patient',
-                header: 'Patient Name',
+                header: nt.lab.thPatient,
                 render: r => (
                   <div>
                     <span className="font-bold text-neutral-900 block text-xs">{r.patientName}</span>
@@ -2223,7 +1766,7 @@ export function NurseLabPage() {
               },
               {
                 key: 'test',
-                header: 'Investigation & Doctor',
+                header: nt.lab.thOrderedBy,
                 render: r => (
                   <div>
                     <span className="font-semibold text-neutral-900 block text-xs">{r.testType}</span>
@@ -2237,19 +1780,19 @@ export function NurseLabPage() {
               },
               {
                 key: 'date',
-                header: 'Date',
+                header: nt.lab.thDate,
                 render: r => (
                   <span className="text-xs font-mono text-neutral-600 block">{r.date}</span>
                 ),
               },
               {
                 key: 'status',
-                header: 'Status',
+                header: nt.lab.thStatus,
                 render: r => <StatusBadge status={r.status} />,
               },
               {
                 key: 'result',
-                header: 'Result / Findings',
+                header: nt.lab.thResult,
                 render: r => (
                   <div className="max-w-xs">
                     <span
@@ -2270,7 +1813,7 @@ export function NurseLabPage() {
               },
               {
                 key: 'actions',
-                header: 'Actions',
+                header: nt.lab.thActions,
                 className: 'whitespace-nowrap min-w-[200px]',
                 render: r => (
                   <div className="flex items-center gap-1.5 whitespace-nowrap">
@@ -2281,7 +1824,7 @@ export function NurseLabPage() {
                       className="h-7 px-2.5 text-xs text-primary-700 hover:text-primary-800 border border-primary-200 bg-primary-50 hover:bg-primary-100 flex items-center gap-1.5 font-medium transition-colors"
                     >
                       <Eye size={13} />
-                      View Details
+                      {nt.lab.btnViewDetails}
                     </Button>
                     <Button
                       size="sm"
@@ -2431,7 +1974,7 @@ export function NurseLabPage() {
               )}
 
               {/* Patient & Test Overview */}
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-neutral-50 border border-neutral-200 text-xs">
                 <div>
                   <span className="text-neutral-500 block text-[11px]">Assigned Patient</span>
                   <span className="font-bold text-neutral-900">{collectingOrder.patientName}</span>
@@ -2452,6 +1995,13 @@ export function NurseLabPage() {
                     }`}
                   >
                     Priority: {collectingOrder.priority}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-neutral-500 block text-[11px]">Duty Nurse</span>
+                  <span className="font-bold text-neutral-900">{nurseDisplayName}</span>
+                  <span className="text-neutral-600 block text-[11px] font-mono">
+                    {nurseId ? `Nurse #${nurseId}` : 'On Duty'}
                   </span>
                 </div>
               </div>

@@ -49,6 +49,7 @@ import {
   parseNurseId,
   type NurseDashboardResponse,
 } from '@/api/api';
+import { useNurseTranslation } from '@/modules/nurse/i18n';
 
 const STATUS_BADGES: Record<string, string> = {
   Critical: 'bg-rose-500/10 border-rose-500/30 text-rose-400 font-bold',
@@ -66,6 +67,7 @@ export function NurseDashboard() {
     triggerEmergencyAlert,
   } = useApp();
   const { goTo } = useRoleNav();
+  const { nt, t } = useNurseTranslation();
 
   const nurseId = parseNurseId(
     currentNurseId ||
@@ -320,12 +322,12 @@ export function NurseDashboard() {
   const unreadAlertsCount = alerts.length;
 
   const quickLinks = [
-    { label: 'Medications', page: 'nurse-medications' as const, icon: Pill, color: 'text-amber-400', count: medsDueCount },
-    { label: 'Tasks & Orders', page: 'nurse-tasks' as const, icon: ClipboardCheck, color: 'text-purple-400', count: pendingTasksCount },
-    { label: 'Lab & Diagnostics', page: 'nurse-lab' as const, icon: FlaskConical, color: 'text-cyan-400', count: 2 },
-    { label: 'Communication', page: 'nurse-communication' as const, icon: MessageSquare, color: 'text-blue-400', count: 1 },
-    { label: 'Shift Roster', page: 'nurse-shifts' as const, icon: Calendar, color: 'text-emerald-400', count: null },
-    { label: 'Vitals Telemetry', page: 'nurse-vitals' as const, icon: Activity, color: 'text-rose-400', count: null },
+    { label: nt.dashboard.medicationsLink, page: 'nurse-medications' as const, icon: Pill, color: 'text-amber-400', count: medsDueCount },
+    { label: nt.dashboard.tasksLink, page: 'nurse-tasks' as const, icon: ClipboardCheck, color: 'text-purple-400', count: pendingTasksCount },
+    { label: nt.dashboard.labLink, page: 'nurse-lab' as const, icon: FlaskConical, color: 'text-cyan-400', count: 2 },
+    { label: nt.dashboard.commLink, page: 'nurse-communication' as const, icon: MessageSquare, color: 'text-blue-400', count: 1 },
+    { label: nt.dashboard.shiftRosterLink, page: 'nurse-shifts' as const, icon: Calendar, color: 'text-emerald-400', count: null },
+    { label: nt.dashboard.vitalsLink, page: 'nurse-vitals' as const, icon: Activity, color: 'text-rose-400', count: null },
   ];
 
   // Live Bed monitoring chart data
@@ -353,10 +355,10 @@ export function NurseDashboard() {
   };
 
   const vitalsList = patient ? [
-    { label: 'Heart Rate', value: `${patient.vitals?.heartRate || 75} bpm`, icon: Heart, color: 'text-rose-400', pct: Math.min((patient.vitals?.heartRate || 75) / 130 * 100, 100), status: 'Normal' },
-    { label: 'Blood Pressure', value: patient.vitals?.bloodPressure || '120/80', icon: Activity, color: 'text-blue-400', pct: 75, status: 'Optimal' },
-    { label: 'SpO2 Level', value: `${patient.vitals?.oxygenLevel || 98}%`, icon: Activity, color: 'text-cyan-400', pct: patient.vitals?.oxygenLevel || 98, status: (patient.vitals?.oxygenLevel || 98) < 95 ? 'Low' : 'Good' },
-    { label: 'Temperature', value: patient.vitals?.temperature || '98.6°F', icon: Activity, color: 'text-amber-400', pct: 96, status: 'Afebrile' },
+    { label: nt.dashboard.heartRate, value: `${patient.vitals?.heartRate || 75} bpm`, icon: Heart, color: 'text-rose-400', pct: Math.min((patient.vitals?.heartRate || 75) / 130 * 100, 100), status: 'Normal' },
+    { label: nt.dashboard.bloodPressure, value: patient.vitals?.bloodPressure || '120/80', icon: Activity, color: 'text-blue-400', pct: 75, status: 'Optimal' },
+    { label: nt.dashboard.spo2Level, value: `${patient.vitals?.oxygenLevel || 98}%`, icon: Activity, color: 'text-cyan-400', pct: patient.vitals?.oxygenLevel || 98, status: (patient.vitals?.oxygenLevel || 98) < 95 ? 'Low' : 'Good' },
+    { label: nt.dashboard.temperature, value: patient.vitals?.temperature || '98.6°F', icon: Activity, color: 'text-amber-400', pct: 96, status: 'Afebrile' },
   ] : [];
 
   return (
@@ -369,15 +371,15 @@ export function NurseDashboard() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight">Nurse Station & Clinical Inpatient Workspace</h1>
+              <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight">{nt.dashboard.stationTitle}</h1>
               {loading && (
                 <span className="flex items-center text-[11px] text-cyan-400 gap-1 bg-cyan-500/10 px-2.5 py-0.5 rounded-full border border-cyan-500/20">
-                  <Loader2 size={11} className="animate-spin" /> Syncing API
+                  <Loader2 size={11} className="animate-spin" /> {nt.common.syncing}
                 </span>
               )}
             </div>
             <p className="text-xs text-neutral-400 mt-0.5">
-              Active Shift: <span className="font-semibold text-neutral-200">{shiftText}</span> · Ward: <span className="font-semibold text-neutral-200">{activeShiftItem?.ward || 'ICU & General Inpatient Care'}</span>
+              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-200">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-200">{activeShiftItem?.ward || 'ICU & General Inpatient Care'}</span>
             </p>
           </div>
         </div>
@@ -389,7 +391,7 @@ export function NurseDashboard() {
             onClick={() => triggerEmergencyAlert('Code Blue — AI Critical Patient Emergency Alert')}
           >
             <ShieldAlert size={14} />
-            Emergency Code Blue
+            {nt.dashboard.codeBlue}
           </Button>
         </div>
       </div>
@@ -398,7 +400,7 @@ export function NurseDashboard() {
       <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 xl:!grid-cols-8 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
         <BentoCell>
           <StatCard
-            title="Assigned Patients"
+            title={nt.dashboard.assignedPatients}
             value={loading ? '...' : assignedCount}
             icon={Users}
             color="blue"
@@ -410,7 +412,7 @@ export function NurseDashboard() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Today's Patients"
+            title={nt.dashboard.todaysPatients}
             value={loading ? '...' : todayPatientsCount}
             icon={Calendar}
             color="cyan"
@@ -422,7 +424,7 @@ export function NurseDashboard() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Critical Patients"
+            title={nt.dashboard.criticalPatients}
             value={loading ? '...' : criticalCount}
             icon={AlertTriangle}
             color="rose"
@@ -435,7 +437,7 @@ export function NurseDashboard() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Pending Meds"
+            title={nt.dashboard.pendingMeds}
             value={loading ? '...' : medsDueCount}
             icon={Pill}
             color="amber"
@@ -448,7 +450,7 @@ export function NurseDashboard() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Doctor Orders"
+            title={nt.dashboard.doctorTasks}
             value={loading ? '...' : pendingTasksCount}
             icon={ClipboardCheck}
             color="purple"
@@ -460,7 +462,7 @@ export function NurseDashboard() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Critical Alerts"
+            title={t('nurse.dashboard.criticalAlerts', 'Critical Alerts')}
             value={loading ? '...' : unreadAlertsCount}
             icon={Bell}
             color="rose"
@@ -473,7 +475,7 @@ export function NurseDashboard() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Occupied Beds"
+            title={nt.dashboard.occupiedBeds}
             value={loading ? '...' : occupiedBedsCount}
             icon={Bed}
             color="indigo"
@@ -482,7 +484,7 @@ export function NurseDashboard() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title="Available Beds"
+            title={nt.dashboard.availableBeds}
             value={loading ? '...' : availableBedsCount}
             icon={Heart}
             color="emerald"
@@ -525,7 +527,7 @@ export function NurseDashboard() {
               )}
             >
               <LayoutGrid size={13} className="shrink-0" />
-              <span>All (2x2 Grid)</span>
+              <span>{nt.dashboard.tabAllWorkspace}</span>
             </button>
             <button
               type="button"
@@ -538,7 +540,7 @@ export function NurseDashboard() {
               )}
             >
               <Users size={13} className="shrink-0" />
-              <span>Patients</span>
+              <span>{nt.dashboard.tabAssignedInpatients}</span>
               <span
                 className={cn(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
@@ -561,7 +563,7 @@ export function NurseDashboard() {
               )}
             >
               <Pill size={13} className="shrink-0" />
-              <span>Meds</span>
+              <span>{nt.dashboard.tabUpcomingMeds}</span>
               <span
                 className={cn(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
@@ -584,7 +586,7 @@ export function NurseDashboard() {
               )}
             >
               <History size={13} className="shrink-0" />
-              <span>Activity</span>
+              <span>{nt.dashboard.tabRecentActivities}</span>
               <span
                 className={cn(
                   'px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold',
@@ -607,7 +609,7 @@ export function NurseDashboard() {
               )}
             >
               <Bed size={13} className="shrink-0" />
-              <span>Bed Census</span>
+              <span>{nt.dashboard.tabBedCensus}</span>
             </button>
           </div>
         </div>

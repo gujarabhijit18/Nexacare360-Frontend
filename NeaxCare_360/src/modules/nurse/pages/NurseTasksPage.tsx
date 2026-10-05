@@ -40,6 +40,7 @@ import {
   listPatientsApi,
   type NurseTaskResponse,
 } from '@/api/api';
+import { useNurseTranslation } from '../i18n';
 import { 
   useApiQuery, 
   PageLoadingState,
@@ -68,6 +69,7 @@ interface RegisteredNurse {
 }
 
 export function NurseTasksPage() {
+  const { nt } = useNurseTranslation();
   const {
     currentUser,
     currentNurseId,
@@ -118,7 +120,6 @@ export function NurseTasksPage() {
   const [newTaskForm, setNewTaskForm] = useState({
     patientId: '',
     patientName: '',
-    room: '',
     type: 'Vitals Check' as TaskType,
     dueDate: new Date().toISOString().split('T')[0],
     priority: 'Medium' as 'Low' | 'Medium' | 'High',
@@ -464,7 +465,6 @@ export function NurseTasksPage() {
       setNewTaskForm({
         patientId: '',
         patientName: '',
-        room: '',
         type: 'Vitals Check',
         dueDate: new Date().toISOString().split('T')[0],
         priority: 'Medium',
@@ -515,8 +515,8 @@ export function NurseTasksPage() {
     >
       {/* Header with Live Status & Controls */}
       <PageHeader
-        title="Nurse Daily Tasks"
-        subtitle={`Task scheduling and status tracking for ${activeNurseDisplayName} (Nurse ID: ${activeNurseId})`}
+        title={nt.tasks.pageTitle}
+        subtitle={`${nt.tasks.pageSubtitle} • ${activeNurseDisplayName} (ID: ${activeNurseId})`}
         action={
           <div className="flex items-center gap-2">
             <Button
@@ -525,13 +525,13 @@ export function NurseTasksPage() {
               className="bg-primary-600 hover:bg-primary-700 text-white flex items-center gap-1.5 shadow-md shadow-primary-500/20"
             >
               <Plus size={16} />
-              <span className="hidden sm:inline">Add Daily Task</span>
+              <span className="hidden sm:inline">{nt.tasks.addTask}</span>
             </Button>
             <RefreshButton
               onRefresh={() => fetchTasks(true)}
               loading={refreshing}
               showText
-              text="Refresh"
+              text={nt.common.refresh}
             />
           </div>
         }
@@ -631,9 +631,9 @@ export function NurseTasksPage() {
         <BentoGrid className="!grid !grid-cols-2 lg:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
           <BentoCell>
             <StatCard
-              title="Total Tasks"
+              title={nt.tasks.totalTasks}
               value={total}
-              hint="All daily scheduled tasks"
+              hint={nt.tasks.totalTasksHint}
               icon={ClipboardList}
               color="blue"
               className={cn(
@@ -654,9 +654,9 @@ export function NurseTasksPage() {
 
           <BentoCell>
             <StatCard
-              title="Pending Tasks"
+              title={nt.tasks.pendingTasks}
               value={pending}
-              hint="Awaiting completion"
+              hint={nt.tasks.pendingTasksHint}
               icon={Clock}
               color="amber"
               showAlertDot={pending > 0}
@@ -678,9 +678,9 @@ export function NurseTasksPage() {
 
           <BentoCell>
             <StatCard
-              title="Completed"
+              title={nt.tasks.completedTasks}
               value={completed}
-              hint="Finished on schedule"
+              hint={nt.tasks.completedTasksHint}
               icon={CheckCircle2}
               color="emerald"
               className={cn(
@@ -701,9 +701,9 @@ export function NurseTasksPage() {
 
           <BentoCell>
             <StatCard
-              title="Delayed"
+              title={nt.tasks.delayedTasks}
               value={delayed}
-              hint="Requires priority triage"
+              hint={nt.tasks.delayedTasksHint}
               icon={AlertTriangle}
               color="rose"
               showAlertDot={delayed > 0}
@@ -811,7 +811,7 @@ export function NurseTasksPage() {
           columns={[
             {
               key: 'patient',
-              header: 'Patient Name',
+              header: nt.tasks.thPatient,
               render: r => (
                 <div>
                   <span className="font-bold text-neutral-900 dark:text-white block text-xs">{r.patientName}</span>
@@ -824,7 +824,7 @@ export function NurseTasksPage() {
             },
             {
               key: 'nurse',
-              header: 'Nurse Name',
+              header: nt.tasks.thNurse,
               render: () => (
                 <div>
                   <span className="font-semibold text-neutral-900 dark:text-white block text-xs">
@@ -838,7 +838,7 @@ export function NurseTasksPage() {
             },
             {
               key: 'type',
-              header: 'Task Type',
+              header: nt.tasks.thTaskType,
               render: r => {
                 const getBadgeColor = (type: string) => {
                   switch (type) {
@@ -869,7 +869,7 @@ export function NurseTasksPage() {
             },
             {
               key: 'time',
-              header: 'Scheduled / Due',
+              header: nt.tasks.thScheduledDue,
               render: r => (
                 <div className="flex items-center gap-1.5 text-neutral-700 dark:text-neutral-300 font-mono text-xs">
                   <Clock size={13} className="text-neutral-400 dark:text-neutral-500" />
@@ -879,12 +879,12 @@ export function NurseTasksPage() {
             },
             {
               key: 'status',
-              header: 'Status',
+              header: nt.tasks.thStatus,
               render: r => <StatusBadge status={r.status} />,
             },
             {
               key: 'notes',
-              header: 'Description / Notes',
+              header: nt.tasks.thNotes,
               render: r => (
                 <span className="text-xs text-neutral-600 dark:text-neutral-400 max-w-xs truncate block" title={r.notes}>
                   {r.notes || '—'}
@@ -893,7 +893,7 @@ export function NurseTasksPage() {
             },
             {
               key: 'actions',
-              header: 'Actions',
+              header: nt.tasks.thActions,
               render: r => {
                 const isOperating = actionTaskId === r.id;
                 return (
@@ -909,7 +909,7 @@ export function NurseTasksPage() {
                           {isOperating ? (
                             <RefreshCw size={12} className="animate-spin" />
                           ) : (
-                            'Complete'
+                            nt.tasks.btnMarkComplete
                           )}
                         </Button>
                         {r.status === 'Pending' && (
@@ -920,14 +920,14 @@ export function NurseTasksPage() {
                             onClick={() => handleUpdateStatus(r.id, 'Delayed')}
                             className="h-7 text-xs border border-neutral-300 hover:bg-neutral-100 text-neutral-700 bg-white"
                           >
-                            Delay
+                            {nt.tasks.btnMarkDelayed}
                           </Button>
                         )}
                       </>
                     ) : (
                       <span className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
                         <CheckCircle2 size={13} />
-                        Done
+                        {nt.tasks.completedTasks}
                       </span>
                     )}
 
@@ -935,7 +935,7 @@ export function NurseTasksPage() {
                       type="button"
                       disabled={isOperating}
                       onClick={() => handleDeleteTask(r.id)}
-                      title="Delete task"
+                      title={nt.common.delete}
                       className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
                     >
                       <Trash2 size={13} />
@@ -990,7 +990,6 @@ export function NurseTasksPage() {
                         ...f,
                         patientId: e.target.value,
                         patientName: patName,
-                        room: selected?.bed_allocation?.bed_number || selected?.room || selected?.ward || f.room || '—',
                       }));
                     }}
                     required
@@ -1077,18 +1076,6 @@ export function NurseTasksPage() {
                 </select>
               </div>
 
-              {/* Room */}
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                  Room / Ward
-                </label>
-                <Input
-                  className="bg-white border-neutral-300 text-xs text-neutral-900 focus:ring-2 focus:ring-primary-500"
-                  placeholder="Enter room or ward (optional)..."
-                  value={newTaskForm.room}
-                  onChange={e => setNewTaskForm(f => ({ ...f, room: e.target.value }))}
-                />
-              </div>
 
               {/* Description / Notes */}
               <div>

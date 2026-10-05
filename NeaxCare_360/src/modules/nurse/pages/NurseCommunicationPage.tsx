@@ -1,22 +1,19 @@
 import { useState, useEffect, useCallback } from 'react';
-import { MessageSquare, Send, AlertTriangle, Stethoscope, Loader2, UserCheck, Bell } from 'lucide-react';
+import { MessageSquare, Send, AlertTriangle, Loader2 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
-import { StatusBadge } from '@/modules/pharmacy/components';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import {
   listPatientsApi,
-  listNurseNotificationsApi,
   createPatientUpdateApi,
   getPatientUpdatesApi,
   createEmergencyAlertApi,
   parseNurseId,
-  type NurseNotificationItem,
 } from '@/api/api';
 import { 
   useApiQuery, 
@@ -28,7 +25,10 @@ import {
 } from '@/shared/performance';
 
 
+import { useNurseTranslation } from '../i18n';
+
 export function NurseCommunicationPage() {
+  const { nt } = useNurseTranslation();
   const {
     currentUser,
     currentNurseId,
@@ -47,7 +47,6 @@ export function NurseCommunicationPage() {
 
   const [patients, setPatients] = useState<any[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<string>('');
-  const [notifications, setNotifications] = useState<NurseNotificationItem[]>([]);
   const [patientUpdates, setPatientUpdates] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,28 +91,13 @@ export function NurseCommunicationPage() {
     };
   }, []);
 
-  // Fetch live notifications and updates from backend
+  // Fetch live updates from backend
   const fetchData = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
     else setLoading(true);
 
     try {
-      // 1. Fetch live notifications from GET /api/v1/nurses/{nurse_id}/notifications
-      try {
-        const res = await listNurseNotificationsApi(nurseId, { page: 1, size: 50 });
-        const rawData: any = (res as any)?.data ?? res;
-        const items: any[] = Array.isArray(rawData?.items)
-          ? rawData.items
-          : Array.isArray(rawData)
-          ? rawData
-          : [];
-        setNotifications(items);
-      } catch (err) {
-        console.warn('Nurse notifications API note:', err);
-        setNotifications([]);
-      }
-
-      // 2. Fetch live patient updates if selected
+      // Fetch live patient updates if selected
       if (selectedPatient) {
         const cleanId = Number(String(selectedPatient).replace(/\D/g, '')) || 1;
         try {
@@ -136,7 +120,7 @@ export function NurseCommunicationPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [nurseId, selectedPatient, toast]);
+  }, [selectedPatient, toast]);
 
   useEffect(() => {
     fetchData(false);
@@ -216,8 +200,8 @@ export function NurseCommunicationPage() {
       padding="none"
     >
       <PageHeader
-        title="Communication & Directives"
-        subtitle="Live doctor instructions, physician alerts, and clinical status updates from backend"
+        title={nt.communication.pageTitle}
+        subtitle={nt.communication.pageSubtitle}
         action={
           <RefreshButton
             onClick={() => fetchData(true)}
@@ -231,7 +215,7 @@ export function NurseCommunicationPage() {
         <GlassCard>
           <h4 className="font-bold text-sm text-white mb-4 flex items-center justify-between">
             <span className="flex items-center gap-2">
-              <MessageSquare size={16} /> Physician Communication
+              <MessageSquare size={16} /> {nt.communication.physicianComm}
             </span>
             <span className="text-xs text-neutral-400 font-mono">
               Nurse ID: #{nurseId}
@@ -265,7 +249,7 @@ export function NurseCommunicationPage() {
 
           <div className="flex gap-2">
             <Input
-              placeholder="Transmit message to physician team..."
+              placeholder={nt.communication.sendMsgPlaceholder}
               value={newMessage}
               onChange={e => setNewMessage(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
@@ -276,49 +260,11 @@ export function NurseCommunicationPage() {
           </div>
         </GlassCard>
 
-        {/* Doctor Instructions & Notifications */}
+        {/* Patient Update & Emergency Actions */}
         <div className="space-y-6">
-          <GlassCard>
-            <h4 className="font-bold text-sm text-white mb-4 flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <Stethoscope size={16} /> Doctor Instructions & Orders
-              </span>
-              <span className="text-xs bg-cyan-500/10 text-cyan-400 px-2 py-0.5 rounded border border-cyan-500/20 font-mono">
-                {notifications.length} on server
-              </span>
-            </h4>
-
-            {notifications.length > 0 ? (
-              <ul className="space-y-3 max-h-48 overflow-y-auto pr-1">
-                {notifications.map((n, idx) => (
-                  <li key={n.id || idx} className="p-3 rounded-xl border border-white/5 bg-white/[0.02]">
-                    <div className="flex justify-between items-start gap-2 mb-1">
-                      <p className="text-xs font-semibold text-white">
-                        {n.title || 'Doctor Instruction'}
-                      </p>
-                      <StatusBadge status={n.priority || 'Routine'} />
-                    </div>
-                    <p className="text-xs text-neutral-400">{n.message}</p>
-                    <div className="flex justify-between items-center mt-2">
-                      <span className="text-[10px] text-neutral-500">
-                        {n.created_at ? new Date(n.created_at).toLocaleDateString() : 'Today'}
-                      </span>
-                      <StatusBadge status={n.status || (n.is_read ? 'Acknowledged' : 'Pending')} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="py-8 text-center text-neutral-500 text-xs flex flex-col items-center justify-center">
-                <Bell size={24} className="mb-2 opacity-30" />
-                <p>No doctor notifications or instructions found on server for this nurse.</p>
-              </div>
-            )}
-          </GlassCard>
-
           {/* Send Patient Update */}
           <GlassCard>
-            <h4 className="font-bold text-sm text-white mb-3">Record Patient Clinical Update</h4>
+            <h4 className="font-bold text-sm text-white mb-3">{nt.communication.recordClinicalUpdate}</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
               <select
                 className="w-full rounded-xl bg-[#0b0f19] border border-white/10 px-3 py-2 text-xs text-white"
@@ -343,7 +289,7 @@ export function NurseCommunicationPage() {
               </select>
             </div>
             <Input
-              placeholder="Patient status update for doctor (e.g., patient reported mild dizziness post-dose)..."
+              placeholder={nt.communication.updatePlaceholder}
               value={updateText}
               onChange={e => setUpdateText(e.target.value)}
               className="mb-3"
@@ -354,7 +300,7 @@ export function NurseCommunicationPage() {
               disabled={isSendingUpdate || !updateText.trim()}
             >
               {isSendingUpdate && <Loader2 size={14} className="animate-spin" />}
-              Send Update to Backend
+              {nt.communication.btnSendUpdate}
             </Button>
           </GlassCard>
 
@@ -367,7 +313,7 @@ export function NurseCommunicationPage() {
               disabled={isSendingAlert}
             >
               {isSendingAlert ? <Loader2 size={16} className="animate-spin" /> : <AlertTriangle size={16} />}
-              Trigger Emergency Code Blue Alert
+              {nt.communication.btnTriggerCodeBlue}
             </Button>
           </GlassCard>
         </div>

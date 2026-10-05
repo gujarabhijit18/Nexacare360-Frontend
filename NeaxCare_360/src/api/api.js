@@ -4825,6 +4825,21 @@ export const listPatientVitalsApi = async (patientId, params = {}) =>
     return await api.get(`/nurses/patients/${pId}/vitals`, { params });
   });
 
+// DELETE /api/v1/nurses/patient-vitals/{vital_id}
+export const deletePatientVitalApi = async (vitalId, patientId = null) =>
+  handleApiRequest(async () => {
+    const vId = typeof vitalId === "number" ? vitalId : parseInt(String(vitalId).replace(/\D/g, ""), 10) || 1;
+    try {
+      return await api.delete(`/nurses/patient-vitals/${vId}`);
+    } catch (err) {
+      if (patientId) {
+        const pId = typeof patientId === "number" ? patientId : parseInt(String(patientId).replace(/\D/g, ""), 10) || 1;
+        return await api.delete(`/nurses/patients/${pId}/vitals/${vId}`);
+      }
+      throw err;
+    }
+  });
+
 export const listNursesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/nurses", { params }));
 

@@ -2245,6 +2245,11 @@ export declare const updatePatientVitalApi: (
   payload: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+export declare const deletePatientVitalApi: (
+  vitalId: number | string,
+  patientId?: number | string | null
+) => Promise<ApiResponse<any>>;
+
 export declare const listNursesApi: (
   params?: Record<string, any>
 ) => Promise<ApiResponse<any>>;

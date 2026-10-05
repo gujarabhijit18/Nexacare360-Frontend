@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   Trash2,
   Loader2,
+  Pencil,
 } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useApp } from '@/context/AppContext';
@@ -50,6 +51,7 @@ import {
   QueryErrorState, 
   EmptyDataState 
 } from '@/shared/performance';
+import { useNurseTranslation } from '../i18n';
 
 
 interface PatientOption {
@@ -68,6 +70,7 @@ interface DoctorOption {
 export function NurseMedicationsPage() {
   const { currentUser } = useApp();
   const { toast } = useToast();
+  const { nt, t } = useNurseTranslation();
 
   const nurseId = parseNurseId(
     (currentUser as any)?.nurseId ||
@@ -93,18 +96,24 @@ export function NurseMedicationsPage() {
   const pageSize = 20;
 
   // Modals
-  const [showLogModal, setShowLogModal] = useState(false);
   const [showAddMedModal, setShowAddMedModal] = useState(false);
   const [selectedMedDetail, setSelectedMedDetail] = useState<any | null>(null);
   const [selectedLogDetail, setSelectedLogDetail] = useState<any | null>(null);
 
-  // Custom Log Form State
-  const [logForm, setLogForm] = useState({
-    medicationId: '',
-    nurseId: String(nurseId || ''),
-    status: 'Administered' as 'Administered' | 'Missed',
-    notes: '',
-  });
+  // Table-driven Medication Log Modal State
+  const [logModalData, setLogModalData] = useState<{
+    prescriptionDbId: number | string;
+    medicationId: string;
+    patientName: string;
+    room?: string;
+    medicineName: string;
+    dosage: string;
+    timeSlot: string;
+    availableSlots?: string[];
+    status: 'Administered' | 'Missed';
+    notes: string;
+  } | null>(null);
+  const [isSubmittingLog, setIsSubmittingLog] = useState(false);
 
   // Custom Prescription Form State
   const [prescriptionForm, setPrescriptionForm] = useState({
@@ -632,29 +641,91 @@ export function NurseMedicationsPage() {
     }
   };
 
+  const openLogForSchedule = (row: any) => {
+    setLogModalData({
+      prescriptionDbId: row.prescription_db_id,
+      medicationId: row.medication_id,
+      patientName: row.patientName,
+      room: row.room,
+      medicineName: row.medicine_name,
+      dosage: row.dosage,
+      timeSlot: row.time_of_day_slot || 'Morning',
+      availableSlots: ['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime', 'As Needed'],
+      status: row.status === 'Missed' ? 'Missed' : 'Administered',
+      notes: row.notes || (row.status === 'Administered' ? 'Administered on time' : ''),
+    });
+  };
+
+  const openLogForPrescription = (row: any) => {
+    const rawId = row.id ?? row.medication_id;
+    const slots = Array.isArray(row.time_of_day) && row.time_of_day.length > 0
+      ? row.time_of_day
+      : ['Morning', 'Afternoon', 'Evening', 'Night'];
+    setLogModalData({
+      prescriptionDbId: rawId,
+      medicationId: row.medication_id,
+      patientName: row.patient_name,
+      room: row.room,
+      medicineName: row.medicine_name,
+      dosage: row.dosage,
+      timeSlot: slots[0] || 'Morning',
+      availableSlots: slots,
+      status: 'Administered',
+      notes: '',
+    });
+  };
+
   const handleLogSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!logForm.medicationId) return;
+    if (!logModalData) return;
 
-    const matchedPresc = medications.find(
-      m => String(m.id) === String(logForm.medicationId) || m.medication_id === logForm.medicationId
-    );
-    if (!matchedPresc) return;
-
+    setIsSubmittingLog(true);
     try {
-      await logNurseMedicationApi(matchedPresc.id, {
-        status: logForm.status,
-        time_of_day_slot: 'Morning',
-        notes: logForm.notes || 'Administered via Medication Log',
+      await logNurseMedicationApi(logModalData.prescriptionDbId, {
+        status: logModalData.status,
+        time_of_day_slot: logModalData.timeSlot,
+        notes: logModalData.notes?.trim() || (logModalData.status === 'Administered' ? 'Administered on time' : 'Marked as missed by nurse'),
         timestamp: new Date().toISOString(),
       });
-      toast.success(`Medication ${matchedPresc.medicine_name} successfully logged!`);
-      setShowLogModal(false);
-      setLogForm({ medicationId: '', nurseId: String(nurseId || ''), status: 'Administered', notes: '' });
+
+      toast.success(
+        logModalData.status === 'Administered'
+          ? `Administered ${logModalData.medicineName} for ${logModalData.patientName}!`
+          : `Marked dose of ${logModalData.medicineName} as missed.`
+      );
+
+      // Optimistic update of medications list
+      setMedications(prev =>
+        prev.map(p => {
+          if (String(p.id) === String(logModalData.prescriptionDbId)) {
+            const logs = Array.isArray(p.logs) ? p.logs : [];
+            return {
+              ...p,
+              logs: [
+                ...logs.filter((l: any) => l.time_of_day_slot?.toLowerCase() !== logModalData.timeSlot?.toLowerCase()),
+                {
+                  id: Date.now(),
+                  time_of_day_slot: logModalData.timeSlot,
+                  status: logModalData.status,
+                  nurse_name: currentUser?.name || 'Duty Nurse',
+                  notes: logModalData.notes?.trim() || undefined,
+                  timestamp: new Date().toISOString(),
+                }
+              ]
+            };
+          }
+          return p;
+        })
+      );
+
+      setLogModalData(null);
+      // Background re-fetch for live consistency
       fetchPrescriptionsAndSchedules();
     } catch (err) {
       console.error('Failed to log medication:', err);
       showApiError(err, 'Failed to log medication.');
+    } finally {
+      setIsSubmittingLog(false);
     }
   };
 
@@ -805,16 +876,16 @@ export function NurseMedicationsPage() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl md:text-3xl font-extrabold text-neutral-900 tracking-tight">
-              Medication Management Station
+              {nt.medications.pageTitle}
             </h1>
             {loading && (
               <span className="flex items-center text-[11px] text-cyan-600 gap-1 bg-cyan-50 px-2.5 py-0.5 rounded-full border border-cyan-200 font-medium">
-                <Loader2 size={11} className="animate-spin" /> Syncing...
+                <Loader2 size={11} className="animate-spin" /> {nt.common.syncing}
               </span>
             )}
           </div>
           <p className="text-neutral-500 text-sm mt-1">
-            View prescribed medicines, schedules, log given medications, and track missed doses
+            {nt.medications.pageSubtitle}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
@@ -822,19 +893,11 @@ export function NurseMedicationsPage() {
 
           <Button
             size="sm"
-            onClick={() => setShowLogModal(true)}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm cursor-pointer"
-          >
-            <ClipboardCheck size={14} className="mr-1.5" /> Log Given Medication
-          </Button>
-
-          <Button
-            size="sm"
             variant="outline"
             onClick={() => setShowAddMedModal(true)}
             className="border-cyan-500 text-cyan-700 bg-cyan-50 hover:bg-cyan-100 text-xs font-bold shadow-xs cursor-pointer"
           >
-            <Plus size={14} className="mr-1.5 text-cyan-600" /> Record New Prescription
+            <Plus size={14} className="mr-1.5 text-cyan-600" /> {nt.medications.recordNewPrescription}
           </Button>
         </div>
       </div>
@@ -843,9 +906,9 @@ export function NurseMedicationsPage() {
       <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
         <BentoCell>
           <StatCard
-            title="Total Prescriptions"
+            title={nt.medications.totalPrescriptions}
             value={medications.length}
-            hint="Active prescription records"
+            hint={nt.medications.totalPrescriptionsHint}
             icon={FileSpreadsheet}
             color="blue"
             className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
@@ -857,9 +920,9 @@ export function NurseMedicationsPage() {
 
         <BentoCell>
           <StatCard
-            title="Given Today"
+            title={nt.medications.givenToday}
             value={adminCount}
-            hint="Doses administered today"
+            hint={nt.medications.givenTodayHint}
             icon={UserCheck}
             color="emerald"
             className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
@@ -871,9 +934,9 @@ export function NurseMedicationsPage() {
 
         <BentoCell>
           <StatCard
-            title="Pending / Due"
+            title={nt.medications.pendingDue}
             value={dueCount}
-            hint="Awaiting nurse action"
+            hint={nt.medications.pendingDueHint}
             icon={Clock}
             color="amber"
             showAlertDot={dueCount > 0}
@@ -886,9 +949,9 @@ export function NurseMedicationsPage() {
 
         <BentoCell>
           <StatCard
-            title="Missed Doses"
+            title={nt.medications.missedDoses}
             value={missedCount}
-            hint="Missed/delayed doses"
+            hint={nt.medications.missedDosesHint}
             icon={AlertCircle}
             color="rose"
             showAlertDot={missedCount > 0}
@@ -909,7 +972,7 @@ export function NurseMedicationsPage() {
             : 'border-transparent text-neutral-500 hover:text-neutral-800'
             }`}
         >
-          Active Medication Schedule ({enrichedMeds.length})
+          {nt.medications.tabSchedule} ({enrichedMeds.length})
         </button>
         <button
           onClick={() => { setActiveTab('ehr'); setSearch(''); }}
@@ -918,7 +981,7 @@ export function NurseMedicationsPage() {
             : 'border-transparent text-neutral-500 hover:text-neutral-800'
             }`}
         >
-          Active Prescriptions ({medications.length})
+          {nt.medications.tabPrescriptions} ({medications.length})
         </button>
       </div>
 
@@ -928,7 +991,7 @@ export function NurseMedicationsPage() {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
           <input
             type="text"
-            placeholder={activeTab === 'schedule' ? "Search patient, medicine, IDs..." : "Search prescriptions..."}
+            placeholder={activeTab === 'schedule' ? nt.medications.searchPlaceholder : nt.common.search}
             className="pl-9 pr-4 py-2 w-full bg-neutral-50 border border-neutral-200 rounded-xl text-xs text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -937,16 +1000,21 @@ export function NurseMedicationsPage() {
 
         {activeTab === 'schedule' && (
           <div className="flex gap-1.5 w-full sm:w-auto overflow-x-auto">
-            {['All', 'Due', 'Administered', 'Missed'].map(opt => (
+            {[
+              { key: 'All', label: nt.medications.filterAll },
+              { key: 'Due', label: nt.medications.filterDue },
+              { key: 'Administered', label: nt.medications.filterGiven },
+              { key: 'Missed', label: nt.medications.filterMissed },
+            ].map(opt => (
               <button
-                key={opt}
-                onClick={() => setFilter(opt)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${filter === opt
+                key={opt.key}
+                onClick={() => setFilter(opt.key)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${filter === opt.key
                   ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
                   : 'bg-neutral-50 text-neutral-600 border-neutral-200 hover:bg-neutral-100'
                   }`}
               >
-                {opt === 'Administered' ? 'Given' : opt}
+                {opt.label}
               </button>
             ))}
           </div>
@@ -960,15 +1028,15 @@ export function NurseMedicationsPage() {
             <table className="w-full min-w-[720px] table-auto text-left text-xs">
               <thead className="bg-neutral-50 text-neutral-500 border-b border-neutral-200 font-bold uppercase text-[10px]">
                 <tr>
-                  <th className="py-3.5 px-4">Log ID</th>
-                  <th className="py-3.5 px-4">Medication ID</th>
-                  <th className="py-3.5 px-4">Patient Name</th>
-                  <th className="py-3.5 px-4">Medicine & Dosage</th>
-                  <th className="py-3.5 px-4 text-center">Scheduled Time</th>
-                  <th className="py-3.5 px-4">Nurse Name</th>
-                  <th className="py-3.5 px-4">Given Time</th>
-                  <th className="py-3.5 px-4 text-center">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4">{nt.medications.thLogId}</th>
+                  <th className="py-3.5 px-4">{nt.medications.thMedicationId}</th>
+                  <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
+                  <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
+                  <th className="py-3.5 px-4 text-center">{nt.medications.thScheduledTime}</th>
+                  <th className="py-3.5 px-4">{nt.medications.thGivenBy}</th>
+                  <th className="py-3.5 px-4">{nt.medications.thGivenTime}</th>
+                  <th className="py-3.5 px-4 text-center">{nt.medications.thStatus}</th>
+                  <th className="py-3.5 px-4 text-right">{nt.medications.thActions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 text-neutral-700">
@@ -977,8 +1045,8 @@ export function NurseMedicationsPage() {
                     <td colSpan={9} className="py-12 text-center">
                       <div className="flex flex-col items-center justify-center text-neutral-400 space-y-2">
                         <Pill size={28} className="text-neutral-300" />
-                        <p className="font-semibold text-neutral-600 text-xs">No scheduled medication doses found</p>
-                        <p className="text-[11px] text-neutral-400">All data is fetched from the server. Click "+ Record New Prescription" to add a prescription.</p>
+                        <p className="font-semibold text-neutral-600 text-xs">{nt.medications.emptyDosesTitle}</p>
+                        <p className="text-[11px] text-neutral-400">{nt.medications.emptyDosesSubtitle}</p>
                       </div>
                     </td>
                   </tr>
@@ -1030,31 +1098,47 @@ export function NurseMedicationsPage() {
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         {row.status === 'Administered' || row.status === 'Missed' ? (
-                          <div className="flex gap-2 justify-end items-center">
+                          <div className="flex gap-1.5 justify-end items-center">
                             <ViewActionButton
                               onClick={() => setSelectedLogDetail(row)}
                               title="View Log Details"
                               size={16}
                             />
                             <button
+                              onClick={() => openLogForSchedule(row)}
+                              title="Edit / Update Administration Notes"
+                              className="p-1 text-neutral-400 hover:text-cyan-600 hover:bg-neutral-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Pencil size={15} />
+                            </button>
+                            <button
                               onClick={() => handleDeleteLog(row.id)}
                               title="Reset Status to Due"
                               className="p-1 text-neutral-400 hover:text-rose-600 hover:bg-neutral-50 rounded-lg transition-colors cursor-pointer"
                             >
-                              <Trash2 size={16} />
+                              <Trash2 size={15} />
                             </button>
                           </div>
                         ) : (
-                          <div className="flex gap-1 justify-end">
+                          <div className="flex gap-1.5 justify-end items-center">
                             <button
                               onClick={() => handleMarkGiven(row.id)}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer"
+                              title="Quick Give (Administer now)"
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer flex items-center gap-1"
                             >
-                              Give
+                              <UserCheck size={11} /> Give
+                            </button>
+                            <button
+                              onClick={() => openLogForSchedule(row)}
+                              title="Log dose with clinical notes"
+                              className="border border-cyan-200 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                            >
+                              <ClipboardCheck size={11} /> Log
                             </button>
                             <button
                               onClick={() => handleMarkMissed(row.id)}
-                              className="border border-neutral-200 hover:bg-neutral-50 text-rose-600 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                              title="Mark dose as Missed"
+                              className="border border-neutral-200 hover:bg-rose-50 text-rose-600 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
                             >
                               Miss
                             </button>
@@ -1082,14 +1166,14 @@ export function NurseMedicationsPage() {
             <table className="w-full min-w-[720px] table-auto text-left text-xs">
               <thead className="bg-neutral-50 text-neutral-500 border-b border-neutral-200 font-bold uppercase text-[10px]">
                 <tr>
-                  <th className="py-3.5 px-4">Medication ID</th>
-                  <th className="py-3.5 px-4">Patient Name & ID</th>
-                  <th className="py-3.5 px-4">Medicine & Dosage</th>
-                  <th className="py-3.5 px-4">Frequency</th>
-                  <th className="py-3.5 px-4">Start Date</th>
-                  <th className="py-3.5 px-4">End Date</th>
-                  <th className="py-3.5 px-4">Prescribed By</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  <th className="py-3.5 px-4">{nt.medications.thMedicationId}</th>
+                  <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
+                  <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
+                  <th className="py-3.5 px-4">{t('nurse.medications.frequency', 'Frequency')}</th>
+                  <th className="py-3.5 px-4">{t('nurse.medications.startDate', 'Start Date')}</th>
+                  <th className="py-3.5 px-4">{t('nurse.medications.endDate', 'End Date')}</th>
+                  <th className="py-3.5 px-4">{t('nurse.medications.prescribedBy', 'Prescribed By')}</th>
+                  <th className="py-3.5 px-4 text-right">{nt.medications.thActions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 text-neutral-700">
@@ -1098,8 +1182,8 @@ export function NurseMedicationsPage() {
                     <td colSpan={8} className="py-12 text-center">
                       <div className="flex flex-col items-center justify-center text-neutral-400 space-y-2">
                         <FileText size={28} className="text-neutral-300" />
-                        <p className="font-semibold text-neutral-600 text-xs">No active prescription records found</p>
-                        <p className="text-[11px] text-neutral-400">All data is fetched from the server. Click "+ Record New Prescription" to create one.</p>
+                        <p className="font-semibold text-neutral-600 text-xs">{t('nurse.medications.noPrescriptions', 'No active prescription records found')}</p>
+                        <p className="text-[11px] text-neutral-400">{nt.medications.emptyDosesSubtitle}</p>
                       </div>
                     </td>
                   </tr>
@@ -1127,6 +1211,16 @@ export function NurseMedicationsPage() {
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex gap-2 justify-end items-center">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openLogForPrescription(row)}
+                            className="text-cyan-700 bg-cyan-50 border-cyan-200 hover:bg-cyan-100 flex items-center gap-1 text-[11px] font-semibold py-1 px-2.5 rounded-lg cursor-pointer h-7"
+                            title="Log Dose for this Prescription"
+                          >
+                            <ClipboardCheck size={13} className="text-cyan-600" />
+                            <span>Log Dose</span>
+                          </Button>
                           <ViewActionButton
                             onClick={() => setSelectedMedDetail(row)}
                             title="View Details"
@@ -1158,77 +1252,116 @@ export function NurseMedicationsPage() {
         </>
       )}
 
-      {/* Log Administration Modal */}
-      <Sheet open={showLogModal} onOpenChange={(val) => { if (!val) setShowLogModal(false); }}>
+      {/* Log Medication Modal (Triggered via Table Actions) */}
+      <Sheet open={!!logModalData} onOpenChange={(val) => { if (!val) setLogModalData(null); }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2 text-sm">
-              <ClipboardCheck className="text-cyan-500" size={16} /> Log Medication Given
+              <ClipboardCheck className="text-cyan-500" size={16} /> Log Medication Dose
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-            <form onSubmit={handleLogSubmit} className="space-y-4">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Select Patient Medication *</label>
-                <select
-                  required
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                  value={logForm.medicationId}
-                  onChange={e => setLogForm({ ...logForm, medicationId: e.target.value })}
-                >
-                  <option value="">-- Choose Active Prescription --</option>
-                  {enrichedMeds.map(m => (
-                    <option key={m.id} value={m.prescription_db_id}>
-                      {m.patientName} — {m.medicine_name} ({m.dosage}) [{m.time_of_day_slot}]
-                    </option>
-                  ))}
-                </select>
-              </div>
+            {logModalData && (
+              <form onSubmit={handleLogSubmit} className="space-y-4">
+                {/* Pre-filled Patient & Medication Card */}
+                <div className="bg-cyan-50/50 border border-cyan-100 rounded-xl p-3 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-neutral-900">{logModalData.patientName}</span>
+                    <span className="font-mono text-[10px] text-cyan-700 bg-cyan-100/60 px-2 py-0.5 rounded font-semibold">
+                      {logModalData.medicationId}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs text-neutral-700">
+                    <Pill size={12} className="text-cyan-600" />
+                    <span className="font-semibold text-neutral-800">{logModalData.medicineName}</span>
+                    <span className="text-neutral-500">· {logModalData.dosage}</span>
+                  </div>
+                  {logModalData.room && (
+                    <p className="text-[10px] text-neutral-500">Room / Bed: {logModalData.room}</p>
+                  )}
+                </div>
 
-              <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
+                      Dose Slot *
+                    </label>
+                    <select
+                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                      value={logModalData.timeSlot}
+                      onChange={e => setLogModalData({ ...logModalData, timeSlot: e.target.value })}
+                    >
+                      {(logModalData.availableSlots && logModalData.availableSlots.length > 0
+                        ? logModalData.availableSlots
+                        : ['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime', 'As Needed']
+                      ).map(slot => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
+                      Status *
+                    </label>
+                    <select
+                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                      value={logModalData.status}
+                      onChange={e => setLogModalData({ ...logModalData, status: e.target.value as any })}
+                    >
+                      <option value="Administered">Administered (Given)</option>
+                      <option value="Missed">Missed / Delayed</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Duty Nurse *</label>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
+                    Duty Nurse
+                  </label>
                   <input
                     type="text"
                     disabled
-                    className="w-full bg-neutral-100 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-600"
+                    className="w-full bg-neutral-100 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-600 font-medium"
                     value={currentUser?.name || 'Duty Nurse'}
                   />
                 </div>
+
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Status *</label>
-                  <select
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={logForm.status}
-                    onChange={e => setLogForm({ ...logForm, status: e.target.value as any })}
-                  >
-                    <option value="Administered">Administered (Given)</option>
-                    <option value="Missed">Missed / Delayed</option>
-                  </select>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
+                    Administration Notes
+                  </label>
+                  <textarea
+                    placeholder="e.g., Patient ingested full oral dose with water, vitals stable."
+                    rows={3}
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-cyan-500 resize-none"
+                    value={logModalData.notes}
+                    onChange={e => setLogModalData({ ...logModalData, notes: e.target.value })}
+                  />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">Administration Notes</label>
-                <textarea
-                  placeholder="e.g., Patient ingested full oral dose with water, vitals stable."
-                  rows={3}
-                  className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 placeholder-neutral-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                  value={logForm.notes}
-                  onChange={e => setLogForm({ ...logForm, notes: e.target.value })}
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setShowLogModal(false)} className="text-xs font-semibold">
-                  Cancel
-                </Button>
-                <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
-                  Save Administration Log
-                </Button>
-              </div>
-            </form>
+                <div className="flex justify-end gap-2 pt-2 border-t border-neutral-100">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setLogModalData(null)}
+                    className="text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isSubmittingLog}
+                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs cursor-pointer shadow-sm"
+                  >
+                    {isSubmittingLog && <Loader2 size={13} className="mr-1.5 animate-spin" />}
+                    Save Administration Log
+                  </Button>
+                </div>
+              </form>
+            )}
           </SheetBody>
         </SheetContent>
       </Sheet>
