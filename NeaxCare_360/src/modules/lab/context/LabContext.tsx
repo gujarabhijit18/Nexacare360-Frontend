@@ -717,7 +717,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const todayStr = new Date().toISOString().split('T')[0];
     let finalPatientId = patientData.patientId || '';
 
-    let backendPatientId: number;
+    let backendPatientId: number = 0;
     try {
       if (patientData.isNew) {
         const names = patientData.name.trim().split(/\s+/);
@@ -839,6 +839,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         return mappedOrder.id;
       }
+      throw new Error(res?.message || "Failed to create lab order");
     } catch (err) {
       console.error('Failed to register patient/order on backend:', err);
       throw err;

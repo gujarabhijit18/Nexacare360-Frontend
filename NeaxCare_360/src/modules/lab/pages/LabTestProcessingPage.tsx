@@ -72,7 +72,7 @@ export function LabTestProcessingPage() {
       try {
         const orderId = order.dbId || order.id;
         const res = await listLabResultsApi({ test_order_id: Number(orderId) });
-        if (res?.success && res.data?.items?.length > 0) {
+        if (res?.success && res.data?.items && res.data.items.length > 0) {
           existingResult = res.data.items[0];
           setSelectedResultId(existingResult.id);
         }
