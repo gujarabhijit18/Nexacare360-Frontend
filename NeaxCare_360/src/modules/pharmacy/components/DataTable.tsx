@@ -22,6 +22,7 @@ interface DataTableProps<T> {
   rows: T[];
   emptyText?: string;
   pageSize?: number;
+  pageSizeOptions?: number[];
   dense?: boolean;
   alwaysShowPagination?: boolean;
   cellPadding?: string;
@@ -33,19 +34,25 @@ export function DataTable<T>({
   rows,
   emptyText = 'No records found.',
   pageSize = 20,
+  pageSizeOptions = [10, 20, 50, 100],
   dense = true,
   alwaysShowPagination = true,
   cellPadding = 'px-4',
   tableLayout = 'auto',
 }: DataTableProps<T>) {
   const [page, setPage] = useState(1);
+  const [currentPageSize, setCurrentPageSize] = useState(pageSize);
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  useEffect(() => {
+    setCurrentPageSize(pageSize);
+  }, [pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(rows.length / currentPageSize));
   const clampedPage = Math.min(page, totalPages);
 
   useEffect(() => {
     setPage(1);
-  }, [rows, pageSize]);
+  }, [rows, currentPageSize]);
 
   useEffect(() => {
     if (page !== clampedPage) {
@@ -54,9 +61,9 @@ export function DataTable<T>({
   }, [page, clampedPage]);
 
   const pagedRows = useMemo(() => {
-    const startIdx = (clampedPage - 1) * pageSize;
-    return rows.slice(startIdx, startIdx + pageSize);
-  }, [rows, clampedPage, pageSize]);
+    const startIdx = (clampedPage - 1) * currentPageSize;
+    return rows.slice(startIdx, startIdx + currentPageSize);
+  }, [rows, clampedPage, currentPageSize]);
 
   const cellPy = dense ? 'py-3' : 'py-3.5';
   const cellPx = cellPadding;
@@ -83,7 +90,7 @@ export function DataTable<T>({
               </tr>
             ) : (
               pagedRows.map((row, index) => {
-                const globalRowIndex = (clampedPage - 1) * pageSize + index + 1;
+                const globalRowIndex = (clampedPage - 1) * currentPageSize + index + 1;
                 return (
                   <tr key={index} className="hover:bg-neutral-50/80 transition-colors">
                     {columns.map((column) => (
@@ -102,7 +109,9 @@ export function DataTable<T>({
         page={clampedPage}
         totalPages={totalPages}
         totalItems={rows.length}
-        pageSize={pageSize}
+        pageSize={currentPageSize}
+        pageSizeOptions={pageSizeOptions}
+        onPageSizeChange={setCurrentPageSize}
         onPageChange={setPage}
         alwaysShow={alwaysShowPagination}
         className="bg-neutral-50/50 border-t border-neutral-200 text-neutral-600"

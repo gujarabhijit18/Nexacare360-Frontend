@@ -1101,11 +1101,42 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       )}
 
       {/* Summary KPI Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-        <StatCard title="Total Medicines" value={totalMedsCount} hint="Current catalog count" icon={Layers} color="indigo" className="h-full" />
-        <StatCard title="In Stock" value={medicines.filter(m => m.status === 'In Stock').length} hint="Available for dispensing" icon={CheckCircle} color="emerald" className="h-full" />
-        <StatCard title="Low Stock Alerts" value={lowStockCount} hint="Needs reorder attention" icon={AlertTriangle} color="amber" className="h-full" />
-        <StatCard title="Expired / Expiring Soon" value={expiryAlertCount} hint="Check batch expiry dates" icon={Clock} color="rose" className="h-full" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          title="Total Medicines"
+          value={totalMedsCount}
+          hint="Current catalog count"
+          icon={Layers}
+          color="indigo"
+          className="h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all"
+          onClick={() => setAlertFilter('All')}
+        />
+        <StatCard
+          title="In Stock"
+          value={medicines.filter(m => m.status === 'In Stock').length}
+          hint="Available for dispensing"
+          icon={CheckCircle}
+          color="emerald"
+          className="h-full"
+        />
+        <StatCard
+          title="Low Stock Alerts"
+          value={lowStockCount}
+          hint="Needs reorder attention"
+          icon={AlertTriangle}
+          color="amber"
+          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Low Stock' ? 'ring-2 ring-amber-500 shadow-md' : ''}`}
+          onClick={() => setAlertFilter((prev) => (prev === 'Low Stock' ? 'All' : 'Low Stock'))}
+        />
+        <StatCard
+          title="Expired / Expiring Soon"
+          value={expiryAlertCount}
+          hint="Check batch expiry dates"
+          icon={Clock}
+          color="rose"
+          className={`h-full cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all ${alertFilter === 'Expiry Alerts' ? 'ring-2 ring-rose-500 shadow-md' : ''}`}
+          onClick={() => setAlertFilter((prev) => (prev === 'Expiry Alerts' ? 'All' : 'Expiry Alerts'))}
+        />
       </div>
 
       {error && (
