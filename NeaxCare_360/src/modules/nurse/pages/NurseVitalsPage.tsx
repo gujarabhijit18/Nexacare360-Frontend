@@ -1250,14 +1250,13 @@ export function NurseVitalsPage() {
                     const pat = resolvePatient(r.patientId);
                     const patName = pat?.name || (r.patientId ? `Patient #${r.patientId}` : 'Patient');
                     const patCode = pat?.patientCode || `#${r.patientId}`;
-                    const patRoom = pat?.room || 'Ward';
                     return (
                       <div>
                         <div className="font-semibold text-xs text-neutral-900">
                           {patName}
                         </div>
                         <div className="text-[10px] text-neutral-500 font-mono">
-                          {patCode} • {patRoom}
+                          {patCode}
                         </div>
                       </div>
                     );
@@ -1421,7 +1420,7 @@ export function NurseVitalsPage() {
                     {nt.vitals.modalTitle}
                   </h3>
                   <p className="text-xs text-neutral-500 font-medium">
-                    {modalPatient ? `${modalPatient.name} (${modalPatient.patientCode}) • Room: ${modalPatient.room}` : 'Enter bedside vital signs measurements'}
+                    {modalPatient ? `${modalPatient.name} (${modalPatient.patientCode})` : 'Enter bedside vital signs measurements'}
                   </p>
                 </div>
               </div>
@@ -1439,11 +1438,8 @@ export function NurseVitalsPage() {
             <form onSubmit={handleSaveVitals} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
               {/* Patient Selector */}
               <div>
-                <label className="text-[11px] font-semibold text-neutral-700 flex items-center justify-between mb-1">
+                <label className="text-[11px] font-semibold text-neutral-700 block mb-1">
                   <span>{nt.vitals.selectPatient} <span className="text-rose-500">*</span></span>
-                  <span className="text-xs text-neutral-400 font-normal">
-                    {modalPatient?.room ? `Bed / Room: ${modalPatient.room}` : ''}
-                  </span>
                 </label>
                 <select
                   className="w-full h-9 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs px-3 font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500"
@@ -1459,7 +1455,7 @@ export function NurseVitalsPage() {
                 >
                   {patients.map(p => (
                     <option key={p.id} value={p.id}>
-                      {p.isAssigned ? '★ ' : ''}{p.name} ({p.patientCode}) — {p.room}
+                      {p.isAssigned ? '★ ' : ''}{p.name} ({p.patientCode})
                     </option>
                   ))}
                 </select>
@@ -1980,10 +1976,6 @@ export function NurseVitalsPage() {
                       label="Patient Code"
                       value={pat?.patientCode || `#${viewingVital.patientId}`}
                       variant="mono"
-                    />
-                    <DetailViewField
-                      label="Bed / Room"
-                      value={pat?.room || 'General Ward'}
                     />
                     <DetailViewField
                       label="Duty Nurse"

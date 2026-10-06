@@ -127,13 +127,6 @@ export function NurseMedicationsPage() {
     doctorName: '',
     mealTiming: 'after_food',
     timeOfDay: ['Morning', 'Night'] as string[],
-    times: {
-      Morning: '08:00',
-      Afternoon: '13:00',
-      Evening: '17:00',
-      Night: '20:00',
-      Bedtime: '22:00',
-    } as Record<string, string>,
     durationValue: '7',
     durationUnit: 'Days',
     specialInstructions: '',
@@ -748,10 +741,7 @@ export function NurseMedicationsPage() {
 
     let timeStr = '';
     if (med.time_of_day && med.time_of_day.length > 0) {
-      const list = med.time_of_day.map((t: string) => {
-        const exactTime = med.times?.[t];
-        return exactTime ? `${t.toLowerCase()} (${exactTime})` : t.toLowerCase();
-      });
+      const list = med.time_of_day.map((t: string) => t.toLowerCase());
 
       if (list.length === 1) {
         timeStr = `in the ${list[0]}`;
@@ -778,13 +768,17 @@ export function NurseMedicationsPage() {
     const exactTimesMap: Record<string, string> = {};
     const effectiveSlots = prescriptionForm.timeOfDay.length > 0 ? prescriptionForm.timeOfDay : ['Morning'];
 
+    const defaultSessionTimes: Record<string, string> = {
+      Morning: '08:00 AM',
+      Afternoon: '01:00 PM',
+      Evening: '05:00 PM',
+      Night: '08:00 PM',
+      Bedtime: '10:00 PM',
+      'As Needed': 'PRN',
+    };
+
     effectiveSlots.forEach(t => {
-      const timeVal = prescriptionForm.times[t] || '08:00';
-      const [hour, minute] = timeVal.split(':');
-      const h = parseInt(hour || '8', 10);
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      const formattedHour = h % 12 || 12;
-      exactTimesMap[t] = `${formattedHour}:${minute || '00'} ${ampm}`;
+      exactTimesMap[t] = defaultSessionTimes[t] || '08:00 AM';
     });
 
     const parsedPatId = parseInt(String(prescriptionForm.patientId).replace(/\D/g, '') || '1', 10);
@@ -852,13 +846,6 @@ export function NurseMedicationsPage() {
         doctorName: doctorOptions[0]?.name || '',
         mealTiming: 'after_food',
         timeOfDay: ['Morning', 'Night'],
-        times: {
-          Morning: '08:00',
-          Afternoon: '13:00',
-          Evening: '17:00',
-          Night: '20:00',
-          Bedtime: '22:00',
-        },
         durationValue: '7',
         durationUnit: 'Days',
         specialInstructions: '',
@@ -1032,7 +1019,7 @@ export function NurseMedicationsPage() {
                   <th className="py-3.5 px-4">{nt.medications.thMedicationId}</th>
                   <th className="py-3.5 px-4">{nt.medications.thPatient}</th>
                   <th className="py-3.5 px-4">{nt.medications.thMedicineDosage}</th>
-                  <th className="py-3.5 px-4 text-center">{nt.medications.thScheduledTime}</th>
+                  <th className="py-3.5 px-4 text-center">{t('nurse.medications.thSessionOfDay', 'Session of Day')}</th>
                   <th className="py-3.5 px-4">{nt.medications.thGivenBy}</th>
                   <th className="py-3.5 px-4">{nt.medications.thGivenTime}</th>
                   <th className="py-3.5 px-4 text-center">{nt.medications.thStatus}</th>
@@ -1068,8 +1055,8 @@ export function NurseMedicationsPage() {
                         <div className="text-[10px] text-neutral-400">Dosage: {row.dosage}</div>
                       </td>
                       <td className="py-3.5 px-4 text-center">
-                        <span className="px-2 py-0.5 rounded-lg bg-neutral-100 font-medium font-mono text-neutral-700">
-                          {row.scheduledTime}
+                        <span className="px-2.5 py-1 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-800 font-bold text-[11px]">
+                          {row.time_of_day_slot || 'Morning'}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-neutral-600">
@@ -1285,7 +1272,7 @@ export function NurseMedicationsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
-                      Dose Slot *
+                      Session of Day *
                     </label>
                     <select
                       className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
@@ -1556,76 +1543,21 @@ export function NurseMedicationsPage() {
                   Administration Schedule & Meal Instructions
                 </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
-                      Meal Timing *
-                    </label>
-                    <select
-                      className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
-                      value={prescriptionForm.mealTiming}
-                      onChange={e => setPrescriptionForm({ ...prescriptionForm, mealTiming: e.target.value })}
-                    >
-                      <option value="before_food">Before Food</option>
-                      <option value="after_food">After Food</option>
-                      <option value="with_food">With Food</option>
-                      <option value="empty_stomach">Empty Stomach</option>
-                      <option value="anytime">Anytime</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
-                      Scheduled Time Slots *
-                    </label>
-                    <div className="space-y-2 bg-neutral-50 border border-neutral-200 p-2.5 rounded-xl text-xs max-h-48 overflow-y-auto">
-                      {['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime'].map(time => {
-                        const isChecked = prescriptionForm.timeOfDay.includes(time);
-                        return (
-                          <div key={time} className="flex flex-col gap-1 p-1.5 rounded-lg hover:bg-neutral-100/70 transition-colors">
-                            <label className="flex items-center gap-2 cursor-pointer font-medium text-neutral-700">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={e => {
-                                  const updated = e.target.checked
-                                    ? [...prescriptionForm.timeOfDay, time]
-                                    : prescriptionForm.timeOfDay.filter(t => t !== time);
-                                  setPrescriptionForm({ ...prescriptionForm, timeOfDay: updated });
-                                }}
-                                className="rounded border-neutral-300 text-cyan-600 focus:ring-cyan-500 h-3.5 w-3.5 cursor-pointer"
-                              />
-                              <span className="font-semibold text-neutral-800">{time}</span>
-                              <span className="text-[10px] text-neutral-400">
-                                {time === 'Morning' && '(08:00 AM · Breakfast)'}
-                                {time === 'Afternoon' && '(01:00 PM · Lunch)'}
-                                {time === 'Evening' && '(05:00 PM · Tea)'}
-                                {time === 'Night' && '(08:00 PM · Dinner)'}
-                                {time === 'Bedtime' && '(10:00 PM · Sleep)'}
-                              </span>
-                            </label>
-
-                            {isChecked && (
-                              <div className="pl-6 flex items-center gap-2">
-                                <span className="text-[10px] text-neutral-400 uppercase font-semibold">Dose Time:</span>
-                                <input
-                                  type="time"
-                                  value={prescriptionForm.times[time]}
-                                  onChange={ev => {
-                                    setPrescriptionForm({
-                                      ...prescriptionForm,
-                                      times: { ...prescriptionForm.times, [time]: ev.target.value }
-                                    });
-                                  }}
-                                  className="bg-white border border-neutral-200 rounded-md px-2 py-0.5 text-xs text-neutral-700 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                                />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1.5">
+                    Meal Timing *
+                  </label>
+                  <select
+                    className="w-full bg-neutral-50 border border-neutral-200 rounded-xl px-3 py-2 text-xs text-neutral-800 focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer"
+                    value={prescriptionForm.mealTiming}
+                    onChange={e => setPrescriptionForm({ ...prescriptionForm, mealTiming: e.target.value })}
+                  >
+                    <option value="before_food">Before Food</option>
+                    <option value="after_food">After Food</option>
+                    <option value="with_food">With Food</option>
+                    <option value="empty_stomach">Empty Stomach</option>
+                    <option value="anytime">Anytime</option>
+                  </select>
                 </div>
               </div>
 
@@ -1766,7 +1698,7 @@ export function NurseMedicationsPage() {
                   <DetailViewField label="Patient" value={selectedLogDetail.patientName} fullWidth />
                   <DetailViewField label="Medicine Name" value={selectedLogDetail.medicine_name} />
                   <DetailViewField label="Dosage" value={selectedLogDetail.dosage} />
-                  <DetailViewField label="Scheduled Time" value={selectedLogDetail.scheduledTime} />
+                  <DetailViewField label="Session of Day" value={selectedLogDetail.time_of_day_slot || selectedLogDetail.scheduledTime} />
                   <DetailViewField
                     label="Status"
                     value={selectedLogDetail.status === 'Administered' ? 'Given' : selectedLogDetail.status === 'Missed' ? 'Missed' : 'Due'}

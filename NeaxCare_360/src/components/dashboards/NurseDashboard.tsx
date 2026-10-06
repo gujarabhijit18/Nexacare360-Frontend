@@ -35,7 +35,6 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { AIPredictionChart } from '@/components/ai/AIPredictionChart';
 import { getInsightsForRole } from '@/utils/dataSelectors';
 import { getPatientNurseStatus } from '@/modules/nurse/data';
 import { useRoleNav } from '@/hooks/useRoleNav';
@@ -328,13 +327,6 @@ export function NurseDashboard() {
     { label: nt.dashboard.commLink, page: 'nurse-communication' as const, icon: MessageSquare, color: 'text-blue-400', count: 1 },
     { label: nt.dashboard.shiftRosterLink, page: 'nurse-shifts' as const, icon: Calendar, color: 'text-emerald-400', count: null },
     { label: nt.dashboard.vitalsLink, page: 'nurse-vitals' as const, icon: Activity, color: 'text-rose-400', count: null },
-  ];
-
-  // Live Bed monitoring chart data
-  const chartBedData = [
-    { label: 'Occupied', actual: occupiedBedsCount, predicted: totalBedsCount },
-    { label: 'Available', actual: availableBedsCount, predicted: totalBedsCount },
-    { label: 'ICU / Critical', actual: Math.round(occupiedBedsCount * 0.3), predicted: 8 },
   ];
 
   const getActionBadgeClass = (action: string) => {
@@ -1251,54 +1243,42 @@ export function NurseDashboard() {
         </GlassCard>
       </div>
 
-      {/* INLINE ROW 4: Inpatient Bed Monitoring Chart & Quick Navigation */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-        {/* Bed Monitoring Analytics Chart */}
-        <AIPredictionChart
-          title="Inpatient Bed Occupancy & Capacity Trend"
-          subtitle="Hospital census vs available capacity forecasting"
-          data={chartBedData}
-          labelKey="label"
-          variant="dark"
-        />
-
-        {/* Quick Access Toolbar */}
-        <GlassCard className="flex flex-col justify-between">
-          <div>
-            <div className="border-b border-white/10 pb-3 mb-4">
-              <h3 className="font-bold text-sm text-white">Nurse Station Quick Navigation</h3>
-              <p className="text-[11px] text-neutral-400">Direct shortcuts to primary inpatient workflows</p>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {quickLinks.map((link) => (
-                <button
-                  key={link.page}
-                  type="button"
-                  onClick={() => goTo(link.page)}
-                  className="flex flex-col items-start p-3 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.06] hover:border-white/15 transition-all text-left cursor-pointer group"
-                >
-                  <div className="flex items-center justify-between w-full mb-2">
-                    <link.icon size={16} className={`${link.color} group-hover:scale-110 transition-transform`} />
-                    {link.count !== null && (
-                      <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold bg-white/10 text-white">
-                        {link.count}
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">{link.label}</span>
-                  <span className="text-[10px] text-neutral-400 mt-0.5 flex items-center gap-1">
-                    Open page <ArrowRight size={9} className="opacity-0 group-hover:opacity-100 transition-opacity" />
-                  </span>
-                </button>
-              ))}
-            </div>
+      {/* Quick Access Toolbar */}
+      <GlassCard className="flex flex-col justify-between">
+        <div>
+          <div className="border-b border-white/10 pb-3 mb-4">
+            <h3 className="font-bold text-sm text-white">Nurse Station Quick Navigation</h3>
+            <p className="text-[11px] text-neutral-400">Direct shortcuts to primary inpatient workflows</p>
           </div>
-          <div className="pt-3 mt-4 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-            <span>Nurse Station Terminal: #NS-04</span>
-            <span className="text-cyan-400 font-mono font-semibold">Active Session</span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {quickLinks.map((link) => (
+              <button
+                key={link.page}
+                type="button"
+                onClick={() => goTo(link.page)}
+                className="flex flex-col items-start p-3 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.06] hover:border-white/15 transition-all text-left cursor-pointer group"
+              >
+                <div className="flex items-center justify-between w-full mb-2">
+                  <link.icon size={16} className={`${link.color} group-hover:scale-110 transition-transform`} />
+                  {link.count !== null && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold bg-white/10 text-white">
+                      {link.count}
+                    </span>
+                  )}
+                </div>
+                <span className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">{link.label}</span>
+                <span className="text-[10px] text-neutral-400 mt-0.5 flex items-center gap-1">
+                  Open page <ArrowRight size={9} className="opacity-0 group-hover:opacity-100 transition-opacity" />
+                </span>
+              </button>
+            ))}
           </div>
-        </GlassCard>
-      </div>
+        </div>
+        <div className="pt-3 mt-4 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
+          <span>Nurse Station Terminal: #NS-04</span>
+          <span className="text-cyan-400 font-mono font-semibold">Active Session</span>
+        </div>
+      </GlassCard>
     </ResponsiveLayout>
   );
 }

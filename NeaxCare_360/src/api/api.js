@@ -5143,18 +5143,79 @@ export const listNurseNotificationsApi = async (nurseId, params = {}) =>
 
 // POST /api/v1/nurse/patient-updates
 export const createPatientUpdateApi = async (payload) =>
-  handleApiRequest(() => api.post('/nurse/patient-updates', payload));
+  handleApiRequest(async () => {
+    const rawSeverity = String(payload?.severity || 'NORMAL').toUpperCase();
+    let normalizedSeverity = 'NORMAL';
+    if (rawSeverity.includes('CRIT')) normalizedSeverity = 'CRITICAL';
+    else if (rawSeverity.includes('WARN') || rawSeverity.includes('HIGH') || rawSeverity.includes('MED')) normalizedSeverity = 'WARNING';
+    else normalizedSeverity = 'NORMAL';
+
+    const pId = typeof payload.patient_id === 'number'
+      ? payload.patient_id
+      : parseInt(String(payload.patient_id).replace(/\D/g, ''), 10) || 1;
+
+    const cleanPayload = {
+      patient_id: pId,
+      update_type: String(payload?.update_type || 'Status Update').trim() || 'Status Update',
+      message: String(payload?.message || '').trim(),
+      severity: normalizedSeverity,
+    };
+
+    try {
+      return await api.post('/nurse/patient-updates', cleanPayload);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        return await api.post('/nurses/patient-updates', cleanPayload);
+      }
+      throw err;
+    }
+  });
 
 // GET /api/v1/nurse/patient-updates/{patient_id}
 export const getPatientUpdatesApi = async (patientId) =>
-  handleApiRequest(() => {
+  handleApiRequest(async () => {
     const pId = typeof patientId === 'number' ? patientId : parseInt(String(patientId).replace(/\D/g, ''), 10) || 1;
-    return api.get(`/nurse/patient-updates/${pId}`);
+    try {
+      return await api.get(`/nurse/patient-updates/${pId}`);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          return await api.get(`/nurses/patient-updates/${pId}`);
+        } catch (_) {}
+        return { data: [] };
+      }
+      if (err?.response?.status === 500) {
+        console.warn(`[getPatientUpdatesApi] Backend returned 500 for patient #${pId} (likely no updates or backend query exception):`, err?.response?.data || err?.message);
+        return { data: [] };
+      }
+      throw err;
+    }
   });
 
-// POST /api/v1/nurse/emergency-alert
+// POST /api/v1/nurse/emergency-alert (Swagger: Create Emergency Alert)
 export const createEmergencyAlertApi = async (payload) =>
-  handleApiRequest(() => api.post('/nurse/emergency-alert', payload));
+  handleApiRequest(async () => {
+    const pId = typeof payload?.patient_id === 'number'
+      ? payload.patient_id
+      : parseInt(String(payload?.patient_id || '').replace(/\D/g, ''), 10) || 1;
+
+    const cleanPayload = {
+      patient_id: pId,
+      emergency_type: String(payload?.emergency_type || 'Abnormal Activity Alert').trim() || 'Abnormal Activity Alert',
+      message: String(payload?.message || '').trim(),
+    };
+
+    try {
+      return await api.post('/nurse/emergency-alert', cleanPayload);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          return await api.post('/nurses/emergency-alert', cleanPayload);
+        } catch (_) {}
+      }
+      throw err;
+    }
+  });
 
 
 
