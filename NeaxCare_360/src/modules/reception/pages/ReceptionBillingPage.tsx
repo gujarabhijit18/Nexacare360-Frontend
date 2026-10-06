@@ -143,7 +143,7 @@ export function ReceptionBillingPage() {
   useEffect(() => {
     loadDoctors();
   }, [loadDoctors]);
-  const [creatorFilter, setCreatorFilter] = useState('All Bills');
+  const [creatorFilter, setCreatorFilter] = useState('Reception Only');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [apiPatients, setApiPatients] = useState<any[]>([]);
@@ -1665,7 +1665,9 @@ export function ReceptionBillingPage() {
         }
 
         const isPharmacy = isPharmacyBill(b) || b.is_pharmacy;
-        const isReception = !isPharmacy && (
+        if (isPharmacy) return false;
+
+        const isReception = (
           (b.createdBy ?? '').toLowerCase() === 'reception' ||
           (b.source ?? '').toLowerCase() === 'reception' ||
           (b.department ?? '').toLowerCase() === 'reception' ||
@@ -1700,20 +1702,38 @@ export function ReceptionBillingPage() {
   };
 
   const handleViewSummary = async (billOrId: ReceptionBill | string | number) => {
+    const billObj = typeof billOrId === 'object'
+      ? billOrId
+      : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
+
+    if (billObj && (isPharmacyBill(billObj) || billObj.is_pharmacy)) {
+      toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+      return;
+    }
+
     setSummaryOpen(true);
     setSummaryLoading(true);
     setSummaryBill(null);
     try {
-      const billObj = typeof billOrId === 'object'
-        ? billOrId
-        : bills.find((b) => b.billId === String(billOrId) || String(b.id) === String(billOrId) || b.billNumber === String(billOrId));
       const targetParam = billObj || billOrId;
       const detail = await fetchBillSummary(targetParam);
+      if (detail && (isPharmacyBill(detail) || detail.is_pharmacy)) {
+        setSummaryOpen(false);
+        setSummaryLoading(false);
+        toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+        return;
+      }
       if (detail && isBillForExistingPatient(detail)) {
         detail.patientName = resolvePatientName(detail);
         setSummaryBill(detail);
       } else {
         const local = billObj || bills.find((b) => b.billId === String(billOrId) || String((b as any).id) === String(billOrId));
+        if (local && (isPharmacyBill(local) || local.is_pharmacy)) {
+          setSummaryOpen(false);
+          setSummaryLoading(false);
+          toast.error('This is a pharmacy bill and cannot be viewed in Reception Billing.');
+          return;
+        }
         if (local && isBillForExistingPatient(local)) {
           const resolvedName = resolvePatientName(local);
           setSummaryBill({ ...local, patientName: resolvedName, additionalCharges: [] });
@@ -2572,8 +2592,8 @@ export function ReceptionBillingPage() {
                   label: t('receptionBilling.filters.createdBy', 'Created By'),
                   value: creatorFilter,
                   options: [
-                    { value: 'All Bills', label: t('receptionBilling.filters.allBills', 'All Bills') },
                     { value: 'Reception Only', label: t('receptionBilling.filters.receptionOnly', 'Reception Only') },
+                    { value: 'All Bills', label: t('receptionBilling.filters.allBills', 'All Reception Bills') },
                   ],
                   onChange: setCreatorFilter,
                 },
@@ -2627,12 +2647,12 @@ export function ReceptionBillingPage() {
               </div>
             )}
 
-            {(search || creatorFilter !== 'All Bills' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
+            {(search || creatorFilter !== 'Reception Only' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch('');
-                  setCreatorFilter('All Bills');
+                  setCreatorFilter('Reception Only');
                   setStatusFilter('All');
                   setDateFilter('All');
                   setStartDate('');

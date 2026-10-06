@@ -43,8 +43,13 @@ export function isPharmacyBill(rawItem: unknown): boolean {
   }
 
   // 1. Check notes for pharmacy keywords (e.g. "Pharmacy Invoice (Prescription ID: 4)")
-  const rawNotes = String(item.notes ?? '').toLowerCase().trim();
-  if (rawNotes.includes('pharmacy') || rawNotes.includes('prescription')) {
+  const rawNotes = String(item.notes ?? item.remarks ?? '').toLowerCase().trim();
+  if (
+    rawNotes.includes('pharmacy') ||
+    rawNotes.includes('prescription') ||
+    rawNotes.includes('dispensed') ||
+    rawNotes.includes('medicine')
+  ) {
     return true;
   }
 
@@ -68,46 +73,102 @@ export function isPharmacyBill(rawItem: unknown): boolean {
     return true;
   }
 
-  // 5. Check bill number / invoice number prefixes (e.g. PHR-, RX-)
+  // 5. Check bill number / invoice number prefixes (e.g. PHR-, RX-, MED-)
   const billNum = String(
     item.bill_number ?? item.billNumber ?? item.bill_no ?? item.billNo ?? item.invoice_number ?? item.invoiceNumber ?? item.billId ?? item.bill_id ?? ''
   ).trim();
-  if (/^(PHR|RX)-/i.test(billNum)) {
+  if (/^(PHR|RX|MED|PHARM)-/i.test(billNum)) {
     return true;
   }
 
-  // 6. Check items list for pharmacy items or prescription references
-  const items = (item.items as Record<string, unknown>[] | undefined) ??
-    (item.bill_items as Record<string, unknown>[] | undefined) ??
-    (item.invoice_items as Record<string, unknown>[] | undefined) ??
-    (item.itemsList as Record<string, unknown>[] | undefined) ??
-    (item.details as Record<string, unknown>[] | undefined) ?? [];
+  // 6. Check prescription or dispense references on bill header
+  if (item.prescription_id != null || item.prescriptionId != null || item.dispense_id != null || item.dispenseId != null) {
+    return true;
+  }
 
-  if (Array.isArray(items) && items.length > 0) {
+  // 7. Check items list for pharmacy items or prescription references
+  let rawItems = (item.items as unknown) ??
+    (item.bill_items as unknown) ??
+    (item.invoice_items as unknown) ??
+    (item.itemsList as unknown) ??
+    (item.line_items as unknown) ??
+    (item.lineItems as unknown) ??
+    (item.components as unknown) ??
+    (item.details as unknown);
+
+  if (typeof rawItems === 'string') {
+    try {
+      rawItems = JSON.parse(rawItems);
+    } catch {
+      rawItems = [];
+    }
+  }
+
+  const items = (Array.isArray(rawItems) ? rawItems : []) as Record<string, unknown>[];
+
+  if (items.length > 0) {
     const hasPharmacyItem = items.some((it: any) => {
+      if (!it || typeof it !== 'object') return false;
       const itType = String(it.item_type ?? it.itemType ?? it.type ?? it.category ?? '').toLowerCase().trim();
-      const itDesc = String(it.description ?? '').toLowerCase().trim();
+      const itDesc = String(it.description ?? it.name ?? it.item_name ?? it.itemName ?? it.title ?? '').toLowerCase().trim();
       return (
         itType === 'pharmacy_item' ||
         itType === 'pharmacy' ||
         itType === 'medicine' ||
         itType === 'drug' ||
+        itType === 'medication' ||
+        itType === 'prescription' ||
         it.medicine_id != null ||
         it.medicineId != null ||
         it.prescription_id != null ||
         it.prescriptionId != null ||
+        it.drug_id != null ||
+        it.drugId != null ||
+        itDesc === 'medicine' ||
+        itDesc.includes('medicine') ||
+        itDesc.includes('prescription') ||
         itDesc.includes('(qty:') ||
-        itDesc.includes('prescription')
+        itDesc.includes('tablet') ||
+        itDesc.includes('capsule') ||
+        itDesc.includes('syrup') ||
+        itDesc.includes('injection') ||
+        itDesc.includes('pharma') ||
+        itDesc.includes('ointment') ||
+        itDesc.includes('drops') ||
+        itDesc.includes('dosage')
       );
     });
 
-    const hasConsultationItem = items.some((it: any) => {
-      const itType = String(it.item_type ?? it.itemType ?? it.type ?? it.category ?? '').toLowerCase().trim();
-      const itDesc = String(it.description ?? '').toLowerCase().trim();
-      return itType === 'consultation' || itDesc.includes('consultation');
-    });
+    if (hasPharmacyItem) {
+      return true;
+    }
+  }
 
-    if (hasPharmacyItem && !hasConsultationItem) {
+  // 8. Check additionalCharges for medicine / pharmacy entries
+  let rawCharges = (item.additionalCharges as unknown) ?? (item.charges as unknown);
+  if (typeof rawCharges === 'string') {
+    try {
+      rawCharges = JSON.parse(rawCharges);
+    } catch {
+      rawCharges = [];
+    }
+  }
+  const additionalCharges = (Array.isArray(rawCharges) ? rawCharges : []) as Record<string, unknown>[];
+  if (additionalCharges.length > 0) {
+    const hasMedCharge = additionalCharges.some((it: any) => {
+      if (!it || typeof it !== 'object') return false;
+      const desc = String(it.description ?? it.name ?? it.charge_name ?? '').toLowerCase().trim();
+      return (
+        desc === 'medicine' ||
+        desc.includes('medicine') ||
+        desc.includes('pharmacy') ||
+        desc.includes('drug') ||
+        desc.includes('tablet') ||
+        desc.includes('syrup') ||
+        desc.includes('injection')
+      );
+    });
+    if (hasMedCharge) {
       return true;
     }
   }

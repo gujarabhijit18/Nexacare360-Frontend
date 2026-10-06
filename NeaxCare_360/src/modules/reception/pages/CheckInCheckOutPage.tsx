@@ -57,7 +57,6 @@ const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Arrived: 'Check-In',
   'Checked In': 'Check-Out',
   'In Consultation': 'Check-Out',
-  'Checked Out': 'Complete',
 };
 
 function getDateTimeParts(dateStr?: string, timeStr?: string, locale = 'en-IN'): { formattedDate: string; formattedTime: string } {
@@ -774,26 +773,8 @@ export function CheckInCheckOutPage() {
                 className: 'whitespace-nowrap text-right',
                 render: (row) => {
                   const s = row.visitStatus;
-                  if (s === 'Completed') {
+                  if (s === 'Completed' || s === 'Checked Out') {
                     return <span className="text-neutral-400 font-medium text-xs px-2">—</span>;
-                  }
-
-                  if (s === 'Checked Out') {
-                    return (
-                      <button
-                        type="button"
-                        disabled={actionLoading}
-                        title={`Complete Visit for ${row.patientName}`}
-                        onClick={() => {
-                          setCompleteVisit(row);
-                          setCompleteOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-500/30"
-                      >
-                        <CheckCircle2 size={13} />
-                        {t('checkInCheckOutPage.actions.complete', 'Complete')}
-                      </button>
-                    );
                   }
 
                   const isCheckedIn = s === 'Checked In' || s === 'In Consultation';

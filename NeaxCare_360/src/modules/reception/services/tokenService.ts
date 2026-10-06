@@ -460,7 +460,8 @@ function mapQueueStatus(rawStatus?: string): TokenStatus {
   if (s === 'CALLED') return 'Called';
   if (s === 'CHECKED_IN' || s === 'CHECKED IN' || s === 'CHECKED-IN') return 'Checked In';
   if (s === 'IN_CONSULTATION' || s === 'IN CONSULTATION' || s === 'IN-PROGRESS' || s === 'IN PROGRESS') return 'In Consultation';
-  if (s === 'CONFIRMED' || s === 'CONFIRM' || s === 'CHECKED_OUT' || s === 'CHECKED OUT' || s === 'CHECKED-OUT') return 'Confirmed';
+  if (s === 'CHECKED_OUT' || s === 'CHECKED OUT' || s === 'CHECKED-OUT') return 'Checked Out';
+  if (s === 'CONFIRMED' || s === 'CONFIRM') return 'Confirmed';
   if (s === 'COMPLETED' || s === 'SUCCESS' || s === 'PAID') return 'Completed';
   if (s === 'CANCELLED' || s === 'CANCELED') return 'Cancelled';
   if (s === 'NO_SHOW' || s === 'NO SHOW') return 'No Show';
@@ -634,12 +635,12 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         const notesLower = String(notesRaw).toLowerCase().trim();
 
         const isApptCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled' || queueStatusLower === 'cancelled' || queueStatusLower === 'canceled';
-        const isApptCompleted = isTokenCompletedForAppt(appt.id) || queueStatusLower === 'completed' || ((apptStatusLower === 'completed' || apptStatusLower === 'done' || apptStatusLower === 'finished') && !isAppointmentCheckedOut(appt.id));
         const isApptCheckedOut = apptStatusLower === 'checked-out' || apptStatusLower === 'checked_out' || apptStatusLower === 'checked out' || queueStatusLower === 'checked_out' || queueStatusLower === 'checked-out' || notesLower.includes('checked out') || notesLower.includes('visit_status:checked out') || isAppointmentCheckedOut(appt.id);
         if (isApptCheckedOut) {
           markAppointmentCheckedOut(appt.id);
         }
-        const isApptConfirmed = apptStatusLower === 'confirmed' || apptStatusLower === 'confirm' || queueStatusLower === 'confirmed' || queueStatusLower === 'confirm' || isApptCheckedOut;
+        const isApptCompleted = isTokenCompletedForAppt(appt.id) || (!isApptCheckedOut && (queueStatusLower === 'completed' || apptStatusLower === 'completed' || apptStatusLower === 'done' || apptStatusLower === 'finished'));
+        const isApptConfirmed = apptStatusLower === 'confirmed' || apptStatusLower === 'confirm' || queueStatusLower === 'confirmed' || queueStatusLower === 'confirm';
         const isApptInConsultation = apptStatusLower === 'in-progress' || apptStatusLower === 'in_consultation' || apptStatusLower === 'in consultation' || queueStatusLower === 'in_consultation' || queueStatusLower === 'in consultation';
         const isApptCheckedIn = apptStatusLower === 'checked-in' || apptStatusLower === 'checked_in' || apptStatusLower === 'checked in' || queueStatusLower === 'checked_in' || queueStatusLower === 'checked in' || queueStatusLower === 'checked-in' || isPatientCheckedInForAppt(appt.id);
         const isApptCalled = apptStatusLower === 'called' || queueStatusLower === 'called';
@@ -679,6 +680,8 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             } else if (!existing.cancelReason) {
               existing.cancelReason = 'Cancelled by patient or reception';
             }
+          } else if (isApptCheckedOut) {
+            existing.status = 'Checked Out';
           } else if (isApptConfirmed) {
             existing.status = 'Confirmed';
           } else if (isApptInConsultation) {
@@ -691,8 +694,8 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             existing.status = 'Waiting';
           } else if (apiQueueStatus) {
             const mapped = mapQueueStatus(apiQueueStatus);
-            if ((existing.status === 'Completed' || existing.status === 'Confirmed') && mapped === 'Pending') {
-              // Preserve active confirmed or completed status
+            if ((existing.status === 'Completed' || existing.status === 'Confirmed' || existing.status === 'Checked Out') && mapped === 'Pending') {
+              // Preserve active confirmed, completed, or checked out status
             } else {
               existing.status = mapped;
             }
@@ -710,6 +713,8 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             const apptObj = appt as any;
             const itemObj = item as any;
             cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || itemObj.cancel_reason || itemObj.cancellation_reason || itemObj.reason || itemObj.cancelReason || itemObj.notes || 'Cancelled by patient or reception';
+          } else if (isApptCheckedOut) {
+            initialStatus = 'Checked Out';
           } else if (isApptConfirmed) {
             initialStatus = 'Confirmed';
           } else if (isApptInConsultation) {
@@ -933,6 +938,8 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
       setMockVisitStatus(apptId, 'Completed' as any);
     } else if (status === 'Checked In') {
       setMockVisitStatus(apptId, 'Checked In' as any);
+    } else if (status === 'Checked Out') {
+      setMockVisitStatus(apptId, 'Checked Out' as any);
     } else if (status === 'Cancelled') {
       setMockVisitStatus(apptId, 'Cancelled' as any);
     }
@@ -1042,7 +1049,7 @@ export function isAppointmentConfirmed(appointmentId?: string | number, currentS
 
   if (matched) {
     const s = String(matched.status).toLowerCase();
-    if (s === 'confirmed' || s === 'completed' || s === 'checked in' || s === 'in consultation') {
+    if (s === 'confirmed' || s === 'completed' || s === 'checked in' || s === 'in consultation' || s === 'checked out') {
       return true;
     }
   }

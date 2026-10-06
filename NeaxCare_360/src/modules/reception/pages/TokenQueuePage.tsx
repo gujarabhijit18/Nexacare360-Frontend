@@ -710,7 +710,7 @@ export function TokenQueuePage() {
 
   const getQueueTokenCategory = (status?: string): 'Pending' | 'Waiting' | 'Cancelled' | 'Completed' => {
     const s = String(status || '').toLowerCase().replace(/_/g, ' ').replace(/-/g, ' ').trim();
-    if (s === 'completed' || s === 'checked out' || s === 'done' || s === 'finished' || s === 'attended' || s === 'served') {
+    if (s === 'completed' || s === 'done' || s === 'finished' || s === 'attended' || s === 'served') {
       return 'Completed';
     }
     if (s === 'cancelled' || s === 'canceled' || s === 'no show' || s === 'absent') {
@@ -724,7 +724,8 @@ export function TokenQueuePage() {
       s === 'in consultation' ||
       s === 'in progress' ||
       s === 'confirmed' ||
-      s === 'confirm'
+      s === 'confirm' ||
+      s === 'checked out'
     ) {
       return 'Waiting';
     }
