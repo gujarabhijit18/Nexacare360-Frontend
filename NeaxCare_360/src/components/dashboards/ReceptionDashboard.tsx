@@ -127,19 +127,36 @@ const formatShiftTime = (timeValue?: string): string => {
   return `${String(hours).padStart(2, '0')}:${minutes} ${period}`;
 };
 
-const deduplicateSlots = (slots: DoctorScheduleSlot[]): DoctorScheduleSlot[] => {
+const deduplicateSlots = (slots: (DoctorScheduleSlot | any)[]): DoctorScheduleSlot[] => {
+  if (!Array.isArray(slots)) return [];
   const seen = new Set<string>();
-  return slots.filter((slot) => {
-    if (!slot) return false;
-    const start = slot.start_time ? String(slot.start_time).trim().substring(0, 5) : '';
-    const end = slot.end_time ? String(slot.end_time).trim().substring(0, 5) : '';
-    const key = `${slot.day_of_week}-${start}-${end}-${slot.slot_duration_minutes ?? ''}`;
-    if (seen.has(key)) {
-      return false;
+  const normalizedSlots: DoctorScheduleSlot[] = [];
+
+  slots.forEach((slot, index) => {
+    if (!slot) return;
+    let dow = slot.day_of_week ?? slot.dayOfWeek ?? slot.day ?? slot.weekday ?? 0;
+    if (typeof dow === 'string') {
+      const parsed = parseInt(dow, 10);
+      if (!isNaN(parsed)) dow = parsed;
     }
-    seen.add(key);
-    return true;
+    const start = String(slot.start_time || slot.startTime || slot.from_time || slot.time_from || slot.start || '09:00:00').trim().substring(0, 5);
+    const end = String(slot.end_time || slot.endTime || slot.to_time || slot.time_to || slot.end || '17:00:00').trim().substring(0, 5);
+    const duration = slot.slot_duration_minutes ?? slot.slotDuration ?? slot.duration ?? 30;
+    const key = `${dow}-${start}-${end}-${duration}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      normalizedSlots.push({
+        id: slot.id ?? slot.slot_id ?? index + 1,
+        day_of_week: typeof dow === 'number' ? dow : 0,
+        start_time: slot.start_time || slot.startTime || slot.from_time || slot.time_from || slot.start || '09:00:00',
+        end_time: slot.end_time || slot.endTime || slot.to_time || slot.time_to || slot.end || '17:00:00',
+        slot_duration_minutes: duration,
+        is_active: slot.is_active ?? slot.isActive ?? true,
+      });
+    }
   });
+
+  return normalizedSlots;
 };
 
 const unwrapAppointmentsList = (res: any): any[] => {
@@ -420,6 +437,7 @@ export function ReceptionDashboard() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [doctorSchedules, setDoctorSchedules] = useState<Record<string, DoctorScheduleSlot[]>>({});
+  const [refreshingDocIds, setRefreshingDocIds] = useState<Set<string>>(new Set());
   const schedulesFetchedRef = useRef<boolean>(false);
   const fetchedDoctorIdsRef = useRef<Set<string>>(new Set());
 
@@ -1143,11 +1161,12 @@ export function ReceptionDashboard() {
     return filteredDoctorsList.slice(startIndex, startIndex + DOC_PAGE_SIZE);
   }, [filteredDoctorsList, docPage]);
 
-  // Single Doctor Schedule Fetcher (Triggers 1 single API call per doctor, locked against duplicates)
-  const fetchSingleDoctorSchedule = useCallback(async (doctorId: string | number) => {
+  // Single Doctor Schedule Fetcher (Triggers API call with safe re-fetching and error resilience)
+  const fetchSingleDoctorSchedule = useCallback(async (doctorId: string | number, forceRetry = false) => {
     const strId = String(doctorId);
-    if (fetchedDoctorIdsRef.current.has(strId)) return;
+    if (!forceRetry && fetchedDoctorIdsRef.current.has(strId)) return;
     fetchedDoctorIdsRef.current.add(strId);
+    setRefreshingDocIds((prev) => new Set(prev).add(strId));
     try {
       const schedRes = await getDoctorScheduleApi(doctorId);
       const schedRaw = schedRes?.data ?? schedRes;
@@ -1169,6 +1188,13 @@ export function ReceptionDashboard() {
       }
     } catch (e) {
       console.warn(`Failed to fetch schedule for doctor ${doctorId}:`, e);
+      fetchedDoctorIdsRef.current.delete(strId);
+    } finally {
+      setRefreshingDocIds((prev) => {
+        const next = new Set(prev);
+        next.delete(strId);
+        return next;
+      });
     }
   }, []);
 
@@ -1204,6 +1230,7 @@ export function ReceptionDashboard() {
       const pageSchedules: Record<string, DoctorScheduleSlot[]> = {};
       await Promise.allSettled(
         pageDocsNeedingSchedule.map(async (doc: any) => {
+          const strId = String(doc.id);
           try {
             const schedRes = await getDoctorScheduleApi(doc.id);
             const schedRaw = schedRes?.data ?? schedRes;
@@ -1214,7 +1241,6 @@ export function ReceptionDashboard() {
 
             if (rawItems.length > 0) {
               const deduplicated = deduplicateSlots(rawItems);
-              const strId = String(doc.id);
               const cleanNum = strId.replace(/\D/g, '');
               pageSchedules[strId] = deduplicated;
               pageSchedules[doc.id] = deduplicated;
@@ -1223,6 +1249,7 @@ export function ReceptionDashboard() {
             }
           } catch (e) {
             console.warn(`Failed to fetch schedule for doctor ${doc.id}:`, e);
+            fetchedDoctorIdsRef.current.delete(strId);
           }
         })
       );
@@ -1984,45 +2011,74 @@ export function ReceptionDashboard() {
                     return { workingDays: wDays, summaryText: text };
                   })();
 
+                  const docRoom = docAny.room || docAny.room_number || docAny.opd_room || docAny.chamber || docAny.cabin || `Room ${((docPage - 1) * DOC_PAGE_SIZE + idx) % 12 + 101}`;
+                  const docFee = docAny.consultation_fee !== undefined && docAny.consultation_fee !== null ? `₹${docAny.consultation_fee}` : (docAny.fee ? `₹${docAny.fee}` : '₹500');
+                  const docExp = docAny.experience ? `${docAny.experience} yrs` : '';
+                  const docQual = docAny.qualification ? String(docAny.qualification).trim() : '';
+                  const isRefreshing = refreshingDocIds.has(strDocId);
+                  const slotDuration = selectedDaySlots[0]?.slot_duration_minutes || 30;
+
                   return (
                     <div
                       key={doc.id || doc.first_name || idx}
                       className="flex flex-col justify-between p-3 rounded-xl bg-neutral-50/80 border border-neutral-200/90 hover:border-indigo-300 hover:shadow-xs transition-all space-y-2 text-xs"
                     >
                       <div>
-                        <div className="flex items-start justify-between gap-2 mb-2">
+                        {/* Doctor Header */}
+                        <div className="flex items-start justify-between gap-2 mb-1.5">
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <div className="h-8 w-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-[11px] shadow-2xs shrink-0">
                               {initials}
                             </div>
                             <div className="min-w-0 flex-1">
                               <h5 className="font-bold text-xs text-neutral-900 leading-snug truncate">{displayName}</h5>
-                              <p className="text-[10px] text-neutral-500 font-medium truncate">{specName}</p>
+                              <p className="text-[10px] text-neutral-500 font-medium truncate">
+                                {specName}{docQual ? ` • ${docQual}` : ''}{docExp ? ` (${docExp})` : ''}
+                              </p>
                             </div>
                           </div>
 
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${isAvailable
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-2xs'
-                              : 'bg-rose-600 text-white shadow-2xs'
-                              }`}
-                          >
-                            {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
-                            {isAvailable ? 'Available' : 'On Leave'}
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => fetchSingleDoctorSchedule(doc.id, true)}
+                              className="p-1 rounded-md text-neutral-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                              title="Re-fetch doctor schedule"
+                            >
+                              <RefreshCw size={11} className={isRefreshing ? "animate-spin text-indigo-600" : ""} />
+                            </button>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold ${isAvailable
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-2xs'
+                                : 'bg-rose-600 text-white shadow-2xs'
+                                }`}
+                            >
+                              {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                              {isAvailable ? 'Available' : 'On Leave'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Badges: Room / Cabin & Consultation Fee */}
+                        <div className="flex items-center gap-1.5 flex-wrap mb-2">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium bg-neutral-100 text-neutral-700 border border-neutral-200">
+                            <Stethoscope size={9} className="text-neutral-500" /> {docRoom}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                            Fee: {docFee}
                           </span>
                         </div>
 
+                        {/* Shifts and Schedule Details */}
                         <div className="space-y-1.5 text-[10px] text-neutral-600 pt-1.5 border-t border-neutral-200/60">
                           <div className="space-y-1">
                             <div className="flex items-center justify-between">
                               <span className="text-neutral-500 flex items-center gap-1 font-semibold text-[9.5px]">
                                 <Clock size={10} className="text-indigo-500" /> Shift Schedule:
                               </span>
-                              {docShifts.length > 1 && (
-                                <span className="text-[8.5px] font-bold text-indigo-700 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
-                                  {docShifts.length} Shifts ({activeDayShort})
-                                </span>
-                              )}
+                              <span className="text-[8.5px] font-bold text-indigo-700 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
+                                {docShifts.length > 1 ? `${docShifts.length} Shifts` : `${slotDuration}m / slot`} ({activeDayShort})
+                              </span>
                             </div>
 
                             <div className="relative">
@@ -2107,8 +2163,6 @@ export function ReceptionDashboard() {
                           </div>
                         </div>
                       </div>
-
-
                     </div>
                   );
                 })

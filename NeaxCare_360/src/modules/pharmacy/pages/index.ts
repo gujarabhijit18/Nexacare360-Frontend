@@ -14,3 +14,5 @@ export * from './PharmacyBillingPage';
 export * from './PharmacySuppliersPage';
 export * from './PharmacyPurchasesPage';
 export * from './PharmacyReportsPage';
+export * from './PharmacyVendorsPage';
+

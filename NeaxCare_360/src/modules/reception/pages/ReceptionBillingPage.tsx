@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { normalizeAppLanguage } from '@/i18n';
-import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle2, ChevronDown, Clock, Download, FileDown, FileSpreadsheet, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RotateCcw, Send, Trash2, Upload, User, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -2493,10 +2493,10 @@ export function ReceptionBillingPage() {
       )}
 
       {/* Daily Collection Report Summary & Proper Date Controller */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white dark:bg-[#0b0f19]/70 rounded-2xl border border-neutral-200/80 dark:border-white/5 p-4 shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-neutral-100 dark:border-white/5 bg-white dark:bg-[#0b0f19]/70 p-4 shadow-sm border-l-[4px] border-l-indigo-600 hover:shadow-md transition-shadow min-w-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
-            <Receipt size={20} strokeWidth={2.2} />
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 shrink-0">
+            <Receipt size={18} strokeWidth={2.5} />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -2504,13 +2504,13 @@ export function ReceptionBillingPage() {
                 {t('receptionBilling.dailyReport.title', 'Daily Collection Report')}
               </Typography>
               <span className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold border border-emerald-200/80 dark:border-emerald-500/20">
-                <Calendar size={12} className="shrink-0" />
+                <Calendar size={12} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
                 {formattedReportDate}
                 {isTodayReport ? ` (${t('receptionBilling.filters.today', 'Today')})` : ''}
               </span>
               {dailyReportLoading && (
                 <span className="inline-flex items-center gap-1 text-[11px] text-neutral-400 font-medium">
-                  <Loader2 size={12} className="animate-spin" />
+                  <Loader2 size={12} className="animate-spin text-indigo-500" />
                   {t('common.updating', 'Updating...')}
                 </span>
               )}
@@ -2521,27 +2521,31 @@ export function ReceptionBillingPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
-          <label htmlFor="daily-report-date-picker" className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">
-            {t('receptionBilling.dailyReport.reportDate', 'Report Date:')}
-          </label>
-          <input
-            id="daily-report-date-picker"
-            type="date"
-            value={dailyReportDate}
-            onChange={(e) => {
-              if (e.target.value) {
-                setDailyReportDate(e.target.value);
-              }
-            }}
-            className="bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg px-2.5 py-1 text-xs text-neutral-800 dark:text-neutral-200 focus:outline-none focus:border-indigo-500 cursor-pointer shadow-sm"
-          />
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
+          <div className="inline-flex items-center gap-2 bg-neutral-50 hover:bg-neutral-100/80 dark:bg-neutral-800/80 dark:hover:bg-neutral-800 border border-neutral-200/80 dark:border-neutral-700/80 rounded-xl px-3 py-1.5 shadow-2xs transition-all">
+            <Calendar size={13} className="text-indigo-500 shrink-0" />
+            <label htmlFor="daily-report-date-picker" className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">
+              {t('receptionBilling.dailyReport.reportDate', 'Report Date:')}
+            </label>
+            <input
+              id="daily-report-date-picker"
+              type="date"
+              value={dailyReportDate}
+              onChange={(e) => {
+                if (e.target.value) {
+                  setDailyReportDate(e.target.value);
+                }
+              }}
+              className="bg-transparent border-none text-xs font-bold text-neutral-800 dark:text-neutral-200 focus:outline-none cursor-pointer"
+            />
+          </div>
           {dailyReportDate !== getTodayDateStr() && (
             <button
               type="button"
               onClick={() => setDailyReportDate(getTodayDateStr())}
-              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 hover:underline px-2 py-1 rounded bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:hover:bg-indigo-500/20 border border-indigo-200/80 dark:border-indigo-500/30 px-3 py-1.5 rounded-xl shadow-2xs transition-all cursor-pointer active:scale-95"
             >
+              <RotateCcw size={12} />
               {t('receptionBilling.dailyReport.resetToday', 'Today')}
             </button>
           )}
@@ -2750,9 +2754,9 @@ export function ReceptionBillingPage() {
             <button
               type="button"
               onClick={handleOpenGenerateModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-4 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 px-4 py-2 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <FileText size={14} className="text-white" />
+              <FileText size={14} className="text-white shrink-0" strokeWidth={2.2} />
               {t('receptionBilling.actions.generateBillSummary', 'Generate Bill Summary')}
             </button>
           </div>
@@ -3021,7 +3025,10 @@ export function ReceptionBillingPage() {
               </div>
               <div>
                 <label className="text-[10px] uppercase font-bold text-neutral-500 flex items-center justify-between mb-1">
-                  <span>{t('receptionBilling.modals.consultationFeeLabel', 'Consultation Fee (₹) *')}</span>
+                  <span className="flex items-center gap-1">
+                    <span>{t('receptionBilling.modals.consultationFeeLabel', 'Consultation Fee (₹) *')}</span>
+                    <Lock size={11} className="text-neutral-400" />
+                  </span>
                   {Boolean(genAppointmentId) && Number(genFee) > 0 && (
                     <span className="text-[10px] font-semibold text-emerald-600 lowercase bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                       ✓ {t('receptionBilling.modals.feeAutoLoaded', 'fetched from doctor / appointment')}
@@ -3031,25 +3038,17 @@ export function ReceptionBillingPage() {
                 <div className="relative">
                   <input
                     type="text"
-                    inputMode="decimal"
+                    readOnly
+                    disabled
                     placeholder="0"
                     value={genFee}
-                    onKeyDown={blockInvalidNumberKeys}
-                    onChange={(e) => {
-                      const clean = e.target.value.replace(/[^0-9.]/g, '');
-                      const parts = clean.split('.');
-                      if (parts.length > 2) return;
-                      setGenFee(clean);
-                      const feeNum = Number(clean) || 0;
-                      const percent = Number(genDiscountPercent) || 0;
-                      if (feeNum > 0 && percent >= 0) {
-                        const calculatedAmount = (feeNum * percent) / 100;
-                        setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
-                      }
-                    }}
-                    className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono"
+                    className="w-full bg-neutral-100/80 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-bold text-neutral-500 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
                   />
                 </div>
+                <p className="text-[10px] text-neutral-400 mt-1 font-medium flex items-center gap-1">
+                  <Lock size={10} className="text-neutral-400 shrink-0" />
+                  <span>{t('receptionBilling.modals.feeLockedHint', 'Consultation fee is locked and cannot be edited.')}</span>
+                </p>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>

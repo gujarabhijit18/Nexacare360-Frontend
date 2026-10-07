@@ -2390,7 +2390,9 @@ export interface NurseShiftCreate {
   end_date?: string | null;
   start_time: string;
   end_time: string;
+  ward?: string | null;
   notes?: string | null;
+  [key: string]: any;
 }
 
 export interface NurseAttendanceResponse {

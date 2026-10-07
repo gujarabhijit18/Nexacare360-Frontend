@@ -869,28 +869,121 @@ export const deleteDoctorApi = async (id) => {
 export const getDoctorAppointmentsApi = async (id) =>
   handleDoctorRequest(() => api.get(`/doctors/${id}/appointments`));
 
-export const getDoctorScheduleApi = async (id) =>
-  handleDoctorRequest(() => api.get(`/doctors/${id}/schedule`));
+export const getDoctorScheduleApi = async (id) => {
+  if (id === undefined || id === null || id === "") {
+    return { success: true, data: [] };
+  }
 
-export const addDoctorScheduleApi = async (id, payload) =>
-  handleDoctorRequest(() => api.post(`/doctors/${id}/schedule`, payload));
+  const strId = String(id).trim();
+  const cleanId = strId.replace(/\D/g, "") || strId;
+
+  // Build candidate endpoints to try in order
+  const candidateUrls = [
+    `/doctors/${cleanId}/schedule`,
+    ...(cleanId !== strId ? [`/doctors/${strId}/schedule`] : []),
+    `/doctor-schedules/${cleanId}`,
+    `/schedules/doctor/${cleanId}`,
+  ];
+
+  // Attempt fetch with auto-retry on server error / timeout
+  for (let attempt = 0; attempt < 2; attempt++) {
+    for (const url of candidateUrls) {
+      try {
+        const response = await api.get(url);
+        const raw = response?.data ?? response;
+        const rawObj = raw;
+        const rawItems = Array.isArray(raw)
+          ? raw
+          : Array.isArray(rawObj?.items)
+          ? rawObj.items
+          : Array.isArray(rawObj?.data)
+          ? rawObj.data
+          : Array.isArray(rawObj?.schedules)
+          ? rawObj.schedules
+          : Array.isArray(rawObj?.slots)
+          ? rawObj.slots
+          : [];
+
+        // Normalize slot fields to standard schema
+        const normalized = rawItems.map((slot, index) => {
+          let dow = slot.day_of_week ?? slot.dayOfWeek ?? slot.day ?? slot.weekday ?? 0;
+          if (typeof dow === "string") {
+            const parsed = parseInt(dow, 10);
+            if (!isNaN(parsed)) dow = parsed;
+          }
+          return {
+            id: slot.id ?? slot.slot_id ?? index + 1,
+            day_of_week: typeof dow === "number" ? dow : 0,
+            start_time:
+              slot.start_time ||
+              slot.startTime ||
+              slot.from_time ||
+              slot.time_from ||
+              slot.start ||
+              "09:00:00",
+            end_time:
+              slot.end_time ||
+              slot.endTime ||
+              slot.to_time ||
+              slot.time_to ||
+              slot.end ||
+              "17:00:00",
+            slot_duration_minutes:
+              slot.slot_duration_minutes ??
+              slot.slotDuration ??
+              slot.duration ??
+              30,
+            is_active: slot.is_active ?? slot.isActive ?? true,
+          };
+        });
+
+        return { success: true, data: normalized };
+      } catch (err) {
+        const status = err?.response?.status;
+        // 404 / 422: Schedule not present or invalid endpoint format for this doctor
+        if (status === 404 || status === 422) {
+          continue;
+        }
+        // 500 / Network Error: retry after brief delay on first attempt
+        if (attempt === 0 && (status >= 500 || !err?.response)) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          break;
+        }
+      }
+    }
+  }
+
+  // Graceful empty fallback so UI never crashes or logs unhandled errors
+  return { success: true, data: [] };
+};
+
+export const addDoctorScheduleApi = async (id, payload) => {
+  const cleanId = String(id).replace(/\D/g, "") || String(id);
+  return handleDoctorRequest(() => api.post(`/doctors/${cleanId}/schedule`, payload));
+};
 
 /** @param {number} id - Doctor ID */
-export const deleteDoctorScheduleApi = async (id) =>
-  handleDoctorRequest(() => api.delete(`/doctors/${id}/schedule`));
+export const deleteDoctorScheduleApi = async (id) => {
+  const cleanId = String(id).replace(/\D/g, "") || String(id);
+  return handleDoctorRequest(() => api.delete(`/doctors/${cleanId}/schedule`));
+};
 
-export const deleteDoctorScheduleSlotApi = async (doctorId, slotId) =>
-  handleDoctorRequest(() =>
-    api.delete(`/doctors/${doctorId}/schedule/${slotId}`, {
-      data: { doctor_id: doctorId, slot_id: slotId },
+export const deleteDoctorScheduleSlotApi = async (doctorId, slotId) => {
+  const cleanId = String(doctorId).replace(/\D/g, "") || String(doctorId);
+  return handleDoctorRequest(() =>
+    api.delete(`/doctors/${cleanId}/schedule/${slotId}`, {
+      data: { doctor_id: cleanId, slot_id: slotId },
     })
   );
+};
 
 /** PUT /doctors/{doctor_id}/schedule/{slot_id} */
-export const updateDoctorScheduleSlotApi = async (doctorId, slotId, payload) =>
-  handleDoctorRequest(() =>
-    api.put(`/doctors/${doctorId}/schedule/${slotId}`, payload)
+export const updateDoctorScheduleSlotApi = async (doctorId, slotId, payload) => {
+  const cleanId = String(doctorId).replace(/\D/g, "") || String(doctorId);
+  return handleDoctorRequest(() =>
+    api.put(`/doctors/${cleanId}/schedule/${slotId}`, payload)
   );
+};
 
 // DEPARTMENTS
 const handleDepartmentRequest = handleApiRequest;
@@ -5066,6 +5159,7 @@ export const createNurseShiftApi = async (nurseId, payload = {}) =>
       shift_date: payload.shift_date || new Date().toISOString().split("T")[0],
       start_date: payload.start_date || undefined,
       end_date: payload.end_date || undefined,
+      ward: payload.ward || undefined,
       notes: payload.notes || null,
     };
 

@@ -111,6 +111,32 @@ export interface Supplier {
   status: SupplierStatus;
 }
 
+export type VendorStatus = 'Active' | 'Inactive';
+export type VendorType = 'inventory' | 'expense' | 'supplies' | 'services';
+
+export interface PharmacyVendor {
+  id: string | number;
+  name: string;
+  vendor_name?: string;
+  vendor_type?: string;
+  service_type?: string;
+  contact_person?: string;
+  contactPerson?: string;
+  phone?: string;
+  contact?: string;
+  email?: string;
+  address?: string;
+  gst_number?: string;
+  gstNumber?: string;
+  is_active?: boolean;
+  status?: VendorStatus;
+  created_at?: string;
+  updated_at?: string;
+  total_orders?: number;
+  totalOrders?: number;
+}
+
+
 export interface PurchaseOrder {
   id: string;
   dbId?: number;

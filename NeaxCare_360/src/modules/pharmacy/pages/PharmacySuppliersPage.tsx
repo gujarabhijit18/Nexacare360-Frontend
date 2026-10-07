@@ -807,8 +807,8 @@ export function PharmacySuppliersPage({ embedded = false }: PharmacySuppliersPag
       {embedded ? (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-2xl border border-neutral-200 shadow-2xs">
           <div>
-            <h3 className="text-sm font-bold text-neutral-800">Authorized Suppliers & Vendor Directory</h3>
-            <p className="text-xs text-neutral-500">Track supplier partners, contact profiles and purchase orders</p>
+            <h3 className="text-sm font-bold text-neutral-800">Authorized Suppliers Directory</h3>
+            <p className="text-xs text-neutral-500">Track medicine distributors, registered supplier partners and purchase orders</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex bg-neutral-100 p-1 rounded-xl border border-neutral-200 mr-1">
