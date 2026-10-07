@@ -11,6 +11,7 @@ export interface NurseTranslations {
     edit: string;
     view: string;
     refresh: string;
+    refreshSuccess: string;
     syncing: string;
     loading: string;
     search: string;
@@ -37,6 +38,7 @@ export interface NurseTranslations {
     criticalPatients: string;
     pendingMeds: string;
     doctorTasks: string;
+    criticalAlerts: string;
     occupiedBeds: string;
     availableBeds: string;
     totalBedCapacity: string;
@@ -65,6 +67,91 @@ export interface NurseTranslations {
     commLink: string;
     shiftRosterLink: string;
     vitalsLink: string;
+    refreshDashboard: string;
+    synced: string;
+    tablesSectionTitle: string;
+    tablesBadge: string;
+    tablesSubtitle: string;
+    assignedPatientsStatus: string;
+    active: string;
+    assignedPatientsSubtitle: string;
+    searchPatientPlaceholder: string;
+    btnPatients: string;
+    thPatientAndCode: string;
+    thRoomAndBed: string;
+    thAttendingDoctor: string;
+    thTriage: string;
+    noMatchingPatients: string;
+    noAssignedPatients: string;
+    monitorTelemetry: string;
+    clickPatientFocus: string;
+    selected: string;
+    upcomingMedsTitle: string;
+    due: string;
+    upcomingMedsSubtitle: string;
+    searchMedsSmallPlaceholder: string;
+    btnSchedule: string;
+    thMedicationAndDose: string;
+    thPatientAndBed: string;
+    thScheduledTime: string;
+    thAction: string;
+    noMatchingMeds: string;
+    noUpcomingMeds: string;
+    btnAdminister: string;
+    verifyDoseHint: string;
+    nextDue: string;
+    recentActivityTitle: string;
+    liveAudit: string;
+    recentActivitySubtitle: string;
+    searchLogsPlaceholder: string;
+    btnAuditStream: string;
+    thEventAction: string;
+    thResource: string;
+    thDetails: string;
+    noMatchingLogs: string;
+    noStationActivity: string;
+    continuousSync: string;
+    logSynced: string;
+    shiftHandoffTitle: string;
+    activeOnDuty: string;
+    shiftHandoffSubtitle: string;
+    btnShiftSchedule: string;
+    dutyNurse: string;
+    shift: string;
+    thBedCategoryWard: string;
+    thCensus: string;
+    thOccupancyRate: string;
+    occupiedInpatientBeds: string;
+    occupiedBedsSubtitle: string;
+    activeCare: string;
+    availableBedsSanitized: string;
+    availableBedsSubtitle: string;
+    ready: string;
+    criticalIcuBeds: string;
+    criticalIcuBedsSubtitle: string;
+    priorityTriage: string;
+    observationRecoveryBeds: string;
+    observationRecoverySubtitle: string;
+    monitored: string;
+    capacity: string;
+    beds: string;
+    availableForAdmission: string;
+    liveTelemetryTitle: string;
+    liveTelemetrySubtitle: string;
+    monitoring: string;
+    btnRecordFullVitals: string;
+    aiAlertCenterTitle: string;
+    aiAlertCenterSubtitle: string;
+    aiTriageEngine: string;
+    trendingUp: string;
+    attentionNeeded: string;
+    aiAnalyzedSubtitle: string;
+    btnViewAllAlerts: string;
+    quickNavTitle: string;
+    quickNavSubtitle: string;
+    openPage: string;
+    terminalId: string;
+    activeSession: string;
   };
 
   // Medications Page
@@ -196,6 +283,8 @@ export interface NurseTranslations {
     recordAttendance: string;
     scheduledShifts: string;
     scheduledShiftsHint: string;
+    scheduleShift: string;
+    scheduleNurseShift: string;
     daysPresent: string;
     daysPresentHint: string;
     handoverNotes: string;
@@ -290,6 +379,7 @@ export const englishTranslations: NurseTranslations = {
     edit: 'Edit',
     view: 'View',
     refresh: 'Refresh',
+    refreshSuccess: 'Dashboard data refreshed successfully',
     syncing: 'Syncing...',
     loading: 'Loading...',
     search: 'Search...',
@@ -314,6 +404,7 @@ export const englishTranslations: NurseTranslations = {
     criticalPatients: 'Critical Patients',
     pendingMeds: 'Pending Meds',
     doctorTasks: 'Doctor Tasks',
+    criticalAlerts: 'Critical Alerts',
     occupiedBeds: 'Occupied Beds',
     availableBeds: 'Available Beds',
     totalBedCapacity: 'Total Bed Capacity',
@@ -342,6 +433,91 @@ export const englishTranslations: NurseTranslations = {
     commLink: 'Communication',
     shiftRosterLink: 'Shift Roster',
     vitalsLink: 'Vitals Telemetry',
+    refreshDashboard: 'Refresh Dashboard',
+    synced: 'Synced',
+    tablesSectionTitle: 'Clinical Inpatient Station Tables',
+    tablesBadge: '4 Live Tables Inline',
+    tablesSubtitle: 'Assigned inpatients, scheduled medications, real-time audit log, and station bed census',
+    assignedPatientsStatus: 'Assigned Patients Status',
+    active: 'Active',
+    assignedPatientsSubtitle: 'Current inpatients under your care',
+    searchPatientPlaceholder: 'Search patient...',
+    btnPatients: 'Patients',
+    thPatientAndCode: 'Patient & Code',
+    thRoomAndBed: 'Room / Bed',
+    thAttendingDoctor: 'Attending Doctor',
+    thTriage: 'Triage',
+    noMatchingPatients: 'No matching patients found.',
+    noAssignedPatients: 'No assigned patients recorded.',
+    monitorTelemetry: 'Monitor Vitals Telemetry',
+    clickPatientFocus: 'Click patient to focus vitals',
+    selected: 'Selected:',
+    upcomingMedsTitle: 'Upcoming Medications',
+    due: 'Due',
+    upcomingMedsSubtitle: 'Scheduled inpatient doses for this shift',
+    searchMedsSmallPlaceholder: 'Search meds...',
+    btnSchedule: 'Schedule',
+    thMedicationAndDose: 'Medication & Dose',
+    thPatientAndBed: 'Patient & Bed',
+    thScheduledTime: 'Scheduled Time',
+    thAction: 'Action',
+    noMatchingMeds: 'No matching medications found.',
+    noUpcomingMeds: 'No upcoming medication doses due.',
+    btnAdminister: 'Administer',
+    verifyDoseHint: 'Verify dose & wristband before dispensing',
+    nextDue: 'Next Due:',
+    recentActivityTitle: 'Recent Station Activity',
+    liveAudit: 'Live Audit',
+    recentActivitySubtitle: 'Real-time clinical actions audit log',
+    searchLogsPlaceholder: 'Search logs...',
+    btnAuditStream: 'Audit Stream',
+    thEventAction: 'Event / Action',
+    thResource: 'Resource',
+    thDetails: 'Details',
+    noMatchingLogs: 'No matching logs found.',
+    noStationActivity: 'No station activity recorded.',
+    continuousSync: 'Continuous background synchronization',
+    logSynced: 'Log synced',
+    shiftHandoffTitle: 'Shift Handoff & Bed Census',
+    activeOnDuty: 'Active On Duty',
+    shiftHandoffSubtitle: 'Roster details and bed census',
+    btnShiftSchedule: 'Shift Schedule',
+    dutyNurse: 'Duty Nurse:',
+    shift: 'Shift:',
+    thBedCategoryWard: 'Bed Category & Ward',
+    thCensus: 'Census',
+    thOccupancyRate: 'Occupancy Rate',
+    occupiedInpatientBeds: 'Occupied Inpatient Beds',
+    occupiedBedsSubtitle: 'General ward and private care',
+    activeCare: 'Active Care',
+    availableBedsSanitized: 'Available Beds (Sanitized)',
+    availableBedsSubtitle: 'Ready for incoming patient admission',
+    ready: 'Ready',
+    criticalIcuBeds: 'Critical / ICU Ward Beds',
+    criticalIcuBedsSubtitle: 'High-dependency intensive telemetry',
+    priorityTriage: 'Priority Triage',
+    observationRecoveryBeds: 'Observation & Post-Op Recovery',
+    observationRecoverySubtitle: 'Post-surgical recovery monitoring',
+    monitored: 'Monitored',
+    capacity: 'Capacity:',
+    beds: 'Beds',
+    availableForAdmission: 'Available For Admission',
+    liveTelemetryTitle: 'Live Patient Vitals Telemetry',
+    liveTelemetrySubtitle: 'Real-time ICU & inpatient telemetry streams',
+    monitoring: 'Monitoring:',
+    btnRecordFullVitals: 'Record Full Vitals',
+    aiAlertCenterTitle: 'AI Clinical Alert Center & Insights',
+    aiAlertCenterSubtitle: 'Predictive warnings and real-time clinical anomaly flags',
+    aiTriageEngine: 'AI Triage Engine',
+    trendingUp: 'Trending up',
+    attentionNeeded: 'Attention needed',
+    aiAnalyzedSubtitle: 'Continuously analyzed against patient telemetry',
+    btnViewAllAlerts: 'View All Alerts',
+    quickNavTitle: 'Nurse Station Quick Navigation',
+    quickNavSubtitle: 'Direct shortcuts to primary inpatient workflows',
+    openPage: 'Open page',
+    terminalId: 'Nurse Station Terminal: #NS-04',
+    activeSession: 'Active Session',
   },
   medications: {
     pageTitle: 'Medication Management Station',
@@ -464,6 +640,8 @@ export const englishTranslations: NurseTranslations = {
     recordAttendance: 'Record Attendance',
     scheduledShifts: 'Scheduled Shifts',
     scheduledShiftsHint: 'Duty rotations scheduled',
+    scheduleShift: 'Schedule Shift',
+    scheduleNurseShift: 'Schedule Nurse Shift',
     daysPresent: 'Days Present',
     daysPresentHint: 'This month attendance',
     handoverNotes: 'Handover Notes',
@@ -554,6 +732,7 @@ export const hindiTranslations: NurseTranslations = {
     edit: 'संपादित करें',
     view: 'देखें',
     refresh: 'रिफ्रेश',
+    refreshSuccess: 'डैशबोर्ड डेटा सफलतापूर्वक रीफ़्रेश हुआ',
     syncing: 'सिंक हो रहा है...',
     loading: 'लोड हो रहा है...',
     search: 'खोजें...',
@@ -578,6 +757,7 @@ export const hindiTranslations: NurseTranslations = {
     criticalPatients: 'गंभीर रोगी',
     pendingMeds: 'लंबित दवाएं',
     doctorTasks: 'डॉक्टर निर्देश',
+    criticalAlerts: 'गंभीर अलर्ट्स',
     occupiedBeds: 'भरे हुए बेड',
     availableBeds: 'उपलब्ध बेड',
     totalBedCapacity: 'कुल बेड क्षमता',
@@ -606,6 +786,91 @@ export const hindiTranslations: NurseTranslations = {
     commLink: 'संचार',
     shiftRosterLink: 'शिफ्ट रोस्टर',
     vitalsLink: 'वाइटल्स टेलीमेट्री',
+    refreshDashboard: 'डैशबोर्ड रिफ्रेश करें',
+    synced: 'सिंक हुआ',
+    tablesSectionTitle: 'क्लिनिकल इनपेशेंट स्टेशन तालिकाएं',
+    tablesBadge: '4 लाइव तालिकाएं',
+    tablesSubtitle: 'सौंपे गए इनपेशेंट, निर्धारित दवाएं, रीयल-टाइम ऑडिट लॉग और स्टेशन बेड विवरण',
+    assignedPatientsStatus: 'सौंपे गए रोगियों की स्थिति',
+    active: 'सक्रिय',
+    assignedPatientsSubtitle: 'आपकी देखरेख में वर्तमान इनपेशेंट',
+    searchPatientPlaceholder: 'रोगी खोजें...',
+    btnPatients: 'रोगी सूची',
+    thPatientAndCode: 'रोगी और कोड',
+    thRoomAndBed: 'कमरा / बेड',
+    thAttendingDoctor: 'उपस्थित डॉक्टर',
+    thTriage: 'ट्राएज',
+    noMatchingPatients: 'कोई मेल खाने वाला रोगी नहीं मिला।',
+    noAssignedPatients: 'कोई सौंपा गया रोगी दर्ज नहीं है।',
+    monitorTelemetry: 'वाइटल्स टेलीमेट्री मॉनिटर करें',
+    clickPatientFocus: 'वाइटल्स देखने के लिए रोगी पर क्लिक करें',
+    selected: 'चयनित:',
+    upcomingMedsTitle: 'आगामी दवाएं',
+    due: 'देय',
+    upcomingMedsSubtitle: 'इस शिफ्ट के लिए निर्धारित इनपेशेंट खुराक',
+    searchMedsSmallPlaceholder: 'दवाएं खोजें...',
+    btnSchedule: 'शेड्यूल',
+    thMedicationAndDose: 'दवा एवं खुराक',
+    thPatientAndBed: 'रोगी एवं बेड',
+    thScheduledTime: 'निर्धारित समय',
+    thAction: 'कार्रवाई',
+    noMatchingMeds: 'कोई मेल खाने वाली दवा नहीं मिली।',
+    noUpcomingMeds: 'कोई आगामी दवा खुराक देय नहीं है।',
+    btnAdminister: 'खुराक दें',
+    verifyDoseHint: 'दवा देने से पहले खुराक और रिस्टबैंड सत्यापित करें',
+    nextDue: 'अगली देय:',
+    recentActivityTitle: 'स्टेशन की हाल की गतिविधियां',
+    liveAudit: 'लाइव ऑडिट',
+    recentActivitySubtitle: 'रीयल-टाइम क्लिनिकल कार्रवाई ऑडिट लॉग',
+    searchLogsPlaceholder: 'लॉग खोजें...',
+    btnAuditStream: 'ऑडिट स्ट्रीम',
+    thEventAction: 'इवेंट / कार्रवाई',
+    thResource: 'संसाधन',
+    thDetails: 'विवरण',
+    noMatchingLogs: 'कोई मेल खाने वाला लॉग नहीं मिला।',
+    noStationActivity: 'कोई स्टेशन गतिविधि दर्ज नहीं है।',
+    continuousSync: 'निरंतर बैकग्राउंड सिंक्रोनाइज़ेशन',
+    logSynced: 'लॉग सिंक हुआ',
+    shiftHandoffTitle: 'शिफ्ट हैंडऑफ एवं बेड सेंसस',
+    activeOnDuty: 'ड्यूटी पर सक्रिय',
+    shiftHandoffSubtitle: 'रोस्टर विवरण एवं बेड उपलब्धता',
+    btnShiftSchedule: 'शिफ्ट शेड्यूल',
+    dutyNurse: 'ड्यूटी नर्स:',
+    shift: 'शिफ्ट:',
+    thBedCategoryWard: 'बेड श्रेणी एवं वार्ड',
+    thCensus: 'गणना',
+    thOccupancyRate: 'अधिभोग दर',
+    occupiedInpatientBeds: 'भरे हुए इनपेशेंट बेड',
+    occupiedBedsSubtitle: 'जनरल वार्ड और प्राइवेट केयर',
+    activeCare: 'सक्रिय देखभाल',
+    availableBedsSanitized: 'उपलब्ध बेड (सैनिटाइज्ड)',
+    availableBedsSubtitle: 'आने वाले मरीजों के दाखिले के लिए तैयार',
+    ready: 'तैयार',
+    criticalIcuBeds: 'गंभीर / आईसीयू वार्ड बेड',
+    criticalIcuBedsSubtitle: 'उच्च निर्भरता गहन टेलीमेट्री',
+    priorityTriage: 'प्राथमिकता ट्राएज',
+    observationRecoveryBeds: 'निगरानी एवं पोस्ट-ऑप रिकवरी',
+    observationRecoverySubtitle: 'सर्जरी के बाद रिकवरी निगरानी',
+    monitored: 'निगरानी में',
+    capacity: 'क्षमता:',
+    beds: 'बेड',
+    availableForAdmission: 'दाखिले के लिए उपलब्ध',
+    liveTelemetryTitle: 'लाइव रोगी वाइटल्स टेलीमेट्री',
+    liveTelemetrySubtitle: 'रीयल-टाइम आईसीयू एवं इनपेशेंट टेलीमेट्री स्ट्रीम',
+    monitoring: 'निगरानी:',
+    btnRecordFullVitals: 'पूर्ण वाइटल्स दर्ज करें',
+    aiAlertCenterTitle: 'एआई क्लिनिकल अलर्ट सेंटर एवं इनसाइट्स',
+    aiAlertCenterSubtitle: 'पूर्वानुमानित चेतावनियां और रीयल-टाइम क्लिनिकल विसंगति अलर्ट',
+    aiTriageEngine: 'एआई ट्राएज इंजन',
+    trendingUp: 'सुधार हो रहा है',
+    attentionNeeded: 'ध्यान देने योग्य',
+    aiAnalyzedSubtitle: 'रोगी टेलीमेट्री के आधार पर लगातार विश्लेषण',
+    btnViewAllAlerts: 'सभी अलर्ट देखें',
+    quickNavTitle: 'नर्स स्टेशन त्वरित नेविगेशन',
+    quickNavSubtitle: 'प्राथमिक इनपेशेंट कार्यप्रवाह के लिए सीधे शॉर्टकट',
+    openPage: 'पेज खोलें',
+    terminalId: 'नर्स स्टेशन टर्मिनल: #NS-04',
+    activeSession: 'सक्रिय सत्र',
   },
   medications: {
     pageTitle: 'दवा प्रबंधन स्टेशन (Medication Station)',
@@ -728,6 +993,8 @@ export const hindiTranslations: NurseTranslations = {
     recordAttendance: 'उपस्थिति दर्ज करें (Record Attendance)',
     scheduledShifts: 'शेड्यूल शिफ्ट',
     scheduledShiftsHint: 'ड्यूटी रोटेशन निर्धारित',
+    scheduleShift: 'शिफ्ट शेड्यूल करें (Schedule Shift)',
+    scheduleNurseShift: 'नर्स शिफ्ट शेड्यूल करें (Schedule Nurse Shift)',
     daysPresent: 'उपस्थिति दिन',
     daysPresentHint: 'इस माह की कुल उपस्थिति',
     handoverNotes: 'हैंडओवर नोट्स',
@@ -818,6 +1085,7 @@ export const marathiTranslations: NurseTranslations = {
     edit: 'संपादित करा',
     view: 'पहा',
     refresh: 'रिफ्रेश',
+    refreshSuccess: 'डॅशबोर्ड डेटा यशस्वीरित्या रिफ्रेश झाला',
     syncing: 'सिंक होत आहे...',
     loading: 'लोड होत आहे...',
     search: 'शोधा...',
@@ -842,6 +1110,7 @@ export const marathiTranslations: NurseTranslations = {
     criticalPatients: 'गंभीर रुग्ण',
     pendingMeds: 'प्रलंबित औषधे',
     doctorTasks: 'डॉक्टरांचे निर्देश',
+    criticalAlerts: 'गंभीर सूचना',
     occupiedBeds: 'भरलेले बेड',
     availableBeds: 'उपलब्ध बेड',
     totalBedCapacity: 'एकूण बेड क्षमता',
@@ -870,6 +1139,91 @@ export const marathiTranslations: NurseTranslations = {
     commLink: 'संवाद',
     shiftRosterLink: 'शिफ्ट वेळापत्रक',
     vitalsLink: 'व्हायटल्स टेलिमेट्री',
+    refreshDashboard: 'डॅशबोर्ड रिफ्रेश करा',
+    synced: 'सिंक झाले',
+    tablesSectionTitle: 'क्लिनिकल इनपेशंट स्टेशन तक्ते',
+    tablesBadge: '4 थेट तक्ते',
+    tablesSubtitle: 'नेमून दिलेले रुग्ण, ठरवून दिलेली औषधे, रीअल-टाइम ऑडिट लॉग आणि स्टेशन बेड तपशील',
+    assignedPatientsStatus: 'नेमून दिलेल्या रुग्णांची स्थिती',
+    active: 'सक्रिय',
+    assignedPatientsSubtitle: 'तुमच्या देखरेखीखालील सध्याचे दाखल रुग्ण',
+    searchPatientPlaceholder: 'रुग्ण शोधा...',
+    btnPatients: 'रुग्ण यादी',
+    thPatientAndCode: 'रुग्ण आणि कोड',
+    thRoomAndBed: 'खोली / बेड',
+    thAttendingDoctor: 'उपस्थित डॉक्टर',
+    thTriage: 'ट्रायज',
+    noMatchingPatients: 'कोणताही जुळणारा रुग्ण सापडला नाही.',
+    noAssignedPatients: 'कोणताही नेमून दिलेला रुग्ण नोंदवलेला नाही.',
+    monitorTelemetry: 'व्हायटल्स टेलिमेट्री मॉनिटर करा',
+    clickPatientFocus: 'व्हायटल्स पाहण्यासाठी रुग्णावर क्लिक करा',
+    selected: 'निवडलेले:',
+    upcomingMedsTitle: 'आगामी औषधे',
+    due: 'देय',
+    upcomingMedsSubtitle: 'या शिफ्टसाठी नियोजित रुग्णांचे डोस',
+    searchMedsSmallPlaceholder: 'औषधे शोधा...',
+    btnSchedule: 'वेळापत्रक',
+    thMedicationAndDose: 'औषध आणि डोस',
+    thPatientAndBed: 'रुग्ण आणि बेड',
+    thScheduledTime: 'नियोजित वेळ',
+    thAction: 'कृती',
+    noMatchingMeds: 'कोणतेही जुळणारे औषध सापडले नाही.',
+    noUpcomingMeds: 'कोणताही आगामी औषध डोस देय नाही.',
+    btnAdminister: 'डोस द्या',
+    verifyDoseHint: 'औषध देण्यापूर्वी डोस आणि रिस्टबँड तपासा',
+    nextDue: 'पुढील देय:',
+    recentActivityTitle: 'स्टेशनच्या अलीकडील हालचाली',
+    liveAudit: 'थेट ऑडिट',
+    recentActivitySubtitle: 'रीअल-टाइम क्लिनिकल कृती ऑडिट लॉग',
+    searchLogsPlaceholder: 'नोंदी शोधा...',
+    btnAuditStream: 'ऑडिट प्रवाह',
+    thEventAction: 'इव्हेंट / कृती',
+    thResource: 'संसाधन',
+    thDetails: 'तपशील',
+    noMatchingLogs: 'कोणताही जुळणारा लॉग सापडला नाही.',
+    noStationActivity: 'कोणतीही स्टेशन हालचाल नोंदवलेली नाही.',
+    continuousSync: 'सतत पार्श्वभूमी सिंक्रोनाइझेशन',
+    logSynced: 'लॉग सिंक झाला',
+    shiftHandoffTitle: 'शिफ्ट हँडऑफ आणि बेड सेन्सस',
+    activeOnDuty: 'ड्युटीवर सक्रिय',
+    shiftHandoffSubtitle: 'रोस्टर तपशील आणि बेड उपलब्धता',
+    btnShiftSchedule: 'शिफ्ट वेळापत्रक',
+    dutyNurse: 'ड्युटी नर्स:',
+    shift: 'शिफ्ट:',
+    thBedCategoryWard: 'बेड श्रेणी आणि वॉर्ड',
+    thCensus: 'गणना',
+    thOccupancyRate: 'व्याप्ती दर',
+    occupiedInpatientBeds: 'भरलेले इनपेशंट बेड',
+    occupiedBedsSubtitle: 'जनरल वॉर्ड आणि खाजगी कक्ष',
+    activeCare: 'सक्रिय काळजी',
+    availableBedsSanitized: 'उपलब्ध बेड (सॅनिटाइज केलेले)',
+    availableBedsSubtitle: 'नवीन रुग्ण भरतीसाठी सज्ज',
+    ready: 'सज्ज',
+    criticalIcuBeds: 'गंभीर / आयसीयू वॉर्ड बेड',
+    criticalIcuBedsSubtitle: 'अतिदक्षता देखरेख टेलिमेट्री',
+    priorityTriage: 'प्राधान्य ट्रायज',
+    observationRecoveryBeds: 'निरीक्षण आणि शस्त्रक्रियेनंतरची रिकव्हरी',
+    observationRecoverySubtitle: 'शस्त्रक्रियेनंतरची पुनर्प्राप्ती देखरेख',
+    monitored: 'निरीक्षणाखाली',
+    capacity: 'क्षमता:',
+    beds: 'बेड',
+    availableForAdmission: 'दाखल करण्यासाठी उपलब्ध',
+    liveTelemetryTitle: 'थेट रुग्ण व्हायटल्स टेलिमेट्री',
+    liveTelemetrySubtitle: 'रीअल-टाइम आयसीयू आणि इनपेशंट टेलिमेट्री प्रवाह',
+    monitoring: 'निरीक्षण:',
+    btnRecordFullVitals: 'संपूर्ण व्हायटल्स नोंदवा',
+    aiAlertCenterTitle: 'एआय क्लिनिकल अलर्ट सेंटर आणि इनसाइट्स',
+    aiAlertCenterSubtitle: 'अंदाजित इशारे आणि रीअल-टाइम क्लिनिकल त्रुटी सूचना',
+    aiTriageEngine: 'एआय ट्रायज इंजिन',
+    trendingUp: 'सुधारणा होत आहे',
+    attentionNeeded: 'लक्षाची गरज',
+    aiAnalyzedSubtitle: 'रुग्ण टेलिमेट्रीनुसार सतत विश्लेषण',
+    btnViewAllAlerts: 'सर्व सूचना पहा',
+    quickNavTitle: 'नर्स स्टेशन जलद नेव्हिगेशन',
+    quickNavSubtitle: 'प्राथमिक इनपेशंट कामासाठी थेट शॉर्टकट',
+    openPage: 'पृष्ठ उघडा',
+    terminalId: 'नर्स स्टेशन टर्मिनल: #NS-04',
+    activeSession: 'सक्रिय सत्र',
   },
   medications: {
     pageTitle: 'औषध व्यवस्थापन केंद्र (Medication Station)',
@@ -992,6 +1346,8 @@ export const marathiTranslations: NurseTranslations = {
     recordAttendance: 'हजेरी नोंदवा (Record Attendance)',
     scheduledShifts: 'नियोजित शिफ्ट्स',
     scheduledShiftsHint: 'ड्युटी रोटेशन्स नियोजित',
+    scheduleShift: 'शिफ्ट वेळापत्रक (Schedule Shift)',
+    scheduleNurseShift: 'नर्स शिफ्ट ठरवा (Schedule Nurse Shift)',
     daysPresent: 'उपस्थित दिवस',
     daysPresentHint: 'या महिन्याची एकूण हजेरी',
     handoverNotes: 'हँडओव्हर नोट्स',

@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { AppTheme } from '@/theme/AppTheme';
+import { AppThemeProvider } from '@/theme/AppThemeProvider';
 import {
   AlertTriangle,
   Activity,
@@ -813,11 +815,12 @@ export function NurseVitalsPage() {
   };
 
   return (
-    <ResponsiveLayout
-      className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
-      fullWidth
-      padding="none"
-    >
+    <AppThemeProvider>
+      <ResponsiveLayout
+        className="min-h-full space-y-6 text-neutral-800 p-4 md:p-6"
+        fullWidth
+        padding="none"
+      >
       <PageHeader
         title={nt.vitals.pageTitle}
         subtitle={nt.vitals.pageSubtitle}
@@ -1057,7 +1060,7 @@ export function NurseVitalsPage() {
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-neutral-500 font-mono mt-0.5">
+                      <div className="text-xs font-bold text-blue-700 font-mono mt-0.5">
                         {p.patientCode} • ID #{p.dbId}
                       </div>
                     </div>
@@ -1255,7 +1258,7 @@ export function NurseVitalsPage() {
                         <div className="font-semibold text-xs text-neutral-900">
                           {patName}
                         </div>
-                        <div className="text-[10px] text-neutral-500 font-mono">
+                        <div className="text-xs font-bold text-blue-700 font-mono">
                           {patCode}
                         </div>
                       </div>
@@ -1419,8 +1422,17 @@ export function NurseVitalsPage() {
                   <h3 className="text-base font-bold text-neutral-900">
                     {nt.vitals.modalTitle}
                   </h3>
-                  <p className="text-xs text-neutral-500 font-medium">
-                    {modalPatient ? `${modalPatient.name} (${modalPatient.patientCode})` : 'Enter bedside vital signs measurements'}
+                  <p className="text-sm font-bold text-neutral-800 mt-0.5">
+                    {modalPatient ? (
+                      <span className="flex items-center gap-1.5">
+                        <span>{modalPatient.name}</span>
+                        <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 font-mono">
+                          Patient: {modalPatient.patientCode}
+                        </span>
+                      </span>
+                    ) : (
+                      'Enter bedside vital signs measurements'
+                    )}
                   </p>
                 </div>
               </div>
@@ -1974,7 +1986,11 @@ export function NurseVitalsPage() {
                     />
                     <DetailViewField
                       label="Patient Code"
-                      value={pat?.patientCode || `#${viewingVital.patientId}`}
+                      value={
+                        <span className="text-sm font-bold text-blue-700 font-mono">
+                          {pat?.patientCode || `#${viewingVital.patientId}`}
+                        </span>
+                      }
                       variant="mono"
                     />
                     <DetailViewField
@@ -2154,5 +2170,6 @@ export function NurseVitalsPage() {
         </SheetContent>
       </Sheet>
     </ResponsiveLayout>
+    </AppThemeProvider>
   );
 }

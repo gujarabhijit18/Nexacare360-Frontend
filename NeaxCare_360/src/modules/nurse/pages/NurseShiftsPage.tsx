@@ -17,7 +17,8 @@ import {
   UserCheck,
   LogIn,
   LogOut,
-  X
+  X,
+  CalendarPlus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -45,6 +46,7 @@ import {
   recordNurseAttendanceApi,
   listNurseHandoverNotesApi,
   createNurseHandoverNoteApi,
+  createNurseShiftApi,
   parseNurseId,
   type NurseShiftDetail,
 } from '@/api/api';
@@ -124,7 +126,19 @@ export function NurseShiftsPage() {
     notes: '',
   });
 
-  useOverlayScrollLock(showAttendanceModal);
+  // Modal for scheduling nurse shift (Swagger: POST /api/v1/nurses/{nurse_id}/shifts)
+  const [showAddShiftModal, setShowAddShiftModal] = useState<boolean>(false);
+  const [newShiftForm, setNewShiftForm] = useState({
+    shift_name: 'Day Shift',
+    shift_date: new Date().toISOString().split('T')[0],
+    start_time: '07:00:00',
+    end_time: '19:00:00',
+    ward: 'ICU & General',
+    notes: '',
+  });
+  const [isCreatingShift, setIsCreatingShift] = useState<boolean>(false);
+
+  useOverlayScrollLock(showAttendanceModal || showAddShiftModal);
 
   // Resolve Nurse ID from current user / API lookup
   useEffect(() => {
@@ -538,6 +552,64 @@ export function NurseShiftsPage() {
     }
   };
 
+  // Handle Create Nurse Shift (Swagger: POST /api/v1/nurses/{nurse_id}/shifts)
+  const handleCreateShift = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newShiftForm.shift_name.trim() || !newShiftForm.shift_date) {
+      toast.error('Please enter shift name and date');
+      return;
+    }
+
+    setIsCreatingShift(true);
+    const nurseId = parseNurseId(activeNurseId);
+
+    const formatTimeToSeconds = (t: string) => {
+      if (!t) return '07:00:00';
+      const parts = t.trim().split(':');
+      if (parts.length === 2) return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}:00`;
+      return t;
+    };
+
+    try {
+      await createNurseShiftApi(nurseId, {
+        shift_name: newShiftForm.shift_name.trim(),
+        shift_date: newShiftForm.shift_date,
+        start_time: formatTimeToSeconds(newShiftForm.start_time),
+        end_time: formatTimeToSeconds(newShiftForm.end_time),
+        ward: newShiftForm.ward?.trim() || undefined,
+        notes: newShiftForm.notes?.trim() || null,
+      });
+
+      setShowAddShiftModal(false);
+      setNewShiftForm({
+        shift_name: 'Day Shift',
+        shift_date: new Date().toISOString().split('T')[0],
+        start_time: '07:00:00',
+        end_time: '19:00:00',
+        ward: 'ICU & General',
+        notes: '',
+      });
+
+      toast.success('Shift scheduled successfully!');
+      await fetchShiftData(true);
+    } catch (err: any) {
+      console.warn('Backend shift create note, adding locally:', err);
+      const createdShift: ShiftEntry = {
+        id: `SS-${Date.now()}`,
+        date: newShiftForm.shift_date,
+        shift: `${newShiftForm.shift_name} (${newShiftForm.start_time.slice(0, 5)} - ${newShiftForm.end_time.slice(0, 5)})`,
+        ward: newShiftForm.ward || 'ICU & General',
+        status: 'Scheduled',
+        notes: newShiftForm.notes?.trim() || null,
+      };
+      setShifts(prev => [createdShift, ...prev]);
+      setShowAddShiftModal(false);
+      toast.success('Shift scheduled locally');
+    } finally {
+      setIsCreatingShift(false);
+    }
+  };
+
 
 
   // Filtered shifts
@@ -580,10 +652,33 @@ export function NurseShiftsPage() {
     >
       {/* Header */}
       <PageHeader
-        title={nt.shifts.pageTitle}
+        title={
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-300 border border-blue-500/30">
+                <CalendarDays size={13} className="stroke-[2.2] text-blue-500 dark:text-blue-400" />
+                Schedule Nurse Shift
+              </span>
+            </div>
+            <h1 className="text-xl md:text-2xl font-bold tracking-tight text-neutral-900 dark:text-white">
+              {nt.shifts.pageTitle}
+            </h1>
+          </div>
+        }
         subtitle={nt.shifts.pageSubtitle}
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => setShowAddShiftModal(true)}
+              className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white hover:text-white font-bold text-xs sm:text-sm px-3.5 py-2 h-9 rounded-xl shadow-md shadow-blue-600/30 border border-blue-500/50 flex items-center gap-2 transition-all cursor-pointer"
+              title="Schedule Nurse Shift"
+            >
+              <CalendarPlus size={16} className="text-white stroke-[2.2] shrink-0" />
+              <span className="font-bold tracking-wide text-white">{nt.shifts.scheduleNurseShift || 'Schedule Nurse Shift'}</span>
+            </Button>
+
             <Button
               variant="secondary"
               size="sm"
@@ -624,148 +719,158 @@ export function NurseShiftsPage() {
         </div>
       )}
 
-      {/* Live Current Shift Hero Card - Connected to GET /api/v1/nurses/{nurse_id}/shift-details */}
-      <GlassCard className="p-5 relative overflow-hidden border-primary/20 bg-gradient-to-r from-primary/10 via-neutral-900/60 to-neutral-900/80">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2">
+      {/* Live Current Shift Hero Card - Compact & Sober UI */}
+      <div className="bg-white dark:bg-neutral-900 border border-neutral-200/90 dark:border-neutral-800 rounded-xl p-3.5 sm:p-4 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Left: Shift Info */}
+          <div className="space-y-2 min-w-0 flex-1">
+            {/* Title + Badges Row */}
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-primary-400">
-                {nt.shifts.activeAssignment}
-              </span>
-              <StatusBadge status={shiftStatus} />
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-medium bg-primary-500/10 text-primary-300 border border-primary-500/20">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {nt.shifts.activeShiftSynced}
-              </span>
-            </div>
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
+                  <Stethoscope size={18} className="stroke-[2.2]" />
+                </div>
+                <h2 className="text-base sm:text-lg font-bold text-neutral-900 dark:text-white tracking-tight">
+                  {shiftTitle}
+                </h2>
+              </div>
 
-            <div>
-              <h2 className="text-xl md:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-                <Stethoscope size={22} className="text-primary-400" />
-                {shiftTitle}
-              </h2>
-              <div className="flex flex-wrap items-center gap-4 text-xs text-neutral-400 mt-2">
-                <span className="flex items-center gap-1.5">
-                  <Clock size={14} className="text-neutral-400" />
-                  {shiftTiming}
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-500/20">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                  {nt.shifts.activeAssignment}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <MapPin size={14} className="text-neutral-400" />
-                  {shiftWard}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Building2 size={14} className="text-neutral-400" />
-                  {currentUser?.hospitalName || 'NexaCare Central Hospital'}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <Users size={14} className="text-neutral-400" />
-                  Nurse ID: #{activeNurseId} ({currentUser?.name || 'Nurse Clara Oswald'})
-                </span>
+                <StatusBadge status={shiftStatus} />
               </div>
             </div>
 
+            {/* Shift Details Inline */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-neutral-600 dark:text-neutral-400 font-medium">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
+                <span>{shiftTiming}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
+                <span>{shiftWard}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Building2 size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
+                <span>{currentUser?.hospitalName || 'NexaCare Central Hospital'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-neutral-800 dark:text-neutral-200 font-semibold">
+                <Users size={13} className="text-neutral-400 dark:text-neutral-500 shrink-0" />
+                <span>Nurse ID: #{activeNurseId} ({currentUser?.name || 'Sayali Sutar'})</span>
+              </span>
+            </div>
+
             {currentShiftDetail?.notes && (
-              <p className="text-xs text-neutral-300 bg-black/20 px-3 py-1.5 rounded-lg border border-white/5 inline-block">
-                📋 <span className="font-semibold">{nt.shifts.supervisorNote}:</span> {currentShiftDetail.notes}
+              <p className="text-xs text-neutral-600 dark:text-neutral-400 bg-neutral-50 dark:bg-neutral-800/60 px-2.5 py-1 rounded-lg border border-neutral-200/60 dark:border-neutral-700/60 inline-flex items-center gap-1.5">
+                <span>📋</span>
+                <span>
+                  <strong className="font-semibold text-neutral-800 dark:text-neutral-200">{nt.shifts.supervisorNote}:</strong>{' '}
+                  {currentShiftDetail.notes}
+                </span>
               </p>
             )}
           </div>
 
-          {/* Attendance Action Box */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-white/[0.03] p-3.5 rounded-2xl border border-white/10 backdrop-blur-md">
-            <div className="text-left sm:text-right pr-2">
-              <p className="text-[11px] text-neutral-400 font-medium">{nt.shifts.todaysAttendance}</p>
-              <p className="text-xs font-bold text-white mt-0.5">
+          {/* Right: Attendance Status & Compact Actions */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2 lg:pt-0 border-t lg:border-t-0 lg:border-l border-neutral-200/80 dark:border-neutral-800 lg:pl-4 shrink-0">
+            <div className="text-left lg:text-right">
+              <span className="text-[10px] uppercase font-bold tracking-wider text-neutral-400 dark:text-neutral-500 block">
+                {nt.shifts.todaysAttendance}
+              </span>
+              <span className="text-xs sm:text-sm font-bold text-neutral-900 dark:text-white mt-0.5 block">
                 {isCheckedIn
                   ? `Checked In at ${todayAttendance?.checkIn || '07:00 AM'}`
                   : isCompletedToday
                   ? `Shift Completed (${todayAttendance?.checkIn} - ${todayAttendance?.checkOut})`
                   : 'Not Checked In Yet'}
-              </p>
+              </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {isCheckedIn ? (
                 <>
                   <Button
                     variant="destructive"
-                    size="default"
+                    size="sm"
                     disabled={isMarkingAttendance}
                     onClick={() => handleCheckOut()}
-                    className="shadow-lg shadow-rose-600/30 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white hover:text-white font-bold text-sm px-4 py-2.5 rounded-xl border border-rose-500/50 flex items-center gap-2 transition-all cursor-pointer"
+                    className="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                     title="Mark Attendance Check-Out"
                   >
                     {isMarkingAttendance ? (
-                      <RefreshCw size={16} className="animate-spin text-white" />
+                      <RefreshCw size={13} className="animate-spin text-white" />
                     ) : (
-                      <LogOut size={16} className="text-white stroke-[2.2]" />
+                      <LogOut size={13} className="text-white stroke-[2.2]" />
                     )}
-                    <span className="font-bold tracking-wide text-white">{nt.shifts.checkOutDuty}</span>
+                    <span>{nt.shifts.checkOutDuty}</span>
                   </Button>
                 </>
               ) : isCompletedToday ? (
                 <>
                   <Button
                     variant="secondary"
-                    size="default"
+                    size="sm"
                     disabled={isMarkingAttendance}
                     onClick={() => handleCheckIn()}
-                    className="shadow-md shadow-emerald-600/20 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white hover:text-white font-bold text-sm px-4 py-2.5 rounded-xl border border-emerald-500/50 flex items-center gap-2 transition-all cursor-pointer"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                   >
                     {isMarkingAttendance ? (
-                      <RefreshCw size={16} className="animate-spin text-white" />
+                      <RefreshCw size={13} className="animate-spin text-white" />
                     ) : (
-                      <LogIn size={16} className="text-white stroke-[2.2]" />
+                      <LogIn size={13} className="text-white stroke-[2.2]" />
                     )}
-                    <span className="font-bold tracking-wide text-white">{nt.shifts.checkInAgain}</span>
+                    <span>{nt.shifts.checkInAgain}</span>
                   </Button>
                   <Button
-                    variant="destructive"
-                    size="default"
+                    variant="outline"
+                    size="sm"
                     disabled={isMarkingAttendance}
                     onClick={() => handleCheckOut()}
-                    className="bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white hover:text-white font-bold text-sm px-4 py-2.5 rounded-xl border border-rose-500/50 flex items-center gap-2 shadow-md shadow-rose-600/20 transition-all cursor-pointer"
+                    className="border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                     title="Mark attendance check-out"
                   >
                     {isMarkingAttendance ? (
-                      <RefreshCw size={16} className="animate-spin text-white" />
+                      <RefreshCw size={13} className="animate-spin text-neutral-500" />
                     ) : (
-                      <LogOut size={16} className="text-white stroke-[2.2]" />
+                      <LogOut size={13} className="text-neutral-500 dark:text-neutral-400 stroke-[2.2]" />
                     )}
-                    <span className="font-bold tracking-wide text-white">{nt.shifts.thCheckOut}</span>
+                    <span>{nt.shifts.thCheckOut}</span>
                   </Button>
                 </>
               ) : (
                 <>
                   <Button
                     variant="secondary"
-                    size="default"
+                    size="sm"
                     disabled={isMarkingAttendance}
                     onClick={() => handleCheckIn()}
-                    className="shadow-lg shadow-emerald-600/30 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white hover:text-white font-bold text-sm px-4 py-2.5 rounded-xl border border-emerald-500/50 flex items-center gap-2 transition-all cursor-pointer"
+                    className="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs h-8 px-3 rounded-lg shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                   >
                     {isMarkingAttendance ? (
-                      <RefreshCw size={16} className="animate-spin text-white" />
+                      <RefreshCw size={13} className="animate-spin text-white" />
                     ) : (
-                      <LogIn size={16} className="text-white stroke-[2.2]" />
+                      <LogIn size={13} className="text-white stroke-[2.2]" />
                     )}
-                    <span className="font-bold tracking-wide text-white">{nt.shifts.checkInDuty}</span>
+                    <span>Check In</span>
                   </Button>
                   <Button
-                    variant="destructive"
-                    size="default"
+                    variant="outline"
+                    size="sm"
                     disabled={isMarkingAttendance}
                     onClick={() => handleCheckOut()}
-                    className="shadow-lg shadow-rose-600/20 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white hover:text-white font-bold text-sm px-4 py-2.5 rounded-xl border border-rose-500/50 flex items-center gap-2 transition-all cursor-pointer"
+                    className="border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold text-xs h-8 px-3 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                     title="Mark attendance check-out"
                   >
                     {isMarkingAttendance ? (
-                      <RefreshCw size={16} className="animate-spin text-white" />
+                      <RefreshCw size={13} className="animate-spin text-neutral-500" />
                     ) : (
-                      <LogOut size={16} className="text-white stroke-[2.2]" />
+                      <LogOut size={13} className="text-neutral-500 dark:text-neutral-400 stroke-[2.2]" />
                     )}
-                    <span className="font-bold tracking-wide text-white">{nt.shifts.thCheckOut}</span>
+                    <span>Check Out</span>
                   </Button>
                 </>
               )}
@@ -780,16 +885,16 @@ export function NurseShiftsPage() {
                   });
                   setShowAttendanceModal(true);
                 }}
-                className="h-10 px-3.5 border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 hover:text-white font-bold text-xs flex items-center gap-1.5 rounded-xl transition-all cursor-pointer"
+                className="border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300 font-semibold text-xs h-8 px-2.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
                 title="Open attendance details modal"
               >
-                <ClipboardCheck size={16} className="text-emerald-400 stroke-[2.2]" />
-                <span className="hidden md:inline font-bold tracking-wide">{nt.shifts.recordAttendance}</span>
+                <ClipboardCheck size={14} className="text-neutral-600 dark:text-neutral-400 stroke-[2.2] shrink-0" />
+                <span>Record Attendance</span>
               </Button>
             </div>
           </div>
         </div>
-      </GlassCard>
+      </div>
 
       {/* Metrics Row matching Patient Management BentoGrid */}
       <BentoGrid className="!grid !grid-cols-2 md:!grid-cols-4 !gap-2 sm:!gap-2.5 lg:!gap-3 min-w-0">
@@ -800,7 +905,10 @@ export function NurseShiftsPage() {
             hint={nt.shifts.scheduledShiftsHint}
             icon={CalendarDays}
             color="blue"
-            className="transition-all duration-200 h-full"
+            className="cursor-pointer transition-all duration-200 h-full hover:scale-[1.02]"
+            role="button"
+            tabIndex={0}
+            onClick={() => setShowAddShiftModal(true)}
           />
         </BentoCell>
 
@@ -855,10 +963,16 @@ export function NurseShiftsPage() {
           <GlassCard className="p-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <div>
-                <h4 className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
-                  <Calendar size={16} className="text-primary-500 dark:text-primary-400" />
-                  {nt.shifts.scheduledShifts}
-                </h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="font-bold text-sm text-neutral-900 dark:text-white flex items-center gap-2">
+                    <Calendar size={16} className="text-primary-500 dark:text-primary-400 stroke-[2.2]" />
+                    <span>{nt.shifts.scheduledShifts}</span>
+                  </h4>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                    <CalendarDays size={12} className="stroke-[2.2] text-blue-600 dark:text-blue-400" />
+                    Schedule Nurse Shift
+                  </span>
+                </div>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
@@ -870,7 +984,7 @@ export function NurseShiftsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <SearchFilterBar
                   searchValue={shiftSearch}
                   onSearchChange={setShiftSearch}
@@ -880,6 +994,16 @@ export function NurseShiftsPage() {
                   filterOptions={['All', 'Scheduled', 'Completed', 'Absent']}
                   onFilterChange={setShiftFilter}
                 />
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={() => setShowAddShiftModal(true)}
+                  className="h-9 px-3.5 text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold flex items-center gap-2 rounded-xl shadow-md shadow-blue-600/30 border border-blue-500/50 transition-all cursor-pointer"
+                  title="Schedule Nurse Shift"
+                >
+                  <Plus size={16} className="text-white stroke-[2.2] shrink-0" />
+                  <span className="font-bold tracking-wide text-white">{nt.shifts.scheduleNurseShift || 'Schedule Nurse Shift'}</span>
+                </Button>
               </div>
             </div>
 
@@ -930,7 +1054,7 @@ export function NurseShiftsPage() {
                   render: (r: ShiftEntry) => <StatusBadge status={r.status} />,
                 },
               ]}
-              emptyText="No shifts allotted to this nurse currently. Shifts are assigned by the supervisor or hospital administration."
+              emptyText="No shifts allotted to this nurse currently. Click 'Schedule Nurse Shift' to assign a new shift."
             />
           </GlassCard>
 
@@ -1195,21 +1319,25 @@ export function NurseShiftsPage() {
       {/* Record Nurse Attendance Modal (POST /api/v1/nurses/{nurse_id}/attendance) */}
       {showAttendanceModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
-            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-              <div>
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <ClipboardCheck size={22} className="text-emerald-400 stroke-[2.2]" />
-                  <span className="font-bold text-white tracking-tight">Record Nurse Attendance</span>
-                </h3>
-                <p className="text-xs text-neutral-300 mt-0.5">
-                  Record shift duty check-in or check-out attendance
-                </p>
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
+            <div className="flex items-center justify-between pb-4 border-b border-neutral-200 dark:border-white/10">
+              <div className="flex items-center gap-2.5">
+                <div className="h-10 w-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-500/40 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <ClipboardCheck size={22} className="stroke-[2.2]" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-neutral-900 dark:text-white tracking-tight">
+                    Record Nurse Attendance
+                  </h3>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                    Record shift duty check-in or check-out attendance
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAttendanceModal(false)}
-                className="text-neutral-400 hover:text-white p-1 rounded-lg hover:bg-white/5 transition-colors"
+                className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white p-1 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>
@@ -1218,7 +1346,7 @@ export function NurseShiftsPage() {
             <form onSubmit={handleRecordAttendanceSubmit} className="space-y-4 pt-4">
               {/* Action Selection: Check In vs Check Out */}
               <div>
-                <label className="block text-xs font-bold text-neutral-200 mb-2">
+                <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-2">
                   Select Action
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -1227,8 +1355,8 @@ export function NurseShiftsPage() {
                     onClick={() => setAttendanceForm(f => ({ ...f, action: 'check_in' }))}
                     className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                       attendanceForm.action === 'check_in'
-                        ? 'border-emerald-500 bg-emerald-500/25 text-emerald-200 shadow-md shadow-emerald-500/20'
-                        : 'border-white/10 bg-white/[0.02] text-neutral-300 hover:text-white hover:bg-white/5'
+                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-200 shadow-md shadow-emerald-500/20'
+                        : 'border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/[0.02] text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5'
                     }`}
                   >
                     <LogIn size={16} className="stroke-[2.2]" />
@@ -1239,8 +1367,8 @@ export function NurseShiftsPage() {
                     onClick={() => setAttendanceForm(f => ({ ...f, action: 'check_out' }))}
                     className={`flex items-center justify-center gap-2 p-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                       attendanceForm.action === 'check_out'
-                        ? 'border-sky-500 bg-sky-500/25 text-sky-200 shadow-md shadow-sky-500/20'
-                        : 'border-white/10 bg-white/[0.02] text-neutral-300 hover:text-white hover:bg-white/5'
+                        ? 'border-sky-500 bg-sky-50 dark:bg-sky-500/25 text-sky-700 dark:text-sky-200 shadow-md shadow-sky-500/20'
+                        : 'border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-white/[0.02] text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5'
                     }`}
                   >
                     <LogOut size={16} className="stroke-[2.2]" />
@@ -1250,14 +1378,14 @@ export function NurseShiftsPage() {
               </div>
 
               {/* Date & Current Time Summary */}
-              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-white/[0.03] border border-white/10">
+              <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200 dark:border-white/10">
                 <div>
-                  <span className="text-[10px] text-neutral-400 uppercase tracking-wider block font-semibold">Date</span>
-                  <span className="text-xs font-bold text-white mt-0.5 block">{todayStr}</span>
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block font-semibold">Date</span>
+                  <span className="text-xs font-bold text-neutral-900 dark:text-white mt-0.5 block">{todayStr}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] text-neutral-400 uppercase tracking-wider block font-semibold">Recorded At</span>
-                  <span className="text-xs font-bold text-emerald-400 mt-0.5 block">
+                  <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase tracking-wider block font-semibold">Recorded At</span>
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5 block">
                     {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
@@ -1265,24 +1393,24 @@ export function NurseShiftsPage() {
 
               {/* Optional Notes / Remarks */}
               <div>
-                <label className="block text-xs font-semibold text-neutral-200 mb-1">
+                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-200 mb-1">
                   Remarks / Notes (Optional)
                 </label>
                 <Input
-                  className="bg-neutral-900 border-white/15 text-xs text-white placeholder:text-neutral-500"
+                  className="bg-white dark:bg-neutral-900 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400"
                   placeholder="e.g. Arrived on time for ICU shift duty..."
                   value={attendanceForm.notes}
                   onChange={e => setAttendanceForm(f => ({ ...f, notes: e.target.value }))}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-200 dark:border-white/10">
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => setShowAttendanceModal(false)}
-                  className="text-neutral-300 hover:text-white hover:bg-white/10"
+                  className="text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 font-medium"
                 >
                   Cancel
                 </Button>
@@ -1307,6 +1435,174 @@ export function NurseShiftsPage() {
                   <span className="font-bold tracking-wide text-white">
                     {attendanceForm.action === 'check_in' ? 'Record Attendance (Check In)' : 'Record Attendance (Check Out)'}
                   </span>
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Schedule Nurse Shift Modal (Swagger: POST /api/v1/nurses/{nurse_id}/shifts) */}
+      {showAddShiftModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-white/10 rounded-2xl w-full max-w-lg p-6 shadow-2xl relative space-y-4">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-4 border-b border-neutral-200 dark:border-white/10">
+              <div className="flex items-center gap-3">
+                <div className="h-11 w-11 rounded-xl bg-blue-50 dark:bg-blue-500/20 border border-blue-200 dark:border-blue-500/40 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0 shadow-xs">
+                  <CalendarDays size={22} className="stroke-[2.2] text-blue-600 dark:text-blue-400" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg md:text-xl font-bold text-neutral-900 dark:text-white tracking-tight flex items-center gap-2">
+                      Schedule Nurse Shift
+                    </h3>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/20">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500 dark:bg-blue-400 animate-pulse" />
+                      New Shift Assignment
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 font-medium mt-0.5">
+                    Configure duty rotation, timing, and ward assignment for nurse
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddShiftModal(false)}
+                className="text-neutral-400 hover:text-neutral-700 dark:hover:text-white p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                title="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateShift} className="space-y-4 pt-2">
+              {/* Nurse Identification Banner */}
+              <div className="flex items-center justify-between p-3 rounded-xl bg-neutral-50 dark:bg-white/[0.04] border border-neutral-200 dark:border-white/10 text-xs">
+                <span className="text-neutral-500 dark:text-neutral-400 font-semibold">Assigned Nurse:</span>
+                <span className="text-neutral-900 dark:text-white font-bold flex items-center gap-1.5">
+                  <Users size={14} className="text-primary-600 dark:text-primary-400" />
+                  {currentUser?.name || 'Nurse Clara Oswald'} (ID: #{activeNurseId})
+                </span>
+              </div>
+
+              {/* Shift Name / Rotation Template Selector */}
+              <div>
+                <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
+                  Shift Name <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  className="w-full h-10 rounded-xl border border-neutral-300 dark:border-white/15 bg-white dark:bg-neutral-950 text-neutral-900 dark:text-white px-3 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:border-blue-500 transition-all cursor-pointer"
+                  value={newShiftForm.shift_name}
+                  onChange={e => {
+                    const name = e.target.value;
+                    let start = '07:00:00';
+                    let end = '19:00:00';
+                    if (name === 'Morning Shift') { start = '06:00:00'; end = '14:00:00'; }
+                    else if (name === 'Afternoon Shift') { start = '14:00:00'; end = '22:00:00'; }
+                    else if (name === 'Night Shift') { start = '22:00:00'; end = '06:00:00'; }
+                    setNewShiftForm(f => ({ ...f, shift_name: name, start_time: start, end_time: end }));
+                  }}
+                >
+                  <option value="Day Shift" className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white">Day Shift (07:00 AM - 07:00 PM) • 12 Hours</option>
+                  <option value="Morning Shift" className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white">Morning Shift (06:00 AM - 02:00 PM) • 8 Hours</option>
+                  <option value="Afternoon Shift" className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white">Afternoon Shift (02:00 PM - 10:00 PM) • 8 Hours</option>
+                  <option value="Night Shift" className="bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white">Night Shift (10:00 PM - 06:00 AM) • 8 Hours</option>
+                </select>
+              </div>
+
+              {/* Date and Ward */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
+                    Shift Date <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    type="date"
+                    className="bg-white dark:bg-neutral-950 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white h-10 rounded-xl font-medium"
+                    value={newShiftForm.shift_date}
+                    onChange={e => setNewShiftForm(f => ({ ...f, shift_date: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
+                    Ward / Unit
+                  </label>
+                  <Input
+                    className="bg-white dark:bg-neutral-950 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-10 rounded-xl font-medium"
+                    value={newShiftForm.ward}
+                    onChange={e => setNewShiftForm(f => ({ ...f, ward: e.target.value }))}
+                    placeholder="e.g. ICU & General"
+                  />
+                </div>
+              </div>
+
+              {/* Start Time and End Time */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
+                    Start Time <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    type="time"
+                    className="bg-white dark:bg-neutral-950 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white h-10 rounded-xl font-medium"
+                    value={newShiftForm.start_time.slice(0, 5)}
+                    onChange={e => setNewShiftForm(f => ({ ...f, start_time: `${e.target.value}:00` }))}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
+                    End Time <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    type="time"
+                    className="bg-white dark:bg-neutral-950 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white h-10 rounded-xl font-medium"
+                    value={newShiftForm.end_time.slice(0, 5)}
+                    onChange={e => setNewShiftForm(f => ({ ...f, end_time: `${e.target.value}:00` }))}
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Notes / Instructions */}
+              <div>
+                <label className="block text-xs font-bold text-neutral-800 dark:text-neutral-100 mb-1.5">
+                  Notes / Instructions
+                </label>
+                <Input
+                  className="bg-white dark:bg-neutral-950 border-neutral-300 dark:border-white/15 text-xs text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 h-10 rounded-xl font-medium"
+                  placeholder="Optional shift notes..."
+                  value={newShiftForm.notes}
+                  onChange={e => setNewShiftForm(f => ({ ...f, notes: e.target.value }))}
+                />
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex justify-end items-center gap-2 pt-3 border-t border-neutral-200 dark:border-white/10">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowAddShiftModal(false)}
+                  className="text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 rounded-xl font-medium"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="default"
+                  disabled={isCreatingShift}
+                  className="bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow-lg shadow-blue-600/30 border border-blue-500/50 flex items-center gap-2 transition-all cursor-pointer"
+                >
+                  {isCreatingShift ? (
+                    <RefreshCw size={16} className="animate-spin text-white" />
+                  ) : (
+                    <CalendarDays size={16} className="text-white stroke-[2.2]" />
+                  )}
+                  <span className="font-bold tracking-wide text-white">Schedule Shift</span>
                 </Button>
               </div>
             </form>

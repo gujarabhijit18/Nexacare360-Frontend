@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Users,
   Bell,
@@ -25,6 +25,7 @@ import {
   Search,
   Filter,
   Eye,
+  RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApp } from '@/context/AppContext';
@@ -34,6 +35,7 @@ import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { getInsightsForRole } from '@/utils/dataSelectors';
 import { getPatientNurseStatus } from '@/modules/nurse/data';
@@ -45,6 +47,9 @@ import {
   getNurseDashboardApi,
   getBedAnalyticsSummaryApi,
   listNursePatientsApi,
+  listNurseMedicationSchedulesApi,
+  listNurseTasksApi,
+  listNurseShiftsApi,
   parseNurseId,
   type NurseDashboardResponse,
 } from '@/api/api';
@@ -64,6 +69,8 @@ export function NurseDashboard() {
     currentUser,
     currentNurseId,
     triggerEmergencyAlert,
+    refreshPatients,
+    refreshAppointments,
   } = useApp();
   const { goTo } = useRoleNav();
   const { nt, t } = useNurseTranslation();
@@ -79,53 +86,114 @@ export function NurseDashboard() {
   const [dashboardData, setDashboardData] = useState<NurseDashboardResponse | null>(null);
   const [bedSummary, setBedSummary] = useState<any | null>(null);
   const [liveAssignedPatients, setLiveAssignedPatients] = useState<any[]>([]);
+  const [liveUpcomingMeds, setLiveUpcomingMeds] = useState<any[]>([]);
+  const [liveRecentActivities, setLiveRecentActivities] = useState<any[]>([]);
+  const [liveShifts, setLiveShifts] = useState<any[]>([]);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
   const [tableView, setTableView] = useState<'all' | 'patients' | 'medications' | 'activities' | 'census'>('all');
 
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchAllDashboardData() {
-      try {
+  const fetchAllDashboardData = useCallback(async (isManual = false) => {
+    try {
+      if (isManual) {
+        setRefreshing(true);
+      } else {
         setLoading(true);
-        const [dashRes, bedRes, patRes] = await Promise.allSettled([
-          getNurseDashboardApi(),
-          getBedAnalyticsSummaryApi(),
-          listNursePatientsApi(nurseId),
-        ]);
-
-        if (!isMounted) return;
-
-        if (dashRes.status === 'fulfilled' && dashRes.value?.data) {
-          setDashboardData(dashRes.value.data);
-        }
-
-        if (bedRes.status === 'fulfilled' && bedRes.value?.data) {
-          setBedSummary(bedRes.value.data);
-        }
-
-        if (patRes.status === 'fulfilled') {
-          const rawPat: any = (patRes.value as any)?.data ?? patRes.value;
-          const patItems = Array.isArray(rawPat?.items)
-            ? rawPat.items
-            : Array.isArray(rawPat)
-            ? rawPat
-            : [];
-          if (patItems.length > 0) {
-            setLiveAssignedPatients(patItems);
-          }
-        }
-      } catch (err) {
-        console.error('Failed to fetch nurse dashboard API data:', err);
-      } finally {
-        if (isMounted) setLoading(false);
       }
+      const [dashRes, bedRes, patRes, medRes, taskRes, shiftRes] = await Promise.allSettled([
+        getNurseDashboardApi(),
+        getBedAnalyticsSummaryApi(),
+        listNursePatientsApi(nurseId),
+        listNurseMedicationSchedulesApi(),
+        listNurseTasksApi(nurseId),
+        listNurseShiftsApi(nurseId),
+        refreshPatients ? refreshPatients() : Promise.resolve(),
+        refreshAppointments ? refreshAppointments() : Promise.resolve(),
+      ]);
+
+      if (dashRes.status === 'fulfilled' && dashRes.value?.data) {
+        setDashboardData(dashRes.value.data);
+      }
+
+      if (bedRes.status === 'fulfilled' && bedRes.value?.data) {
+        setBedSummary(bedRes.value.data);
+      }
+
+      if (patRes.status === 'fulfilled') {
+        const rawPat: any = (patRes.value as any)?.data ?? patRes.value;
+        const patItems = Array.isArray(rawPat?.items)
+          ? rawPat.items
+          : Array.isArray(rawPat)
+          ? rawPat
+          : [];
+        if (patItems.length > 0) {
+          setLiveAssignedPatients(patItems);
+        }
+      }
+
+      if (medRes.status === 'fulfilled') {
+        const rawMeds: any = (medRes.value as any)?.data ?? medRes.value;
+        const medItems = Array.isArray(rawMeds?.items)
+          ? rawMeds.items
+          : Array.isArray(rawMeds)
+          ? rawMeds
+          : [];
+        if (medItems.length > 0) {
+          setLiveUpcomingMeds(medItems);
+        }
+      }
+
+      if (taskRes.status === 'fulfilled') {
+        const rawTasks: any = (taskRes.value as any)?.data ?? taskRes.value;
+        const taskItems = Array.isArray(rawTasks?.items)
+          ? rawTasks.items
+          : Array.isArray(rawTasks)
+          ? rawTasks
+          : [];
+        if (taskItems.length > 0) {
+          setLiveRecentActivities(taskItems.map((t: any, idx: number) => ({
+            id: t.id || idx + 1,
+            action: t.type || t.status || 'task_update',
+            resource: t.patient_name || 'nurse_station',
+            details: t.notes || t.description || `${t.type || 'Clinical Task'} recorded for ${t.patient_name || 'Inpatient'}`,
+            created_at: t.due_date || t.created_at || new Date().toISOString(),
+          })));
+        }
+      }
+
+      if (shiftRes.status === 'fulfilled') {
+        const rawShifts: any = (shiftRes.value as any)?.data ?? shiftRes.value;
+        const shiftItems = Array.isArray(rawShifts?.items)
+          ? rawShifts.items
+          : Array.isArray(rawShifts)
+          ? rawShifts
+          : [];
+        if (shiftItems.length > 0) {
+          setLiveShifts(shiftItems);
+        }
+      }
+
+      setLastRefreshedAt(new Date());
+
+      if (isManual) {
+        toast.success(nt.common.refreshSuccess || 'Dashboard data refreshed successfully');
+      }
+    } catch (err) {
+      console.error('Failed to fetch nurse dashboard API data:', err);
+      if (isManual) {
+        toast.error('Failed to refresh dashboard data');
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-    fetchAllDashboardData();
-    return () => {
-      isMounted = false;
-    };
-  }, [nurseId]);
+  }, [nurseId, nt, refreshPatients, refreshAppointments]);
+
+  useEffect(() => {
+    fetchAllDashboardData(false);
+  }, [fetchAllDashboardData]);
 
   const patient = patients.find(p => p.id === selectedId) || patients[0];
   const assignedPatients = patients.filter(p => p.status !== 'Discharged');
@@ -216,18 +284,29 @@ export function NurseDashboard() {
     },
   ];
 
-  const upcomingMeds = rawUpcomingMeds.length > 0
-    ? rawUpcomingMeds.map((m, idx) => ({
+  const upcomingMeds = liveUpcomingMeds.length > 0
+    ? liveUpcomingMeds.map((m, idx) => ({
         patient_id: m.patient_id || idx + 1,
-        patient_name: m.patient_name || `Patient #${m.patient_id || idx + 1}`,
-        room: displayPatients.find(p => String(p.id) === String(m.patient_id))?.room || `Ward-${101 + (idx % 3)}`,
-        medicine_name: m.medicine_name || 'Prescribed Medicine',
-        dosage: (m as any).dosage || 'Standard dose',
-        route: (m as any).route || 'Oral',
-        scheduled_time: m.scheduled_time || '02:00 PM',
-        status: (m as any).status || (idx === 0 ? 'Due Soon' : 'Scheduled'),
+        patient_name: m.patient_name || m.patient || `Patient #${m.patient_id || idx + 1}`,
+        room: m.room || displayPatients.find(p => String(p.id) === String(m.patient_id))?.room || `Ward-${101 + (idx % 3)}`,
+        medicine_name: m.medicine_name || m.name || 'Prescribed Medicine',
+        dosage: m.dosage || m.dose || 'Standard dose',
+        route: m.route || 'Oral',
+        scheduled_time: m.scheduled_time || m.time || '02:00 PM',
+        status: m.status || (idx === 0 ? 'Due Soon' : 'Scheduled'),
       }))
-    : defaultUpcomingMeds;
+    : (rawUpcomingMeds.length > 0
+        ? rawUpcomingMeds.map((m, idx) => ({
+            patient_id: m.patient_id || idx + 1,
+            patient_name: m.patient_name || `Patient #${m.patient_id || idx + 1}`,
+            room: displayPatients.find(p => String(p.id) === String(m.patient_id))?.room || `Ward-${101 + (idx % 3)}`,
+            medicine_name: m.medicine_name || 'Prescribed Medicine',
+            dosage: (m as any).dosage || 'Standard dose',
+            route: (m as any).route || 'Oral',
+            scheduled_time: m.scheduled_time || '02:00 PM',
+            status: (m as any).status || (idx === 0 ? 'Due Soon' : 'Scheduled'),
+          }))
+        : defaultUpcomingMeds);
 
   // 3. Recent Activities Data Preparation
   const rawActivities = dashboardData?.recent_activities || [];
@@ -237,7 +316,7 @@ export function NurseDashboard() {
     { id: 3, action: 'vital_check', resource: 'telemetry', details: 'Vitals recorded for Bed-101 (HR: 75, SpO2: 98%)', created_at: new Date(Date.now() - 90 * 60000).toISOString() },
     { id: 4, action: 'shift_handoff', resource: 'nurse_station', details: 'Mid-day shift patient status verified', created_at: new Date(Date.now() - 150 * 60000).toISOString() },
   ];
-  const recentActivities = rawActivities.length > 0 ? rawActivities : defaultActivities;
+  const recentActivities = liveRecentActivities.length > 0 ? liveRecentActivities : (rawActivities.length > 0 ? rawActivities : defaultActivities);
 
   // Table search & filter states
   const [patientSearch, setPatientSearch] = useState('');
@@ -290,9 +369,11 @@ export function NurseDashboard() {
   }, [recentActivities, activitySearch]);
 
   // 4. Shift & Station Details Data
-  const activeShiftItem = dashboardData?.shift_details?.[0];
+  const activeShiftItem = liveShifts.length > 0
+    ? liveShifts[0]
+    : dashboardData?.shift_details?.[0];
   const shiftText = activeShiftItem
-    ? `${activeShiftItem.shift_name} (${activeShiftItem.start_time} - ${activeShiftItem.end_time})`
+    ? `${activeShiftItem.shift_name || activeShiftItem.shift || 'Duty Shift'} (${activeShiftItem.start_time || '08:00 AM'} - ${activeShiftItem.end_time || '04:00 PM'})`
     : (currentUser?.shift || 'Morning Shift (08:00 AM - 04:00 PM)');
 
   // 5. Alerts Logic
@@ -347,10 +428,10 @@ export function NurseDashboard() {
   };
 
   const vitalsList = patient ? [
-    { label: nt.dashboard.heartRate, value: `${patient.vitals?.heartRate || 75} bpm`, icon: Heart, color: 'text-rose-400', pct: Math.min((patient.vitals?.heartRate || 75) / 130 * 100, 100), status: 'Normal' },
-    { label: nt.dashboard.bloodPressure, value: patient.vitals?.bloodPressure || '120/80', icon: Activity, color: 'text-blue-400', pct: 75, status: 'Optimal' },
-    { label: nt.dashboard.spo2Level, value: `${patient.vitals?.oxygenLevel || 98}%`, icon: Activity, color: 'text-cyan-400', pct: patient.vitals?.oxygenLevel || 98, status: (patient.vitals?.oxygenLevel || 98) < 95 ? 'Low' : 'Good' },
-    { label: nt.dashboard.temperature, value: patient.vitals?.temperature || '98.6°F', icon: Activity, color: 'text-amber-400', pct: 96, status: 'Afebrile' },
+    { label: nt.dashboard.heartRate, value: `${patient.vitals?.heartRate || 75} bpm`, icon: Heart, color: 'text-rose-400', pct: Math.min((patient.vitals?.heartRate || 75) / 130 * 100, 100), status: nt.dashboard.stable },
+    { label: nt.dashboard.bloodPressure, value: patient.vitals?.bloodPressure || '120/80', icon: Activity, color: 'text-blue-400', pct: 75, status: nt.dashboard.stable },
+    { label: nt.dashboard.spo2Level, value: `${patient.vitals?.oxygenLevel || 98}%`, icon: Activity, color: 'text-cyan-400', pct: patient.vitals?.oxygenLevel || 98, status: (patient.vitals?.oxygenLevel || 98) < 95 ? nt.dashboard.critical : nt.dashboard.stable },
+    { label: nt.dashboard.temperature, value: patient.vitals?.temperature || '98.6°F', icon: Activity, color: 'text-amber-400', pct: 96, status: nt.dashboard.stable },
   ] : [];
 
   return (
@@ -363,19 +444,24 @@ export function NurseDashboard() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl md:text-2xl font-extrabold text-white tracking-tight">{nt.dashboard.stationTitle}</h1>
+              <h1 className="text-xl md:text-2xl font-extrabold text-neutral-900 dark:text-white tracking-tight">{nt.dashboard.stationTitle}</h1>
               {loading && (
-                <span className="flex items-center text-[11px] text-cyan-400 gap-1 bg-cyan-500/10 px-2.5 py-0.5 rounded-full border border-cyan-500/20">
+                <span className="flex items-center text-[11px] text-cyan-600 dark:text-cyan-400 gap-1 bg-cyan-500/10 px-2.5 py-0.5 rounded-full border border-cyan-500/20">
                   <Loader2 size={11} className="animate-spin" /> {nt.common.syncing}
                 </span>
               )}
             </div>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-200">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-200">{activeShiftItem?.ward || 'ICU & General Inpatient Care'}</span>
+            <p className="text-xs text-neutral-500 dark:text-neutral-300 mt-0.5">
+              {nt.dashboard.activeShift}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{shiftText}</span> · {nt.dashboard.wardTitle}: <span className="font-semibold text-neutral-800 dark:text-neutral-100">{activeShiftItem?.ward || 'ICU & General Inpatient Care'}</span> · <span className="text-[11px] text-neutral-400">{nt.dashboard.synced}: {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
+          <RefreshButton
+            onClick={() => fetchAllDashboardData(true)}
+            loading={refreshing || loading}
+            title={nt.dashboard.refreshDashboard || nt.common.refresh}
+          />
           <Button
             variant="destructive"
             size="sm"
@@ -454,7 +540,7 @@ export function NurseDashboard() {
         </BentoCell>
         <BentoCell>
           <StatCard
-            title={t('nurse.dashboard.criticalAlerts', 'Critical Alerts')}
+            title={nt.dashboard.criticalAlerts}
             value={loading ? '...' : unreadAlertsCount}
             icon={Bell}
             color="rose"
@@ -495,13 +581,13 @@ export function NurseDashboard() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-neutral-900 dark:text-white tracking-tight">Clinical Inpatient Station Tables</h2>
+                <h2 className="text-sm font-bold text-neutral-900 dark:text-white tracking-tight">{nt.dashboard.tablesSectionTitle}</h2>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20 font-bold">
-                  4 Live Tables Inline
+                  {nt.dashboard.tablesBadge}
                 </span>
               </div>
               <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                Assigned inpatients, scheduled medications, real-time audit log, and station bed census
+                {nt.dashboard.tablesSubtitle}
               </p>
             </div>
           </div>
@@ -624,13 +710,13 @@ export function NurseDashboard() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            Assigned Patients Status
+                            {nt.dashboard.assignedPatientsStatus}
                           </h3>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0">
-                            {filteredDisplayPatients.length} Active
+                            {filteredDisplayPatients.length} {nt.dashboard.active}
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Current inpatients under your care</p>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{nt.dashboard.assignedPatientsSubtitle}</p>
                       </div>
                     </div>
 
@@ -641,8 +727,8 @@ export function NurseDashboard() {
                           type="text"
                           value={patientSearch}
                           onChange={(e) => setPatientSearch(e.target.value)}
-                          placeholder="Search patient..."
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
+                          placeholder={nt.dashboard.searchPatientPlaceholder}
+                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-400 focus:outline-none focus:border-blue-500 transition-all"
                         />
                         {patientSearch && (
                           <button
@@ -655,27 +741,27 @@ export function NurseDashboard() {
                         )}
                       </div>
                       <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('patients')}>
-                        Patients
+                        {nt.dashboard.btnPatients}
                       </Button>
                     </div>
                   </div>
 
                   <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
                     <table className="w-full min-w-[520px] table-auto text-left text-xs">
-                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a]/95 backdrop-blur-sm text-[10px] text-neutral-600 dark:text-neutral-400 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
+                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
-                          <th className="px-3 py-2.5">Patient & Code</th>
-                          <th className="px-3 py-2.5">Room / Bed</th>
-                          <th className="px-3 py-2.5">Attending Doctor</th>
-                          <th className="px-3 py-2.5 text-center">Triage</th>
-                          <th className="px-3 py-2.5 text-right">Actions</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thPatientAndCode}</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thRoomAndBed}</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thAttendingDoctor}</th>
+                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thTriage}</th>
+                          <th className="px-3 py-2.5 text-right">{nt.common.actions}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
                         {filteredDisplayPatients.length === 0 ? (
                           <tr>
                             <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
-                              {patientSearch ? 'No matching patients found.' : 'No assigned patients recorded.'}
+                              {patientSearch ? nt.dashboard.noMatchingPatients : nt.dashboard.noAssignedPatients}
                             </td>
                           </tr>
                         ) : (
@@ -717,7 +803,7 @@ export function NurseDashboard() {
                                       setSelectedId(p.id);
                                       toast.info(`Viewing live telemetry for ${p.name}`);
                                     }}
-                                    title="Monitor Vitals Telemetry"
+                                    title={nt.dashboard.monitorTelemetry}
                                     variant="dark"
                                   />
                                 </td>
@@ -729,9 +815,9 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-white/[0.02] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
-                  <span>Click patient to focus vitals</span>
-                  <span className="font-semibold text-neutral-700 dark:text-neutral-300">Selected: {patient?.name || 'None'}</span>
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
+                  <span>{nt.dashboard.clickPatientFocus}</span>
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-100">{nt.dashboard.selected} {patient?.name || nt.common.none}</span>
                 </div>
               </div>
             )}
@@ -748,13 +834,13 @@ export function NurseDashboard() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            Upcoming Medications
+                            {nt.dashboard.upcomingMedsTitle}
                           </h3>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0">
-                            {filteredUpcomingMeds.length} Due
+                            {filteredUpcomingMeds.length} {nt.dashboard.due}
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Scheduled inpatient doses for this shift</p>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{nt.dashboard.upcomingMedsSubtitle}</p>
                       </div>
                     </div>
 
@@ -765,8 +851,8 @@ export function NurseDashboard() {
                           type="text"
                           value={medSearch}
                           onChange={(e) => setMedSearch(e.target.value)}
-                          placeholder="Search meds..."
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-none focus:border-amber-500 transition-all"
+                          placeholder={nt.dashboard.searchMedsSmallPlaceholder}
+                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-400 focus:outline-none focus:border-amber-500 transition-all"
                         />
                         {medSearch && (
                           <button
@@ -779,27 +865,27 @@ export function NurseDashboard() {
                         )}
                       </div>
                       <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('nurse-medications')}>
-                        Schedule
+                        {nt.dashboard.btnSchedule}
                       </Button>
                     </div>
                   </div>
 
                   <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
                     <table className="w-full min-w-[520px] table-auto text-left text-xs">
-                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a]/95 backdrop-blur-sm text-[10px] text-neutral-600 dark:text-neutral-400 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
+                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
-                          <th className="px-3 py-2.5">Medication & Dose</th>
-                          <th className="px-3 py-2.5">Patient & Bed</th>
-                          <th className="px-3 py-2.5 text-center">Scheduled Time</th>
-                          <th className="px-3 py-2.5 text-center">Status</th>
-                          <th className="px-3 py-2.5 text-right">Action</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thMedicationAndDose}</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thPatientAndBed}</th>
+                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thScheduledTime}</th>
+                          <th className="px-3 py-2.5 text-center">{nt.common.status}</th>
+                          <th className="px-3 py-2.5 text-right">{nt.dashboard.thAction}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
                         {filteredUpcomingMeds.length === 0 ? (
                           <tr>
                             <td colSpan={5} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
-                              {medSearch ? 'No matching medications found.' : 'No upcoming medication doses due.'}
+                              {medSearch ? nt.dashboard.noMatchingMeds : nt.dashboard.noUpcomingMeds}
                             </td>
                           </tr>
                         ) : (
@@ -828,7 +914,7 @@ export function NurseDashboard() {
                                     ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 font-bold'
                                     : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
                                 )}>
-                                  {med.status}
+                                  {med.status === 'Due Soon' ? nt.dashboard.dueSoon : (med.status === 'Scheduled' ? nt.dashboard.scheduled : med.status)}
                                 </span>
                               </td>
                               <td className="px-3 py-2 text-right">
@@ -841,7 +927,7 @@ export function NurseDashboard() {
                                     goTo('nurse-medications');
                                   }}
                                 >
-                                  Administer
+                                  {nt.dashboard.btnAdminister}
                                 </Button>
                               </td>
                             </tr>
@@ -851,9 +937,9 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-white/[0.02] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
-                  <span>Verify dose & wristband before dispensing</span>
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">Next Due: {upcomingMeds[0]?.scheduled_time || 'None'}</span>
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
+                  <span>{nt.dashboard.verifyDoseHint}</span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">{nt.dashboard.nextDue} {upcomingMeds[0]?.scheduled_time || nt.common.none}</span>
                 </div>
               </div>
             )}
@@ -878,13 +964,13 @@ export function NurseDashboard() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            Recent Station Activity
+                            {nt.dashboard.recentActivityTitle}
                           </h3>
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20 shrink-0">
-                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" /> Live Audit
+                            <span className="h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" /> {nt.dashboard.liveAudit}
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Real-time clinical actions audit log</p>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{nt.dashboard.recentActivitySubtitle}</p>
                       </div>
                     </div>
 
@@ -895,8 +981,8 @@ export function NurseDashboard() {
                           type="text"
                           value={activitySearch}
                           onChange={(e) => setActivitySearch(e.target.value)}
-                          placeholder="Search logs..."
-                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-800 dark:text-neutral-200 placeholder:text-neutral-400 focus:outline-none focus:border-purple-500 transition-all"
+                          placeholder={nt.dashboard.searchLogsPlaceholder}
+                          className="w-28 sm:w-36 pl-7 pr-2 py-1 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-400 focus:outline-none focus:border-purple-500 transition-all"
                         />
                         {activitySearch && (
                           <button
@@ -909,26 +995,26 @@ export function NurseDashboard() {
                         )}
                       </div>
                       <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer" onClick={() => goTo('nurse-tasks')}>
-                        Audit Stream
+                        {nt.dashboard.btnAuditStream}
                       </Button>
                     </div>
                   </div>
 
                   <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[300px]" : "h-[420px]")}>
                     <table className="w-full min-w-[500px] table-auto text-left text-xs">
-                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a]/95 backdrop-blur-sm text-[10px] text-neutral-600 dark:text-neutral-400 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
+                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
-                          <th className="px-3 py-2.5">Event / Action</th>
-                          <th className="px-3 py-2.5">Resource</th>
-                          <th className="px-3 py-2.5">Details</th>
-                          <th className="px-3 py-2.5 text-right">Time</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thEventAction}</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thResource}</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thDetails}</th>
+                          <th className="px-3 py-2.5 text-right">{nt.common.time}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
                         {filteredRecentActivities.length === 0 ? (
                           <tr>
                             <td colSpan={4} className="py-10 text-center text-neutral-400 dark:text-neutral-500 italic">
-                              {activitySearch ? 'No matching logs found.' : 'No station activity recorded.'}
+                              {activitySearch ? nt.dashboard.noMatchingLogs : nt.dashboard.noStationActivity}
                             </td>
                           </tr>
                         ) : (
@@ -955,10 +1041,10 @@ export function NurseDashboard() {
                     </table>
                   </div>
                 </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-white/[0.02] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
-                  <span>Continuous background synchronization</span>
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
-                    <CheckCircle2 size={12} /> Log synced
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
+                  <span>{nt.dashboard.continuousSync}</span>
+                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                    <CheckCircle2 size={12} /> {nt.dashboard.logSynced}
                   </span>
                 </div>
               </div>
@@ -976,45 +1062,45 @@ export function NurseDashboard() {
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h3 className="font-bold text-xs sm:text-sm text-neutral-900 dark:text-white truncate">
-                            Shift Handoff & Bed Census
+                            {nt.dashboard.shiftHandoffTitle}
                           </h3>
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
-                            {activeShiftItem?.status || 'Active On Duty'}
+                            {activeShiftItem?.status || nt.dashboard.activeOnDuty}
                           </span>
                         </div>
-                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">Roster details and bed census</p>
+                        <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">{nt.dashboard.shiftHandoffSubtitle}</p>
                       </div>
                     </div>
 
                     <Button size="sm" variant="secondary" className="text-xs h-7 px-2.5 cursor-pointer shrink-0" onClick={() => goTo('nurse-shifts')}>
-                      Shift Schedule
+                      {nt.dashboard.btnShiftSchedule}
                     </Button>
                   </div>
 
                   {/* Shift Roster Inline Info Strip */}
-                  <div className="px-4 py-2 bg-neutral-100/60 dark:bg-white/[0.015] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="px-4 py-2 bg-neutral-100/60 dark:bg-white/[0.04] border-b border-neutral-200/80 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-bold">Duty Nurse:</span>
+                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">{nt.dashboard.dutyNurse}</span>
                       <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[120px]">{currentUser?.name || 'Krishna (RN)'}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-bold">Shift:</span>
+                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">{nt.dashboard.shift}</span>
                       <span className="text-neutral-900 dark:text-white font-semibold truncate max-w-[150px]">{shiftText}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] text-neutral-500 dark:text-neutral-400 uppercase font-bold">Ward:</span>
+                      <span className="text-[10px] text-neutral-600 dark:text-neutral-300 uppercase font-bold">{nt.common.ward}:</span>
                       <span className="text-blue-600 dark:text-cyan-400 font-semibold">{activeShiftItem?.ward || 'ICU & Inpatient'}</span>
                     </div>
                   </div>
 
                   <div className={cn("overflow-x-auto overflow-y-auto scrollbar-thin", tableView === 'all' ? "h-[258px]" : "h-[378px]")}>
                     <table className="w-full min-w-[500px] text-left text-xs table-auto">
-                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a]/95 backdrop-blur-sm text-[10px] text-neutral-600 dark:text-neutral-400 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
+                      <thead className="sticky top-0 bg-neutral-100/95 dark:bg-[#0f172a] backdrop-blur-sm text-[10px] text-neutral-700 dark:text-neutral-200 uppercase tracking-wider font-bold border-b border-neutral-200/80 dark:border-white/10 z-10">
                         <tr>
-                          <th className="px-3 py-2.5">Bed Category & Ward</th>
-                          <th className="px-3 py-2.5 text-center">Census</th>
-                          <th className="px-3 py-2.5 text-center">Occupancy Rate</th>
-                          <th className="px-3 py-2.5 text-right">Status</th>
+                          <th className="px-3 py-2.5">{nt.dashboard.thBedCategoryWard}</th>
+                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thCensus}</th>
+                          <th className="px-3 py-2.5 text-center">{nt.dashboard.thOccupancyRate}</th>
+                          <th className="px-3 py-2.5 text-right">{nt.common.status}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
@@ -1022,8 +1108,8 @@ export function NurseDashboard() {
                           <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
                             <Bed size={14} className="text-amber-500 dark:text-amber-400 shrink-0" />
                             <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">Occupied Inpatient Beds</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">General ward and private care</div>
+                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.occupiedInpatientBeds}</div>
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.occupiedBedsSubtitle}</div>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-center font-mono font-bold text-amber-600 dark:text-amber-400">{occupiedBedsCount}</td>
@@ -1036,15 +1122,15 @@ export function NurseDashboard() {
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">Active Care</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 font-semibold">{nt.dashboard.activeCare}</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
                           <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
                             <Heart size={14} className="text-emerald-500 dark:text-emerald-400 shrink-0" />
                             <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">Available Beds (Sanitized)</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">Ready for incoming patient admission</div>
+                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.availableBedsSanitized}</div>
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.availableBedsSubtitle}</div>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-center font-mono font-bold text-emerald-600 dark:text-emerald-400">{availableBedsCount}</td>
@@ -1057,15 +1143,15 @@ export function NurseDashboard() {
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">Ready</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-semibold">{nt.dashboard.ready}</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
                           <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
                             <AlertTriangle size={14} className="text-rose-500 dark:text-rose-400 shrink-0" />
                             <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">Critical / ICU Ward Beds</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">High-dependency intensive telemetry</div>
+                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.criticalIcuBeds}</div>
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.criticalIcuBedsSubtitle}</div>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-center font-mono font-bold text-rose-600 dark:text-rose-400">{criticalCount}</td>
@@ -1078,15 +1164,15 @@ export function NurseDashboard() {
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-bold">Priority Triage</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 font-bold">{nt.dashboard.priorityTriage}</span>
                           </td>
                         </tr>
                         <tr className="hover:bg-neutral-50/80 dark:hover:bg-white/[0.04] transition-colors">
                           <td className="px-3 py-2 font-medium text-neutral-900 dark:text-white flex items-center gap-2">
                             <Clock size={14} className="text-cyan-500 dark:text-cyan-400 shrink-0" />
                             <div>
-                              <div className="font-semibold text-neutral-900 dark:text-white">Observation & Post-Op Recovery</div>
-                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">Post-surgical recovery monitoring</div>
+                              <div className="font-semibold text-neutral-900 dark:text-white">{nt.dashboard.observationRecoveryBeds}</div>
+                              <div className="text-[10px] text-neutral-500 dark:text-neutral-400">{nt.dashboard.observationRecoverySubtitle}</div>
                             </div>
                           </td>
                           <td className="px-3 py-2 text-center font-mono font-bold text-cyan-600 dark:text-cyan-400">{Math.max(1, Math.round(totalBedsCount * 0.15))}</td>
@@ -1099,16 +1185,16 @@ export function NurseDashboard() {
                             </div>
                           </td>
                           <td className="px-3 py-2 text-right">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 font-semibold">Monitored</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 font-semibold">{nt.dashboard.monitored}</span>
                           </td>
                         </tr>
                       </tbody>
                     </table>
                   </div>
                 </div>
-                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-white/[0.02] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
-                  <span>Capacity: <strong className="text-neutral-900 dark:text-white">{totalBedsCount} Beds</strong></span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{availableBedsCount} Available For Admission</span>
+                <div className="px-4 py-2 bg-neutral-50/80 dark:bg-[#0b0f19] border-t border-neutral-200/80 dark:border-white/10 flex items-center justify-between text-[11px] text-neutral-600 dark:text-neutral-300">
+                  <span>{nt.dashboard.capacity} <strong className="text-neutral-900 dark:text-white">{totalBedsCount} {nt.dashboard.beds}</strong></span>
+                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{availableBedsCount} {nt.dashboard.availableForAdmission}</span>
                 </div>
               </div>
             )}
@@ -1127,8 +1213,8 @@ export function NurseDashboard() {
                   <Activity size={16} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm uppercase tracking-wider text-white">Live Patient Vitals Telemetry</h3>
-                  <p className="text-[11px] text-neutral-400">Real-time ICU & inpatient telemetry streams</p>
+                  <h3 className="font-bold text-sm uppercase tracking-wider text-white">{nt.dashboard.liveTelemetryTitle}</h3>
+                  <p className="text-[11px] text-neutral-400">{nt.dashboard.liveTelemetrySubtitle}</p>
                 </div>
               </div>
               {/* Select Patient Dropdown */}
@@ -1148,16 +1234,16 @@ export function NurseDashboard() {
             {/* Vitals Telemetry Grid */}
             <div className="grid grid-cols-2 gap-4 my-2">
               {vitalsList.map((v) => (
-                <div key={v.label} className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 space-y-2">
+                <div key={v.label} className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <v.icon size={15} className={v.color} />
-                      <span className="text-xs text-neutral-400 font-medium">{v.label}</span>
+                      <span className="text-xs text-neutral-300 font-medium">{v.label}</span>
                     </div>
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/5 text-neutral-300">{v.status}</span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/10 text-neutral-200">{v.status}</span>
                   </div>
                   <p className="text-xl font-extrabold text-white tracking-tight">{v.value}</p>
-                  <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                     <motion.div
                       className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-500"
                       initial={{ width: 0 }}
@@ -1169,10 +1255,10 @@ export function NurseDashboard() {
               ))}
             </div>
           </div>
-          <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between">
-            <span className="text-xs text-neutral-400">Monitoring: <strong className="text-white">{patient?.name || 'Selected Patient'}</strong> ({patient?.room || 'ICU'})</span>
+          <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between">
+            <span className="text-xs text-neutral-300">{nt.dashboard.monitoring} <strong className="text-white">{patient?.name || nt.dashboard.selected}</strong> ({patient?.room || 'ICU'})</span>
             <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('nurse-vitals')}>
-              Record Full Vitals
+              {nt.dashboard.btnRecordFullVitals}
             </Button>
           </div>
         </GlassCard>
@@ -1186,11 +1272,11 @@ export function NurseDashboard() {
                   <Bell size={16} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm uppercase tracking-wider text-white">AI Clinical Alert Center & Insights</h3>
-                  <p className="text-[11px] text-neutral-400">Predictive warnings and real-time clinical anomaly flags</p>
+                  <h3 className="font-bold text-sm uppercase tracking-wider text-white">{nt.dashboard.aiAlertCenterTitle}</h3>
+                  <p className="text-[11px] text-neutral-400">{nt.dashboard.aiAlertCenterSubtitle}</p>
                 </div>
               </div>
-              <Badge variant="ai" className="text-[10px]">AI Triage Engine</Badge>
+              <Badge variant="ai" className="text-[10px]">{nt.dashboard.aiTriageEngine}</Badge>
             </div>
 
             {/* Active Alerts List */}
@@ -1223,21 +1309,21 @@ export function NurseDashboard() {
                         <Badge variant="ai" className="text-[9px] px-1.5 py-0">{i.confidence}% AI</Badge>
                       </div>
                       <h4 className="font-bold text-xs text-white">{typeof (i as any).title === 'object' ? ((i as any).title?.title || 'Clinical Flag') : String((i as any).title || '')}</h4>
-                      <p className="text-[11px] text-neutral-400 mt-1 line-clamp-2">{typeof (i as any).description === 'object' ? ((i as any).description?.text || '') : String((i as any).description || '')}</p>
+                      <p className="text-[11px] text-neutral-300 mt-1 line-clamp-2">{typeof (i as any).description === 'object' ? ((i as any).description?.text || '') : String((i as any).description || '')}</p>
                     </div>
-                    <div className="flex items-center gap-1.5 mt-2.5 text-[10px] text-neutral-400 font-medium">
+                    <div className="flex items-center gap-1.5 mt-2.5 text-[10px] text-neutral-300 font-medium">
                       <TrendIcon size={12} className={i.trend === 'up' ? 'text-emerald-400' : i.trend === 'down' ? 'text-rose-400' : 'text-neutral-400'} />
-                      <span>{i.trend === 'up' ? 'Trending up' : i.trend === 'down' ? 'Attention needed' : 'Stable'}</span>
+                      <span>{i.trend === 'up' ? nt.dashboard.trendingUp : i.trend === 'down' ? nt.dashboard.attentionNeeded : nt.dashboard.stable}</span>
                     </div>
                   </div>
                 );
               })}
             </div>
           </div>
-          <div className="pt-3 mt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-            <span>Continuously analyzed against patient telemetry</span>
+          <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-neutral-300">
+            <span>{nt.dashboard.aiAnalyzedSubtitle}</span>
             <Button size="sm" variant="secondary" className="text-xs h-7 cursor-pointer" onClick={() => goTo('notifications')}>
-              View All Alerts
+              {nt.dashboard.btnViewAllAlerts}
             </Button>
           </div>
         </GlassCard>
@@ -1247,8 +1333,8 @@ export function NurseDashboard() {
       <GlassCard className="flex flex-col justify-between">
         <div>
           <div className="border-b border-white/10 pb-3 mb-4">
-            <h3 className="font-bold text-sm text-white">Nurse Station Quick Navigation</h3>
-            <p className="text-[11px] text-neutral-400">Direct shortcuts to primary inpatient workflows</p>
+            <h3 className="font-bold text-sm text-white">{nt.dashboard.quickNavTitle}</h3>
+            <p className="text-[11px] text-neutral-400">{nt.dashboard.quickNavSubtitle}</p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {quickLinks.map((link) => (
@@ -1256,27 +1342,27 @@ export function NurseDashboard() {
                 key={link.page}
                 type="button"
                 onClick={() => goTo(link.page)}
-                className="flex flex-col items-start p-3 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.06] hover:border-white/15 transition-all text-left cursor-pointer group"
+                className="flex flex-col items-start p-3 rounded-xl border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] hover:border-white/20 transition-all text-left cursor-pointer group"
               >
                 <div className="flex items-center justify-between w-full mb-2">
                   <link.icon size={16} className={`${link.color} group-hover:scale-110 transition-transform`} />
                   {link.count !== null && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold bg-white/10 text-white">
+                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold bg-white/15 text-white">
                       {link.count}
                     </span>
                   )}
                 </div>
                 <span className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">{link.label}</span>
-                <span className="text-[10px] text-neutral-400 mt-0.5 flex items-center gap-1">
-                  Open page <ArrowRight size={9} className="opacity-0 group-hover:opacity-100 transition-opacity" />
+                <span className="text-[10px] text-neutral-300 mt-0.5 flex items-center gap-1">
+                  {nt.dashboard.openPage} <ArrowRight size={9} className="opacity-0 group-hover:opacity-100 transition-opacity text-neutral-300" />
                 </span>
               </button>
             ))}
           </div>
         </div>
-        <div className="pt-3 mt-4 border-t border-white/5 flex items-center justify-between text-[11px] text-neutral-400">
-          <span>Nurse Station Terminal: #NS-04</span>
-          <span className="text-cyan-400 font-mono font-semibold">Active Session</span>
+        <div className="pt-3 mt-4 border-t border-white/10 flex items-center justify-between text-[11px] text-neutral-300">
+          <span>{nt.dashboard.terminalId}</span>
+          <span className="text-cyan-400 font-mono font-semibold">{nt.dashboard.activeSession}</span>
         </div>
       </GlassCard>
     </ResponsiveLayout>
