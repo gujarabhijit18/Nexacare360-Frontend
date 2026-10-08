@@ -45,6 +45,7 @@ import {
   normalizeBedAllocation,
   hasActiveBedAllocation,
 } from '../data/appointments';
+import { demoDoctors } from '@/data/doctors';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Typography, PageTitleBlock } from '@/components/ui/typography';
 import { ExpandableText } from '@/components/ui/expandable-text';

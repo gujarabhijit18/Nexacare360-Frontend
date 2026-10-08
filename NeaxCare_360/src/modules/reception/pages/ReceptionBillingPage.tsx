@@ -1513,51 +1513,52 @@ export function ReceptionBillingPage() {
           (b.doctorName ?? '').toLowerCase().includes(search.toLowerCase()) ||
           (b.paymentMode ?? '').toLowerCase().includes(search.toLowerCase());
 
-        const billStatusLower = (b.paymentStatus || '').toLowerCase().trim();
+        const rawStatus = (b.paymentStatus || '').toLowerCase().trim();
         const filterLower = statusFilter.toLowerCase().trim();
+        const paid = Number(b.paidAmount || 0);
+        const total = Number(b.totalAmount || 0);
+        const bal = Number(b.balanceAmount !== undefined && b.balanceAmount !== null ? b.balanceAmount : Math.max(0, total - paid));
 
         let matchesStatus = true;
         if (filterLower !== 'all') {
           if (filterLower === 'paid') {
             matchesStatus =
-              billStatusLower === 'paid' ||
-              billStatusLower === 'completed' ||
-              billStatusLower === 'success' ||
-              (b.paidAmount >= b.totalAmount && b.totalAmount > 0 && billStatusLower !== 'cancelled' && billStatusLower !== 'refunded');
+              rawStatus === 'paid' ||
+              rawStatus === 'completed' ||
+              rawStatus === 'success' ||
+              (paid >= total && total > 0 && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
           } else if (filterLower === 'partial') {
             matchesStatus =
-              billStatusLower === 'partial' ||
-              billStatusLower === 'partially paid' ||
-              billStatusLower === 'partially_paid' ||
-              (b.paidAmount > 0 && b.paidAmount < b.totalAmount && billStatusLower !== 'cancelled' && billStatusLower !== 'refunded');
+              rawStatus === 'partial' ||
+              rawStatus === 'partially paid' ||
+              rawStatus === 'partially_paid' ||
+              (paid > 0 && paid < total && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
           } else if (filterLower === 'overdue') {
             const dueDateStr = (b.dueDate || '').split('T')[0];
             const todayStr = getTodayDateStr();
             matchesStatus =
-              billStatusLower === 'overdue' ||
-              (Boolean(dueDateStr && dueDateStr < todayStr) && b.balanceAmount > 0 && billStatusLower !== 'paid' && billStatusLower !== 'cancelled' && billStatusLower !== 'refunded');
+              rawStatus === 'overdue' ||
+              (Boolean(dueDateStr && dueDateStr < todayStr) && bal > 0 && rawStatus !== 'paid' && rawStatus !== 'cancelled' && rawStatus !== 'refunded');
           } else if (filterLower === 'cancelled') {
             matchesStatus =
-              billStatusLower === 'cancelled' ||
-              billStatusLower === 'canceled';
+              rawStatus === 'cancelled' ||
+              rawStatus === 'canceled';
           } else if (filterLower === 'refunded') {
             matchesStatus =
-              billStatusLower === 'refunded' ||
-              billStatusLower === 'refund' ||
-              ((b as any).refundAmount !== undefined && (b as any).refundAmount > 0) ||
-              ((b as any).refund_amount !== undefined && (b as any).refund_amount > 0);
+              rawStatus === 'refunded' ||
+              rawStatus === 'refund' ||
+              Boolean((b as any).refundAmount && Number((b as any).refundAmount) > 0) ||
+              Boolean((b as any).refund_amount && Number((b as any).refund_amount) > 0);
           } else if (filterLower === 'pending') {
             const dueDateStr = (b.dueDate || '').split('T')[0];
             const todayStr = getTodayDateStr();
-            const isOverdue = Boolean(dueDateStr && dueDateStr < todayStr) && b.balanceAmount > 0;
+            const isOverdue = Boolean(dueDateStr && dueDateStr < todayStr) && bal > 0;
             matchesStatus =
-              (billStatusLower === 'pending' || billStatusLower === 'unpaid' || billStatusLower === 'due') &&
+              (rawStatus === 'pending' || rawStatus === 'unpaid' || rawStatus === 'due') &&
               !isOverdue &&
-              b.paidAmount === 0 &&
-              billStatusLower !== 'cancelled' &&
-              billStatusLower !== 'refunded';
+              paid === 0;
           } else {
-            matchesStatus = billStatusLower === filterLower;
+            matchesStatus = rawStatus === filterLower;
           }
         }
 
@@ -1732,8 +1733,8 @@ export function ReceptionBillingPage() {
           (b.createdBy ?? '').toLowerCase() === 'reception' ||
           (b.source ?? '').toLowerCase() === 'reception' ||
           (b.department ?? '').toLowerCase() === 'reception' ||
-          (b.type ?? '').toLowerCase() === 'consultation' ||
-          (b.billType ?? '').toLowerCase() === 'consultation' ||
+          ((b as any).type ?? '').toLowerCase() === 'consultation' ||
+          ((b as any).billType ?? '').toLowerCase() === 'consultation' ||
           (b.billId ?? '').startsWith('B-') ||
           (b.billNumber ?? '').startsWith('B-') ||
           (b.billId ?? '').startsWith('REC-') ||
