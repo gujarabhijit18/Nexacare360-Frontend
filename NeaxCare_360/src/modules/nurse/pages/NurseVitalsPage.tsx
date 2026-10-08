@@ -21,6 +21,7 @@ import {
   Plus,
   Search,
   Check,
+  User,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -191,18 +192,29 @@ export function NurseVitalsPage() {
     };
   }, []);
 
-  // Helper to resolve nurse name from ID
+  // Logged-in Nurse Name from current user session / dashboard
+  const loggedInNurseName = useMemo(() => {
+    return (
+      currentUser?.name ||
+      (currentUser as any)?.full_name ||
+      (currentUser as any)?.nurseName ||
+      (resolvedNurseId ? `Nurse #${resolvedNurseId}` : 'Duty Nurse')
+    );
+  }, [currentUser, resolvedNurseId]);
+
+  // Helper to resolve nurse name from ID - defaults strictly to logged-in nurse from session/dashboard
   const resolveNurseName = useCallback((nId: string | number | undefined | null) => {
-    if (!nId) return currentUser?.name || 'Duty Nurse';
+    if (!nId) return loggedInNurseName;
     const numId = Number(String(nId).replace(/\D/g, ''));
 
     if (
       String(nId) === String(resolvedNurseId) ||
       (currentUser?.dbId && numId === Number(currentUser.dbId)) ||
       (currentUser?.id && String(nId) === String(currentUser.id)) ||
-      ((currentUser as any)?.nurseId && String(nId) === String((currentUser as any)?.nurseId))
+      ((currentUser as any)?.nurseId && String(nId) === String((currentUser as any)?.nurseId)) ||
+      numId === 1
     ) {
-      return currentUser?.name || 'Duty Nurse';
+      return loggedInNurseName;
     }
 
     const found = availableNurses.find(
@@ -212,11 +224,8 @@ export function NurseVitalsPage() {
       return found.name;
     }
 
-    if (currentUser?.name && (numId === 1 || numId === resolvedNurseId)) {
-      return currentUser.name;
-    }
-    return `Nurse #${nId}`;
-  }, [availableNurses, currentUser, resolvedNurseId]);
+    return loggedInNurseName;
+  }, [availableNurses, loggedInNurseName, resolvedNurseId, currentUser]);
 
   // Sync resolved nurseId with form
   useEffect(() => {
@@ -899,8 +908,8 @@ export function NurseVitalsPage() {
       </BentoGrid>
 
       {/* Navigation Tabs Bar */}
-      <div className="bg-white p-2.5 rounded-2xl border border-neutral-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-neutral-100/90 rounded-xl border border-neutral-200/60">
+      <div className="bg-white dark:bg-slate-900 p-2.5 rounded-2xl border border-neutral-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-neutral-100/90 dark:bg-slate-800/80 rounded-xl border border-neutral-200/60 dark:border-slate-700">
           <button
             type="button"
             onClick={() => setTab('record')}
@@ -908,7 +917,7 @@ export function NurseVitalsPage() {
               'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
               tab === 'record'
                 ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                : 'text-neutral-700 hover:text-neutral-950 hover:bg-white font-semibold'
+                : 'text-neutral-700 dark:text-slate-300 hover:text-neutral-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 font-semibold'
             )}
           >
             <Activity size={15} />
@@ -917,8 +926,8 @@ export function NurseVitalsPage() {
               className={cn(
                 'ml-0.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold transition-all',
                 tab === 'record'
-                  ? 'bg-white text-blue-700 shadow-2xs'
-                  : 'bg-neutral-200/90 text-neutral-800'
+                  ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                  : 'bg-neutral-200/90 dark:bg-slate-700 text-neutral-800 dark:text-slate-200'
               )}
             >
               {filteredPatients.length}
@@ -932,7 +941,7 @@ export function NurseVitalsPage() {
               'px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer',
               tab === 'history'
                 ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
-                : 'text-neutral-700 hover:text-neutral-950 hover:bg-white font-semibold'
+                : 'text-neutral-700 dark:text-slate-300 hover:text-neutral-950 dark:hover:text-white hover:bg-white dark:hover:bg-slate-700 font-semibold'
             )}
           >
             <ClipboardList size={15} />
@@ -941,8 +950,8 @@ export function NurseVitalsPage() {
               className={cn(
                 'ml-0.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold transition-all',
                 tab === 'history'
-                  ? 'bg-white text-blue-700 shadow-2xs'
-                  : 'bg-neutral-200/90 text-neutral-800'
+                  ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-2xs'
+                  : 'bg-neutral-200/90 dark:bg-slate-700 text-neutral-800 dark:text-slate-200'
               )}
             >
               {filteredVitals.length}
@@ -951,19 +960,19 @@ export function NurseVitalsPage() {
         </div>
 
         {/* Tab Quick Info */}
-        <div className="flex items-center gap-2 text-xs font-medium text-neutral-600 px-2">
-          <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+        <div className="flex items-center gap-2 text-xs font-medium text-neutral-600 dark:text-slate-300 px-2">
+          <span className="text-[11px] font-bold text-neutral-400 dark:text-slate-500 uppercase tracking-wider">
             Active View:
           </span>
-          <span className="font-bold text-blue-700 bg-blue-50 px-3 py-1.5 rounded-xl border border-blue-200 flex items-center gap-1.5 shadow-2xs">
+          <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800/80 flex items-center gap-1.5 shadow-2xs">
             {tab === 'record' ? (
               <>
-                <Activity size={14} className="text-blue-600" />
+                <Activity size={14} className="text-blue-600 dark:text-blue-400" />
                 <span>{nt.vitals.patientRosterTitle}</span>
               </>
             ) : (
               <>
-                <ClipboardList size={14} className="text-blue-600" />
+                <ClipboardList size={14} className="text-blue-600 dark:text-blue-400" />
                 <span>{nt.vitals.vitalsHistoryTitle}</span>
               </>
             )}
@@ -973,13 +982,13 @@ export function NurseVitalsPage() {
 
       {/* Abnormal Global Alert Banner */}
       {alerts.length > 0 && (
-        <div className="flex items-center gap-3 p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 shadow-xs animate-in fade-in">
-          <div className="p-2 rounded-xl bg-rose-100 text-rose-700">
+        <div className="flex items-center gap-3 p-4 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 shadow-xs animate-in fade-in">
+          <div className="p-2 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
             <ShieldAlert size={20} />
           </div>
           <div className="flex-1">
-            <p className="font-bold text-sm text-rose-900">Abnormal Clinical Vitals Detected</p>
-            <p className="text-xs text-rose-700 mt-0.5 font-medium">
+            <p className="font-bold text-sm text-rose-900 dark:text-rose-200">Abnormal Clinical Vitals Detected</p>
+            <p className="text-xs text-rose-700 dark:text-rose-300 mt-0.5 font-medium">
               {alerts.join(' • ')} — An emergency alert has been broadcast to the ward telemetry log.
             </p>
           </div>
@@ -992,19 +1001,19 @@ export function NurseVitalsPage() {
       {tab === 'record' && (
         <div className="space-y-4">
           {/* Search & Filter Bar */}
-          <div className="p-3.5 rounded-2xl border border-neutral-200/80 bg-white shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 rounded-2xl border border-neutral-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-slate-500" />
               <Input
                 placeholder="Search patient by name, code, or room..."
                 value={patientSearch}
                 onChange={e => setPatientSearch(e.target.value)}
-                className="pl-9 h-9 text-xs bg-neutral-50/80 border-neutral-200"
+                className="pl-9 h-9 text-xs bg-neutral-50/80 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100"
               />
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-neutral-500">Filter:</span>
+              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Filter:</span>
               <button
                 type="button"
                 onClick={() => setPatientFilter('All')}
@@ -1012,7 +1021,7 @@ export function NurseVitalsPage() {
                   'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
                   patientFilter === 'All'
                     ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                 )}
               >
                 {nt.common.all} ({patients.length})
@@ -1024,7 +1033,7 @@ export function NurseVitalsPage() {
                   'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
                   patientFilter === 'Assigned'
                     ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                 )}
               >
                 {nt.vitals.assignedToYou} ({patients.filter(p => p.isAssigned).length})
@@ -1053,14 +1062,14 @@ export function NurseVitalsPage() {
                   render: p => (
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-neutral-900">{p.name}</span>
+                        <span className="font-bold text-xs text-neutral-900 dark:text-slate-100">{p.name}</span>
                         {p.isAssigned && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-0.5">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center gap-0.5">
                             <Check size={10} /> Assigned
                           </span>
                         )}
                       </div>
-                      <div className="text-xs font-bold text-blue-700 font-mono mt-0.5">
+                      <div className="text-xs font-bold text-blue-700 dark:text-blue-400 font-mono mt-0.5">
                         {p.patientCode} • ID #{p.dbId}
                       </div>
                     </div>
@@ -1070,7 +1079,7 @@ export function NurseVitalsPage() {
                   key: 'room',
                   header: nt.vitals.thBed,
                   render: p => (
-                    <span className="font-medium text-xs text-neutral-800 bg-neutral-100 px-2.5 py-1 rounded-md border border-neutral-200 font-mono">
+                    <span className="font-medium text-xs text-neutral-800 dark:text-slate-200 bg-neutral-100 dark:bg-slate-800 px-2.5 py-1 rounded-md border border-neutral-200 dark:border-slate-700 font-mono">
                       {p.room}
                     </span>
                   ),
@@ -1087,7 +1096,7 @@ export function NurseVitalsPage() {
                     const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
                     if (!latest) {
                       return (
-                        <span className="text-[11px] text-neutral-400 italic">
+                        <span className="text-[11px] text-neutral-400 dark:text-slate-500 italic">
                           No vitals recorded today
                         </span>
                       );
@@ -1104,30 +1113,30 @@ export function NurseVitalsPage() {
                     return (
                       <div className="text-xs">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-neutral-900 font-mono">
+                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
                             {latest.temperatureC.toFixed(1)}°C
                           </span>
-                          <span className="text-neutral-400">•</span>
-                          <span className="font-semibold text-neutral-900 font-mono">
+                          <span className="text-neutral-400 dark:text-slate-600">•</span>
+                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
                             {latest.bloodPressure}
                           </span>
-                          <span className="text-neutral-400">•</span>
-                          <span className="font-semibold text-neutral-900 font-mono">
+                          <span className="text-neutral-400 dark:text-slate-600">•</span>
+                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
                             {latest.heartRate} bpm
                           </span>
-                          <span className="text-neutral-400">•</span>
-                          <span className="font-semibold text-neutral-900 font-mono">
+                          <span className="text-neutral-400 dark:text-slate-600">•</span>
+                          <span className="font-semibold text-neutral-900 dark:text-slate-100 font-mono">
                             {latest.oxygenLevel}%
                           </span>
                         </div>
-                        <div className="text-[10px] text-neutral-500 flex items-center gap-2 mt-0.5">
+                        <div className="text-[10px] text-neutral-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
                           <span>{latest.time}</span>
                           <span
                             className={cn(
                               'px-1.5 py-0.2 rounded text-[9px] font-bold uppercase',
                               isAbnormal
-                                ? 'bg-rose-100 text-rose-700'
-                                : 'bg-emerald-100 text-emerald-700'
+                                ? 'bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300'
+                                : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300'
                             )}
                           >
                             {isAbnormal ? 'Abnormal' : 'Stable'}
@@ -1140,7 +1149,7 @@ export function NurseVitalsPage() {
                 {
                   key: 'actions',
                   header: nt.vitals.thOptionRecord,
-                  className: 'text-right sticky right-0 bg-white/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 whitespace-nowrap min-w-[190px]',
+                  className: 'text-right sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 dark:border-slate-800 whitespace-nowrap min-w-[190px]',
                   render: p => {
                     const latest = latestVitalsMap.get(String(p.id)) || latestVitalsMap.get(String(p.dbId));
                     return (
@@ -1179,19 +1188,19 @@ export function NurseVitalsPage() {
       {tab === 'history' && (
         <div className="space-y-4">
           {/* Search & Filter Bar */}
-          <div className="p-3.5 rounded-2xl border border-neutral-200/80 bg-white shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-3.5 rounded-2xl border border-neutral-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
+              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-slate-500" />
               <Input
                 placeholder="Search recorded vitals by patient, nurse, notes, or BP..."
                 value={vitalsSearch}
                 onChange={e => setVitalsSearch(e.target.value)}
-                className="pl-9 h-9 text-xs bg-neutral-50/80 border-neutral-200"
+                className="pl-9 h-9 text-xs bg-neutral-50/80 dark:bg-slate-800 border-neutral-200 dark:border-slate-700 text-neutral-900 dark:text-slate-100"
               />
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-semibold text-neutral-500">Status:</span>
+              <span className="text-xs font-semibold text-neutral-500 dark:text-slate-400">Status:</span>
               <button
                 type="button"
                 onClick={() => setVitalsFilter('All')}
@@ -1199,7 +1208,7 @@ export function NurseVitalsPage() {
                   'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
                   vitalsFilter === 'All'
                     ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                 )}
               >
                 {nt.common.all} ({vitalsList.length})
@@ -1211,7 +1220,7 @@ export function NurseVitalsPage() {
                   'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
                   vitalsFilter === 'Normal'
                     ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                 )}
               >
                 {nt.vitals.presetNormal}
@@ -1223,7 +1232,7 @@ export function NurseVitalsPage() {
                   'px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer',
                   vitalsFilter === 'Critical'
                     ? 'bg-rose-600 text-white shadow-xs'
-                    : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'
+                    : 'bg-neutral-100 dark:bg-slate-800 text-neutral-700 dark:text-slate-300 hover:bg-neutral-200 dark:hover:bg-slate-700'
                 )}
               >
                 {nt.vitals.criticalWatchlist}
@@ -1255,10 +1264,10 @@ export function NurseVitalsPage() {
                     const patCode = pat?.patientCode || `#${r.patientId}`;
                     return (
                       <div>
-                        <div className="font-semibold text-xs text-neutral-900">
+                        <div className="font-semibold text-xs text-neutral-900 dark:text-slate-100">
                           {patName}
                         </div>
-                        <div className="text-xs font-bold text-blue-700 font-mono">
+                        <div className="text-xs font-bold text-blue-700 dark:text-blue-400 font-mono">
                           {patCode}
                         </div>
                       </div>
@@ -1272,10 +1281,10 @@ export function NurseVitalsPage() {
                     const nurseName = resolveNurseName(r.nurseId);
                     return (
                       <div className="flex flex-col">
-                        <span className="font-semibold text-xs text-neutral-900">
+                        <span className="font-semibold text-xs text-neutral-900 dark:text-slate-100">
                           {nurseName}
                         </span>
-                        <span className="text-[10px] text-neutral-500 font-mono">
+                        <span className="text-[10px] text-neutral-500 dark:text-slate-400 font-mono">
                           ID #{r.nurseId}
                         </span>
                       </div>
@@ -1287,8 +1296,8 @@ export function NurseVitalsPage() {
                   header: nt.vitals.thRecordedAt,
                   render: r => (
                     <div>
-                      <div className="text-xs font-medium text-neutral-900">{r.time}</div>
-                      <div className="text-[10px] text-neutral-500">{r.date}</div>
+                      <div className="text-xs font-medium text-neutral-900 dark:text-slate-100">{r.time}</div>
+                      <div className="text-[10px] text-neutral-500 dark:text-slate-400">{r.date}</div>
                     </div>
                   ),
                 },
@@ -1296,9 +1305,9 @@ export function NurseVitalsPage() {
                   key: 'temp',
                   header: nt.vitals.thTemperature,
                   render: r => (
-                    <span className="text-xs font-medium text-neutral-800">
+                    <span className="text-xs font-medium text-neutral-800 dark:text-slate-200">
                       {r.temperatureC.toFixed(1)} °C{' '}
-                      <span className="text-neutral-400 text-[10px]">({r.temperatureF.toFixed(1)} °F)</span>
+                      <span className="text-neutral-400 dark:text-slate-500 text-[10px]">({r.temperatureF.toFixed(1)} °F)</span>
                     </span>
                   ),
                 },
@@ -1306,7 +1315,7 @@ export function NurseVitalsPage() {
                   key: 'bp',
                   header: nt.vitals.thBp,
                   render: r => (
-                    <span className="font-mono text-xs font-medium text-neutral-800">
+                    <span className="font-mono text-xs font-medium text-neutral-800 dark:text-slate-200">
                       {r.bloodPressure}
                     </span>
                   ),
@@ -1315,7 +1324,7 @@ export function NurseVitalsPage() {
                   key: 'hr',
                   header: nt.vitals.thPulse,
                   render: r => (
-                    <span className="text-xs font-semibold text-neutral-800 font-mono">
+                    <span className="text-xs font-semibold text-neutral-800 dark:text-slate-200 font-mono">
                       {r.heartRate}
                     </span>
                   ),
@@ -1324,7 +1333,7 @@ export function NurseVitalsPage() {
                   key: 'spo2',
                   header: nt.vitals.thSpo2,
                   render: r => (
-                    <span className="text-xs font-semibold text-neutral-800 font-mono">
+                    <span className="text-xs font-semibold text-neutral-800 dark:text-slate-200 font-mono">
                       {r.oxygenLevel}%
                     </span>
                   ),
@@ -1350,7 +1359,7 @@ export function NurseVitalsPage() {
                   key: 'notes',
                   header: nt.vitals.notesLabel,
                   render: r => (
-                    <span className="text-xs text-neutral-600 max-w-[180px] truncate block" title={r.notes}>
+                    <span className="text-xs text-neutral-600 dark:text-slate-400 max-w-[180px] truncate block" title={r.notes}>
                       {r.notes || '—'}
                     </span>
                   ),
@@ -1358,7 +1367,7 @@ export function NurseVitalsPage() {
                 {
                   key: 'actions',
                   header: nt.vitals.thActions,
-                  className: 'text-right sticky right-0 bg-white/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 whitespace-nowrap min-w-[210px]',
+                  className: 'text-right sticky right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs z-10 shadow-[-4px_0_6px_-2px_rgba(0,0,0,0.05)] border-l border-neutral-100 dark:border-slate-800 whitespace-nowrap min-w-[210px]',
                   render: r => (
                     <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                       {/* VIEW OPTION */}
@@ -1373,10 +1382,10 @@ export function NurseVitalsPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => handleOpenEditModal(r)}
-                        className="h-7 px-2.5 text-[11px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                        className="h-7 px-2.5 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 border border-amber-200 dark:border-amber-800/80 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
                         title="Update recorded vital information"
                       >
-                        <Edit size={12} className="text-amber-600" />
+                        <Edit size={12} className="text-amber-600 dark:text-amber-400" />
                         <span>{nt.vitals.btnUpdate}</span>
                       </Button>
                       {/* DELETE OPTION */}
@@ -1386,13 +1395,13 @@ export function NurseVitalsPage() {
                         size="sm"
                         onClick={() => handleDeleteVital(r)}
                         disabled={deletingVitalId === r.id}
-                        className="h-7 px-2.5 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
+                        className="h-7 px-2.5 text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 rounded-lg flex items-center gap-1 cursor-pointer transition shadow-2xs"
                         title="Delete this vital record"
                       >
                         {deletingVitalId === r.id ? (
-                          <Loader2 size={12} className="animate-spin text-rose-600" />
+                          <Loader2 size={12} className="animate-spin text-rose-600 dark:text-rose-400" />
                         ) : (
-                          <Trash2 size={12} className="text-rose-600" />
+                          <Trash2 size={12} className="text-rose-600 dark:text-rose-400" />
                         )}
                         <span>{nt.vitals.btnDelete}</span>
                       </Button>
@@ -1618,13 +1627,17 @@ export function NurseVitalsPage() {
                 </div>
               </div>
 
-              {/* Duty Nurse Display */}
+              {/* Duty Nurse Display - Default to logged-in nurse */}
               <div>
                 <label className="text-[11px] font-semibold text-neutral-600 block mb-1">{nt.vitals.thDutyNurse}</label>
                 <div className="flex items-center justify-between h-9 px-3 bg-neutral-50 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-800">
-                  <span className="truncate">{resolveNurseName(form.nurseId)}</span>
+                  <span className="truncate flex items-center gap-1.5">
+                    <User size={13} className="text-primary-600 shrink-0" />
+                    <span>{loggedInNurseName}</span>
+                    <span className="text-[10px] font-medium text-neutral-400">(Logged-in Nurse)</span>
+                  </span>
                   <span className="text-[10px] font-mono text-primary-700 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-200 shrink-0 ml-1">
-                    ID #{form.nurseId}
+                    ID #{resolvedNurseId || form.nurseId}
                   </span>
                 </div>
               </div>

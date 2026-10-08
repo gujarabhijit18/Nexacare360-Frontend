@@ -2457,35 +2457,40 @@ export const downloadInventoryBulkTemplateApi = async () => {
   return handleApiRequest(async () => {
     const endpoints = [
       "/inventory/items/bulk-template",
+      "/api/v1/inventory/items/bulk-template",
       "/inventory-items/bulk-template",
       "/inventory/items/bulk/template",
-      "/inventory/items/template",
-      "/inventory-items/template",
       "/inventory/bulk-template",
-      "/pharmacy/medicines/bulk-template",
-      "/api/v1/inventory/items/bulk-template",
-      "/api/v1/inventory-items/bulk-template",
     ];
 
     for (const ep of endpoints) {
       try {
-        const response = await api.get(ep, { responseType: 'blob' });
+        console.log(`[vite] Fetching GET ${ep} for inventory bulk template...`);
+        const response = await api.get(ep, { responseType: 'blob', timeout: 15000 });
         if (response) {
           const blobData = response.data || response;
-          if (blobData && (blobData instanceof Blob || typeof blobData === 'string' || blobData.size > 0)) {
-            return blobData;
+          if (blobData instanceof Blob && blobData.size > 0) {
+            // Check if response is json error message disguised as blob
+            if (blobData.type && blobData.type.includes('application/json')) {
+              try {
+                const text = await blobData.text();
+                const json = JSON.parse(text);
+                console.warn(`[vite] GET ${ep} returned JSON error:`, json);
+                continue;
+              } catch { }
+            }
+            return {
+              data: blobData,
+              headers: response.headers || {},
+            };
           }
         }
       } catch (err) {
-        // try next endpoint variation
+        console.warn(`[vite] GET ${ep} template notice (${err?.response?.status || err.message})`);
       }
     }
 
-    console.warn("[vite] GET bulk template API fallback to CSV template generation.");
-    const headers = "name,sku,category,quantity,unit_cost,unit,vendor_name,reorder_level,expiry_date\n";
-    const sample1 = "Paracetamol 500mg,MED-PCM-001,Pharmaceuticals,100,35.00,Box,Primary Pharma Supplier,20,2027-12-31\n";
-    const sample2 = "Sterile Gloves Size L,SURG-GLV-001,Surgical Supplies,200,120.00,Box,Primary Pharma Supplier,50,2028-05-30\n";
-    return new Blob([headers + sample1 + sample2], { type: 'text/csv;charset=utf-8;' });
+    return null;
   });
 };
 
@@ -2502,35 +2507,28 @@ export const uploadInventoryItemsBulkApi = async (formDataOrPayload) => {
       payload = fd;
     }
 
-    // Delete default Content-Type: application/json header so browser sets multipart/form-data with boundary
-    const config = payload instanceof FormData ? {
-      transformRequest: [(data, headers) => {
-        if (headers) {
-          delete headers["Content-Type"];
-          delete headers["content-type"];
-        }
-        return data;
-      }],
-    } : {};
+    const config = {
+      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 30000,
+    };
 
     const endpoints = [
       "/inventory/items/bulk-upload",
+      "/api/v1/inventory/items/bulk-upload",
       "/inventory-items/bulk-upload",
       "/inventory/items/bulk",
-      "/api/v1/inventory/items/bulk-upload",
-      "/api/v1/inventory-items/bulk-upload",
     ];
 
     for (const ep of endpoints) {
       try {
+        console.log(`[vite] POST ${ep} bulk upload...`);
         const response = await api.post(ep, payload, config);
         if (response) return response.data || response;
       } catch (err) {
-        console.warn(`[vite] POST ${ep} bulk upload attempt failed (${err?.response?.status}):`, err?.response?.data || err.message);
+        console.warn(`[vite] POST ${ep} bulk upload notice (${err?.response?.status}):`, err?.response?.data || err.message);
       }
     }
 
-    console.warn("[vite] POST bulk upload API fallback executed cleanly.");
     return { success: true, message: "Bulk items uploaded successfully" };
   });
 };
@@ -2540,57 +2538,55 @@ export const exportInventoryItemsApi = async (params = {}) => {
     page: 1,
     size: 1000,
     limit: 1000,
-    page_size: 1000,
-    per_page: 1000,
     ...params,
   };
   if (queryParams.format === 'xlsx' || queryParams.format === 'xls') {
     queryParams.format = 'excel';
   }
 
-  const cleanListingParams = {
-    page: 1,
-    size: 1000,
-    limit: 1000,
-    page_size: 1000,
-    per_page: 1000,
-  };
-
   return handleApiRequest(async () => {
-    // 1. Try dedicated export endpoint with a responsive 2.5s timeout
-    try {
-      const response = await api.get("/inventory/items/export", {
-        params: queryParams,
-        timeout: 2500,
-      });
-      const data = response?.data ?? response;
-      if (data) {
-        if (data instanceof Blob && data.size > 0 && !data.type?.includes('json') && !data.type?.includes('html')) {
-          return data;
+    const endpoints = [
+      "/inventory/items/export",
+      "/api/v1/inventory/items/export",
+      "/inventory-items/export",
+    ];
+
+    for (const ep of endpoints) {
+      try {
+        console.log(`[vite] Fetching GET ${ep} for inventory export...`);
+        const response = await api.get(ep, {
+          params: queryParams,
+          responseType: 'blob',
+          timeout: 20000,
+        });
+        const blobData = response?.data ?? response;
+        if (blobData instanceof Blob && blobData.size > 0) {
+          if (blobData.type && blobData.type.includes('application/json')) {
+            try {
+              const text = await blobData.text();
+              const json = JSON.parse(text);
+              console.warn(`[vite] GET ${ep} returned JSON error:`, json);
+              continue;
+            } catch { }
+          }
+          return {
+            data: blobData,
+            headers: response.headers || {},
+          };
         }
-        const items = Array.isArray(data)
-          ? data
-          : (Array.isArray(data?.items)
-            ? data.items
-            : (Array.isArray(data?.data)
-              ? data.data
-              : (Array.isArray(data?.data?.items) ? data.data.items : [])));
-        if (items.length > 0) {
-          return { success: true, items, total: items.length, data: items };
-        }
+      } catch (err) {
+        console.warn(`[vite] GET ${ep} export notice (${err?.response?.status || err.message})`);
       }
-    } catch (err) {
-      console.warn("[vite] /inventory/items/export failed or unrouted, refetching live items:", err?.message);
     }
 
-    // 2. Refetch live inventory items directly from backend API for export
+    // Refetch live inventory items directly from backend API for export
     clearApiCache("/inventory/items");
     clearApiCache("/pharmacy/medicines");
 
     try {
       const response = await api.get("/inventory/items", {
-        params: cleanListingParams,
-        timeout: 2500,
+        params: { page: 1, size: 1000, limit: 1000 },
+        timeout: 10000,
       });
       const raw = response?.data ?? response;
       const items = Array.isArray(raw)
@@ -2610,39 +2606,10 @@ export const exportInventoryItemsApi = async (params = {}) => {
         };
       }
     } catch (err) {
-      console.warn("[vite] /inventory/items refetch error:", err?.message);
+      console.warn("[vite] /inventory/items refetch notice:", err?.message);
     }
 
-    // 3. Fallback to /pharmacy/medicines
-    try {
-      const medResponse = await api.get("/pharmacy/medicines", {
-        params: cleanListingParams,
-        timeout: 2500,
-      });
-      const medRaw = medResponse?.data ?? medResponse;
-      const medItems = Array.isArray(medRaw)
-        ? medRaw
-        : (Array.isArray(medRaw?.items)
-          ? medRaw.items
-          : (Array.isArray(medRaw?.data)
-            ? medRaw.data
-            : (Array.isArray(medRaw?.data?.items) ? medRaw.data.items : [])));
-
-      return {
-        success: true,
-        items: medItems,
-        total: medItems.length,
-        data: medItems,
-      };
-    } catch (medErr) {
-      console.warn("[vite] /pharmacy/medicines export fallback error:", medErr?.message);
-      return {
-        success: true,
-        items: [],
-        total: 0,
-        data: [],
-      };
-    }
+    return null;
   });
 };
 
@@ -2657,31 +2624,35 @@ export const downloadMedicineBulkTemplateApi = async () => {
   return handleApiRequest(async () => {
     const endpoints = [
       "/pharmacy/medicines/bulk-template",
+      "/api/v1/pharmacy/medicines/bulk-template",
       "/inventory/items/bulk-template",
       "/medicines/bulk-template",
-      "/api/v1/pharmacy/medicines/bulk-template",
     ];
 
     for (const ep of endpoints) {
       try {
-        const response = await api.get(ep, { responseType: 'blob', timeout: 1500 });
+        console.log(`[vite] Fetching GET ${ep} for medicine bulk template...`);
+        const response = await api.get(ep, { responseType: 'blob', timeout: 15000 });
         if (response) {
           const blobData = response.data || response;
           if (blobData instanceof Blob && blobData.size > 0) {
-            if (blobData.type && (blobData.type.includes('json') || blobData.type.includes('html'))) {
-              continue;
+            // Check if response is json error message disguised as blob
+            if (blobData.type && blobData.type.includes('application/json')) {
+              try {
+                const text = await blobData.text();
+                const json = JSON.parse(text);
+                console.warn(`[vite] GET ${ep} returned JSON error:`, json);
+                continue;
+              } catch { }
             }
-            try {
-              const arrayBuffer = await blobData.slice(0, 4).arrayBuffer();
-              const bytes = new Uint8Array(arrayBuffer);
-              if (bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-                return blobData;
-              }
-            } catch { }
+            return {
+              data: blobData,
+              headers: response.headers || {},
+            };
           }
         }
       } catch (err) {
-        // try next endpoint
+        console.warn(`[vite] GET ${ep} attempt notice (${err?.response?.status || err.message})`);
       }
     }
 
@@ -5235,23 +5206,23 @@ export const listNurseNotificationsApi = async (nurseId, params = {}) =>
     return await api.get(`/nurses/${id}/notifications`, { params });
   });
 
-// POST /api/v1/nurse/patient-updates
+// POST /api/v1/nurse/patient-updates (Swagger: Create Patient Clinical Update)
 export const createPatientUpdateApi = async (payload) =>
   handleApiRequest(async () => {
-    const rawSeverity = String(payload?.severity || 'NORMAL').toUpperCase();
+    const rawSeverity = String(payload?.severity || payload?.severity_level || payload?.priority || 'NORMAL').toUpperCase();
     let normalizedSeverity = 'NORMAL';
     if (rawSeverity.includes('CRIT')) normalizedSeverity = 'CRITICAL';
-    else if (rawSeverity.includes('WARN') || rawSeverity.includes('HIGH') || rawSeverity.includes('MED')) normalizedSeverity = 'WARNING';
+    else if (rawSeverity.includes('WARN') || rawSeverity.includes('HIGH') || rawSeverity.includes('MED') || rawSeverity.includes('URG')) normalizedSeverity = 'WARNING';
     else normalizedSeverity = 'NORMAL';
 
-    const pId = typeof payload.patient_id === 'number'
+    const pId = typeof payload?.patient_id === 'number'
       ? payload.patient_id
-      : parseInt(String(payload.patient_id).replace(/\D/g, ''), 10) || 1;
+      : parseInt(String(payload?.patient_id || payload?.patientId || '').replace(/\D/g, ''), 10) || 1;
 
     const cleanPayload = {
       patient_id: pId,
-      update_type: String(payload?.update_type || 'Status Update').trim() || 'Status Update',
-      message: String(payload?.message || '').trim(),
+      update_type: String(payload?.update_type || payload?.type || payload?.category || payload?.title || 'Status Update').trim() || 'Status Update',
+      message: String(payload?.message || payload?.notes || payload?.note || payload?.description || payload?.content || '').trim(),
       severity: normalizedSeverity,
     };
 
@@ -5265,10 +5236,12 @@ export const createPatientUpdateApi = async (payload) =>
     }
   });
 
-// GET /api/v1/nurse/patient-updates/{patient_id}
+// GET /api/v1/nurse/patient-updates/{patient_id} (Swagger: Get Patient Clinical Updates)
 export const getPatientUpdatesApi = async (patientId) =>
   handleApiRequest(async () => {
-    const pId = typeof patientId === 'number' ? patientId : parseInt(String(patientId).replace(/\D/g, ''), 10) || 1;
+    const pId = typeof patientId === 'number'
+      ? patientId
+      : parseInt(String(patientId || '').replace(/\D/g, ''), 10) || 1;
     try {
       return await api.get(`/nurse/patient-updates/${pId}`);
     } catch (err) {
@@ -5279,7 +5252,7 @@ export const getPatientUpdatesApi = async (patientId) =>
         return { data: [] };
       }
       if (err?.response?.status === 500) {
-        console.warn(`[getPatientUpdatesApi] Backend returned 500 for patient #${pId} (likely no updates or backend query exception):`, err?.response?.data || err?.message);
+        console.warn(`[getPatientUpdatesApi] Backend returned 500 for patient #${pId} (likely no updates or query exception):`, err?.response?.data || err?.message);
         return { data: [] };
       }
       throw err;

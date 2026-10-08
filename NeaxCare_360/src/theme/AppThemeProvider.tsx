@@ -34,11 +34,11 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       
       /* Light Mode Enforcement */
       html:not(.dark) body {
-        background-color: ${AppTheme.colors.background.app} !important;
-        color: ${AppTheme.colors.text.primary} !important;
+        background-color: ${AppTheme.colors.background.app};
+        color: ${AppTheme.colors.text.primary};
       }
-      html:not(.dark) h1, html:not(.dark) h2, html:not(.dark) h3, html:not(.dark) h4, html:not(.dark) h5, html:not(.dark) h6, html:not(.dark) .font-heading {
-        color: ${AppTheme.colors.text.heading} !important;
+      html:not(.dark) h1:not([class*="text-"]), html:not(.dark) h2:not([class*="text-"]), html:not(.dark) h3:not([class*="text-"]), html:not(.dark) h4:not([class*="text-"]), html:not(.dark) h5:not([class*="text-"]), html:not(.dark) h6:not([class*="text-"]) {
+        color: ${AppTheme.colors.text.heading};
       }
       html:not(.dark) .glass-card, html:not(.dark) .glassmorphism, html:not(.dark) .card {
         background: ${AppTheme.components.card.background} !important;
@@ -96,12 +96,50 @@ export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       html.dark input::placeholder, html.dark textarea::placeholder {
         color: #94a3b8 !important;
       }
+      html.dark table {
+        color: #f8fafc !important;
+      }
       html.dark th, html.dark thead {
         background-color: #0f172a !important;
         color: #f8fafc !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+      }
+      html.dark tbody {
+        background-color: #0b0f19 !important;
+        color: #f8fafc !important;
+      }
+      html.dark tbody tr {
+        background-color: #0b0f19 !important;
+        color: #f8fafc !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+      }
+      html.dark tbody tr:hover {
+        background-color: #1e293b !important;
+      }
+      html.dark tbody td {
+        border-color: rgba(255, 255, 255, 0.08) !important;
+      }
+      html.dark th.sticky, html.dark td.sticky, html.dark .sticky {
+        background-color: #0b0f19 !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+      }
+      html.dark tbody tr:hover td.sticky {
+        background-color: #1e293b !important;
+      }
+      html.dark .text-neutral-900, html.dark .text-neutral-800 {
+        color: #ffffff !important;
+      }
+      html.dark .text-neutral-700, html.dark .text-neutral-600 {
+        color: #cbd5e1 !important;
       }
       html.dark .text-neutral-400, html.dark .text-neutral-500 {
-        color: #cbd5e1 !important;
+        color: #94a3b8 !important;
+      }
+      html.dark .bg-neutral-50, html.dark .bg-neutral-100 {
+        background-color: #0f172a !important;
+      }
+      html.dark .border-neutral-200, html.dark .border-neutral-100, html.dark .border-neutral-300 {
+        border-color: rgba(255, 255, 255, 0.08) !important;
       }
 
       /* Shared Buttons (Primary) */

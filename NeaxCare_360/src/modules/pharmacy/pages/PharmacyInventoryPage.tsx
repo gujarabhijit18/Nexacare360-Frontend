@@ -733,7 +733,41 @@ export function PharmacyInventoryPage() {
   const handleDownloadTemplate = async () => {
     setDownloadingTemplate(true);
     try {
-      // Create formatted Excel workbook matching InventoryItemCreate schema
+      // 1. Attempt to fetch official template from GET /api/v1/inventory/items/bulk-template
+      const templateResult = await downloadInventoryBulkTemplateApi();
+      if (templateResult) {
+        const blob = templateResult.data instanceof Blob ? templateResult.data : (templateResult instanceof Blob ? templateResult : null);
+        if (blob && blob.size > 0) {
+          let fileName = 'inventory_items_bulk_template.xlsx';
+          const disposition = templateResult.headers?.['content-disposition'] || templateResult.headers?.['Content-Disposition'];
+          if (disposition && typeof disposition === 'string') {
+            const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
+            if (match && match[1]) {
+              fileName = match[1].replace(/['"]/g, '').trim();
+            }
+          } else if (blob.type.includes('csv')) {
+            fileName = 'inventory_items_bulk_template.csv';
+          }
+
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            try {
+              document.body.removeChild(a);
+              window.URL.revokeObjectURL(url);
+            } catch { }
+          }, 500);
+
+          toast.success(`Inventory template (${fileName}) downloaded successfully!`);
+          return;
+        }
+      }
+
+      // 2. Client-side fallback if backend API is unreachable
       const templateData = [
         ["name", "category", "quantity", "unit", "unit_cost", "reorder_level", "warehouse_id", "sku", "expiry_date", "vendor_name"],
         ["Paracetamol 500mg", "Medicine", 100, "Tablets", 2.50, 20, 1, "MED-PARA-500", "2027-12-31", "Medplus distributors"],
@@ -759,8 +793,10 @@ export function PharmacyInventoryPage() {
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Inventory_Items_Template");
       XLSX.writeFile(wb, 'inventory_items_bulk_template.xlsx');
+      toast.success('Inventory template (.xlsx) downloaded successfully!');
     } catch (err) {
       console.error('Failed to download bulk template:', err);
+      toast.error('Failed to download template. Please try again.');
     } finally {
       setDownloadingTemplate(false);
     }
@@ -784,9 +820,10 @@ export function PharmacyInventoryPage() {
       formData.append('bulk_file', file);
       formData.append('items_file', file);
 
+      // 1. Post to backend API POST /api/v1/inventory/items/bulk-upload
       await uploadInventoryItemsBulkApi(formData);
 
-      // Read and parse uploaded XLSX / XLS / CSV sheet file using SheetJS (XLSX)
+      // 2. Read and parse uploaded XLSX / XLS / CSV sheet file for optimistic UI update
       const arrayBuffer = await file.arrayBuffer();
       const workbook = XLSX.read(arrayBuffer, { type: 'array' });
       const firstSheetName = workbook.SheetNames[0];
@@ -856,16 +893,25 @@ export function PharmacyInventoryPage() {
         }
       }
 
+      // 3. Clear cache and refetch live inventory items from backend
+      clearApiCache();
+      await Promise.allSettled([
+        loadInventoryItems(),
+        loadStockSummary(),
+        fetchLowStockAlerts(),
+        fetchInventoryOverview(),
+        loadDashboardStats(),
+      ]);
+
       if (newItemsFromCsv.length > 0) {
         setInventoryItems((prev) => [...newItemsFromCsv, ...prev]);
-        alert(`Successfully imported ${newItemsFromCsv.length} inventory items from ${file.name}!`);
+        toast.success(`Successfully imported ${newItemsFromCsv.length} inventory items from ${file.name}!`);
       } else {
-        alert(`Uploaded ${file.name} successfully!`);
-        await loadInventoryItems();
+        toast.success(`Uploaded ${file.name} successfully!`);
       }
     } catch (err) {
       console.error('Failed to upload bulk inventory file:', err);
-      alert('Error uploading file. Please verify template format.');
+      toast.error('Error uploading file. Please verify template format.');
     } finally {
       setUploadingBulkFile(false);
     }
@@ -897,14 +943,24 @@ export function PharmacyInventoryPage() {
 
         if (apiRes.status === 'fulfilled' && apiRes.value) {
           const val = apiRes.value;
+          const blob = (val as any)?.data instanceof Blob ? (val as any).data : (val instanceof Blob ? val : null);
           // If backend provided a direct Blob stream, download directly
-          if (val instanceof Blob && val.size > 0 && !val.type?.includes('json')) {
-            const isPdf = format === 'pdf' || (val.type && val.type.includes('pdf'));
+          if (blob && blob.size > 0 && !blob.type?.includes('json')) {
+            const isPdf = format === 'pdf' || (blob.type && blob.type.includes('pdf'));
             const ext = isPdf ? 'pdf' : (format === 'csv' ? 'csv' : 'xlsx');
-            const url = window.URL.createObjectURL(val);
+            let fileName = `inventory_items_${todayStr}.${ext}`;
+            const disposition = (val as any)?.headers?.['content-disposition'] || (val as any)?.headers?.['Content-Disposition'];
+            if (disposition && typeof disposition === 'string') {
+              const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/i);
+              if (match && match[1]) {
+                fileName = match[1].replace(/['"]/g, '').trim();
+              }
+            }
+
+            const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `inventory_items_${todayStr}.${ext}`;
+            a.download = fileName;
             document.body.appendChild(a);
             a.click();
             setTimeout(() => {

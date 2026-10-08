@@ -1271,12 +1271,13 @@ export function buildUnifiedExpiryAlerts(
     const matchedMed = medicinesList.find(
       (m) =>
         (itemId > 0 && (String(m.id) === String(itemId) || m.dbId === itemId)) ||
-        (sku && (m.barcode?.toLowerCase() === sku.toLowerCase() || String(m.id) === sku)) ||
-        (name && m.name.toLowerCase() === name.toLowerCase())
+        (sku && (m.barcode?.toLowerCase() === sku.toLowerCase() || String(m.id) === sku || m.sku?.toLowerCase() === sku.toLowerCase())) ||
+        (batch && batch !== '-' && m.batchNumber && m.batchNumber.toLowerCase() === batch.toLowerCase()) ||
+        (!batch && !sku && !itemId && name && m.name.toLowerCase() === name.toLowerCase())
     );
 
     const effectiveName = name || matchedMed?.name || 'Medicine';
-    const effectiveSku = sku || matchedMed?.barcode || (itemId > 0 ? `MED-${itemId}` : '');
+    const effectiveSku = sku || matchedMed?.sku || matchedMed?.barcode || (itemId > 0 ? `MED-${itemId}` : '');
     const effectiveBatch = batch || matchedMed?.batchNumber || (effectiveSku ? `B-${effectiveSku}` : `BATCH-${itemId || '001'}`);
     const effectiveExp = expStr || matchedMed?.expiryDate || '';
 
@@ -1292,7 +1293,12 @@ export function buildUnifiedExpiryAlerts(
     }
 
     const isExpiredStatus = String(raw.status || '').toLowerCase() === 'expired';
-    const key = (itemId > 0 ? `id_${itemId}` : '') || (effectiveSku ? `sku_${effectiveSku.toLowerCase()}` : '') || (effectiveName ? `name_${effectiveName.toLowerCase()}` : '');
+    const key =
+      (itemId > 0 ? `id_${itemId}` : '') ||
+      (effectiveSku ? `sku_${effectiveSku.toLowerCase()}` : '') ||
+      (effectiveBatch && effectiveBatch !== '-' ? `batch_${effectiveBatch.toLowerCase()}` : '') ||
+      (matchedMed?.id ? `med_${matchedMed.id}` : '') ||
+      (effectiveName ? `name_${effectiveName.toLowerCase()}_${effectiveBatch || ''}` : '');
     if (!key) return;
 
     if (!uniqueMap.has(key)) {
